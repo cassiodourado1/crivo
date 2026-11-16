@@ -14,7 +14,11 @@ const CASES = [
   ['idioma/sem-lang.html', 'failed'],
   ['idioma/lang-vazio.html', 'failed'],
   ['idioma/lang-invalido.html', 'failed'],
+  ['idioma/lang-espacos.html', 'failed'],
+  ['idioma/lang-variante-repetida.html', 'failed'],
+  ['idioma/lang-extensao-repetida.html', 'failed'],
   ['idioma/lang-nao-reconhecido.html', 'needs-review'],
+  ['idioma/lang-variante.html', 'needs-review'],
 ] as const;
 
 let server: FixtureServer;
@@ -30,6 +34,8 @@ beforeAll(async () => {
   run = await runAudit({
     urls: CASES.map(([path]) => `${server.url}${path}`),
     checks: [pageLanguageCheck],
+    // 14 páginas: acima do limite padrão de 10 URLs por execução.
+    limits: { maxPages: CASES.length },
   });
 });
 
@@ -63,7 +69,7 @@ describe('content-page-language no site fixture', () => {
   it('reprovado registra ocorrência com evidência reproduzível e sugestão', () => {
     const r = resultFor('idioma/lang-invalido.html', 'mobile');
     expect(r?.reason).toBe(
-      'O valor do atributo lang não é uma etiqueta de idioma BCP 47 bem-formada (RFC 5646).',
+      'O valor do atributo lang não é uma etiqueta de idioma BCP 47 bem-formada (sintaxe da RFC 5646, seção 2.1).',
     );
     const ev = r?.occurrences[0]?.evidence;
     expect(ev).toMatchObject({
@@ -76,6 +82,31 @@ describe('content-page-language no site fixture', () => {
     expect(ev?.suggestion).toContain('lang="pt-BR"');
   });
 
+  it('repetição de variante ou extensão é reprovada com o motivo da RFC 5646', () => {
+    expect(resultFor('idioma/lang-variante-repetida.html', 'desktop')?.reason).toBe(
+      'A etiqueta repete a variante "1901". A RFC 5646 (seção 2.2.9) proíbe variantes repetidas: a etiqueta é inválida.',
+    );
+    expect(resultFor('idioma/lang-extensao-repetida.html', 'desktop')?.reason).toMatch(
+      /^A etiqueta repete o identificador de extensão "a"\./,
+    );
+  });
+
+  it('espaços nas extremidades são reprovados e preservados na evidência', () => {
+    const r = resultFor('idioma/lang-espacos.html', 'mobile');
+    expect(r?.occurrences[0]?.evidence.measurement?.value).toBe(' pt-BR ');
+    expect(r?.occurrences[0]?.evidence.htmlSnippet).toBe('<html lang=" pt-BR ">');
+  });
+
+  it('variante não verificável fica em revisão, com a subtag no motivo', () => {
+    expect(resultFor('idioma/lang-variante.html', 'mobile')?.reason).toContain('"abl1943"');
+  });
+
+  it('passed declara que aprova só a verificação automatizada', () => {
+    expect(resultFor('', 'mobile')?.reason).toContain(
+      'não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1',
+    );
+  });
+
   it('lang definido por JavaScript é medido no DOM após o load', () => {
     expect(resultFor('idioma/lang-por-script.html', 'mobile')?.evidence[0]?.htmlSnippet).toBe(
       '<html lang="pt-BR">',
@@ -85,11 +116,11 @@ describe('content-page-language no site fixture', () => {
   it('cobertura conta unidades, não ocorrências; needs-review entra no denominador', () => {
     expect(run.coverage.conclusiveAutomatable).toMatchObject({
       passed: 12,
-      failed: 6,
-      needsReview: 2,
+      failed: 12,
+      needsReview: 4,
       notVerified: 0,
-      numerator: 18,
-      denominator: 20,
+      numerator: 24,
+      denominator: 28,
     });
   });
 });

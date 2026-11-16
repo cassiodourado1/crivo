@@ -72,7 +72,10 @@ function printSummary(run: AuditRun, file: string, io: CliIo): void {
     `Avaliativas — aprovadas: ${a.passed} · reprovadas: ${a.failed} · revisão manual: ${a['needs-review']} · não verificadas: ${a['not-verified']} · não aplicáveis: ${a['not-applicable']}`,
   );
   io.out(
-    `Cobertura automatizável conclusiva: ${cov.numerator}/${cov.denominator} unidades (${ratio}). Não é nota nem percentual de conformidade.`,
+    `Cobertura automatizável conclusiva: ${cov.numerator}/${cov.denominator} unidades planejadas concluídas (${ratio}), com ${run.coverage.catalog.totalChecks} ${run.coverage.catalog.totalChecks === 1 ? 'regra' : 'regras'} no catálogo desta execução.`,
+  );
+  io.out(
+    'Essa cobertura mede a execução das unidades planejadas: não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de conformidade.',
   );
   io.out('Auditoria automatizada parcial: não declara conformidade com a WCAG.');
 }
