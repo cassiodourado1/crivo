@@ -246,3 +246,43 @@ describe('falhas de infraestrutura', () => {
     ).rejects.toThrow('Regra registrada mais de uma vez: teste-viewport');
   });
 });
+
+describe('isolamento entre regras', () => {
+  const escreve: AssertionCheck = {
+    meta: { ...assertionMeta, id: 'teste-escreve-estado' },
+    run(ctx) {
+      return ctx.page
+        .evaluate(() => {
+          (window as unknown as { __marca?: string }).__marca = 'vazou';
+        })
+        .then(() => ({
+          status: 'passed' as const,
+          reason: 'Estado gravado na página da regra.',
+          evidence: [{ reproductionStep: 'Gravar estado JavaScript.' }],
+        }));
+    },
+  };
+  const le: AssertionCheck = {
+    meta: { ...assertionMeta, id: 'teste-le-estado' },
+    run(ctx) {
+      return ctx.page
+        .evaluate(() => (window as unknown as { __marca?: string }).__marca ?? null)
+        .then((value) => ({
+          status: 'passed' as const,
+          reason: 'Estado lido.',
+          evidence: [
+            { measurement: { name: 'marca', value }, reproductionStep: 'Ler estado JavaScript.' },
+          ],
+        }));
+    },
+  };
+
+  it('estado JavaScript de uma regra não chega às regras seguintes', async () => {
+    const r = await runAudit({ urls: [server.url], checks: [escreve, le] });
+    const leituras = r.results.filter((x) => x.checkId === 'teste-le-estado');
+    expect(leituras).toHaveLength(2);
+    for (const leitura of leituras) {
+      expect(leitura.evidence[0]?.measurement?.value).toBeNull();
+    }
+  });
+});

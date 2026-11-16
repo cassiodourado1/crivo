@@ -222,15 +222,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               acceptDownloads: false,
               serviceWorkers: 'block',
             });
-            const loaded = await loadPage(context, target.url, targets.origin, limits, viewport);
-            sampled.loads.push(loaded.load);
-            loadRecorded = true;
-            if (!loaded.page) {
-              const reason = `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`;
-              units.forEach((u) => notVerified(u, reason, false));
-              continue;
-            }
-            const ready = loaded.page;
+            await guardContext(context, targets.origin);
             for (const [i, unit] of units.entries()) {
               const check = options.checks[i] as CheckDefinition;
               if (Date.now() - startedAt > limits.runTimeoutMs) {
@@ -241,27 +233,36 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 );
                 continue;
               }
-              const ctx: CheckContext = {
-                page: ready.page,
-                unitId: unit.unitId,
-                pageId: unit.pageId,
-                stateId: unit.stateId,
-                viewport,
-                requestedUrl: target.url,
-                finalUrl: ready.finalUrl,
-              };
-              const result = await executeCheck(check, ctx, limits.checkTimeoutMs);
-              plan.set(unit.unitId, toPlanUnit(unit, true));
-              results.set(unit.unitId, result);
+              // Página nova por regra: estado JavaScript e DOM não vazam entre regras,
+              // e fechar a página interrompe uma regra que estourou o tempo limite.
+              const loaded = await loadPage(context, target.url, targets.origin, limits, viewport);
+              if (!loadRecorded) {
+                sampled.loads.push(loaded.load);
+                loadRecorded = true;
+              }
+              if (!loaded.page) {
+                const reason = `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`;
+                units.slice(i).forEach((u) => notVerified(u, reason, false));
+                break;
+              }
+              const page = loaded.page;
+              try {
+                const ctx: CheckContext = {
+                  page: page.page,
+                  unitId: unit.unitId,
+                  pageId: unit.pageId,
+                  stateId: unit.stateId,
+                  viewport,
+                  requestedUrl: target.url,
+                  finalUrl: page.finalUrl,
+                };
+                const result = await executeCheck(check, ctx, limits.checkTimeoutMs);
+                plan.set(unit.unitId, toPlanUnit(unit, true));
+                results.set(unit.unitId, result);
+              } finally {
+                await page.page.close().catch(() => undefined);
+              }
             }
-          } catch (error) {
-            const reason = `Falha no contexto do navegador: ${errorMessage(error)}`;
-            if (!loadRecorded) {
-              sampled.loads.push({ ...skipped(viewport, reason), status: 'failed' });
-            }
-            units
-              .filter((u) => !results.has(u.unitId))
-              .forEach((u) => notVerified(u, reason, false));
           } finally {
             await context?.close().catch(() => undefined);
           }
@@ -336,22 +337,19 @@ async function identifiableUserAgent(browser: Browser): Promise<string> {
   }
 }
 
-async function loadPage(
-  context: BrowserContext,
-  url: string,
-  origin: string,
-  limits: AuditLimits,
-  viewport: ViewportSpec,
-): Promise<{ load: SampledPage['loads'][number]; page?: LoadedPage }> {
-  const page = await context.newPage();
-  page.setDefaultTimeout(limits.checkTimeoutMs);
+/**
+ * Regras de rede do contexto: uma única vez por contexto, para que os handlers não
+ * se acumulem quando a mesma página é aberta várias vezes.
+ */
+async function guardContext(context: BrowserContext, origin: string): Promise<void> {
   await context.route('**/*', async (route) => {
     const request = route.request();
     const method = request.method();
     if (method !== 'GET' && method !== 'HEAD') return route.abort('blockedbyclient');
     let mainFrameNavigation: boolean;
     try {
-      mainFrameNavigation = request.isNavigationRequest() && request.frame() === page.mainFrame();
+      // Navegação do quadro principal: o quadro não tem pai.
+      mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
     } catch {
       // Requisições sem quadro associado (ex.: workers) não são navegações.
       mainFrameNavigation = false;
@@ -361,21 +359,34 @@ async function loadPage(
     }
     return route.continue();
   });
+}
 
+async function loadPage(
+  context: BrowserContext,
+  url: string,
+  origin: string,
+  limits: AuditLimits,
+  viewport: ViewportSpec,
+): Promise<{ load: SampledPage['loads'][number]; page?: LoadedPage }> {
+  const page = await context.newPage();
+  page.setDefaultTimeout(limits.checkTimeoutMs);
   const fail = (
     error: string,
     extra: Partial<SampledPage['loads'][number]> = {},
-  ): { load: SampledPage['loads'][number] } => ({
-    load: {
-      viewportId: viewport.viewportId,
-      status: 'failed',
-      finalUrl: null,
-      httpStatus: null,
-      contentType: null,
-      ...extra,
-      error,
-    },
-  });
+  ): { load: SampledPage['loads'][number] } => {
+    void page.close().catch(() => undefined);
+    return {
+      load: {
+        viewportId: viewport.viewportId,
+        status: 'failed',
+        finalUrl: null,
+        httpStatus: null,
+        contentType: null,
+        ...extra,
+        error,
+      },
+    };
+  };
 
   let response;
   try {

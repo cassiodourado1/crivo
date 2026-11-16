@@ -14,7 +14,7 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 
 | ID | Título | Tipo | Automação | WCAG | Nível | Versão |
 |---|---|---|---|---|---|---|
-| `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | 3.1.1 | A | 1.1.0 |
+| `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | 3.1.1 | A | 1.2.0 |
 
 ## `content-page-language` — Idioma primário da página declarado
 
@@ -27,17 +27,18 @@ Verifica se o elemento html declara, no atributo lang, uma etiqueta de idioma v�
 - **Família:** content
 - **Confiança:** Alta
 - **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
-- **Versão da regra:** 1.1.0
+- **Versão da regra:** 1.2.0
 - **Status aceitos pelo contrato do tipo:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
 
-Após o evento load, lê no DOM o atributo lang do elemento html (inclusive valores definidos por JavaScript até esse momento) e analisa o valor em Node, com parser próprio da sintaxe da RFC 5646 e os dados CLDR do Node (Intl.DisplayNames). O registro IANA de subtags não é consultado; não há suporte completo a BCP 47.
+Após o evento load, lê no DOM o atributo lang do elemento html (inclusive valores definidos por JavaScript até esse momento) e analisa o valor em Node, com parser próprio da sintaxe da RFC 5646 e os dados CLDR do Node (Intl.DisplayNames). O registro IANA de subtags é consultado somente para regiões (snapshot de 2026-09-17); idioma, script e subtags extras seguem o CLDR. Não há suporte completo a BCP 47.
 
 - **failed — comprovadamente inválido:** atributo ausente; valor vazio; espaços nas extremidades; sintaxe fora da RFC 5646 (seção 2.1); variante repetida ou singleton de extensão repetido (proibidos pela seção 2.2.9); "und".
-- **needs-review — validade indeterminada:** idioma, script ou região não reconhecidos pelo CLDR (inclusive ZZ e Zzzz, que significam "desconhecido"); presença de extlang, variante, extensão ou sufixo x-…, que o CLDR não permite verificar; etiqueta legada ("grandfathered").
+- **failed — região não registrada:** região que não consta do registro IANA de subtags (ex.: UK; o código registrado é GB).
+- **needs-review — validade indeterminada:** idioma ou script não reconhecidos pelo CLDR; região obsoleta no registro IANA ou sem nome no CLDR (inclusive ZZ e Zzzz, que significam "desconhecido"); presença de extlang, variante, extensão ou sufixo x-…, que o CLDR não permite verificar; etiqueta legada ("grandfathered").
 - **needs-review — válida, mas não identifica um único idioma:** só uso privado (x-…); mul, mis ou zxx.
-- **passed:** etiqueta bem-formada, sem repetições, em que idioma, script e região presentes foram todos reconhecidos pelo CLDR. Aprova somente esta verificação automatizada; não comprova que o idioma corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.
+- **passed:** etiqueta bem-formada, sem repetições, com idioma e script reconhecidos pelo CLDR e região registrada no IANA e não obsoleta. Aprova somente esta verificação automatizada; não comprova que o idioma corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.
 - **not-verified:** falha de leitura ou de carregamento, atribuída pelo motor. A regra não produz not-applicable.
 
 ### Aplicabilidade
@@ -54,7 +55,7 @@ Toda página HTML carregada com sucesso (Content-Type text/html ou application/x
 
 - Se o idioma declarado corresponde ao idioma real predominante do conteúdo (ex.: lang="en" num site em português passa nesta regra, mas não atende ao critério).
 - Partes da página em outro idioma (critério 3.1.2 Idioma das partes), não avaliado aqui.
-- Etiquetas com subtag não reconhecida pelo CLDR ou não verificável (extlang, variante, extensão, uso privado): confirmar no registro IANA. O CLDR não coincide com o registro: por exemplo, reconhece a região "UK" (o código registrado é "GB"), de modo que pt-UK passa; e desconhece idiomas raros registrados, que viram needs-review.
+- Etiquetas com idioma ou script não reconhecido pelo CLDR, ou subtag não verificável (extlang, variante, extensão, uso privado): confirmar no registro IANA. O CLDR desconhece idiomas raros registrados, que viram needs-review. A região é validada pelo registro IANA: região não registrada (ex.: UK) é failed; região obsoleta é needs-review.
 - Página sem lang que declara o idioma só por Content-Language ou meta http-equiv é reportada como failed; avaliar caso a caso se a tecnologia assistiva usada determina o idioma corretamente.
 - Documentos em iframes têm idioma próprio e não são avaliados por esta regra.
 

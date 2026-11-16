@@ -57,8 +57,10 @@ nomes como reconhecimento.
   ficam gravadas em `environment.nodeIntl` no `findings.json`; com o Node 22.22.0 são
   ICU 77.1 e CLDR 47.0. Outra versão do Node pode mudar o resultado.
 - O CLDR não coincide com o registro IANA. Conferido no registro de File-Date
-  2026-09-17: a região `UK` **não** está registrada (o código registrado é `GB`), mas o
-  CLDR a reconhece, de modo que `pt-UK` passa. É um falso negativo conhecido.
+  2026-09-17: a região `UK` **não** está registrada (o código registrado é `GB`). A
+  validade de regiões agora usa o registro IANA (snapshot em
+  `packages/checks/src/content/iana-regions.ts`), de modo que `pt-UK` é `failed`.
+  O CLDR continua sendo a fonte para idioma e script.
 - Não há suporte completo a BCP 47: a regra verifica a sintaxe completa, as
   repetições proibidas e o reconhecimento de idioma, script e região pelo CLDR.
 
@@ -73,12 +75,13 @@ de a auditoria recusar a página.
 
 ## 3. Riscos a decidir antes do M1
 
-1. **Timeout não cancela a regra.** Quando uma regra excede o tempo limite, o motor
-   registra `not-verified` e segue, mas a promessa da regra continua rodando e pode
-   usar a mesma `Page` das regras seguintes da mesma unidade, até o contexto ser
-   fechado. No M0 as regras só leem o DOM. Antes de adicionar interações (M1), é
-   preciso definir o isolamento: contexto ou página por regra, sinal de cancelamento,
-   ou descarte do contexto após um timeout.
+1. **Isolamento entre regras (resolvido).** Cada regra roda numa página nova, aberta
+   no mesmo contexto do viewport e estado. Estado JavaScript e DOM não chegam às regras
+   seguintes. Quando uma regra estoura o tempo limite, o motor registra `not-verified` e
+   fecha a página, o que interrompe a promessa pendente. O custo é uma navegação extra
+   por regra. Teste: `packages/core/test/engine.test.ts`, bloco "isolamento entre regras".
+   Limite restante: a página é nova, mas a rede do contexto é compartilhada; o cache
+   e os cookies do contexto podem persistir entre regras da mesma unidade.
 2. **Valores longos no atributo `lang`.** O analisador é um parser linear. Testes com
    entradas de 12 mil a 100 mil caracteres terminam em menos de 1 ms na máquina de
    desenvolvimento (o teste tolera até 250 ms). Nenhum problema de desempenho foi
