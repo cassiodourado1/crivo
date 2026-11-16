@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import {
+  chromium,
+  request as playwrightRequest,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from 'playwright';
 import type { CheckMeta } from '../contracts/check-meta.js';
 import { CheckMetaSchema } from '../contracts/check-meta.js';
 import {
@@ -7,6 +13,7 @@ import {
   makeUnitId,
   SCHEMA_VERSION,
   type AuditRun,
+  type Discovery,
   type PlanUnit,
   type SampledPage,
   type ViewportSpec,
@@ -34,9 +41,10 @@ import {
   type EvidenceInput,
   type OccurrenceInput,
 } from './check-api.js';
+import { discoverPages, MAX_DISCOVERED_PAGES, readMenuLinks } from './discovery.js';
 import { groupFindings } from './grouping.js';
 import { STATE_SPECS } from './state-specs.js';
-import { resolveTargets } from './targets.js';
+import { resolveTargets, TargetValidationError } from './targets.js';
 
 export const VIEWPORTS: readonly ViewportSpec[] = [
   {
@@ -76,6 +84,11 @@ export const DEFAULT_LIMITS: AuditLimits = {
 export interface AuditOptions {
   urls: readonly string[];
   checks: readonly CheckDefinition[];
+  /**
+   * Total de páginas. 1 (padrão) audita exatamente as URLs informadas. Acima de 1,
+   * exige uma única URL inicial e descobre as demais (máximo MAX_DISCOVERED_PAGES).
+   */
+  pages?: number;
   limits?: Partial<AuditLimits>;
   /** Permite substituir o lançamento do navegador (usado em testes). */
   launchBrowser?: () => Promise<Browser>;
@@ -88,7 +101,7 @@ export const AUTOPLAY_POLICY =
 const BASE_LIMITATIONS = [
   'Auditoria automatizada parcial: avalia somente as regras listadas em "checks". Não declara conformidade com a WCAG; "passed" aprova apenas o procedimento automatizado descrito em cada regra.',
   'Um único estado por página nesta entrega: loaded (após o evento load, sem interação). Os estados menu-open e modal-open entram numa entrega posterior do M1; form-empty-validated está fora do M1.',
-  'As páginas auditadas são exatamente as URLs informadas; a descoberta de páginas entra numa entrega posterior do M1.',
+  'As páginas auditadas são as URLs informadas ou, com descoberta, a home e as páginas selecionadas (ver target.discovery: método, fontes e páginas omitidas com motivo). A descoberta não garante representatividade de todos os modelos do site.',
   'Somente o documento principal é inspecionado pelas regras próprias; iframes ficam fora. O axe-core inspeciona os frames que conseguir alcançar.',
   'Páginas auditadas são apenas as selecionadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.',
   'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas. Isso pode alterar o comportamento de algumas páginas.',
@@ -137,6 +150,21 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
       ? `Orçamento de tempo da execução (${limits.runTimeoutMs} ms) esgotado antes desta unidade.`
       : null;
 
+  const requestedPages = options.pages ?? 1;
+  if (
+    !Number.isInteger(requestedPages) ||
+    requestedPages < 1 ||
+    requestedPages > MAX_DISCOVERED_PAGES
+  ) {
+    throw new TargetValidationError([
+      `O número de páginas deve ser um inteiro entre 1 e ${MAX_DISCOVERED_PAGES}; recebido ${String(options.pages)}.`,
+    ]);
+  }
+  if (requestedPages > 1 && options.urls.length !== 1) {
+    throw new TargetValidationError([
+      'A descoberta de páginas (--paginas maior que 1) exige exatamente uma URL inicial.',
+    ]);
+  }
   const resolved = resolveTargets(options.urls, limits.maxPages);
 
   const metas: CheckMeta[] = options.checks.map((c) => CheckMetaSchema.parse(c.meta));
@@ -159,7 +187,31 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     browser = undefined;
   }
 
-  const targets: Target[] = resolved.pages.map((p) => ({ ...p, selection: 'user-provided' }));
+  let targets: Target[] = resolved.pages.map((p) => ({ ...p, selection: 'user-provided' }));
+  let discovery: Discovery = {
+    mode: 'user-provided',
+    requestedPages: resolved.pages.length,
+    method: 'URLs informadas pelo usuário, auditadas exatamente como recebidas.',
+    sources: [],
+    candidates: resolved.pages.length,
+    omitted: [],
+    omittedTruncated: 0,
+  };
+  if (requestedPages > 1) {
+    const home = new URL((resolved.pages[0] as { url: string }).url);
+    const found = await discover(browser, home, requestedPages, userAgent, limits);
+    targets = found.pages.map((p, i) => ({
+      pageId: `p${i + 1}`,
+      url: p.url,
+      selection: p.selection,
+    }));
+    discovery = found.discovery;
+    if (targets.length < requestedPages) {
+      limitations.push(
+        `Foram selecionadas ${targets.length} de ${requestedPages} páginas pedidas: não havia candidatos suficientes de modelos distintos.`,
+      );
+    }
+  }
 
   const plan = new Map<string, PlanUnit>();
   const results = new Map<string, UnitResult>();
@@ -355,15 +407,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     target: {
       origin: resolved.origin,
       requestedUrls: resolved.pages.map((p) => p.url),
-      discovery: {
-        mode: 'user-provided',
-        requestedPages: resolved.pages.length,
-        method: 'URLs informadas pelo usuário, auditadas exatamente como recebidas.',
-        sources: [],
-        candidates: resolved.pages.length,
-        omitted: [],
-        omittedTruncated: 0,
-      },
+      discovery,
     },
     environment: {
       tool: { name: TOOL_NAME, version: TOOL_VERSION },
@@ -390,6 +434,44 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     limitations,
   };
   return AuditRunSchema.parse(run);
+}
+
+/**
+ * Descoberta: links de nav/header da home (lidos no navegador, viewport desktop) e
+ * sitemap/robots.txt (requisições GET com o User-Agent identificável).
+ */
+async function discover(
+  browser: Browser | undefined,
+  home: URL,
+  requestedPages: number,
+  userAgent: string | null,
+  limits: AuditLimits,
+): Promise<Awaited<ReturnType<typeof discoverPages>>> {
+  const desktop = VIEWPORTS[1] as ViewportSpec;
+  let menuLinks: string[] = [];
+  let menuError: string | null = browser ? null : 'navegador indisponível';
+  if (browser) {
+    const context = await newGuardedContext(browser, desktop, userAgent, home.origin);
+    try {
+      const loaded = await loadPage(context, home.href, home.origin, limits, desktop);
+      if (loaded.page) {
+        menuLinks = await readMenuLinks(loaded.page).catch((error: unknown) => {
+          menuError = `leitura do menu falhou: ${errorMessage(error)}`;
+          return [];
+        });
+      } else {
+        menuError = `home não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`;
+      }
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  }
+  const request = await playwrightRequest.newContext(userAgent ? { userAgent } : {});
+  try {
+    return await discoverPages({ home, requestedPages, request, menuLinks, menuError });
+  } finally {
+    await request.dispose();
+  }
 }
 
 function stripReason(unit: PlanUnit): PlanUnit {

@@ -140,3 +140,19 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
   usuário (o `<audio autoplay>` fica pausado); só mídia muda toca. Sem ajuste, a
   observação nunca vê áudio tocando sozinho. Proposta para a entrega de mídia: registrar
   a tentativa bloqueada como indício (`needs-review`), sem mudar a política do navegador.
+
+## 5. M1 — entrega 2 (descoberta de páginas, estado `loaded`)
+
+- `--paginas n` (1 a 8) com uma única URL inicial. Fontes: links de `nav`/`header` da
+  home (lidos no navegador, viewport desktop) e sitemap (`robots.txt` → `Sitemap`, depois
+  `/sitemap.xml`; até 5 arquivos, 5 MB cada, um nível de índice), por GET com o
+  User-Agent identificável. Redirecionamento de sitemap para outra origem é recusado.
+- Seleção: uma página por "modelo de URL" (primeiro segmento, profundidade e segmentos
+  numéricos), menu antes do sitemap. É uma heurística: modelos de página diferentes com
+  URLs parecidas podem ficar de fora, e o contrário também. As páginas omitidas são
+  registradas com motivo (até 100; o restante é contado em `omittedTruncated`).
+- Exclusões: outra origem, credenciais na URL, extensões não HTML, caminhos com palavras
+  de login/cadastro/conta/carrinho/pagamento/admin e `Disallow` para `User-agent: *`. O
+  grupo específico do nosso User-Agent no `robots.txt` não é interpretado.
+- Se houver menos candidatos que o pedido, a execução registra a limitação; nenhuma
+  página é inventada. Se a home não carregar, a fonte "menu" fica `failed` com o motivo.

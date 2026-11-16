@@ -13,3 +13,4 @@ export * from './engine/run-audit.js';
 export * from './engine/output.js';
 export * from './docs/catalog.js';
 export * from './version.js';
+export * from './engine/discovery.js';

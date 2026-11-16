@@ -5,9 +5,9 @@ verificações determinísticas em navegador (Chromium, via Playwright) e regist
 evidências reproduzíveis em `findings.json`.
 
 > **Estado: M1, entrega 1.** Contrato `findings.json` 0.2.0, migração do 0.1.0,
-> axe-core 4.14.1 (`axe-wcag` e `axe-best-practice`) e a regra `content-page-language`
-> (WCAG 3.1.1), no estado `loaded`. Descoberta de páginas, estados interativos e as
-> demais regras aprovadas do M1 entram nas próximas entregas. Não há pontuação nem
+> axe-core 4.14.1 (`axe-wcag` e `axe-best-practice`), a regra `content-page-language`
+> (WCAG 3.1.1) e descoberta de páginas (`--paginas`), no estado `loaded`. Estados
+> interativos e as demais regras aprovadas do M1 entram nas próximas entregas. Não há pontuação nem
 > relatório HTML/PDF.
 >
 > Esta é uma **auditoria automatizada parcial**. Nenhum resultado equivale a declarar
@@ -37,13 +37,19 @@ Nenhuma variável de ambiente é obrigatória (veja `.env.example`).
 ## Uso
 
 ```sh
-node packages/cli/dist/index.js auditar <url...> [--saida <pasta>]
+node packages/cli/dist/index.js auditar <url...> [--saida <pasta>] [--paginas <n>]
 # atalho equivalente:
-pnpm auditar <url...> [--saida <pasta>]
+pnpm auditar <url...> [--saida <pasta>] [--paginas <n>]
 ```
 
-- Audita **exatamente** as URLs informadas, uma ou mais. A descoberta de páginas
-  (`--paginas`) ainda não está disponível nesta entrega.
+- Sem `--paginas`, audita **exatamente** as URLs informadas, uma ou mais.
+- `--paginas <n>` (1 a 8) descobre páginas a partir de **uma única** URL inicial: a home
+  e páginas de modelos de URL distintos, tiradas primeiro dos links de `nav`/`header` da
+  home e depois do sitemap (linhas `Sitemap` do `robots.txt` e `/sitemap.xml`, um nível de
+  índice). Só mesma origem; exclui arquivos não HTML, fluxos de login/cadastro/compra e
+  caminhos com `Disallow` para `User-agent: *`. Páginas selecionadas e omitidas (com
+  motivo) ficam em `target.discovery`. Se houver menos candidatos que o pedido, a
+  execução registra a limitação em vez de completar a amostra.
 - Todas as URLs precisam ter a **mesma origem** (esquema, domínio e porta). Caso
   contrário a execução é recusada com mensagem explicando o motivo.
 - Somente `http` e `https` são aceitos. URLs com usuário/senha são recusadas.

@@ -12,7 +12,12 @@ const CONTENT_TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.pdf': 'application/pdf',
 };
+
+/** Arquivos com o marcador {{ORIGIN}} substituído pela origem do servidor (robots, sitemap). */
+const TEMPLATED = new Set(['.xml', '.txt']);
 
 export interface FixtureServer {
   /** URL base, terminando em "/". */
@@ -62,7 +67,11 @@ export async function startFixtureServer(port = 0): Promise<FixtureServer> {
           );
         return;
       }
-      const body = await readFile(file);
+      let body: Buffer | string = await readFile(file);
+      if (TEMPLATED.has(extname(file))) {
+        const host = req.headers.host ?? '127.0.0.1';
+        body = body.toString('utf8').replaceAll('{{ORIGIN}}', `http://${host}`);
+      }
       res.writeHead(200, {
         'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
         'cache-control': 'no-store',
