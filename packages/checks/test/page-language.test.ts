@@ -114,12 +114,13 @@ describe('content-page-language no site fixture', () => {
     );
   });
 
-  it('cobertura conta unidades, não ocorrências; needs-review entra no denominador', () => {
+  it('cobertura conta unidades, não ocorrências; needs-review entra no denominador como parcial', () => {
     expect(run.coverage.conclusiveAutomatable).toMatchObject({
-      passed: 12,
-      failed: 14,
-      needsReview: 4,
-      notVerified: 0,
+      passedComplete: 12,
+      failedComplete: 14,
+      needsReviewUnits: 4,
+      partialUnits: 4,
+      notVerifiedUnits: 0,
       numerator: 26,
       denominator: 30,
     });

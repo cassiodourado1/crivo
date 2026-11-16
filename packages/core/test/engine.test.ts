@@ -65,6 +65,7 @@ const informationalCheck: InformationalCheck = {
           reason: 'Elemento main presente.',
           occurrences: [
             {
+              cause: 'main-presente',
               message: 'main encontrado.',
               evidence: { selector: 'main', reproductionStep: 'Buscar main.' },
             },
@@ -93,6 +94,7 @@ const absentCheck: InformationalCheck = {
           reason: 'Há elemento video.',
           occurrences: [
             {
+              cause: 'video-presente',
               message: 'video encontrado.',
               evidence: { selector: 'video', reproductionStep: 'Buscar video.' },
             },
@@ -169,6 +171,17 @@ describe('motor de execução com Chromium', () => {
     expect(r?.reason).toMatch(/resultado inválido para o tipo assertion/);
   });
 
+  it('completude: falha após início é partial; página não carregada é not-executed', () => {
+    const thrown = statusOf(run, 'teste-lanca-excecao');
+    expect(thrown).toMatchObject({ status: 'not-verified', completeness: 'partial' });
+    const notLoaded = run.results.find((r) => r.pageId === 'p2' && r.kind === 'assertion');
+    expect(notLoaded).toMatchObject({ status: 'not-verified', completeness: 'not-executed' });
+    expect(statusOf(run, 'teste-viewport')).toMatchObject({
+      status: 'passed',
+      completeness: 'complete',
+    });
+  });
+
   it('página não carregada gera unidades planejadas, não executadas, com motivo', () => {
     const units = run.executionPlan.units.filter((u) => u.pageId === 'p2');
     expect(units).toHaveLength(2 * checks.length);
@@ -187,7 +200,7 @@ describe('motor de execução com Chromium', () => {
     expect(run.coverage.conclusiveAutomatable).toMatchObject({
       numerator: 2,
       denominator: 16,
-      notVerified: 14,
+      notVerifiedUnits: 14,
     });
     expect(run.summary.informational).toEqual({
       observed: 2,
@@ -199,7 +212,11 @@ describe('motor de execução com Chromium', () => {
   it('not-observed ponta a ponta: sem ocorrências e fora da cobertura', () => {
     const r = statusOf(run, 'teste-informativa-ausente');
     expect(r).toMatchObject({ kind: 'informational', status: 'not-observed', occurrences: [] });
-    expect(run.coverage.notVerifiedUnits).toEqual({ assertion: 14, informational: 4 });
+    expect(run.coverage.informational).toEqual({
+      observed: 2,
+      'not-observed': 2,
+      'not-verified': 4,
+    });
   });
 
   it('grava findings.json válido na pasta de saída', async () => {
@@ -284,5 +301,79 @@ describe('isolamento entre regras', () => {
     for (const leitura of leituras) {
       expect(leitura.evidence[0]?.measurement?.value).toBeNull();
     }
+  });
+});
+
+describe('isolamento após tempo esgotado e memo por unidade', () => {
+  it('regra que estoura o tempo não consegue agir depois sobre as seguintes', async () => {
+    const atrasada: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-atrasada' },
+      async run(ctx) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        // Após 300 ms o motor fecha a página: esta escrita não deve acontecer.
+        await ctx.page.evaluate(() => localStorage.setItem('marca-atrasada', 'vazou'));
+        return {
+          status: 'passed',
+          reason: 'não deveria chegar aqui',
+          evidence: [{ reproductionStep: 'x' }],
+        };
+      },
+    };
+    const leitora: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-leitora' },
+      async run(ctx) {
+        // Começa logo após o estouro da anterior e lê depois do instante em que ela escreveria.
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        const value = await ctx.page.evaluate(() => localStorage.getItem('marca-atrasada'));
+        return {
+          status: 'passed',
+          reason: 'lido',
+          evidence: [
+            { measurement: { name: 'marca', value }, reproductionStep: 'Ler localStorage.' },
+          ],
+        };
+      },
+    };
+    const r = await runAudit({
+      urls: [server.url],
+      checks: [atrasada, leitora],
+      limits: { checkTimeoutMs: 300 },
+    });
+    for (const x of r.results.filter((u) => u.checkId === 'teste-atrasada')) {
+      expect(x).toMatchObject({ status: 'not-verified', completeness: 'partial' });
+    }
+    const leituras = r.results.filter((u) => u.checkId === 'teste-leitora');
+    expect(leituras).toHaveLength(2);
+    for (const x of leituras) {
+      expect(x.status).toBe('passed');
+      expect(x.evidence[0]?.measurement?.value).toBeNull();
+    }
+  });
+
+  it('memo compartilha um cálculo entre regras da mesma página × viewport × estado', async () => {
+    let calls = 0;
+    const usaMemo = (id: string): AssertionCheck => ({
+      meta: { ...assertionMeta, id },
+      async run(ctx) {
+        const value = await ctx.memo('contador', async () => {
+          calls += 1;
+          return calls;
+        });
+        return {
+          status: 'passed',
+          reason: 'memo',
+          evidence: [{ measurement: { name: 'valor', value }, reproductionStep: 'memo' }],
+        };
+      },
+    });
+    const r = await runAudit({
+      urls: [server.url],
+      checks: [usaMemo('teste-memo-a'), usaMemo('teste-memo-b')],
+    });
+    expect(calls).toBe(2); // uma vez por viewport
+    const values = r.results.map(
+      (x) => `${x.viewportId}:${String(x.evidence[0]?.measurement?.value)}`,
+    );
+    expect(new Set(values).size).toBe(2);
   });
 });

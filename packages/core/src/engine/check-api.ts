@@ -3,22 +3,33 @@ import { z } from 'zod';
 import type { AssertionCheckMeta, InformationalCheckMeta } from '../contracts/check-meta.js';
 import {
   AssertionStatusSchema,
+  CompletenessSchema,
   HTML_SNIPPET_MAX,
   InformationalStatusSchema,
   MeasurementSchema,
+  RuleRefSchema,
+  SubResultSchema,
+  type AssertionResult,
+  type StateId,
+  type UnitResult,
 } from '../contracts/result.js';
 import type { ViewportSpec } from '../contracts/findings.js';
 
 /** Contexto entregue a uma regra para uma unidade de execução. */
 export interface CheckContext {
-  /** Página já carregada no estado da unidade. Conteúdo é não confiável. */
+  /** Página nova, carregada e já no estado da unidade. Conteúdo é não confiável. */
   readonly page: Page;
   readonly unitId: string;
   readonly pageId: string;
-  readonly stateId: string;
+  readonly stateId: StateId;
   readonly viewport: ViewportSpec;
   readonly requestedUrl: string;
   readonly finalUrl: string;
+  /**
+   * Cache de dados compartilhado pelas regras da mesma página × viewport × estado
+   * (ex.: uma única execução do axe). Guarda dados, nunca a página.
+   */
+  memo<T>(key: string, compute: () => Promise<T>): Promise<T>;
 }
 
 /**
@@ -34,10 +45,12 @@ export const EvidenceInputSchema = z.strictObject({
   /** Passo específico da regra, acrescentado à reprodução padrão. */
   reproductionStep: z.string().min(1),
   suggestion: z.string().min(1).optional(),
+  ruleRef: RuleRefSchema.optional(),
 });
 export type EvidenceInput = z.infer<typeof EvidenceInputSchema>;
 
 export const OccurrenceInputSchema = z.strictObject({
+  cause: z.string().min(1),
   message: z.string().min(1),
   evidence: EvidenceInputSchema,
 });
@@ -52,6 +65,9 @@ const outcomeBase = {
 export const AssertionOutcomeSchema = z.strictObject({
   ...outcomeBase,
   status: AssertionStatusSchema,
+  /** Opcional: o motor deduz a completude padrão a partir do status. */
+  completeness: CompletenessSchema.exclude(['not-executed']).optional(),
+  subResults: z.array(SubResultSchema).optional(),
 });
 export const InformationalOutcomeSchema = z.strictObject({
   ...outcomeBase,
@@ -61,17 +77,53 @@ export const InformationalOutcomeSchema = z.strictObject({
 export type AssertionOutcome = z.input<typeof AssertionOutcomeSchema>;
 export type InformationalOutcome = z.input<typeof InformationalOutcomeSchema>;
 
-export interface AssertionCheck {
-  readonly meta: AssertionCheckMeta;
-  run(ctx: CheckContext): Promise<AssertionOutcome>;
+/** Dados de uma unidade executada, entregues ao gancho de agregação entre páginas. */
+export interface AggregateEntry {
+  result: UnitResult;
+  requestedUrl: string;
 }
 
-export interface InformationalCheck {
+/**
+ * Substituição de resultado proposta pela agregação (ex.: título repetido). As
+ * evidências da unidade original são preservadas.
+ */
+export interface AggregateOverride {
+  unitId: string;
+  status: AssertionResult['status'];
+  completeness: Exclude<AssertionResult['completeness'], 'not-executed'>;
+  reason: string;
+  occurrences: OccurrenceInput[];
+}
+
+interface CheckDefinitionBase {
+  /** Estados em que a regra roda. Padrão: somente `loaded`. */
+  readonly states?: readonly StateId[];
+  /**
+   * `page` (padrão): página nova no contexto do viewport. `context`: contexto
+   * descartável próprio, para regras que alteram estilos ou estado da página.
+   */
+  readonly isolation?: 'page' | 'context';
+  /** Motor externo usado pela regra, registrado no ambiente para reprodução. */
+  readonly engine?: { readonly name: 'axe-core'; readonly version: string };
+}
+
+export interface AssertionCheck extends CheckDefinitionBase {
+  readonly meta: AssertionCheckMeta;
+  run(ctx: CheckContext): Promise<AssertionOutcome>;
+  /** Opcional: revisa resultados após todas as páginas (mesma regra, mesmo viewport e estado). */
+  aggregate?(entries: readonly AggregateEntry[]): AggregateOverride[];
+}
+
+export interface InformationalCheck extends CheckDefinitionBase {
   readonly meta: InformationalCheckMeta;
   run(ctx: CheckContext): Promise<InformationalOutcome>;
 }
 
 export type CheckDefinition = AssertionCheck | InformationalCheck;
+
+export function checkStates(check: CheckDefinition): readonly StateId[] {
+  return check.states ?? ['loaded'];
+}
 
 export function truncateText(
   text: string,

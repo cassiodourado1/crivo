@@ -12,9 +12,9 @@ import {
 
 /**
  * Versão do contrato do findings.json. Toda mudança incompatível aumenta esta
- * versão e exige testes e migração declarada.
+ * versão e exige testes e migração declarada (ver migrate.ts).
  */
-export const SCHEMA_VERSION = '0.1.0';
+export const SCHEMA_VERSION = '0.2.0';
 
 /** ID estável da unidade de execução dentro de uma execução. */
 export function makeUnitId(
@@ -40,6 +40,8 @@ export type ViewportSpec = z.infer<typeof ViewportSpecSchema>;
 export const StateSpecSchema = z.strictObject({
   stateId: StateIdSchema,
   description: z.string().min(1),
+  /** Critério de segurança da transição para o estado. */
+  safety: z.string().min(1),
 });
 export type StateSpec = z.infer<typeof StateSpecSchema>;
 
@@ -90,14 +92,44 @@ export const PageLoadSchema = z.strictObject({
   error: z.string().min(1).nullable(),
 });
 
+/** Resultado da detecção/transição de um estado além de `loaded`. */
+export const PageStateSchema = z.strictObject({
+  viewportId: ViewportIdSchema,
+  stateId: StateIdSchema,
+  status: z.enum(['planned', 'not-detected', 'reached', 'not-reached']),
+  /** Gatilho usado (seletor, como texto) quando detectado. */
+  trigger: z.string().min(1).nullable(),
+  detail: z.string().min(1),
+});
+
 export const SampledPageSchema = z.strictObject({
   pageId: PageIdSchema,
   requestedUrl: z.url(),
-  /** Como a página entrou na amostra. No M0, sempre informada pelo usuário. */
-  selection: z.literal('user-provided'),
+  /** Como a página entrou na amostra. */
+  selection: z.enum(['user-provided', 'home', 'menu', 'sitemap']),
   loads: z.array(PageLoadSchema),
+  states: z.array(PageStateSchema),
 });
 export type SampledPage = z.infer<typeof SampledPageSchema>;
+
+export const DiscoverySchema = z.strictObject({
+  mode: z.enum(['user-provided', 'discovered']),
+  requestedPages: z.number().int().positive(),
+  /** Descrição legível do método de seleção. */
+  method: z.string().min(1),
+  sources: z.array(
+    z.strictObject({
+      kind: z.enum(['robots', 'sitemap', 'menu']),
+      url: z.url(),
+      status: z.enum(['ok', 'failed', 'not-found', 'skipped']),
+      detail: z.string().min(1).nullable(),
+    }),
+  ),
+  candidates: z.number().int().nonnegative(),
+  omitted: z.array(z.strictObject({ url: z.string().min(1), reason: z.string().min(1) })),
+  omittedTruncated: z.number().int().nonnegative(),
+});
+export type Discovery = z.infer<typeof DiscoverySchema>;
 
 export const EnvironmentSchema = z.strictObject({
   tool: z.strictObject({ name: z.string().min(1), version: z.string().min(1) }),
@@ -106,14 +138,18 @@ export const EnvironmentSchema = z.strictObject({
   nodeIntl: z.strictObject({ icu: z.string().nullable(), cldr: z.string().nullable() }),
   platform: z.string().min(1),
   browser: z.strictObject({ name: z.literal('chromium'), version: z.string().min(1) }),
-  /** axe-core só entra no M1; no M0 a versão é null. */
   axeCore: z.strictObject({ used: z.boolean(), version: z.string().min(1).nullable() }),
+  /** Tabela de critérios usada para os níveis WCAG. */
+  wcagTable: z.strictObject({ recommendation: z.string().min(1), sha256: z.string().min(1) }),
+  /** Política de autoplay de mídia do navegador usado. */
+  autoplayPolicy: z.string().min(1),
   userAgent: z.string().min(1).nullable(),
 });
 
 export const TargetSchema = z.strictObject({
   origin: z.url(),
   requestedUrls: z.array(z.url()).min(1),
+  discovery: DiscoverySchema,
 });
 
 const AuditRunObjectSchema = z.strictObject({
@@ -158,7 +194,7 @@ export const AuditRunSchema = AuditRunObjectSchema.superRefine((run, ctx) => {
 
   const checks = new Map(run.checks.map((c) => [c.id, c]));
   const pages = new Set(run.sampledPages.map((p) => p.pageId));
-  const states = new Set(run.executionPlan.states.map((s) => s.stateId));
+  const states = new Set<string>(run.executionPlan.states.map((s) => s.stateId));
   const viewports = new Set(run.executionPlan.viewports.map((v) => v.viewportId));
 
   // Unidades: unicidade de (checkId, pageId, stateId, viewportId) e de unitId.
@@ -182,7 +218,10 @@ export const AuditRunSchema = AuditRunObjectSchema.superRefine((run, ctx) => {
 
   // Resultados: exatamente um por unidade planejada, coerente com o tipo da regra.
   const answered = new Set<string>();
-  const occurrenceIds = new Map<string, string>();
+  const occurrences = new Map<
+    string,
+    { unitId: string; checkId: string; cause: string; selector: string | undefined }
+  >();
   run.results.forEach((r, i) => {
     const path = ['results', i];
     const unit = plan.get(r.unitId);
@@ -207,40 +246,72 @@ export const AuditRunSchema = AuditRunObjectSchema.superRefine((run, ctx) => {
     if (!unit.executed && r.status !== 'not-verified') {
       issue(path, `unidade não executada deve ser not-verified: ${r.unitId}`);
     }
+    if (r.kind === 'assertion' && meta?.kind === 'assertion') {
+      if ((r.completeness === 'not-executed') !== !unit.executed) {
+        issue(
+          path,
+          `completeness not-executed deve coincidir com unidade não executada: ${r.unitId}`,
+        );
+      }
+      if (
+        meta.automationLevel === 'human-review-required' &&
+        (r.status === 'passed' || r.status === 'failed')
+      ) {
+        issue(path, `regra human-review-required não pode ter status ${r.status}: ${r.unitId}`);
+      }
+      if (
+        meta.automationLevel === 'conclusive-capable' &&
+        r.status === 'needs-review' &&
+        r.completeness !== 'partial'
+      ) {
+        issue(path, `needs-review em regra conclusiva exige completeness partial: ${r.unitId}`);
+      }
+      if (meta.aggregator !== (r.subResults !== undefined) && unit.executed) {
+        issue(path, `subResults deve existir somente em regras agregadoras: ${r.unitId}`);
+      }
+    }
     r.occurrences.forEach((o, j) => {
       if (o.unitId !== r.unitId) {
         issue([...path, 'occurrences', j], 'ocorrência aponta para outra unidade');
       }
-      if (occurrenceIds.has(o.occurrenceId)) {
+      if (occurrences.has(o.occurrenceId)) {
         issue([...path, 'occurrences', j], `occurrenceId duplicado: ${o.occurrenceId}`);
       }
-      occurrenceIds.set(o.occurrenceId, r.unitId);
+      occurrences.set(o.occurrenceId, {
+        unitId: r.unitId,
+        checkId: r.checkId,
+        cause: o.cause,
+        selector: o.evidence.selector,
+      });
     });
   });
   for (const unitId of plan.keys()) {
     if (!answered.has(unitId)) issue(['results'], `unidade sem resultado: ${unitId}`);
   }
 
-  // Achados agrupados referenciam ocorrências existentes da mesma regra.
+  // Achados agrupados: mesma causa, elemento, página, estado e viewport; regras distintas.
   run.groupedFindings.forEach((g, i) => {
     const path = ['groupedFindings', i];
-    const meta = checks.get(g.checkId);
-    if (!meta) issue(path, `checkId inexistente: ${g.checkId}`);
-    else if (meta.kind !== g.kind) issue(path, 'kind do agrupamento difere da regra');
-    if (g.kind === 'informational' && g.status !== 'observed') {
-      issue(path, 'agrupamento informativo só pode ter status observed');
-    }
-    if (g.kind === 'assertion' && g.status === 'observed') {
-      issue(path, 'agrupamento avaliativo não pode ter status observed');
-    }
-    for (const id of g.occurrenceIds) {
-      const unitId = occurrenceIds.get(id);
-      if (!unitId) issue(path, `ocorrência inexistente: ${id}`);
-      else if (plan.get(unitId)?.checkId !== g.checkId) {
-        issue(path, `ocorrência de outra regra: ${id}`);
+    const checkIds = new Set<string>();
+    for (const m of g.members) {
+      checkIds.add(m.checkId);
+      const occ = occurrences.get(m.occurrenceId);
+      const unit = plan.get(m.unitId);
+      if (!occ || occ.unitId !== m.unitId || occ.checkId !== m.checkId) {
+        issue(path, `membro inexistente ou incoerente: ${m.occurrenceId}`);
+        continue;
       }
+      if (
+        !unit ||
+        unit.pageId !== g.pageId ||
+        unit.stateId !== g.stateId ||
+        unit.viewportId !== g.viewportId
+      ) {
+        issue(path, `membro de outra página, estado ou viewport: ${m.occurrenceId}`);
+      }
+      if (occ.selector !== g.selector) issue(path, `membro em outro elemento: ${m.occurrenceId}`);
     }
-    for (const id of g.unitIds) if (!plan.has(id)) issue(path, `unidade inexistente: ${id}`);
+    if (checkIds.size < 2) issue(path, 'agrupamento exige ocorrências de regras distintas');
   });
 
   // Indicadores devem ser exatamente os derivados dos resultados.

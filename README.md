@@ -4,9 +4,11 @@ Validador open source de acessibilidade para sites de qualquer tecnologia. Execu
 verificações determinísticas em navegador (Chromium, via Playwright) e registra
 evidências reproduzíveis em `findings.json`.
 
-> **Estado: marco M0.** Fundação, contratos e execução mínima. Há uma única regra,
-> `content-page-language` (WCAG 3.1.1). Não há descoberta de páginas, axe-core,
-> pontuação nem relatório HTML/PDF.
+> **Estado: M1, entrega 1.** Contrato `findings.json` 0.2.0, migração do 0.1.0,
+> axe-core 4.14.1 (`axe-wcag` e `axe-best-practice`) e a regra `content-page-language`
+> (WCAG 3.1.1), no estado `loaded`. Descoberta de páginas, estados interativos e as
+> demais regras aprovadas do M1 entram nas próximas entregas. Não há pontuação nem
+> relatório HTML/PDF.
 >
 > Esta é uma **auditoria automatizada parcial**. Nenhum resultado equivale a declarar
 > conformidade com a WCAG.
@@ -40,7 +42,8 @@ node packages/cli/dist/index.js auditar <url...> [--saida <pasta>]
 pnpm auditar <url...> [--saida <pasta>]
 ```
 
-- Audita **exatamente** as URLs informadas, uma ou mais. Não há descoberta de páginas.
+- Audita **exatamente** as URLs informadas, uma ou mais. A descoberta de páginas
+  (`--paginas`) ainda não está disponível nesta entrega.
 - Todas as URLs precisam ter a **mesma origem** (esquema, domínio e porta). Caso
   contrário a execução é recusada com mensagem explicando o motivo.
 - Somente `http` e `https` são aceitos. URLs com usuário/senha são recusadas.
@@ -53,6 +56,18 @@ pnpm auditar <url...> [--saida <pasta>]
 
 Códigos de saída: `0` auditoria concluída (mesmo com reprovações), `1` erro inesperado,
 `2` uso incorreto ou URLs recusadas.
+
+### Migrar um findings.json 0.1.0
+
+```sh
+pnpm migrar auditoria-antiga/findings.json [--saida novo.json]
+```
+
+Grava o arquivo convertido (padrão: `<entrada>.v0.2.0.json`) e um relatório de migração
+ao lado. O original nunca é alterado e uma saída existente não é sobrescrita. Se algum
+item não puder ser convertido com evidência (critério inexistente na WCAG 2.2, nível
+divergente da tabela oficial, completude não comprovável), nada é convertido e o
+relatório lista o motivo (código de saída `1`).
 
 ### Exemplo com o site de teste
 
@@ -89,36 +104,40 @@ catálogo de produção e imprime um resumo.
 
 ## Contrato do `findings.json`
 
-Versão `0.1.0` (`schemaVersion`). Validação completa em Zod
+Versão `0.2.0` (`schemaVersion`), definida no catálogo M1 v3. Validação completa em Zod
 (`packages/core/src/contracts`) e esquema estrutural em
-[`docs/findings.schema.json`](docs/findings.schema.json). As verificações cruzadas,
-como unicidade de unidades e coerência dos indicadores, existem apenas no Zod.
+[`docs/findings.schema.json`](docs/findings.schema.json). As verificações cruzadas
+existem apenas no Zod. O contrato 0.1.0 continua disponível, congelado, só para a
+migração (`packages/core/src/contracts/legacy/v0_1_0`).
 
-- **Regras** têm `kind`. `assertion` (avaliativa) tem `automationLevel`
-  (`conclusive-capable` | `human-review-required`). `informational` (descritiva) não
-  tem nível WCAG, severidade nem automação.
-- **Resultados** são discriminados por `kind`. `assertion` aceita `passed | failed |
-needs-review | not-verified | not-applicable`; `informational` aceita `observed |
-not-observed | not-verified`. Qualquer outra combinação é rejeitada.
-- **Unidade de execução** = `checkId + pageId + stateId + viewportId`, com
-  `unitId` estável (`checkId::pageId::stateId::viewportId`). Toda unidade planejada
-  tem exatamente um resultado. Unidades não executadas aparecem como `not-verified`,
-  com motivo.
-- **Ocorrência** é um elemento ou condição detectada numa unidade, com evidência.
-  **Achado agrupado** (`groupedFindings`) reúne ocorrências da mesma causa; o formato
-  está definido, mas a lista fica vazia no M0.
-- **Cobertura automatizável conclusiva** = (passed + failed) / (passed + failed +
-  needs-review + not-verified), contando só unidades aplicáveis de regras
-  `assertion` + `conclusive-capable`. Mede quantas unidades planejadas chegaram a uma
-  conclusão automatizada; não é nota de acessibilidade, nem cobertura da WCAG, nem
-  percentual de conformidade. Resultados informativos nunca entram nela. O
-  `findings.json` publica numerador, denominador e total de regras do catálogo
-  (`coverage.catalog`); no M0 há uma única regra, então 100% significa apenas que
-  essa regra concluiu em todas as unidades.
+- **Regras** têm `kind` e `normative` (`wcag` | `best-practice`). Os critérios WCAG
+  trazem o nível oficial (`{ criterion: "1.1.1", level: "A" }`), conferido contra a
+  tabela extraída do texto da WCAG 2.2 (86 critérios, com hash da fonte). `assertion`
+  tem `automationLevel`; `human-review-required` nunca produz `passed` nem `failed`.
+  `informational` é sempre `best-practice`, sem critério nem automação.
+- **Dois eixos por unidade avaliativa:** `status` (passed, failed, needs-review,
+  not-verified, not-applicable) e `completeness` (complete, partial, not-executed).
+  `passed` e `not-applicable` exigem `complete`; unidade não executada é
+  `not-verified` + `not-executed`. Informativas mantêm só observed, not-observed e
+  not-verified, sem completude.
+- **Unidade de execução** = `checkId + pageId + stateId + viewportId`, com `unitId`
+  estável. Toda unidade planejada tem exatamente um resultado.
+- **Unidades agregadoras** (axe) guardam `subResults`: o resultado original de cada regra
+  do axe, com nós de `violations` e de `incomplete` preservados (até 25 por regra e
+  unidade; o restante é contado). Evidências trazem `ruleRef` (motor, regra, versão).
+- **Ocorrência** tem `cause` (código estável da causa). **Achado agrupado** reúne só
+  ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento,
+  página, estado e viewport (ex.: `html-has-lang` do axe e `content-page-language`). Não
+  altera resultados nem cobertura.
+- **Cobertura automatizável conclusiva:** numerador = unidades `passed` ou `failed` com
+  `completeness: complete`; denominador = unidades elegíveis únicas (regras `assertion`,
+  `normative: wcag`, `conclusive-capable`), exceto `not-applicable`. Uma unidade do axe
+  com 64 regras pesa 1. Reprovação em unidade parcial fica fora do numerador e é contada
+  em `failedInPartialUnits`. Revisão humana, boa prática e informativas ficam em painéis
+  separados. Não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de
+  conformidade.
 - **`passed`** significa que a verificação automatizada descrita no método da regra
-  foi aprovada. Não significa atendimento integral do critério WCAG citado. Por
-  exemplo, `lang="en"` num site em português passa em `content-page-language`, mas a
-  correspondência entre idioma declarado e conteúdo é revisão manual.
+  foi aprovada. Não significa atendimento integral do critério WCAG citado.
 
 Falhas de execução (exceção na regra, tempo esgotado, resultado incompatível com o
 tipo, página que não carrega, navegador indisponível) viram `not-verified` com
@@ -156,11 +175,11 @@ Decisões de classificação, limitações conhecidas e riscos a decidir antes d
 
 ## Licença
 
-[MIT](LICENSE). Dependências diretas: Playwright (Apache-2.0), Zod (MIT). Dependências
-de desenvolvimento: TypeScript (Apache-2.0), Vitest, ESLint, typescript-eslint,
-Prettier, globals e @types/node (MIT).
+[MIT](LICENSE). Dependências diretas de produção: Playwright (Apache-2.0), Zod (MIT),
+axe-core e @axe-core/playwright (**MPL-2.0**, ver [`docs/licencas.md`](docs/licencas.md)).
+Dependências de desenvolvimento: TypeScript (Apache-2.0), Vitest, ESLint,
+typescript-eslint, Prettier, globals e @types/node (MIT).
 
-Conferido com `pnpm licenses list`. A árvore de produção tem só Apache-2.0 e MIT,
-compatíveis com MIT. A árvore de desenvolvimento, que não é distribuída, inclui
-também BSD-2/3, ISC, BlueOak-1.0.0 (minimatch) e MPL-2.0 (lightningcss, trazido pelo
-Vitest), usadas apenas como ferramentas.
+Conferido com `pnpm licenses list`. A árvore de desenvolvimento, que não é
+distribuída, inclui também BSD-2/3, ISC, BlueOak-1.0.0 (minimatch) e MPL-2.0
+(lightningcss, trazido pelo Vitest), usadas apenas como ferramentas.

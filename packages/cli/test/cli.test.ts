@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -36,9 +36,34 @@ describe('validador auditar', () => {
     expect(io.stderr).toEqual([]);
     expect(code).toBe(EXIT.ok);
     const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.schemaVersion).toBe('0.2.0');
     expect(run.sampledPages).toHaveLength(2);
-    expect(run.summary.assertion).toMatchObject({ passed: 2, failed: 2 });
-    expect(io.stdout.join('\n')).toContain('não declara conformidade com a WCAG');
+    expect(run.checks.map((c) => c.id)).toEqual([
+      'axe-wcag',
+      'axe-best-practice',
+      'content-page-language',
+    ]);
+    const status = (checkId: string, pageId: string) =>
+      run.results.filter((r) => r.checkId === checkId && r.pageId === pageId).map((r) => r.status);
+    expect(status('content-page-language', 'p1')).toEqual(['passed', 'passed']);
+    expect(status('content-page-language', 'p2')).toEqual(['failed', 'failed']);
+    expect(status('axe-wcag', 'p2')).toEqual(['failed', 'failed']);
+    const out = io.stdout.join('\n');
+    const c = run.coverage.conclusiveAutomatable;
+    expect(out).toContain(
+      `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades`,
+    );
+    expect(out).toContain(
+      'catálogo: 3 regras (2 WCAG conclusivas, 0 WCAG de revisão humana, 1 boa prática, 0 informativa)',
+    );
+    expect(out).toMatch(
+      /Não verificadas: \d+ · parciais: \d+ · reprovações em unidades parciais: \d+/,
+    );
+    expect(out).toContain('Pendências humanas (fora da cobertura)');
+    expect(out).toContain(
+      'não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de conformidade',
+    );
+    expect(out).toContain('não declara conformidade com a WCAG');
   });
 
   it('recusa URLs de origens diferentes com mensagem clara', async () => {
@@ -59,7 +84,7 @@ describe('validador auditar', () => {
     );
   });
 
-  it('--paginas não existe no M0', async () => {
+  it('--paginas ainda não existe nesta entrega do M1', async () => {
     const io = captureIo();
     expect(await runCli(['auditar', server.url, '--paginas', '3'], io)).toBe(EXIT.uso);
     expect(io.stderr[0]).toBe('Erro: opção não reconhecida: --paginas.');
@@ -76,5 +101,50 @@ describe('validador auditar', () => {
     const io = captureIo();
     expect(await runCli(['--ajuda'], io)).toBe(EXIT.ok);
     expect(io.stdout[0]).toContain('validador auditar <url...> [--saida <pasta>]');
+  });
+});
+
+describe('validador migrar', () => {
+  const legacy = new URL('../../core/test/data/findings-0.1.0.json', import.meta.url);
+
+  it('converte 0.1.0 → 0.2.0 sem alterar o original e grava relatório', async () => {
+    const source = join(dir, 'antigo.json');
+    await copyFile(legacy, source);
+    const before = await readFile(source, 'utf8');
+    const io = captureIo();
+    expect(await runCli(['migrar', source], io)).toBe(EXIT.ok);
+    expect(io.stderr).toEqual([]);
+    const migrated = parseFindingsJson(await readFile(join(dir, 'antigo.v0.2.0.json'), 'utf8'));
+    expect(migrated.schemaVersion).toBe('0.2.0');
+    const report = JSON.parse(
+      await readFile(join(dir, 'antigo.v0.2.0.relatorio-migracao.json'), 'utf8'),
+    ) as {
+      notConverted: string[];
+    };
+    expect(report.notConverted).toEqual([]);
+    expect(await readFile(source, 'utf8')).toBe(before);
+  });
+
+  it('bloqueia e explica quando há critério removido; não sobrescreve saída existente', async () => {
+    const source = join(dir, 'divergente.json');
+    const data = JSON.parse(await readFile(legacy, 'utf8')) as { checks: { wcag: string[] }[] };
+    data.checks[0]!.wcag = ['4.1.1'];
+    await writeFile(source, JSON.stringify(data));
+    const io = captureIo();
+    expect(await runCli(['migrar', source], io)).toBe(EXIT.erro);
+    expect(io.stderr[0]).toMatch(/^Migração bloqueada: nada foi convertido/);
+    expect(io.stderr).toContain(
+      '- regra content-page-language: critério 4.1.1 removido na WCAG 2.2',
+    );
+
+    const again = captureIo();
+    await writeFile(join(dir, 'existe.json'), '{}');
+    expect(
+      await runCli(
+        ['migrar', join(dir, 'antigo.json'), '--saida', join(dir, 'existe.json')],
+        again,
+      ),
+    ).toBe(EXIT.uso);
+    expect(again.stderr[0]).toMatch(/já existe/);
   });
 });

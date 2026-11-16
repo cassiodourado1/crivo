@@ -80,8 +80,12 @@ de a auditoria recusar a página.
    seguintes. Quando uma regra estoura o tempo limite, o motor registra `not-verified` e
    fecha a página, o que interrompe a promessa pendente. O custo é uma navegação extra
    por regra. Teste: `packages/core/test/engine.test.ts`, bloco "isolamento entre regras".
-   Limite restante: a página é nova, mas a rede do contexto é compartilhada; o cache
-   e os cookies do contexto podem persistir entre regras da mesma unidade.
+   Limite restante: a página é nova, mas a rede do contexto é compartilhada; o cache,
+   os cookies e o `localStorage` do contexto podem persistir entre regras da mesma
+   unidade. No M1 há um teste em que uma regra estoura o tempo e tentaria escrever no
+   `localStorage` depois: a escrita não acontece porque a página já foi fechada (bloco
+   "isolamento após tempo esgotado"). Regras que alteram a página podem pedir contexto
+   descartável próprio (`isolation: 'context'`).
 2. **Valores longos no atributo `lang`.** O analisador é um parser linear. Testes com
    entradas de 12 mil a 100 mil caracteres terminam em menos de 1 ms na máquina de
    desenvolvimento (o teste tolera até 250 ms). Nenhum problema de desempenho foi
@@ -94,3 +98,45 @@ de a auditoria recusar a página.
 4. **Pasta de saída reutilizada.** Gravar numa pasta que já tem `findings.json` o
    sobrescreve sem aviso. Qualquer mudança (recusar, versionar, pedir confirmação)
    deve ser proposta separadamente; não faz parte do aceite do M0.
+
+## 4. M1 — entrega 1 (contrato 0.2.0, migração, axe-core, estado `loaded`)
+
+Escopo desta entrega: contrato 0.2.0 do catálogo M1 v3, migração 0.1.0 → 0.2.0,
+`axe-wcag` e `axe-best-practice` e a regra `content-page-language`, somente no estado
+`loaded` e nas URLs informadas. Descoberta, estados `menu-open`/`modal-open` e as demais
+regras aprovadas entram nas próximas entregas.
+
+Decisões e limitações desta entrega:
+
+1. **Uma execução do axe por unidade.** As 64 regras WCAG A/AA e as 27 de boa prática
+   rodam numa só chamada, compartilhada pelas duas unidades (`memo`). A seleção é
+   calculada do pacote instalado e um teste a compara com a lista do anexo
+   (`catalogo-m1-axe-conjunto.md`): são idênticas.
+2. **Nós guardados.** Até 25 nós por regra e unidade viram ocorrência e ficam em
+   `subResults[].nodes`; os demais são contados em `nodesOmitted`. As contagens
+   originais (`counts.violations/incomplete/passes`) são sempre completas.
+3. **Agrupamento.** O seletor canônico do validador só é calculado para alvos simples
+   do axe no documento principal; alvos em frame ou shadow root não são agrupados ("na
+   dúvida, manter separados"). A tabela de causas equivalentes é explícita
+   (`packages/core/src/engine/grouping.ts`); nesta entrega só `html-has-lang` ↔
+   `content-page-language` tem as duas regras ativas.
+4. **Defeito encontrado e corrigido durante a validação:** uma regra do axe com nós em
+   `violations` e em `incomplete` deixava a unidade como `complete`. Pela seção 3.4 do
+   catálogo os inconclusivos não podem ser apagados; agora a unidade fica `partial`.
+5. **Migração.** Só a regra `content-page-language` 1.x tem completude comprovável pelo
+   contrato original; qualquer outra regra, critério removido (4.1.1) ou nível divergente
+   da tabela bloqueia a conversão inteira, com relatório.
+6. **Licença.** axe-core e @axe-core/playwright são MPL-2.0; obrigações em
+   [licencas.md](licencas.md).
+
+Constatações dos protótipos (para as próximas entregas, sem mudar o catálogo):
+
+- **Árvore de acessibilidade:** imagens com `alt=""` não aparecem na árvore do Chromium;
+  a detecção de decorativas precisa combinar o atributo do DOM com a ausência do nó.
+  `role="presentation"` com `tabindex` é exposta como imagem.
+- **Texto a 200%:** texto em `rem` dobra; texto em `px` e controles de formulário com a
+  fonte padrão do navegador não escalam (escala 1,0×). A medida registra a escala obtida.
+- **Mídia:** o Chromium do Playwright, sem flags, bloqueia autoplay com som sem gesto do
+  usuário (o `<audio autoplay>` fica pausado); só mídia muda toca. Sem ajuste, a
+  observação nunca vê áudio tocando sozinho. Proposta para a entrega de mídia: registrar
+  a tentativa bloqueada como indício (`needs-review`), sem mudar a política do navegador.

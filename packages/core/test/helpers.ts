@@ -3,8 +3,9 @@ import {
   computeSummary,
   makeUnitId,
   SCHEMA_VERSION,
-  STATES,
+  STATE_SPECS,
   VIEWPORTS,
+  WCAG22_SOURCE,
   type AssertionCheckMeta,
   type AuditRun,
   type CheckMeta,
@@ -21,12 +22,13 @@ export const assertionMeta: AssertionCheckMeta = {
   description: 'Usada apenas nos testes de contrato.',
   method: 'Fixo.',
   family: 'content',
-  wcag: ['3.1.1'],
+  normative: 'wcag',
+  wcag: [{ criterion: '3.1.1', level: 'A' }],
   nbr: [],
-  level: 'A',
   severity: 'serious',
   confidence: 'high',
   automationLevel: 'conclusive-capable',
+  aggregator: false,
   references: [{ title: 'WCAG', url: 'https://www.w3.org/TR/WCAG22/' }],
   applicability: 'Sempre.',
   version: '1.0.0',
@@ -34,14 +36,28 @@ export const assertionMeta: AssertionCheckMeta = {
   exceptions: [],
 };
 
+export const humanMeta: AssertionCheckMeta = {
+  ...assertionMeta,
+  id: 'teste-humana',
+  automationLevel: 'human-review-required',
+};
+
+export const bestPracticeMeta: AssertionCheckMeta = {
+  ...assertionMeta,
+  id: 'teste-boa-pratica',
+  normative: 'best-practice',
+  wcag: [],
+};
+
 export const informationalMeta: InformationalCheckMeta = {
   id: 'teste-informativa',
   kind: 'informational',
+  normative: 'best-practice',
+  wcag: [],
   title: 'Regra informativa de teste',
   description: 'Usada apenas nos testes de contrato.',
   method: 'Fixo.',
   family: 'brasil',
-  wcag: [],
   nbr: [],
   confidence: 'medium',
   references: [{ title: 'Referência', url: 'https://www.w3.org/WAI/' }],
@@ -53,17 +69,33 @@ export const informationalMeta: InformationalCheckMeta = {
 
 export const URL_BASE = 'https://exemplo.com.br/';
 
-export function evidence(viewportId = 'mobile'): Evidence {
+export function evidence(viewportId = 'mobile', selector?: string): Evidence {
   return {
     requestedUrl: URL_BASE,
     finalUrl: URL_BASE,
     viewportId,
     stateId: 'loaded',
     reproduction: 'Abrir a página.',
+    ...(selector ? { selector } : {}),
   };
 }
 
 type Kind = 'assertion' | 'informational';
+
+const DEFAULT_COMPLETENESS: Record<string, string> = {
+  passed: 'complete',
+  failed: 'complete',
+  'not-applicable': 'complete',
+  'needs-review': 'partial',
+  'not-verified': 'partial',
+};
+
+export interface ResultOptions {
+  completeness?: string;
+  occurrences?: number;
+  cause?: string;
+  selector?: string;
+}
 
 export function result(
   kind: Kind,
@@ -71,10 +103,11 @@ export function result(
   checkId: string,
   viewportId = 'mobile',
   pageId = 'p1',
+  options: ResultOptions = {},
 ): UnitResult {
   const unitId = makeUnitId(checkId, pageId, 'loaded', viewportId);
-  const withOccurrence = ['failed', 'needs-review', 'observed'].includes(status);
-  return {
+  const n = options.occurrences ?? (['failed', 'observed'].includes(status) ? 1 : 0);
+  const base = {
     kind,
     status,
     unitId,
@@ -84,17 +117,19 @@ export function result(
     viewportId,
     reason: 'Motivo de teste.',
     evidence: [],
-    occurrences: withOccurrence
-      ? [
-          {
-            occurrenceId: `${unitId}#1`,
-            unitId,
-            message: 'Ocorrência.',
-            evidence: evidence(viewportId),
-          },
-        ]
-      : [],
+    occurrences: Array.from({ length: n }, (_, i) => ({
+      occurrenceId: `${unitId}#${i + 1}`,
+      unitId,
+      cause: options.cause ?? 'teste',
+      message: 'Ocorrência.',
+      evidence: evidence(viewportId, options.selector),
+    })),
     durationMs: 1,
+  };
+  if (kind === 'informational') return base as UnitResult;
+  return {
+    ...base,
+    completeness: options.completeness ?? DEFAULT_COMPLETENESS[status],
   } as UnitResult;
 }
 
@@ -113,12 +148,25 @@ export function buildRun(
     executed: !notExecuted.has(r.unitId),
     ...(notExecuted.has(r.unitId) ? { notExecutedReason: 'Página não carregada.' } : {}),
   }));
+  const pageIds = [...new Set(results.map((r) => r.pageId))];
   const executed = units.filter((u) => u.executed).length;
   return {
     schemaVersion: SCHEMA_VERSION,
     runId: '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
     createdAt: '2026-11-16T12:00:00.000Z',
-    target: { origin: 'https://exemplo.com.br', requestedUrls: [URL_BASE] },
+    target: {
+      origin: 'https://exemplo.com.br',
+      requestedUrls: [URL_BASE],
+      discovery: {
+        mode: 'user-provided',
+        requestedPages: 1,
+        method: 'URLs informadas.',
+        sources: [],
+        candidates: 1,
+        omitted: [],
+        omittedTruncated: 0,
+      },
+    },
     environment: {
       tool: { name: 'validador-acessibilidade', version: '0.1.0' },
       node: 'v22.22.0',
@@ -126,11 +174,19 @@ export function buildRun(
       platform: 'darwin-arm64',
       browser: { name: 'chromium', version: '1.0' },
       axeCore: { used: false, version: null },
+      wcagTable: { recommendation: WCAG22_SOURCE.recommendation, sha256: WCAG22_SOURCE.sha256 },
+      autoplayPolicy: 'teste',
       userAgent: 'teste',
     },
-    sampledPages: [{ pageId: 'p1', requestedUrl: URL_BASE, selection: 'user-provided', loads: [] }],
+    sampledPages: (pageIds.length ? pageIds : ['p1']).map((pageId) => ({
+      pageId,
+      requestedUrl: URL_BASE,
+      selection: 'user-provided' as const,
+      loads: [],
+      states: [],
+    })),
     checks,
-    executionPlan: { states: [...STATES], viewports: [...VIEWPORTS], units },
+    executionPlan: { states: [STATE_SPECS.loaded], viewports: [...VIEWPORTS], units },
     results,
     groupedFindings: [],
     summary: computeSummary(results, executed, 0),

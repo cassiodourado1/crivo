@@ -4,15 +4,18 @@ import type { UnitResult } from './result.js';
 
 const count = z.number().int().nonnegative();
 
+const assertionCounts = z.strictObject({
+  passed: count,
+  failed: count,
+  'needs-review': count,
+  'not-verified': count,
+  'not-applicable': count,
+});
+
 export const SummarySchema = z.strictObject({
   units: z.strictObject({ planned: count, executed: count, notExecuted: count }),
-  assertion: z.strictObject({
-    passed: count,
-    failed: count,
-    'needs-review': count,
-    'not-verified': count,
-    'not-applicable': count,
-  }),
+  assertion: assertionCounts,
+  completeness: z.strictObject({ complete: count, partial: count, 'not-executed': count }),
   /** Contagens descritivas: nunca entram em cobertura, nota ou conformidade. */
   informational: z.strictObject({
     observed: count,
@@ -26,33 +29,46 @@ export type Summary = z.infer<typeof SummarySchema>;
 
 export const CoverageSchema = z.strictObject({
   /**
-   * (passed + failed) / (passed + failed + needs-review + not-verified), somente
-   * unidades aplicáveis de regras `assertion` com `automationLevel=conclusive-capable`.
-   * Não é nota nem percentual de conformidade WCAG.
+   * Cobertura automatizável conclusiva (catálogo M1 v3, seção 3.2). Unidades de
+   * regras `assertion`, `normative: wcag`, `conclusive-capable`. Cada unidade pesa 1.
+   * - numerador: `passed` ou `failed` com `completeness: complete`;
+   * - denominador: unidades elegíveis únicas, exceto `not-applicable`.
+   * Não é nota nem percentual de conformidade.
    */
   conclusiveAutomatable: z.strictObject({
-    passed: count,
-    failed: count,
-    needsReview: count,
-    notVerified: count,
     numerator: count,
     denominator: count,
     /** null quando o denominador é zero. */
     ratio: z.number().min(0).max(1).nullable(),
-  }),
-  /** Painel separado: nunca entra no denominador acima. */
-  humanReview: z.strictObject({
-    /** Unidades `needs-review` de qualquer regra avaliativa. */
+    passedComplete: count,
+    failedComplete: count,
+    /** Unidades elegíveis com completude parcial (inclui as reprovadas). */
+    partialUnits: count,
+    /** Reprovações em unidades parciais: aparecem como falha, fora do numerador. */
+    failedInPartialUnits: count,
     needsReviewUnits: count,
-    /** Unidades aplicáveis de regras `human-review-required`. */
-    humanReviewRequiredUnits: count,
+    notVerifiedUnits: count,
+    notApplicableExcluded: count,
   }),
-  /** Unidades `not-verified`, separadas por tipo para não misturar painéis. */
-  notVerifiedUnits: z.strictObject({ assertion: count, informational: count }),
+  /** Painel separado: regras `human-review-required` (nunca somado à cobertura). */
+  humanReview: z.strictObject({
+    applicableUnits: count,
+    needsReviewUnits: count,
+    notVerifiedUnits: count,
+  }),
+  /** Painel separado: regras `normative: best-practice` avaliativas (ex.: axe-best-practice). */
+  bestPractice: assertionCounts,
+  /** Painel separado: regras informativas. */
+  informational: z.strictObject({
+    observed: count,
+    'not-observed': count,
+    'not-verified': count,
+  }),
   catalog: z.strictObject({
     totalChecks: count,
-    assertionConclusiveCapable: count,
-    assertionHumanReviewRequired: count,
+    wcagConclusiveCapable: count,
+    wcagHumanReviewRequired: count,
+    bestPractice: count,
     informational: count,
   }),
 });
@@ -76,70 +92,113 @@ export function computeSummary(
       'not-verified': 0,
       'not-applicable': 0,
     },
+    completeness: { complete: 0, partial: 0, 'not-executed': 0 },
     informational: { observed: 0, 'not-observed': 0, 'not-verified': 0 },
     occurrences: 0,
     groupedFindings,
   };
   for (const r of results) {
-    if (r.kind === 'assertion') summary.assertion[r.status] += 1;
-    else summary.informational[r.status] += 1;
+    if (r.kind === 'assertion') {
+      summary.assertion[r.status] += 1;
+      summary.completeness[r.completeness] += 1;
+    } else {
+      summary.informational[r.status] += 1;
+    }
     summary.occurrences += r.occurrences.length;
   }
   return summary;
 }
 
 /**
- * Indicadores de cobertura. Ocorrências não são contadas: a unidade é a menor
- * parcela (checkId + pageId + stateId + viewportId). Resultados informativos são
- * ignorados por construção.
+ * Indicadores de cobertura. A unidade é a menor parcela (checkId + pageId +
+ * stateId + viewportId) e pesa 1: ocorrências e sub-regras do axe não contam.
+ * Resultados informativos e de boa prática ficam em painéis próprios.
  */
 export function computeCoverage(
   results: readonly UnitResult[],
   checks: readonly CheckMeta[],
 ): Coverage {
   const byId = new Map(checks.map((c) => [c.id, c]));
-  const conclusive = { passed: 0, failed: 0, needsReview: 0, notVerified: 0 };
-  let needsReviewUnits = 0;
-  let humanReviewRequiredUnits = 0;
-  const notVerifiedUnits = { assertion: 0, informational: 0 };
+  const c = {
+    passedComplete: 0,
+    failedComplete: 0,
+    partialUnits: 0,
+    failedInPartialUnits: 0,
+    needsReviewUnits: 0,
+    notVerifiedUnits: 0,
+    notApplicableExcluded: 0,
+  };
+  const eligible = new Set<string>();
+  const humanReview = { applicableUnits: 0, needsReviewUnits: 0, notVerifiedUnits: 0 };
+  const bestPractice = {
+    passed: 0,
+    failed: 0,
+    'needs-review': 0,
+    'not-verified': 0,
+    'not-applicable': 0,
+  };
+  const informational = { observed: 0, 'not-observed': 0, 'not-verified': 0 };
 
   for (const r of results) {
-    if (r.status === 'not-verified') notVerifiedUnits[r.kind] += 1;
-    if (r.kind !== 'assertion') continue;
-    const meta = byId.get(r.checkId);
-    if (meta?.kind !== 'assertion') continue;
-    if (r.status === 'needs-review') needsReviewUnits += 1;
-    if (r.status === 'not-applicable') continue;
-    if (meta.automationLevel === 'human-review-required') {
-      humanReviewRequiredUnits += 1;
+    if (r.kind === 'informational') {
+      informational[r.status] += 1;
       continue;
     }
-    if (r.status === 'passed') conclusive.passed += 1;
-    else if (r.status === 'failed') conclusive.failed += 1;
-    else if (r.status === 'needs-review') conclusive.needsReview += 1;
-    else conclusive.notVerified += 1;
+    const meta = byId.get(r.checkId);
+    if (meta?.kind !== 'assertion') continue;
+    if (meta.normative === 'best-practice') {
+      bestPractice[r.status] += 1;
+      continue;
+    }
+    if (meta.automationLevel === 'human-review-required') {
+      if (r.status !== 'not-applicable') humanReview.applicableUnits += 1;
+      if (r.status === 'needs-review') humanReview.needsReviewUnits += 1;
+      if (r.status === 'not-verified') humanReview.notVerifiedUnits += 1;
+      continue;
+    }
+    if (r.status === 'not-applicable') {
+      c.notApplicableExcluded += 1;
+      continue;
+    }
+    if (eligible.has(r.unitId)) continue; // cada unidade entra uma única vez
+    eligible.add(r.unitId);
+    if (r.completeness === 'partial') c.partialUnits += 1;
+    if (r.status === 'passed' && r.completeness === 'complete') c.passedComplete += 1;
+    if (r.status === 'failed' && r.completeness === 'complete') c.failedComplete += 1;
+    if (r.status === 'failed' && r.completeness === 'partial') c.failedInPartialUnits += 1;
+    if (r.status === 'needs-review') c.needsReviewUnits += 1;
+    if (r.status === 'not-verified') c.notVerifiedUnits += 1;
   }
 
-  const numerator = conclusive.passed + conclusive.failed;
-  const denominator = numerator + conclusive.needsReview + conclusive.notVerified;
+  const numerator = c.passedComplete + c.failedComplete;
+  const denominator = eligible.size;
   return {
     conclusiveAutomatable: {
-      ...conclusive,
       numerator,
       denominator,
       ratio: denominator === 0 ? null : numerator / denominator,
+      ...c,
     },
-    humanReview: { needsReviewUnits, humanReviewRequiredUnits },
-    notVerifiedUnits,
+    humanReview,
+    bestPractice,
+    informational,
     catalog: {
       totalChecks: checks.length,
-      assertionConclusiveCapable: checks.filter(
-        (c) => c.kind === 'assertion' && c.automationLevel === 'conclusive-capable',
+      wcagConclusiveCapable: checks.filter(
+        (m) =>
+          m.kind === 'assertion' &&
+          m.normative === 'wcag' &&
+          m.automationLevel === 'conclusive-capable',
       ).length,
-      assertionHumanReviewRequired: checks.filter(
-        (c) => c.kind === 'assertion' && c.automationLevel === 'human-review-required',
+      wcagHumanReviewRequired: checks.filter(
+        (m) =>
+          m.kind === 'assertion' &&
+          m.normative === 'wcag' &&
+          m.automationLevel === 'human-review-required',
       ).length,
-      informational: checks.filter((c) => c.kind === 'informational').length,
+      bestPractice: checks.filter((m) => m.kind === 'assertion' && m.normative === 'best-practice')
+        .length,
+      informational: checks.filter((m) => m.kind === 'informational').length,
     },
   };
 }

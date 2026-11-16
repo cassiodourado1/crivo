@@ -1,0 +1,1205 @@
+{
+  "schemaVersion": "0.1.0",
+  "runId": "e30922b1-1b23-48aa-a864-8543e68cc915",
+  "createdAt": "2026-11-16T21:20:59.496Z",
+  "target": {
+    "origin": "http://127.0.0.1:4173",
+    "requestedUrls": [
+      "http://127.0.0.1:4173/",
+      "http://127.0.0.1:4173/conteudo.html",
+      "http://127.0.0.1:4173/formulario.html",
+      "http://127.0.0.1:4173/modal.html",
+      "http://127.0.0.1:4173/idioma/lang-ingles.html",
+      "http://127.0.0.1:4173/idioma/lang-por-script.html",
+      "http://127.0.0.1:4173/idioma/sem-lang.html",
+      "http://127.0.0.1:4173/idioma/lang-vazio.html",
+      "http://127.0.0.1:4173/idioma/lang-invalido.html",
+      "http://127.0.0.1:4173/idioma/lang-espacos.html"
+    ]
+  },
+  "environment": {
+    "tool": {
+      "name": "validador-acessibilidade",
+      "version": "0.1.0"
+    },
+    "node": "v22.22.0",
+    "nodeIntl": {
+      "icu": "77.1",
+      "cldr": "47.0"
+    },
+    "platform": "darwin-arm64",
+    "browser": {
+      "name": "chromium",
+      "version": "159.0.8154.6"
+    },
+    "axeCore": {
+      "used": false,
+      "version": null
+    },
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36 ValidadorAcessibilidade/0.1.0"
+  },
+  "sampledPages": [
+    {
+      "pageId": "p1",
+      "requestedUrl": "http://127.0.0.1:4173/",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p2",
+      "requestedUrl": "http://127.0.0.1:4173/conteudo.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/conteudo.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/conteudo.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p3",
+      "requestedUrl": "http://127.0.0.1:4173/formulario.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/formulario.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/formulario.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p4",
+      "requestedUrl": "http://127.0.0.1:4173/modal.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/modal.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/modal.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p5",
+      "requestedUrl": "http://127.0.0.1:4173/idioma/lang-ingles.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-ingles.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-ingles.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p6",
+      "requestedUrl": "http://127.0.0.1:4173/idioma/lang-por-script.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-por-script.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-por-script.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p7",
+      "requestedUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p8",
+      "requestedUrl": "http://127.0.0.1:4173/idioma/lang-vazio.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-vazio.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-vazio.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p9",
+      "requestedUrl": "http://127.0.0.1:4173/idioma/lang-invalido.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-invalido.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-invalido.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    },
+    {
+      "pageId": "p10",
+      "requestedUrl": "http://127.0.0.1:4173/idioma/lang-espacos.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-espacos.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-espacos.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "content-page-language",
+      "title": "Idioma primário da página declarado",
+      "description": "Verifica se o elemento html declara, no atributo lang, uma etiqueta de idioma válida para que tecnologias assistivas e navegadores apliquem pronúncia, hifenização e tradução corretas.",
+      "method": "Após o evento load, lê no DOM o atributo lang do elemento html (inclusive valores definidos por JavaScript até esse momento) e analisa o valor em Node, com parser próprio da sintaxe da RFC 5646 e os dados CLDR do Node (Intl.DisplayNames). O registro IANA de subtags não é consultado; não há suporte completo a BCP 47.\n\n- **failed — comprovadamente inválido:** atributo ausente; valor vazio; espaços nas extremidades; sintaxe fora da RFC 5646 (seção 2.1); variante repetida ou singleton de extensão repetido (proibidos pela seção 2.2.9); \"und\".\n- **needs-review — validade indeterminada:** idioma, script ou região não reconhecidos pelo CLDR (inclusive ZZ e Zzzz, que significam \"desconhecido\"); presença de extlang, variante, extensão ou sufixo x-…, que o CLDR não permite verificar; etiqueta legada (\"grandfathered\").\n- **needs-review — válida, mas não identifica um único idioma:** só uso privado (x-…); mul, mis ou zxx.\n- **passed:** etiqueta bem-formada, sem repetições, em que idioma, script e região presentes foram todos reconhecidos pelo CLDR. Aprova somente esta verificação automatizada; não comprova que o idioma corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.\n- **not-verified:** falha de leitura ou de carregamento, atribuída pelo motor. A regra não produz not-applicable.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "high",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 3.1.1 Idioma da página (W3C)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html"
+        },
+        {
+          "title": "Técnica H57: Usar o atributo lang do elemento html (W3C)",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/html/H57"
+        },
+        {
+          "title": "RFC 5646 — Tags for Identifying Languages (BCP 47)",
+          "url": "https://www.rfc-editor.org/rfc/rfc5646"
+        },
+        {
+          "title": "HTML Living Standard — atributos lang e xml:lang",
+          "url": "https://html.spec.whatwg.org/multipage/dom.html#the-lang-and-xml:lang-attributes"
+        },
+        {
+          "title": "Registro IANA de subtags de idioma",
+          "url": "https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry"
+        }
+      ],
+      "applicability": "Toda página HTML carregada com sucesso (Content-Type text/html ou application/xhtml+xml), em todos os viewports e estados.",
+      "version": "1.1.0",
+      "manualReview": [
+        "Se o idioma declarado corresponde ao idioma real predominante do conteúdo (ex.: lang=\"en\" num site em português passa nesta regra, mas não atende ao critério).",
+        "Partes da página em outro idioma (critério 3.1.2 Idioma das partes), não avaliado aqui.",
+        "Etiquetas com subtag não reconhecida pelo CLDR ou não verificável (extlang, variante, extensão, uso privado): confirmar no registro IANA. O CLDR não coincide com o registro: por exemplo, reconhece a região \"UK\" (o código registrado é \"GB\"), de modo que pt-UK passa; e desconhece idiomas raros registrados, que viram needs-review.",
+        "Página sem lang que declara o idioma só por Content-Language ou meta http-equiv é reportada como failed; avaliar caso a caso se a tecnologia assistiva usada determina o idioma corretamente.",
+        "Documentos em iframes têm idioma próprio e não são avaliados por esta regra."
+      ],
+      "exceptions": [
+        "Nenhuma exceção normativa: o critério 3.1.1 se aplica a toda página web.",
+        "O cabeçalho HTTP Content-Language e meta http-equiv=\"content-language\" não são considerados. A especificação HTML os prevê como fallback (o meta é marcado como não conforme), mas a técnica suficiente documentada pelo W3C é o atributo lang (H57) e o suporte desses mecanismos em tecnologias assistivas não foi verificado neste projeto.",
+        "xml:lang é ignorado: em documentos text/html ele não define o idioma sem o atributo lang."
+      ],
+      "kind": "assertion",
+      "wcag": [
+        "3.1.1"
+      ],
+      "level": "A",
+      "severity": "serious",
+      "automationLevel": "conclusive-capable"
+    }
+  ],
+  "executionPlan": {
+    "states": [
+      {
+        "stateId": "loaded",
+        "description": "Página após o evento load, sem nenhuma interação."
+      }
+    ],
+    "viewports": [
+      {
+        "viewportId": "mobile",
+        "label": "Celular 390 × 844",
+        "width": 390,
+        "height": 844,
+        "isMobile": true,
+        "hasTouch": true,
+        "deviceScaleFactor": 1
+      },
+      {
+        "viewportId": "desktop",
+        "label": "Desktop 1366 × 768",
+        "width": 1366,
+        "height": 768,
+        "isMobile": false,
+        "hasTouch": false,
+        "deviceScaleFactor": 1
+      }
+    ],
+    "units": [
+      {
+        "unitId": "content-page-language::p1::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p1::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p2::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p2::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p3::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p3::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p4::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p4::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p5::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p5::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p6::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p6",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p6::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p6",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p7::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p7",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p7::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p7",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p8::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p8",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p8::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p8",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p9::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p9",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p9::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p9",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p10::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p10",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p10::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p10",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      }
+    ]
+  },
+  "results": [
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p1::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/",
+          "finalUrl": "http://127.0.0.1:4173/",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/ no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 50
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p1::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/",
+          "finalUrl": "http://127.0.0.1:4173/",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/ no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 24
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p2::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/conteudo.html",
+          "finalUrl": "http://127.0.0.1:4173/conteudo.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/conteudo.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 25
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p2::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/conteudo.html",
+          "finalUrl": "http://127.0.0.1:4173/conteudo.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/conteudo.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 23
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p3::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/formulario.html",
+          "finalUrl": "http://127.0.0.1:4173/formulario.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/formulario.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 27
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p3::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/formulario.html",
+          "finalUrl": "http://127.0.0.1:4173/formulario.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/formulario.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 25
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p4::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/modal.html",
+          "finalUrl": "http://127.0.0.1:4173/modal.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/modal.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 21
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p4::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/modal.html",
+          "finalUrl": "http://127.0.0.1:4173/modal.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/modal.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 22
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p5::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (inglês). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-ingles.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-ingles.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"en\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "en"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-ingles.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"en\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 30
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p5::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (inglês). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-ingles.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-ingles.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"en\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "en"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-ingles.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"en\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 24
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p6::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p6",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-por-script.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-por-script.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-por-script.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 21
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "unitId": "content-page-language::p6::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p6",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-por-script.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-por-script.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-por-script.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 23
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "unitId": "content-page-language::p7::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p7",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p7::loaded::mobile#1",
+          "unitId": "content-page-language::p7::loaded::mobile",
+          "message": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
+            "finalUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
+            "viewportId": "mobile",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html>",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": null
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+            "reproduction": "Abrir http://127.0.0.1:4173/idioma/sem-lang.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: ausente).",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 22
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "unitId": "content-page-language::p7::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p7",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p7::loaded::desktop#1",
+          "unitId": "content-page-language::p7::loaded::desktop",
+          "message": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
+            "finalUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
+            "viewportId": "desktop",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html>",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": null
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+            "reproduction": "Abrir http://127.0.0.1:4173/idioma/sem-lang.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: ausente).",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 21
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "unitId": "content-page-language::p8::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p8",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O atributo lang do elemento html está vazio, o que declara idioma desconhecido.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p8::loaded::mobile#1",
+          "unitId": "content-page-language::p8::loaded::mobile",
+          "message": "O atributo lang do elemento html está vazio, o que declara idioma desconhecido.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4173/idioma/lang-vazio.html",
+            "finalUrl": "http://127.0.0.1:4173/idioma/lang-vazio.html",
+            "viewportId": "mobile",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html lang=\"\">",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": ""
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+            "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-vazio.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"\").",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 22
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "unitId": "content-page-language::p8::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p8",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O atributo lang do elemento html está vazio, o que declara idioma desconhecido.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p8::loaded::desktop#1",
+          "unitId": "content-page-language::p8::loaded::desktop",
+          "message": "O atributo lang do elemento html está vazio, o que declara idioma desconhecido.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4173/idioma/lang-vazio.html",
+            "finalUrl": "http://127.0.0.1:4173/idioma/lang-vazio.html",
+            "viewportId": "desktop",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html lang=\"\">",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": ""
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+            "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-vazio.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"\").",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 23
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "unitId": "content-page-language::p9::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p9",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O valor do atributo lang não é uma etiqueta de idioma BCP 47 bem-formada (sintaxe da RFC 5646, seção 2.1).",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p9::loaded::mobile#1",
+          "unitId": "content-page-language::p9::loaded::mobile",
+          "message": "O valor do atributo lang não é uma etiqueta de idioma BCP 47 bem-formada (sintaxe da RFC 5646, seção 2.1).",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4173/idioma/lang-invalido.html",
+            "finalUrl": "http://127.0.0.1:4173/idioma/lang-invalido.html",
+            "viewportId": "mobile",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html lang=\"pt_BR\">",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": "pt_BR"
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+            "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-invalido.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt_BR\").",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 21
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "unitId": "content-page-language::p9::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p9",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O valor do atributo lang não é uma etiqueta de idioma BCP 47 bem-formada (sintaxe da RFC 5646, seção 2.1).",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p9::loaded::desktop#1",
+          "unitId": "content-page-language::p9::loaded::desktop",
+          "message": "O valor do atributo lang não é uma etiqueta de idioma BCP 47 bem-formada (sintaxe da RFC 5646, seção 2.1).",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4173/idioma/lang-invalido.html",
+            "finalUrl": "http://127.0.0.1:4173/idioma/lang-invalido.html",
+            "viewportId": "desktop",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html lang=\"pt_BR\">",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": "pt_BR"
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+            "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-invalido.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt_BR\").",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 22
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "unitId": "content-page-language::p10::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p10",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O valor do atributo lang tem espaços nas extremidades e, por isso, não é uma etiqueta BCP 47 válida, como exige a especificação HTML. No Chromium, um elemento com esse valor não corresponde ao seletor :lang() do idioma pretendido. Remova os espaços.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p10::loaded::mobile#1",
+          "unitId": "content-page-language::p10::loaded::mobile",
+          "message": "O valor do atributo lang tem espaços nas extremidades e, por isso, não é uma etiqueta BCP 47 válida, como exige a especificação HTML. No Chromium, um elemento com esse valor não corresponde ao seletor :lang() do idioma pretendido. Remova os espaços.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4173/idioma/lang-espacos.html",
+            "finalUrl": "http://127.0.0.1:4173/idioma/lang-espacos.html",
+            "viewportId": "mobile",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html lang=\" pt-BR \">",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": " pt-BR "
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+            "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-espacos.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \" pt-BR \").",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 23
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "unitId": "content-page-language::p10::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p10",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O valor do atributo lang tem espaços nas extremidades e, por isso, não é uma etiqueta BCP 47 válida, como exige a especificação HTML. No Chromium, um elemento com esse valor não corresponde ao seletor :lang() do idioma pretendido. Remova os espaços.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p10::loaded::desktop#1",
+          "unitId": "content-page-language::p10::loaded::desktop",
+          "message": "O valor do atributo lang tem espaços nas extremidades e, por isso, não é uma etiqueta BCP 47 válida, como exige a especificação HTML. No Chromium, um elemento com esse valor não corresponde ao seletor :lang() do idioma pretendido. Remova os espaços.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4173/idioma/lang-espacos.html",
+            "finalUrl": "http://127.0.0.1:4173/idioma/lang-espacos.html",
+            "viewportId": "desktop",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html lang=\" pt-BR \">",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": " pt-BR "
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.",
+            "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-espacos.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \" pt-BR \").",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 22
+    }
+  ],
+  "groupedFindings": [],
+  "summary": {
+    "units": {
+      "planned": 20,
+      "executed": 20,
+      "notExecuted": 0
+    },
+    "assertion": {
+      "passed": 12,
+      "failed": 8,
+      "needs-review": 0,
+      "not-verified": 0,
+      "not-applicable": 0
+    },
+    "informational": {
+      "observed": 0,
+      "not-observed": 0,
+      "not-verified": 0
+    },
+    "occurrences": 8,
+    "groupedFindings": 0
+  },
+  "coverage": {
+    "conclusiveAutomatable": {
+      "passed": 12,
+      "failed": 8,
+      "needsReview": 0,
+      "notVerified": 0,
+      "numerator": 20,
+      "denominator": 20,
+      "ratio": 1
+    },
+    "humanReview": {
+      "needsReviewUnits": 0,
+      "humanReviewRequiredUnits": 0
+    },
+    "notVerifiedUnits": {
+      "assertion": 0,
+      "informational": 0
+    },
+    "catalog": {
+      "totalChecks": 1,
+      "assertionConclusiveCapable": 1,
+      "assertionHumanReviewRequired": 0,
+      "informational": 0
+    }
+  },
+  "limitations": [
+    "Auditoria automatizada parcial: avalia somente as regras listadas em \"checks\". Não declara conformidade com a WCAG.",
+    "Um único estado por página (loaded: após o evento load, sem interação). Menus, modais e formulários não são acionados.",
+    "As páginas auditadas são exatamente as URLs informadas; não há descoberta de páginas.",
+    "axe-core não é executado nesta versão.",
+    "Páginas auditadas são apenas as URLs informadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.",
+    "Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas, o que pode alterar o comportamento de algumas páginas.",
+    "Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.",
+    "Se uma regra exceder o tempo limite, ela é marcada como not-verified, mas não é cancelada: pode continuar usando a mesma página até o contexto ser fechado.",
+    "Agrupamento de ocorrências em achados ainda não é feito: groupedFindings fica vazio."
+  ]
+}
