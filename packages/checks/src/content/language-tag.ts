@@ -1,3 +1,5 @@
+import { IANA_DEPRECATED_REGIONS, IANA_REGISTERED_REGIONS } from './iana-regions.js';
+
 /**
  * Análise de etiquetas de idioma (BCP 47 / RFC 5646), escrita a partir da
  * gramática da seção 2.1 e das condições de validade da seção 2.2.9 da RFC 5646.
@@ -6,12 +8,13 @@
  * - sintaxe completa da RFC 5646 (parser linear por subtags);
  * - condições de validade que não dependem do registro: variantes repetidas e
  *   singletons de extensão repetidos tornam a etiqueta inválida (2.2.9);
- * - reconhecimento de idioma, script e região pelos dados CLDR do Node
- *   (Intl.DisplayNames).
+ * - reconhecimento de idioma e script pelos dados CLDR do Node (Intl.DisplayNames);
+ * - validade da região pelo registro IANA de subtags (snapshot em
+ *   iana-regions.ts), fonte autoritativa para regiões.
  *
- * O que NÃO é verificado: o registro IANA de subtags não é consultado. O CLDR
- * não coincide com o registro (ex.: reconhece a região "UK", que não está
- * registrada; desconhece idiomas raros registrados). Por isso "não reconhecida"
+ * O que NÃO é verificado: o registro IANA não é consultado para idioma, script,
+ * extlang e variantes. Para esses, o CLDR não coincide com o registro (desconhece
+ * idiomas raros registrados). Por isso "não reconhecida"
  * vira revisão manual, e extlang, variantes, extensões e sufixos de uso privado
  * — que o CLDR não permite verificar — também. Não há suporte completo a BCP 47.
  */
@@ -151,6 +154,7 @@ export type LanguageTagVerdict =
   | 'duplicate-variant'
   | 'duplicate-extension'
   | 'undetermined'
+  | 'unregistered-region'
   // Validade não determinável com os dados disponíveis → needs-review
   | 'unrecognized-subtag'
   | 'unverifiable-subtag'
@@ -171,6 +175,7 @@ export const VERDICT_CATEGORY: Record<LanguageTagVerdict, LanguageTagCategory> =
   'duplicate-variant': 'invalid',
   'duplicate-extension': 'invalid',
   undetermined: 'invalid',
+  'unregistered-region': 'invalid',
   'unrecognized-subtag': 'indeterminate',
   'unverifiable-subtag': 'indeterminate',
   grandfathered: 'indeterminate',
@@ -252,12 +257,20 @@ export function analyzeLanguageTag(value: string | null): LanguageTagAnalysis {
       unrecognized.push(parsed.script);
     }
   }
+  const named = languageName ? { languageName } : {};
   if (parsed.region) {
-    if (UNKNOWN_REGION.has(parsed.region) || !cldrName(regionNames, parsed.region.toUpperCase())) {
+    const region = parsed.region.toUpperCase();
+    if (!IANA_REGISTERED_REGIONS.has(region)) {
+      return result('unregistered-region', { primary, ...named, subtags: [parsed.region] });
+    }
+    if (
+      IANA_DEPRECATED_REGIONS.has(region) ||
+      UNKNOWN_REGION.has(parsed.region) ||
+      !cldrName(regionNames, region)
+    ) {
       unrecognized.push(parsed.region);
     }
   }
-  const named = languageName ? { languageName } : {};
   if (unrecognized.length > 0) {
     return result('unrecognized-subtag', { primary, ...named, subtags: unrecognized });
   }

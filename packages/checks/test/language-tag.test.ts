@@ -118,9 +118,36 @@ describe('análise do atributo lang', () => {
     });
   });
 
-  it('limitação documentada: CLDR reconhece "UK", ausente do registro IANA', () => {
+  it('região não registrada no IANA é inválida, mesmo que o CLDR a reconheça', () => {
     // Registro IANA (File-Date 2026-09-17): GB registrado, UK ausente.
-    expect(analyzeLanguageTag('pt-UK').verdict).toBe('verified');
+    expect(analyzeLanguageTag('pt-UK')).toEqual({
+      verdict: 'unregistered-region',
+      category: 'invalid',
+      primary: 'pt',
+      languageName: 'português',
+      subtags: ['uk'],
+    });
+  });
+
+  it('região registrada e reconhecida pelo CLDR é verificada', () => {
+    expect(analyzeLanguageTag('pt-GB').verdict).toBe('verified');
+    expect(analyzeLanguageTag('es-419').verdict).toBe('verified');
+  });
+
+  it('região obsoleta no IANA é revisão manual, não aprovação', () => {
+    expect(analyzeLanguageTag('pt-YU')).toMatchObject({
+      verdict: 'unrecognized-subtag',
+      category: 'indeterminate',
+      subtags: ['yu'],
+    });
+  });
+
+  it('região ZZ (desconhecida) continua em revisão manual', () => {
+    expect(analyzeLanguageTag('pt-ZZ').verdict).toBe('unrecognized-subtag');
+  });
+
+  it('região inexistente no IANA é inválida mesmo com idioma desconhecido ao CLDR', () => {
+    expect(analyzeLanguageTag('xx-QQ').verdict).toBe('unregistered-region');
   });
 });
 
