@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+auditoria-*
+saida-auditoria
+docs/planejamento
+AGENTS.md
+PROMPT-M0.md
+docs/catalogo.md
+docs/findings.schema.json
+docs/exemplos

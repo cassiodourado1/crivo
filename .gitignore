@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+# saídas de auditoria geradas localmente
+auditoria-*/
+saida-auditoria/
+.DS_Store

@@ -1,0 +1,23 @@
+body {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  margin: 0 auto;
+  max-width: 48rem;
+  padding: 1rem;
+  color: #1a1a1a;
+  background: #fff;
+}
+a {
+  color: #0b5394;
+}
+:focus-visible {
+  outline: 3px solid #0b5394;
+  outline-offset: 2px;
+}
+label {
+  display: block;
+  margin-top: 1rem;
+}
+dialog {
+  max-width: 30rem;
+}

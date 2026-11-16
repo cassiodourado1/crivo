@@ -1,0 +1,221 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
+import {
+  parseAuditRun,
+  parseFindingsJson,
+  runAudit,
+  writeAuditOutput,
+  type AssertionCheck,
+  type AuditRun,
+  type CheckDefinition,
+  type InformationalCheck,
+} from '@validador/core';
+import { assertionMeta, informationalMeta } from './helpers.js';
+
+/* Regras registradas apenas neste teste; não fazem parte do catálogo de produção. */
+
+const viewportCheck: AssertionCheck = {
+  meta: { ...assertionMeta, id: 'teste-viewport' },
+  async run(ctx) {
+    const width = await ctx.page.evaluate(() => window.innerWidth);
+    return {
+      status: 'passed',
+      reason: 'Largura medida.',
+      evidence: [
+        {
+          measurement: { name: 'innerWidth', value: width, unit: 'px' },
+          reproductionStep: 'Ler window.innerWidth.',
+        },
+      ],
+    };
+  },
+};
+
+const throwingCheck: AssertionCheck = {
+  meta: { ...assertionMeta, id: 'teste-lanca-excecao' },
+  run() {
+    return Promise.reject(new Error('falha proposital da regra de teste'));
+  },
+};
+
+const slowCheck: AssertionCheck = {
+  meta: { ...assertionMeta, id: 'teste-lenta' },
+  run: () => new Promise(() => undefined),
+};
+
+const wrongStatusCheck: AssertionCheck = {
+  meta: { ...assertionMeta, id: 'teste-status-errado' },
+  // Uma regra avaliativa devolvendo status informativo deve ser barrada pelo motor.
+  run: () =>
+    Promise.resolve({ status: 'observed', reason: 'x' } as unknown as Awaited<
+      ReturnType<AssertionCheck['run']>
+    >),
+};
+
+const informationalCheck: InformationalCheck = {
+  meta: informationalMeta,
+  async run(ctx) {
+    const count = await ctx.page.locator('main').count();
+    return count > 0
+      ? {
+          status: 'observed',
+          reason: 'Elemento main presente.',
+          occurrences: [
+            {
+              message: 'main encontrado.',
+              evidence: { selector: 'main', reproductionStep: 'Buscar main.' },
+            },
+          ],
+        }
+      : { status: 'not-observed', reason: 'Sem main.' };
+  },
+};
+
+const statusOf = (run: AuditRun, checkId: string, pageId = 'p1', viewportId = 'mobile') =>
+  run.results.find(
+    (r) => r.checkId === checkId && r.pageId === pageId && r.viewportId === viewportId,
+  );
+
+let server: FixtureServer;
+let run: AuditRun;
+const checks: CheckDefinition[] = [
+  viewportCheck,
+  throwingCheck,
+  slowCheck,
+  wrongStatusCheck,
+  informationalCheck,
+];
+
+beforeAll(async () => {
+  server = await startFixtureServer();
+  run = await runAudit({
+    urls: [server.url, `${server.url}nao-existe.html`],
+    checks,
+    limits: { checkTimeoutMs: 500 },
+  });
+});
+
+afterAll(async () => {
+  await server.close();
+});
+
+describe('motor de execução com Chromium', () => {
+  it('produz execução válida pelo contrato', () => {
+    expect(() => parseAuditRun(run)).not.toThrow();
+    expect(run.environment.browser.version).toMatch(/^\d+\./);
+    expect(run.environment.userAgent).toContain('ValidadorAcessibilidade/0.1.0');
+  });
+
+  it('planeja página × viewport × estado × regra, com estado único "loaded"', () => {
+    expect(run.executionPlan.states.map((s) => s.stateId)).toEqual(['loaded']);
+    expect(run.executionPlan.units).toHaveLength(2 * 2 * 1 * checks.length);
+    expect(run.results).toHaveLength(run.executionPlan.units.length);
+  });
+
+  it('usa viewports 390×844 (celular) e 1366×768 (desktop)', () => {
+    const width = (viewportId: string) =>
+      statusOf(run, 'teste-viewport', 'p1', viewportId)?.evidence[0]?.measurement?.value;
+    expect(width('mobile')).toBe(390);
+    expect(width('desktop')).toBe(1366);
+  });
+
+  it('regra que lança exceção vira not-verified sem derrubar as demais', () => {
+    for (const viewportId of ['mobile', 'desktop']) {
+      const r = statusOf(run, 'teste-lanca-excecao', 'p1', viewportId);
+      expect(r?.status).toBe('not-verified');
+      expect(r?.reason).toBe('Erro ao executar a regra: falha proposital da regra de teste');
+      expect(statusOf(run, 'teste-viewport', 'p1', viewportId)?.status).toBe('passed');
+    }
+    const unit = run.executionPlan.units.find(
+      (u) => u.checkId === 'teste-lanca-excecao' && u.pageId === 'p1',
+    );
+    expect(unit?.executed).toBe(true);
+  });
+
+  it('regra que excede o tempo limite vira not-verified', () => {
+    const r = statusOf(run, 'teste-lenta');
+    expect(r?.status).toBe('not-verified');
+    expect(r?.reason).toMatch(/^Tempo esgotado: a regra excedeu o tempo limite de 500 ms/);
+  });
+
+  it('status incompatível com o tipo da regra vira not-verified', () => {
+    const r = statusOf(run, 'teste-status-errado');
+    expect(r?.kind).toBe('assertion');
+    expect(r?.status).toBe('not-verified');
+    expect(r?.reason).toMatch(/resultado inválido para o tipo assertion/);
+  });
+
+  it('página não carregada gera unidades planejadas, não executadas, com motivo', () => {
+    const units = run.executionPlan.units.filter((u) => u.pageId === 'p2');
+    expect(units).toHaveLength(2 * checks.length);
+    for (const u of units) {
+      expect(u.executed).toBe(false);
+      expect(u.notExecutedReason).toBe('Página não carregada: a página respondeu com HTTP 404');
+      expect(run.results.find((r) => r.unitId === u.unitId)?.status).toBe('not-verified');
+    }
+    expect(run.sampledPages[1]?.loads.map((l) => l.httpStatus)).toEqual([404, 404]);
+  });
+
+  it('informativas ficam fora da cobertura e as não executadas entram no denominador', () => {
+    expect(statusOf(run, informationalMeta.id)?.status).toBe('observed');
+    // Avaliativas conclusive-capable: 4 regras × 2 viewports × 2 páginas = 16 unidades.
+    // Só teste-viewport em p1 (2 unidades) conclui; as outras 14 são not-verified.
+    expect(run.coverage.conclusiveAutomatable).toMatchObject({
+      numerator: 2,
+      denominator: 16,
+      notVerified: 14,
+    });
+    expect(run.summary.informational).toEqual({
+      observed: 2,
+      'not-observed': 0,
+      'not-verified': 2,
+    });
+  });
+
+  it('grava findings.json válido na pasta de saída', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'validador-'));
+    try {
+      const file = await writeAuditOutput(run, join(dir, 'saida'));
+      expect(file).toBe(join(dir, 'saida', 'findings.json'));
+      expect(parseFindingsJson(await readFile(file, 'utf8'))).toEqual(run);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('falhas de infraestrutura', () => {
+  it('navegador que não inicia: todas as unidades not-verified, execução válida', async () => {
+    const r = await runAudit({
+      urls: ['http://127.0.0.1:9/'],
+      checks: [viewportCheck],
+      launchBrowser: () => Promise.reject(new Error('sem navegador')),
+    });
+    expect(r.results.every((u) => u.status === 'not-verified')).toBe(true);
+    expect(r.executionPlan.units.every((u) => !u.executed)).toBe(true);
+    expect(r.limitations.at(-1)).toBe('O navegador não pôde ser iniciado: sem navegador');
+    expect(r.environment.browser.version).toBe('indisponível');
+  });
+
+  it('servidor inacessível: not-verified com erro de navegação', async () => {
+    const closed = await startFixtureServer();
+    const url = closed.url;
+    await closed.close();
+    const r = await runAudit({
+      urls: [url],
+      checks: [viewportCheck],
+      limits: { navigationTimeoutMs: 5_000 },
+    });
+    expect(r.results.every((u) => u.status === 'not-verified')).toBe(true);
+    expect(r.results[0]?.reason).toMatch(/^Página não carregada: erro de navegação/);
+  });
+
+  it('recusa regra registrada duas vezes', async () => {
+    await expect(
+      runAudit({ urls: ['https://exemplo.com.br/'], checks: [viewportCheck, viewportCheck] }),
+    ).rejects.toThrow('Regra registrada mais de uma vez: teste-viewport');
+  });
+});

@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "paths": {
+      "@validador/core": ["./packages/core/src/index.ts"],
+      "@validador/checks": ["./packages/checks/src/index.ts"],
+      "@validador/fixture-site": ["./fixtures/site/src/index.ts"]
+    }
+  },
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "fixtures/site/src",
+    "fixtures/site/test",
+    "vitest.config.ts"
+  ]
+}
