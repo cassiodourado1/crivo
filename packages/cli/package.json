@@ -1,0 +1,32 @@
+{
+  "name": "@validador/cli",
+  "version": "0.1.0",
+  "description": "Interface de linha de comando do Validador de Acessibilidade.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0 <23"
+  },
+  "main": "./dist/cli.js",
+  "types": "./dist/cli.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/cli.d.ts",
+      "default": "./dist/cli.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "bin": {
+    "validador": "./dist/index.js"
+  },
+  "dependencies": {
+    "@validador/checks": "workspace:*",
+    "@validador/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@validador/fixture-site": "workspace:*"
+  }
+}

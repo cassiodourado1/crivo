@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Início — Site de teste</title>
+    <link rel="stylesheet" href="estilo.css" />
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Principal">
+        <ul>
+          <li><a href="/">Início</a></li>
+          <li><a href="/conteudo.html">Conteúdo</a></li>
+          <li><a href="/formulario.html">Formulário</a></li>
+          <li><a href="/modal.html">Modal</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Site de teste do validador</h1>
+      <p>Páginas controladas com casos bons e ruins para os testes automatizados.</p>
+      <h2>Casos de idioma da página</h2>
+      <ul>
+        <li><a href="/idioma/sem-lang.html">Sem atributo lang</a> (reprovado)</li>
+        <li><a href="/idioma/lang-vazio.html">lang vazio</a> (reprovado)</li>
+        <li><a href="/idioma/lang-invalido.html">lang com sintaxe inválida</a> (reprovado)</li>
+        <li>
+          <a href="/idioma/lang-nao-reconhecido.html">lang bem-formado e não reconhecido</a>
+          (revisão)
+        </li>
+        <li><a href="/idioma/lang-ingles.html">lang válido em inglês</a> (aprovado)</li>
+        <li><a href="/idioma/lang-por-script.html">lang definido por JavaScript</a> (aprovado)</li>
+      </ul>
+    </main>
+  </body>
+</html>

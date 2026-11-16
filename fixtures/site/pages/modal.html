@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Modal — Site de teste</title>
+    <link rel="stylesheet" href="estilo.css" />
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Principal">
+        <ul>
+          <li><a href="/">Início</a></li>
+          <li><a href="/conteudo.html">Conteúdo</a></li>
+          <li><a href="/formulario.html">Formulário</a></li>
+          <li><a href="/modal.html">Modal</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Página com modal</h1>
+      <button type="button" id="abrir-modal">Abrir aviso</button>
+      <dialog id="aviso" aria-labelledby="aviso-titulo">
+        <h2 id="aviso-titulo">Aviso</h2>
+        <p>Conteúdo do modal de exemplo.</p>
+        <button type="button" id="fechar-modal">Fechar</button>
+      </dialog>
+    </main>
+    <script src="/modal.js"></script>
+  </body>
+</html>
