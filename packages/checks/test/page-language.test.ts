@@ -18,6 +18,7 @@ const CASES = [
   ['idioma/lang-variante-repetida.html', 'failed'],
   ['idioma/lang-extensao-repetida.html', 'failed'],
   ['idioma/lang-nao-reconhecido.html', 'needs-review'],
+  ['idioma/lang-regiao-nao-registrada.html', 'failed'],
   ['idioma/lang-variante.html', 'needs-review'],
 ] as const;
 
@@ -116,11 +117,11 @@ describe('content-page-language no site fixture', () => {
   it('cobertura conta unidades, não ocorrências; needs-review entra no denominador', () => {
     expect(run.coverage.conclusiveAutomatable).toMatchObject({
       passed: 12,
-      failed: 12,
+      failed: 14,
       needsReview: 4,
       notVerified: 0,
-      numerator: 24,
-      denominator: 28,
+      numerator: 26,
+      denominator: 30,
     });
   });
 });
