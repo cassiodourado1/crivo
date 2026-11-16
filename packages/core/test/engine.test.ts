@@ -81,12 +81,33 @@ const statusOf = (run: AuditRun, checkId: string, pageId = 'p1', viewportId = 'm
 
 let server: FixtureServer;
 let run: AuditRun;
+/** Informativa que procura algo ausente da home do fixture: exercita not-observed. */
+const absentCheck: InformationalCheck = {
+  meta: { ...informationalMeta, id: 'teste-informativa-ausente' },
+  async run(ctx) {
+    const count = await ctx.page.locator('video').count();
+    return count === 0
+      ? { status: 'not-observed', reason: 'Nenhum elemento video na página.' }
+      : {
+          status: 'observed',
+          reason: 'Há elemento video.',
+          occurrences: [
+            {
+              message: 'video encontrado.',
+              evidence: { selector: 'video', reproductionStep: 'Buscar video.' },
+            },
+          ],
+        };
+  },
+};
+
 const checks: CheckDefinition[] = [
   viewportCheck,
   throwingCheck,
   slowCheck,
   wrongStatusCheck,
   informationalCheck,
+  absentCheck,
 ];
 
 beforeAll(async () => {
@@ -170,9 +191,15 @@ describe('motor de execução com Chromium', () => {
     });
     expect(run.summary.informational).toEqual({
       observed: 2,
-      'not-observed': 0,
-      'not-verified': 2,
+      'not-observed': 2,
+      'not-verified': 4,
     });
+  });
+
+  it('not-observed ponta a ponta: sem ocorrências e fora da cobertura', () => {
+    const r = statusOf(run, 'teste-informativa-ausente');
+    expect(r).toMatchObject({ kind: 'informational', status: 'not-observed', occurrences: [] });
+    expect(run.coverage.notVerifiedUnits).toEqual({ assertion: 14, informational: 4 });
   });
 
   it('grava findings.json válido na pasta de saída', async () => {

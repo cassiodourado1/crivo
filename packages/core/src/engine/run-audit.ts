@@ -83,8 +83,10 @@ const BASE_LIMITATIONS = [
   'Um único estado por página (loaded: após o evento load, sem interação). Menus, modais e formulários não são acionados.',
   'As páginas auditadas são exatamente as URLs informadas; não há descoberta de páginas.',
   'axe-core não é executado nesta versão.',
-  'Requisições com método diferente de GET/HEAD e navegações do quadro principal para outra origem são bloqueadas, o que pode alterar o comportamento de algumas páginas.',
-  'Redirecionamentos HTTP para outra origem são detectados após a resposta: a página de destino chega a ser solicitada, mas nenhuma regra é executada nela.',
+  'Páginas auditadas são apenas as URLs informadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.',
+  'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas, o que pode alterar o comportamento de algumas páginas.',
+  'Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.',
+  'Se uma regra exceder o tempo limite, ela é marcada como not-verified, mas não é cancelada: pode continuar usando a mesma página até o contexto ser fechado.',
   'Agrupamento de ocorrências em achados ainda não é feito: groupedFindings fica vazio.',
 ];
 

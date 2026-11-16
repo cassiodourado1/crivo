@@ -85,6 +85,8 @@ export function renderCatalogMarkdown(checks: readonly CheckMeta[]): string {
     'Resultados de regras informativas são descritivos: `observed` não é aprovação e',
     '`not-observed` não é violação. Eles não entram em cobertura nem em nota.',
     'Nenhum resultado automático equivale a declarar conformidade com a WCAG.',
+    'Em regras avaliativas, `passed` significa que a verificação automatizada descrita',
+    'no método foi aprovada; não significa atendimento integral do critério WCAG citado.',
     '',
     '| ID | Título | Tipo | Automação | WCAG | Nível | Versão |',
     '|---|---|---|---|---|---|---|',

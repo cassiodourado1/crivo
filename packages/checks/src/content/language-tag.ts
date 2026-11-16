@@ -1,30 +1,20 @@
 /**
  * Análise de etiquetas de idioma (BCP 47 / RFC 5646), escrita a partir da
- * gramática ABNF da seção 2.1 da RFC 5646.
+ * gramática da seção 2.1 e das condições de validade da seção 2.2.9 da RFC 5646.
  *
- * Distingue três níveis:
- * 1. bem-formada: segue a sintaxe da RFC 5646 (verificação completa aqui);
- * 2. subtag primária reconhecida: o idioma consta nos dados CLDR/ICU do Node
- *    (Intl.DisplayNames). Os dados CLDR não cobrem todo o registro IANA, então
- *    "não reconhecida" não prova invalidade — vira revisão manual;
- * 3. valor especial: códigos registrados que não identificam um idioma único.
+ * O que é verificado:
+ * - sintaxe completa da RFC 5646 (parser linear por subtags);
+ * - condições de validade que não dependem do registro: variantes repetidas e
+ *   singletons de extensão repetidos tornam a etiqueta inválida (2.2.9);
+ * - reconhecimento de idioma, script e região pelos dados CLDR do Node
+ *   (Intl.DisplayNames).
+ *
+ * O que NÃO é verificado: o registro IANA de subtags não é consultado. O CLDR
+ * não coincide com o registro (ex.: reconhece a região "UK", que não está
+ * registrada; desconhece idiomas raros registrados). Por isso "não reconhecida"
+ * vira revisão manual, e extlang, variantes, extensões e sufixos de uso privado
+ * — que o CLDR não permite verificar — também. Não há suporte completo a BCP 47.
  */
-
-const ALPHANUM = '[a-z0-9]';
-const EXTLANG = '[a-z]{3}(?:-[a-z]{3}){0,2}';
-const LANGUAGE = `(?:[a-z]{2,3}(?:-${EXTLANG})?|[a-z]{4}|[a-z]{5,8})`;
-const SCRIPT = '[a-z]{4}';
-const REGION = '(?:[a-z]{2}|[0-9]{3})';
-const VARIANT = `(?:${ALPHANUM}{5,8}|[0-9]${ALPHANUM}{3})`;
-const SINGLETON = '[0-9a-wy-z]';
-const EXTENSION = `${SINGLETON}(?:-${ALPHANUM}{2,8})+`;
-const PRIVATE_USE = `x(?:-${ALPHANUM}{1,8})+`;
-
-const LANGTAG = new RegExp(
-  `^(${LANGUAGE})(?:-${SCRIPT})?(?:-${REGION})?(?:-${VARIANT})*(?:-${EXTENSION})*(?:-${PRIVATE_USE})?$`,
-  'i',
-);
-const PRIVATE_USE_TAG = new RegExp(`^${PRIVATE_USE}$`, 'i');
 
 /** Etiquetas "grandfathered" listadas na RFC 5646 (irregulares e regulares). */
 const GRANDFATHERED = new Set(
@@ -58,65 +48,228 @@ const GRANDFATHERED = new Set(
   ].map((t) => t.toLowerCase()),
 );
 
-/**
- * Códigos ISO 639 registrados que não identificam um idioma específico.
- * `und` (indeterminado) declara explicitamente que o idioma não é conhecido.
- */
+/** `und` (indeterminado) declara explicitamente que o idioma não é conhecido. */
 const UNDETERMINED = 'und';
+/** Códigos registrados que não identificam um único idioma. */
 const NON_SPECIFIC = new Set(['mul', 'mis', 'zxx']);
+/**
+ * Códigos que o CLDR nomeia, mas que significam "desconhecido": não podem
+ * contar como reconhecimento.
+ */
+const UNKNOWN_SCRIPT = new Set(['zzzz']);
+const UNKNOWN_REGION = new Set(['zz']);
+
+const ALPHA = /^[a-z]+$/;
+const DIGIT = /^[0-9]+$/;
+const ALPHANUM = /^[a-z0-9]+$/;
+
+export interface ParsedLanguageTag {
+  kind: 'langtag' | 'privateuse' | 'grandfathered';
+  language?: string;
+  extlang: string[];
+  script?: string;
+  region?: string;
+  variants: string[];
+  /** Singletons de extensão, na ordem em que aparecem. */
+  extensions: string[];
+  /** Há seção de uso privado (x-…) ao final. */
+  privateUse: boolean;
+}
+
+const isAlpha = (s: string, min: number, max: number) =>
+  s.length >= min && s.length <= max && ALPHA.test(s);
+const isAlnum = (s: string, min: number, max: number) =>
+  s.length >= min && s.length <= max && ALPHANUM.test(s);
+const isVariant = (s: string) =>
+  isAlnum(s, 5, 8) || (s.length === 4 && DIGIT.test(s[0] ?? '') && ALPHANUM.test(s));
+const isRegion = (s: string) => isAlpha(s, 2, 2) || (s.length === 3 && DIGIT.test(s));
+
+/**
+ * Faz o parse sintático (RFC 5646, seção 2.1). Devolve null se a etiqueta não
+ * for bem-formada. Tempo linear no tamanho da entrada.
+ */
+export function parseLanguageTag(tag: string): ParsedLanguageTag | null {
+  const lower = tag.toLowerCase();
+  const empty = { extlang: [], variants: [], extensions: [], privateUse: false };
+  if (GRANDFATHERED.has(lower)) return { kind: 'grandfathered', ...empty };
+
+  const parts = lower.split('-');
+  if (parts.some((p) => !isAlnum(p, 1, 8))) return null;
+
+  let i = 0;
+  const next = () => parts[i];
+
+  if (next() === 'x') {
+    return parts.length > 1 ? { kind: 'privateuse', ...empty, privateUse: true } : null;
+  }
+
+  const language = parts[i++] ?? '';
+  if (!isAlpha(language, 2, 8)) return null;
+  const parsed: ParsedLanguageTag = { kind: 'langtag', language, ...empty, extlang: [] };
+
+  if (language.length <= 3) {
+    while (parsed.extlang.length < 3 && isAlpha(next() ?? '', 3, 3)) {
+      parsed.extlang.push(parts[i++] as string);
+    }
+  }
+  if (isAlpha(next() ?? '', 4, 4)) parsed.script = parts[i++] as string;
+  if (isRegion(next() ?? '')) parsed.region = parts[i++] as string;
+  while (i < parts.length && isVariant(next() as string))
+    parsed.variants.push(parts[i++] as string);
+
+  while (i < parts.length && (next() as string).length === 1 && next() !== 'x') {
+    const singleton = parts[i++] as string;
+    let count = 0;
+    while (i < parts.length && isAlnum(next() as string, 2, 8)) {
+      i++;
+      count++;
+    }
+    if (count === 0) return null;
+    parsed.extensions.push(singleton);
+  }
+
+  if (next() === 'x') {
+    i++;
+    if (i >= parts.length) return null;
+    i = parts.length; // subtags de uso privado: 1 a 8 alfanuméricos, já validados acima
+    parsed.privateUse = true;
+  }
+
+  return i === parts.length ? parsed : null;
+}
+
+export function isWellFormedLanguageTag(tag: string): boolean {
+  return parseLanguageTag(tag) !== null;
+}
 
 export type LanguageTagVerdict =
+  // Comprovadamente inválido → failed
   | 'missing'
   | 'empty'
-  | 'malformed'
-  | 'undetermined'
   | 'surrounding-whitespace'
+  | 'malformed'
+  | 'duplicate-variant'
+  | 'duplicate-extension'
+  | 'undetermined'
+  // Validade não determinável com os dados disponíveis → needs-review
+  | 'unrecognized-subtag'
+  | 'unverifiable-subtag'
   | 'grandfathered'
+  // Etiqueta válida que não identifica um único idioma → needs-review
   | 'private-use'
   | 'non-specific'
-  | 'unrecognized-primary'
-  | 'valid';
+  // Todas as subtags presentes reconhecidas → passed
+  | 'verified';
+
+export type LanguageTagCategory = 'invalid' | 'indeterminate' | 'non-specific' | 'verified';
+
+export const VERDICT_CATEGORY: Record<LanguageTagVerdict, LanguageTagCategory> = {
+  missing: 'invalid',
+  empty: 'invalid',
+  'surrounding-whitespace': 'invalid',
+  malformed: 'invalid',
+  'duplicate-variant': 'invalid',
+  'duplicate-extension': 'invalid',
+  undetermined: 'invalid',
+  'unrecognized-subtag': 'indeterminate',
+  'unverifiable-subtag': 'indeterminate',
+  grandfathered: 'indeterminate',
+  'private-use': 'non-specific',
+  'non-specific': 'non-specific',
+  verified: 'verified',
+};
 
 export interface LanguageTagAnalysis {
   verdict: LanguageTagVerdict;
+  category: LanguageTagCategory;
   /** Subtag primária em minúsculas, quando há etiqueta bem-formada. */
   primary?: string;
   /** Nome do idioma em português segundo o CLDR do ambiente, quando reconhecido. */
   languageName?: string;
+  /** Subtag(s) que motivaram o veredito, quando aplicável. */
+  subtags?: string[];
 }
 
-export function isWellFormedLanguageTag(tag: string): boolean {
-  return LANGTAG.test(tag) || PRIVATE_USE_TAG.test(tag) || GRANDFATHERED.has(tag.toLowerCase());
-}
+const names = (type: 'language' | 'script' | 'region') =>
+  new Intl.DisplayNames(['pt-BR'], { type, fallback: 'none' });
+const languageNames = names('language');
+const scriptNames = names('script');
+const regionNames = names('region');
 
-const displayNames = new Intl.DisplayNames(['pt-BR'], { type: 'language', fallback: 'none' });
-
-function recognizedName(primary: string): string | undefined {
+function cldrName(dn: Intl.DisplayNames, code: string): string | undefined {
   try {
-    return displayNames.of(primary);
+    return dn.of(code);
   } catch {
     return undefined;
   }
 }
 
+function firstDuplicate(values: readonly string[]): string | undefined {
+  const seen = new Set<string>();
+  for (const v of values) {
+    if (seen.has(v)) return v;
+    seen.add(v);
+  }
+  return undefined;
+}
+
+function result(
+  verdict: LanguageTagVerdict,
+  extra: Omit<LanguageTagAnalysis, 'verdict' | 'category'> = {},
+): LanguageTagAnalysis {
+  return { verdict, category: VERDICT_CATEGORY[verdict], ...extra };
+}
+
 /** Analisa o valor do atributo `lang` (null = atributo ausente). */
 export function analyzeLanguageTag(value: string | null): LanguageTagAnalysis {
-  if (value === null) return { verdict: 'missing' };
-  if (value.trim() === '') return { verdict: 'empty' };
+  if (value === null) return result('missing');
+  if (value.trim() === '') return result('empty');
+  if (value.trim() !== value) return result('surrounding-whitespace');
 
-  const tag = value.trim();
-  if (!isWellFormedLanguageTag(tag)) return { verdict: 'malformed' };
-  if (tag !== value) return { verdict: 'surrounding-whitespace' };
+  const parsed = parseLanguageTag(value);
+  if (!parsed) return result('malformed');
+  if (parsed.kind === 'grandfathered') return result('grandfathered');
+  if (parsed.kind === 'privateuse') return result('private-use');
 
-  const lower = tag.toLowerCase();
-  if (GRANDFATHERED.has(lower)) return { verdict: 'grandfathered' };
-  if (PRIVATE_USE_TAG.test(tag)) return { verdict: 'private-use' };
+  const primary = parsed.language as string;
+  const duplicateVariant = firstDuplicate(parsed.variants);
+  if (duplicateVariant)
+    return result('duplicate-variant', { primary, subtags: [duplicateVariant] });
+  const duplicateExtension = firstDuplicate(parsed.extensions);
+  if (duplicateExtension) {
+    return result('duplicate-extension', { primary, subtags: [duplicateExtension] });
+  }
+  if (primary === UNDETERMINED) return result('undetermined', { primary });
+  if (NON_SPECIFIC.has(primary)) return result('non-specific', { primary });
 
-  const primary = (LANGTAG.exec(tag)?.[1] ?? '').split('-')[0]?.toLowerCase() ?? '';
-  if (primary === UNDETERMINED) return { verdict: 'undetermined', primary };
-  if (NON_SPECIFIC.has(primary)) return { verdict: 'non-specific', primary };
+  const languageName = cldrName(languageNames, primary);
+  const unrecognized: string[] = [];
+  if (!languageName) unrecognized.push(primary);
+  if (parsed.script) {
+    // Intl.DisplayNames exige a forma canônica: script em "Title case", região em maiúsculas.
+    const script = parsed.script[0]?.toUpperCase() + parsed.script.slice(1);
+    if (UNKNOWN_SCRIPT.has(parsed.script) || !cldrName(scriptNames, script)) {
+      unrecognized.push(parsed.script);
+    }
+  }
+  if (parsed.region) {
+    if (UNKNOWN_REGION.has(parsed.region) || !cldrName(regionNames, parsed.region.toUpperCase())) {
+      unrecognized.push(parsed.region);
+    }
+  }
+  const named = languageName ? { languageName } : {};
+  if (unrecognized.length > 0) {
+    return result('unrecognized-subtag', { primary, ...named, subtags: unrecognized });
+  }
 
-  const languageName = recognizedName(primary);
-  if (!languageName) return { verdict: 'unrecognized-primary', primary };
-  return { verdict: 'valid', primary, languageName };
+  const unverifiable = [
+    ...parsed.extlang,
+    ...parsed.variants,
+    ...parsed.extensions.map((s) => `${s}-…`),
+    ...(parsed.privateUse ? ['x-…'] : []),
+  ];
+  if (unverifiable.length > 0) {
+    return result('unverifiable-subtag', { primary, ...named, subtags: unverifiable });
+  }
+  return result('verified', { primary, ...named });
 }

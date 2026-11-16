@@ -8,7 +8,7 @@ import { analyzeLanguageTag, type LanguageTagAnalysis } from './language-tag.js'
 
 const SELECTOR = 'html';
 const THRESHOLD =
-  'Atributo lang presente no elemento html com etiqueta de idioma BCP 47 bem-formada (RFC 5646) cuja subtag primária identifique um idioma.';
+  'Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma, script e região sejam reconhecidas pelo CLDR.';
 const SUGGESTION_PT =
   'Declare o idioma principal no elemento raiz, por exemplo <html lang="pt-BR">, usando o código do idioma real do conteúdo.';
 
@@ -36,10 +36,19 @@ function shownValue(lang: string | null): string | null {
   return lang === null ? null : truncateText(lang, 120).text;
 }
 
+/** Lista de subtags vinda do site, limitada em tamanho. */
+function subtagList(a: LanguageTagAnalysis): string {
+  return truncateText((a.subtags ?? []).map((t) => `"${t}"`).join(', '), 120).text;
+}
+
+const PASSED_SCOPE =
+  'Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.';
+
 const REASONS: Record<
   LanguageTagAnalysis['verdict'],
   { status: AssertionOutcome['status']; message: (a: LanguageTagAnalysis) => string }
 > = {
+  // --- Comprovadamente inválido → failed ---
   missing: {
     status: 'failed',
     message: () =>
@@ -50,45 +59,63 @@ const REASONS: Record<
     message: () =>
       'O atributo lang do elemento html está vazio, o que declara idioma desconhecido.',
   },
+  'surrounding-whitespace': {
+    status: 'failed',
+    message: () =>
+      'O valor do atributo lang tem espaços nas extremidades e, por isso, não é uma etiqueta BCP 47 válida, como exige a especificação HTML. No Chromium, um elemento com esse valor não corresponde ao seletor :lang() do idioma pretendido. Remova os espaços.',
+  },
   malformed: {
     status: 'failed',
     message: () =>
-      'O valor do atributo lang não é uma etiqueta de idioma BCP 47 bem-formada (RFC 5646).',
+      'O valor do atributo lang não é uma etiqueta de idioma BCP 47 bem-formada (sintaxe da RFC 5646, seção 2.1).',
+  },
+  'duplicate-variant': {
+    status: 'failed',
+    message: (a) =>
+      `A etiqueta repete a variante ${subtagList(a)}. A RFC 5646 (seção 2.2.9) proíbe variantes repetidas: a etiqueta é inválida.`,
+  },
+  'duplicate-extension': {
+    status: 'failed',
+    message: (a) =>
+      `A etiqueta repete o identificador de extensão ${subtagList(a)}. A RFC 5646 (seção 2.2.9) proíbe extensões com o mesmo singleton: a etiqueta é inválida.`,
   },
   undetermined: {
     status: 'failed',
     message: () =>
       'O atributo lang usa "und" (idioma indeterminado), que não identifica o idioma principal.',
   },
-  'surrounding-whitespace': {
+  // --- Validade não determinável com os dados disponíveis → needs-review ---
+  'unrecognized-subtag': {
     status: 'needs-review',
-    message: () =>
-      'O valor do atributo lang tem espaços nas extremidades. Sem eles a etiqueta seria bem-formada, mas o valor declarado não é uma etiqueta válida; verifique como as tecnologias assistivas o interpretam e remova os espaços.',
+    message: (a) =>
+      `A etiqueta é bem-formada, mas ${subtagList(a)} não foi reconhecido pelos dados CLDR do ambiente (o registro IANA não é consultado). Não foi possível determinar se a etiqueta é válida: confirme no registro IANA de subtags.`,
+  },
+  'unverifiable-subtag': {
+    status: 'needs-review',
+    message: (a) =>
+      `O idioma${a.languageName ? ` (${a.languageName})` : ''} foi reconhecido, mas a etiqueta contém subtags que esta regra não consegue verificar contra registro (${subtagList(a)}: extlang, variante, extensão ou uso privado). Confirme a validade da etiqueta inteira.`,
   },
   grandfathered: {
     status: 'needs-review',
     message: () =>
-      'O atributo lang usa uma etiqueta legada ("grandfathered") da RFC 5646; verifique se há etiqueta moderna equivalente e se ela identifica o idioma do conteúdo.',
+      'O atributo lang usa uma etiqueta legada ("grandfathered") da RFC 5646. Ela consta do registro, mas a maioria está obsoleta; esta regra não mapeia o valor preferido. Verifique se há etiqueta moderna equivalente.',
   },
+  // --- Etiqueta válida que não identifica um único idioma → needs-review ---
   'private-use': {
     status: 'needs-review',
     message: () =>
-      'O atributo lang usa apenas uma etiqueta de uso privado (x-…), que não identifica um idioma para tecnologias assistivas.',
+      'O atributo lang usa apenas uma etiqueta de uso privado (x-…). Ela é sintaticamente válida, mas seu significado é definido por acordo privado e não identifica um idioma para navegadores e tecnologias assistivas.',
   },
   'non-specific': {
     status: 'needs-review',
     message: (a) =>
-      `O atributo lang usa o código "${a.primary ?? ''}", que não identifica um único idioma (mul, mis ou zxx). Verifique se é adequado ao conteúdo.`,
+      `O atributo lang usa o código registrado "${a.primary ?? ''}", que não identifica um único idioma (mul = vários, mis = sem código, zxx = sem conteúdo linguístico). Verifique se é adequado ao conteúdo.`,
   },
-  'unrecognized-primary': {
-    status: 'needs-review',
-    message: (a) =>
-      `A etiqueta é bem-formada, mas a subtag primária "${a.primary ?? ''}" não foi reconhecida pelos dados de idioma (CLDR) do ambiente. Confirme no registro IANA de subtags se ela existe e corresponde ao idioma do conteúdo.`,
-  },
-  valid: {
+  // --- Todas as subtags presentes reconhecidas → passed ---
+  verified: {
     status: 'passed',
     message: (a) =>
-      `O elemento html declara um idioma reconhecido (${a.languageName ?? a.primary ?? ''}).`,
+      `O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (${a.languageName ?? a.primary ?? ''}). ${PASSED_SCOPE}`,
   },
 };
 
@@ -99,8 +126,15 @@ export const pageLanguageCheck: AssertionCheck = {
     title: 'Idioma primário da página declarado',
     description:
       'Verifica se o elemento html declara, no atributo lang, uma etiqueta de idioma válida para que tecnologias assistivas e navegadores apliquem pronúncia, hifenização e tradução corretas.',
-    method:
-      'Após o evento load, lê no DOM o atributo lang do elemento html (inclusive valores definidos por JavaScript até esse momento). O valor é analisado em Node: (1) ausente, vazio, "und" ou fora da sintaxe BCP 47 da RFC 5646 → failed; (2) etiqueta bem-formada cuja subtag primária é reconhecida pelos dados CLDR do ambiente (Intl.DisplayNames) → passed; (3) casos que a sintaxe não decide sozinha — espaços nas extremidades, etiquetas legadas, uso privado, códigos mul/mis/zxx e subtag primária não reconhecida pelo CLDR → needs-review. Falhas de leitura viram not-verified pelo motor; a regra não produz not-applicable.',
+    method: [
+      'Após o evento load, lê no DOM o atributo lang do elemento html (inclusive valores definidos por JavaScript até esse momento) e analisa o valor em Node, com parser próprio da sintaxe da RFC 5646 e os dados CLDR do Node (Intl.DisplayNames). O registro IANA de subtags não é consultado; não há suporte completo a BCP 47.',
+      '',
+      '- **failed — comprovadamente inválido:** atributo ausente; valor vazio; espaços nas extremidades; sintaxe fora da RFC 5646 (seção 2.1); variante repetida ou singleton de extensão repetido (proibidos pela seção 2.2.9); "und".',
+      '- **needs-review — validade indeterminada:** idioma, script ou região não reconhecidos pelo CLDR (inclusive ZZ e Zzzz, que significam "desconhecido"); presença de extlang, variante, extensão ou sufixo x-…, que o CLDR não permite verificar; etiqueta legada ("grandfathered").',
+      '- **needs-review — válida, mas não identifica um único idioma:** só uso privado (x-…); mul, mis ou zxx.',
+      '- **passed:** etiqueta bem-formada, sem repetições, em que idioma, script e região presentes foram todos reconhecidos pelo CLDR. Aprova somente esta verificação automatizada; não comprova que o idioma corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.',
+      '- **not-verified:** falha de leitura ou de carregamento, atribuída pelo motor. A regra não produz not-applicable.',
+    ].join('\n'),
     family: 'content',
     wcag: ['3.1.1'],
     nbr: [],
@@ -132,7 +166,7 @@ export const pageLanguageCheck: AssertionCheck = {
     ],
     applicability:
       'Toda página HTML carregada com sucesso (Content-Type text/html ou application/xhtml+xml), em todos os viewports e estados.',
-    version: '1.0.0',
+    version: '1.1.0',
     exceptions: [
       'Nenhuma exceção normativa: o critério 3.1.1 se aplica a toda página web.',
       'O cabeçalho HTTP Content-Language e meta http-equiv="content-language" não são considerados. A especificação HTML os prevê como fallback (o meta é marcado como não conforme), mas a técnica suficiente documentada pelo W3C é o atributo lang (H57) e o suporte desses mecanismos em tecnologias assistivas não foi verificado neste projeto.',
@@ -141,7 +175,7 @@ export const pageLanguageCheck: AssertionCheck = {
     manualReview: [
       'Se o idioma declarado corresponde ao idioma real predominante do conteúdo (ex.: lang="en" num site em português passa nesta regra, mas não atende ao critério).',
       'Partes da página em outro idioma (critério 3.1.2 Idioma das partes), não avaliado aqui.',
-      'Etiquetas bem-formadas cuja subtag primária não é reconhecida pelo CLDR: confirmar no registro IANA.',
+      'Etiquetas com subtag não reconhecida pelo CLDR ou não verificável (extlang, variante, extensão, uso privado): confirmar no registro IANA. O CLDR não coincide com o registro: por exemplo, reconhece a região "UK" (o código registrado é "GB"), de modo que pt-UK passa; e desconhece idiomas raros registrados, que viram needs-review.',
       'Página sem lang que declara o idioma só por Content-Language ou meta http-equiv é reportada como failed; avaliar caso a caso se a tecnologia assistiva usada determina o idioma corretamente.',
       'Documentos em iframes têm idioma próprio e não são avaliados por esta regra.',
     ],

@@ -48,7 +48,8 @@ pnpm auditar <url...> [--saida <pasta>]
 - Cada página é aberta em dois viewports: celular 390×844 (modo móvel, toque) e
   desktop 1366×768. Há um único estado, `loaded` (após o evento `load`, sem interação).
 - `--saida` define a pasta onde `findings.json` é gravado (padrão:
-  `./auditoria-<data-hora>`).
+  `./auditoria-<data-hora>`). **Reutilizar uma pasta sobrescreve o `findings.json`
+  existente nela**, sem aviso.
 
 Códigos de saída: `0` auditoria concluída (mesmo com reprovações), `1` erro inesperado,
 `2` uso incorreto ou URLs recusadas.
@@ -108,28 +109,50 @@ not-observed | not-verified`. Qualquer outra combinação é rejeitada.
   está definido, mas a lista fica vazia no M0.
 - **Cobertura automatizável conclusiva** = (passed + failed) / (passed + failed +
   needs-review + not-verified), contando só unidades aplicáveis de regras
-  `assertion` + `conclusive-capable`. Não é nota nem percentual de conformidade.
-  Resultados informativos nunca entram nela.
+  `assertion` + `conclusive-capable`. Mede quantas unidades planejadas chegaram a uma
+  conclusão automatizada; não é nota de acessibilidade, nem cobertura da WCAG, nem
+  percentual de conformidade. Resultados informativos nunca entram nela. O
+  `findings.json` publica numerador, denominador e total de regras do catálogo
+  (`coverage.catalog`); no M0 há uma única regra, então 100% significa apenas que
+  essa regra concluiu em todas as unidades.
+- **`passed`** significa que a verificação automatizada descrita no método da regra
+  foi aprovada. Não significa atendimento integral do critério WCAG citado. Por
+  exemplo, `lang="en"` num site em português passa em `content-page-language`, mas a
+  correspondência entre idioma declarado e conteúdo é revisão manual.
 
 Falhas de execução (exceção na regra, tempo esgotado, resultado incompatível com o
 tipo, página que não carrega, navegador indisponível) viram `not-verified` com
 motivo, sem interromper a auditoria.
 
-## Segurança da execução
+## Segurança e política de rede
 
 - Robô identificável: o User-Agent recebe o sufixo `ValidadorAcessibilidade/<versão>`.
 - Nenhuma interação, nenhum envio de formulário, downloads desativados, service
   workers bloqueados.
-- Requisições com método diferente de GET/HEAD são abortadas. Navegações do quadro
-  principal para outra origem também são abortadas.
-- Respostas HTTP ≥ 400, conteúdo não HTML e redirecionamento para outra origem
-  resultam em `not-verified`.
 - Todo dado vindo do site é tratado como texto não confiável e truncado (trechos
   HTML até 300 caracteres).
+
+**Páginas auditadas e sub-recursos são coisas diferentes:**
+
+| O quê                                                                     | Tratamento                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Páginas auditadas                                                         | Somente as URLs informadas, todas da mesma origem. Só nelas as regras são executadas.                                                                                                                         |
+| Sub-recursos por GET/HEAD (scripts, estilos, fontes, imagens, CDNs, etc.) | Carregados normalmente, **de qualquer origem**, inclusive de terceiros. Bloqueá-los alteraria a página avaliada. Nenhuma regra é aplicada a eles.                                                             |
+| Requisições com outros métodos (POST, PUT, DELETE…)                       | Abortadas, de qualquer origem.                                                                                                                                                                                |
+| Navegação do quadro principal para outra origem (ex.: por JavaScript)     | Abortada.                                                                                                                                                                                                     |
+| Redirecionamento HTTP da página para outra origem                         | O navegador segue o redirecionamento, então **a URL de destino chega a ser solicitada**. A auditoria detecta a mudança de origem depois da resposta, recusa a página e marca as unidades como `not-verified`. |
+| Resposta HTTP ≥ 400 ou conteúdo não HTML                                  | Página recusada; unidades `not-verified`.                                                                                                                                                                     |
+
+Exemplo: se `https://www.exemplo.com.br/` redireciona para `https://exemplo.com.br/`, auditar o
+endereço com `www` resulta em `not-verified` (outra origem). Informe a URL final.
 
 ## Catálogo
 
 Veja [`docs/catalogo.md`](docs/catalogo.md), gerado a partir dos metadados das regras.
+
+Decisões de classificação, limitações conhecidas e riscos a decidir antes do M1 estão em
+[`docs/limitacoes-e-riscos.md`](docs/limitacoes-e-riscos.md). Exemplos reais de
+`findings.json` gerados contra o fixture estão em [`docs/exemplos/`](docs/exemplos/).
 
 ## Licença
 
