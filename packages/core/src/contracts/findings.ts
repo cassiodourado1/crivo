@@ -102,6 +102,8 @@ export type SampledPage = z.infer<typeof SampledPageSchema>;
 export const EnvironmentSchema = z.strictObject({
   tool: z.strictObject({ name: z.string().min(1), version: z.string().min(1) }),
   node: z.string().min(1),
+  /** Versões de ICU/CLDR do Node: afetam o reconhecimento de idiomas pelas regras. */
+  nodeIntl: z.strictObject({ icu: z.string().nullable(), cldr: z.string().nullable() }),
   platform: z.string().min(1),
   browser: z.strictObject({ name: z.literal('chromium'), version: z.string().min(1) }),
   /** axe-core só entra no M1; no M0 a versão é null. */

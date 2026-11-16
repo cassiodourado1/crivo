@@ -63,6 +63,28 @@
           "type": "string",
           "minLength": 1
         },
+        "nodeIntl": {
+          "type": "object",
+          "properties": {
+            "icu": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cldr": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "icu",
+            "cldr"
+          ],
+          "additionalProperties": false
+        },
         "platform": {
           "type": "string",
           "minLength": 1
@@ -124,6 +146,7 @@
       "required": [
         "tool",
         "node",
+        "nodeIntl",
         "platform",
         "browser",
         "axeCore",
