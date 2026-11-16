@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1.0",
-  "runId": "2e8954a5-6105-44b4-af74-8e92d5fbd701",
-  "createdAt": "2026-11-16T20:31:12.631Z",
+  "runId": "21a4aefa-7951-4bfc-9966-95297c66c15c",
+  "createdAt": "2026-11-16T20:32:34.102Z",
   "target": {
     "origin": "http://127.0.0.1:4173",
     "requestedUrls": [
@@ -23,6 +23,10 @@
       "version": "0.1.0"
     },
     "node": "v22.22.0",
+    "nodeIntl": {
+      "icu": "77.1",
+      "cldr": "47.0"
+    },
     "platform": "darwin-arm64",
     "browser": {
       "name": "chromium",
@@ -538,7 +542,7 @@
         }
       ],
       "occurrences": [],
-      "durationMs": 54
+      "durationMs": 55
     },
     {
       "kind": "assertion",
@@ -625,7 +629,7 @@
         }
       ],
       "occurrences": [],
-      "durationMs": 22
+      "durationMs": 24
     },
     {
       "kind": "assertion",
@@ -654,7 +658,7 @@
         }
       ],
       "occurrences": [],
-      "durationMs": 28
+      "durationMs": 29
     },
     {
       "kind": "assertion",
@@ -683,7 +687,7 @@
         }
       ],
       "occurrences": [],
-      "durationMs": 24
+      "durationMs": 25
     },
     {
       "kind": "assertion",
@@ -741,7 +745,7 @@
         }
       ],
       "occurrences": [],
-      "durationMs": 21
+      "durationMs": 22
     },
     {
       "kind": "assertion",
@@ -776,7 +780,7 @@
           }
         }
       ],
-      "durationMs": 23
+      "durationMs": 24
     },
     {
       "kind": "assertion",
@@ -811,7 +815,7 @@
           }
         }
       ],
-      "durationMs": 24
+      "durationMs": 22
     },
     {
       "kind": "assertion",
@@ -846,7 +850,7 @@
           }
         }
       ],
-      "durationMs": 21
+      "durationMs": 22
     },
     {
       "kind": "assertion",
@@ -881,7 +885,7 @@
           }
         }
       ],
-      "durationMs": 22
+      "durationMs": 23
     },
     {
       "kind": "assertion",
@@ -916,7 +920,7 @@
           }
         }
       ],
-      "durationMs": 21
+      "durationMs": 22
     },
     {
       "kind": "assertion",
@@ -951,7 +955,7 @@
           }
         }
       ],
-      "durationMs": 21
+      "durationMs": 22
     },
     {
       "kind": "assertion",
@@ -986,7 +990,7 @@
           }
         }
       ],
-      "durationMs": 22
+      "durationMs": 23
     },
     {
       "kind": "assertion",
@@ -1021,7 +1025,7 @@
           }
         }
       ],
-      "durationMs": 23
+      "durationMs": 21
     },
     {
       "kind": "assertion",
@@ -1079,7 +1083,7 @@
         }
       ],
       "occurrences": [],
-      "durationMs": 24
+      "durationMs": 22
     },
     {
       "kind": "assertion",
@@ -1137,7 +1141,7 @@
         }
       ],
       "occurrences": [],
-      "durationMs": 22
+      "durationMs": 23
     }
   ],
   "groupedFindings": [],

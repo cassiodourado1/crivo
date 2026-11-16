@@ -282,6 +282,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     environment: {
       tool: { name: TOOL_NAME, version: TOOL_VERSION },
       node: process.version,
+      nodeIntl: { icu: process.versions.icu ?? null, cldr: process.versions.cldr ?? null },
       platform: `${process.platform}-${process.arch}`,
       browser: { name: 'chromium', version: browserVersion },
       axeCore: { used: false, version: null },

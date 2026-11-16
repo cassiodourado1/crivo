@@ -122,6 +122,7 @@ export function buildRun(
     environment: {
       tool: { name: 'validador-acessibilidade', version: '0.1.0' },
       node: 'v22.22.0',
+      nodeIntl: { icu: '77.1', cldr: '47.0' },
       platform: 'darwin-arm64',
       browser: { name: 'chromium', version: '1.0' },
       axeCore: { used: false, version: null },
