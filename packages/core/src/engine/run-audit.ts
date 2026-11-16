@@ -9,25 +9,33 @@ import {
   type AuditRun,
   type PlanUnit,
   type SampledPage,
-  type StateSpec,
   type ViewportSpec,
 } from '../contracts/findings.js';
 import { computeCoverage, computeSummary } from '../contracts/metrics.js';
 import {
   UnitResultSchema,
+  type Completeness,
   type Evidence,
   type Occurrence,
+  type StateId,
   type UnitResult,
 } from '../contracts/result.js';
+import { WCAG22_SOURCE } from '../contracts/wcag.js';
 import { TOOL_NAME, TOOL_VERSION, USER_AGENT_TOKEN } from '../version.js';
 import {
   AssertionOutcomeSchema,
+  checkStates,
   InformationalOutcomeSchema,
   truncateText,
+  type AggregateEntry,
+  type AssertionCheck,
   type CheckContext,
   type CheckDefinition,
   type EvidenceInput,
+  type OccurrenceInput,
 } from './check-api.js';
+import { groupFindings } from './grouping.js';
+import { STATE_SPECS } from './state-specs.js';
 import { resolveTargets } from './targets.js';
 
 export const VIEWPORTS: readonly ViewportSpec[] = [
@@ -51,11 +59,6 @@ export const VIEWPORTS: readonly ViewportSpec[] = [
   },
 ];
 
-/** No M0 existe um único estado. */
-export const STATES: readonly StateSpec[] = [
-  { stateId: 'loaded', description: 'Página após o evento load, sem nenhuma interação.' },
-];
-
 export interface AuditLimits {
   maxPages: number;
   navigationTimeoutMs: number;
@@ -66,8 +69,8 @@ export interface AuditLimits {
 export const DEFAULT_LIMITS: AuditLimits = {
   maxPages: 10,
   navigationTimeoutMs: 30_000,
-  checkTimeoutMs: 15_000,
-  runTimeoutMs: 10 * 60_000,
+  checkTimeoutMs: 30_000,
+  runTimeoutMs: 20 * 60_000,
 };
 
 export interface AuditOptions {
@@ -78,16 +81,20 @@ export interface AuditOptions {
   launchBrowser?: () => Promise<Browser>;
 }
 
+/** Política de autoplay do navegador de teste (lançado sem flags de autoplay). */
+export const AUTOPLAY_POLICY =
+  'Padrão do Chromium do Playwright, sem flags: reprodução com som sem gesto do usuário é bloqueada e mídia sem som pode iniciar sozinha (verificado em protótipo).';
+
 const BASE_LIMITATIONS = [
-  'Auditoria automatizada parcial: avalia somente as regras listadas em "checks". Não declara conformidade com a WCAG.',
-  'Um único estado por página (loaded: após o evento load, sem interação). Menus, modais e formulários não são acionados.',
-  'As páginas auditadas são exatamente as URLs informadas; não há descoberta de páginas.',
-  'axe-core não é executado nesta versão.',
-  'Páginas auditadas são apenas as URLs informadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.',
-  'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas, o que pode alterar o comportamento de algumas páginas.',
+  'Auditoria automatizada parcial: avalia somente as regras listadas em "checks". Não declara conformidade com a WCAG; "passed" aprova apenas o procedimento automatizado descrito em cada regra.',
+  'Um único estado por página nesta entrega: loaded (após o evento load, sem interação). Os estados menu-open e modal-open entram numa entrega posterior do M1; form-empty-validated está fora do M1.',
+  'As páginas auditadas são exatamente as URLs informadas; a descoberta de páginas entra numa entrega posterior do M1.',
+  'Somente o documento principal é inspecionado pelas regras próprias; iframes ficam fora. O axe-core inspeciona os frames que conseguir alcançar.',
+  'Páginas auditadas são apenas as selecionadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.',
+  'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas. Isso pode alterar o comportamento de algumas páginas.',
   'Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.',
-  'Se uma regra exceder o tempo limite, ela é marcada como not-verified, mas não é cancelada: pode continuar usando a mesma página até o contexto ser fechado.',
-  'Agrupamento de ocorrências em achados ainda não é feito: groupedFindings fica vazio.',
+  'Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento "context" usam um contexto descartável próprio.',
+  'groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.',
 ];
 
 class TimeoutError extends Error {}
@@ -112,9 +119,12 @@ function isHtmlContentType(contentType: string | null): boolean {
   return type === 'text/html' || type === 'application/xhtml+xml';
 }
 
-interface LoadedPage {
-  page: Page;
-  finalUrl: string;
+type PageLoad = SampledPage['loads'][number];
+
+interface Target {
+  pageId: string;
+  url: string;
+  selection: SampledPage['selection'];
 }
 
 /** Executa a auditoria e devolve o objeto já validado pelo contrato. */
@@ -122,63 +132,20 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   const limits: AuditLimits = { ...DEFAULT_LIMITS, ...options.limits };
   const startedAt = Date.now();
   const createdAt = new Date(startedAt).toISOString();
-  const targets = resolveTargets(options.urls, limits.maxPages);
+  const deadlineReason = () =>
+    Date.now() - startedAt > limits.runTimeoutMs
+      ? `Orçamento de tempo da execução (${limits.runTimeoutMs} ms) esgotado antes desta unidade.`
+      : null;
+
+  const resolved = resolveTargets(options.urls, limits.maxPages);
 
   const metas: CheckMeta[] = options.checks.map((c) => CheckMetaSchema.parse(c.meta));
   const ids = metas.map((m) => m.id);
   const repeated = ids.find((id, i) => ids.indexOf(id) !== i);
   if (repeated) throw new Error(`Regra registrada mais de uma vez: ${repeated}`);
+  const metaById = new Map(metas.map((m) => [m.id, m]));
 
-  // Plano completo: página × viewport × estado × regra.
-  const plan = new Map<string, PlanUnit>();
-  for (const { pageId } of targets.pages) {
-    for (const { viewportId } of VIEWPORTS) {
-      for (const { stateId } of STATES) {
-        for (const meta of metas) {
-          const unitId = makeUnitId(meta.id, pageId, stateId, viewportId);
-          plan.set(unitId, {
-            unitId,
-            checkId: meta.id,
-            pageId,
-            stateId,
-            viewportId,
-            executed: false,
-            notExecutedReason: 'Unidade planejada e ainda não executada.',
-          });
-        }
-      }
-    }
-  }
-
-  const results = new Map<string, UnitResult>();
-  const notVerified = (unit: PlanUnit, reason: string, executed: boolean): void => {
-    plan.set(unit.unitId, toPlanUnit(unit, executed, reason));
-    const kind = metas.find((m) => m.id === unit.checkId)?.kind ?? 'assertion';
-    results.set(unit.unitId, {
-      kind,
-      status: 'not-verified',
-      unitId: unit.unitId,
-      checkId: unit.checkId,
-      pageId: unit.pageId,
-      stateId: unit.stateId,
-      viewportId: unit.viewportId,
-      reason,
-      evidence: [],
-      occurrences: [],
-      durationMs: null,
-    } as UnitResult);
-  };
-  const unitsOf = (pageId: string, viewportId: string, stateId: string): PlanUnit[] =>
-    metas.map((m) => plan.get(makeUnitId(m.id, pageId, stateId, viewportId)) as PlanUnit);
-
-  const sampledPages: SampledPage[] = targets.pages.map((p) => ({
-    pageId: p.pageId,
-    requestedUrl: p.url,
-    selection: 'user-provided',
-    loads: [],
-  }));
   const limitations = [...BASE_LIMITATIONS];
-
   let browser: Browser | undefined;
   let browserVersion = 'indisponível';
   let userAgent: string | null = null;
@@ -192,80 +159,144 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     browser = undefined;
   }
 
+  const targets: Target[] = resolved.pages.map((p) => ({ ...p, selection: 'user-provided' }));
+
+  const plan = new Map<string, PlanUnit>();
+  const results = new Map<string, UnitResult>();
+  const urlOf = new Map(targets.map((t) => [t.pageId, t.url]));
+  const ensureUnit = (checkId: string, pageId: string, stateId: StateId, viewportId: string) => {
+    const unitId = makeUnitId(checkId, pageId, stateId, viewportId);
+    if (!plan.has(unitId)) {
+      plan.set(unitId, {
+        unitId,
+        checkId,
+        pageId,
+        stateId,
+        viewportId,
+        executed: false,
+        notExecutedReason: 'Unidade planejada e ainda não executada.',
+      });
+    }
+    return plan.get(unitId) as PlanUnit;
+  };
+  const notExecuted = (unit: PlanUnit, reason: string): void => {
+    plan.set(unit.unitId, { ...stripReason(unit), executed: false, notExecutedReason: reason });
+    results.set(
+      unit.unitId,
+      notVerifiedResult(unit, metaById.get(unit.checkId), reason, false, null),
+    );
+  };
+
+  const sampledPages: SampledPage[] = targets.map((t) => ({
+    pageId: t.pageId,
+    requestedUrl: t.url,
+    selection: t.selection,
+    loads: [],
+    states: [],
+  }));
+
   try {
-    for (const target of targets.pages) {
+    for (const target of targets) {
       const sampled = sampledPages.find((p) => p.pageId === target.pageId) as SampledPage;
       for (const viewport of VIEWPORTS) {
-        for (const state of STATES) {
-          const units = unitsOf(target.pageId, viewport.viewportId, state.stateId);
-          if (!browser) {
-            sampled.loads.push(skipped(viewport, 'Navegador indisponível.'));
-            units.forEach((u) => notVerified(u, 'Navegador indisponível.', false));
-            continue;
-          }
-          if (Date.now() - startedAt > limits.runTimeoutMs) {
-            const reason = `Orçamento de tempo da execução (${limits.runTimeoutMs} ms) esgotado antes desta unidade.`;
-            sampled.loads.push(skipped(viewport, reason));
-            units.forEach((u) => notVerified(u, reason, false));
-            continue;
-          }
+        const loadedChecks = options.checks.filter((c) => checkStates(c).includes('loaded'));
+        const loadedUnits = loadedChecks.map((c) =>
+          ensureUnit(c.meta.id, target.pageId, 'loaded', viewport.viewportId),
+        );
+        const skip = !browser ? 'Navegador indisponível.' : deadlineReason();
+        if (skip || !browser) {
+          sampled.loads.push(skipped(viewport, skip ?? 'Navegador indisponível.'));
+          loadedUnits.forEach((u) => notExecuted(u, skip ?? 'Navegador indisponível.'));
+          continue;
+        }
 
-          let context: BrowserContext | undefined;
-          let loadRecorded = false;
-          try {
-            context = await browser.newContext({
-              viewport: { width: viewport.width, height: viewport.height },
-              isMobile: viewport.isMobile,
-              hasTouch: viewport.hasTouch,
-              deviceScaleFactor: viewport.deviceScaleFactor,
-              ...(userAgent ? { userAgent } : {}),
-              acceptDownloads: false,
-              serviceWorkers: 'block',
-            });
-            await guardContext(context, targets.origin);
-            for (const [i, unit] of units.entries()) {
-              const check = options.checks[i] as CheckDefinition;
-              if (Date.now() - startedAt > limits.runTimeoutMs) {
-                notVerified(
+        let context: BrowserContext | undefined;
+        try {
+          context = await newGuardedContext(browser, viewport, userAgent, resolved.origin);
+          // Carregamento de sondagem: registra a página e procura gatilhos de estado.
+          const probe = await loadPage(context, target.url, resolved.origin, limits, viewport);
+          sampled.loads.push(probe.load);
+          if (!probe.page) {
+            const reason = `Página não carregada: ${probe.load.error ?? 'motivo desconhecido'}`;
+            loadedUnits.forEach((u) => notExecuted(u, reason));
+            continue;
+          }
+          await probe.page.close().catch(() => undefined);
+
+          const stateId: StateId = 'loaded';
+          const memo = new Map<string, Promise<unknown>>();
+          for (const check of loadedChecks) {
+            const unit = ensureUnit(check.meta.id, target.pageId, stateId, viewport.viewportId);
+            const late = deadlineReason();
+            if (late) {
+              notExecuted(unit, late);
+              continue;
+            }
+            const dedicated = check.isolation === 'context';
+            const runContext = dedicated
+              ? await newGuardedContext(browser, viewport, userAgent, resolved.origin)
+              : context;
+            try {
+              const loaded = await loadPage(
+                runContext,
+                target.url,
+                resolved.origin,
+                limits,
+                viewport,
+              );
+              if (!loaded.page) {
+                notExecuted(
                   unit,
-                  `Orçamento de tempo da execução (${limits.runTimeoutMs} ms) esgotado antes desta unidade.`,
-                  false,
+                  `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`,
                 );
                 continue;
-              }
-              // Página nova por regra: estado JavaScript e DOM não vazam entre regras,
-              // e fechar a página interrompe uma regra que estourou o tempo limite.
-              const loaded = await loadPage(context, target.url, targets.origin, limits, viewport);
-              if (!loadRecorded) {
-                sampled.loads.push(loaded.load);
-                loadRecorded = true;
-              }
-              if (!loaded.page) {
-                const reason = `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`;
-                units.slice(i).forEach((u) => notVerified(u, reason, false));
-                break;
               }
               const page = loaded.page;
               try {
                 const ctx: CheckContext = {
-                  page: page.page,
+                  page,
                   unitId: unit.unitId,
                   pageId: unit.pageId,
-                  stateId: unit.stateId,
+                  stateId,
                   viewport,
                   requestedUrl: target.url,
-                  finalUrl: page.finalUrl,
+                  finalUrl: loaded.load.finalUrl as string,
+                  memo: <T>(key: string, compute: () => Promise<T>) => {
+                    if (!memo.has(key)) memo.set(key, compute());
+                    return memo.get(key) as Promise<T>;
+                  },
                 };
-                const result = await executeCheck(check, ctx, limits.checkTimeoutMs);
-                plan.set(unit.unitId, toPlanUnit(unit, true));
+                const result = await executeCheck(
+                  check,
+                  metaById.get(check.meta.id) as CheckMeta,
+                  ctx,
+                  limits.checkTimeoutMs,
+                );
+                plan.set(unit.unitId, { ...stripReason(unit), executed: true });
                 results.set(unit.unitId, result);
               } finally {
-                await page.page.close().catch(() => undefined);
+                await page.close().catch(() => undefined);
               }
+            } finally {
+              if (dedicated) await runContext.close().catch(() => undefined);
             }
-          } finally {
-            await context?.close().catch(() => undefined);
           }
+        } catch (error) {
+          const reason = `Falha no contexto do navegador: ${errorMessage(error)}`;
+          if (!sampled.loads.some((l) => l.viewportId === viewport.viewportId)) {
+            sampled.loads.push({ ...skipped(viewport, reason), status: 'failed' });
+          }
+          for (const unit of plan.values()) {
+            if (
+              unit.pageId === target.pageId &&
+              unit.viewportId === viewport.viewportId &&
+              !results.has(unit.unitId)
+            ) {
+              notExecuted(unit, reason);
+            }
+          }
+        } finally {
+          await context?.close().catch(() => undefined);
         }
       }
     }
@@ -273,49 +304,130 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     await browser?.close().catch(() => undefined);
   }
 
+  // Agregação entre páginas (ex.: títulos repetidos), por regra, viewport e estado.
+  for (const check of options.checks) {
+    const aggregate = (check as AssertionCheck).aggregate?.bind(check);
+    if (check.meta.kind !== 'assertion' || !aggregate) continue;
+    const meta = metaById.get(check.meta.id) as CheckMeta;
+    const entries: AggregateEntry[] = [...results.values()]
+      .filter((r) => r.checkId === check.meta.id && plan.get(r.unitId)?.executed)
+      .map((r) => ({ result: r, requestedUrl: urlOf.get(r.pageId) as string }));
+    for (const override of aggregate(entries)) {
+      const previous = results.get(override.unitId);
+      if (!previous) continue;
+      const candidate = {
+        ...previous,
+        status: override.status,
+        completeness: override.completeness,
+        reason: override.reason,
+        occurrences: override.occurrences.map((o, i) =>
+          toOccurrence(o, i, previous.unitId, {
+            viewport: VIEWPORTS.find((v) => v.viewportId === previous.viewportId) as ViewportSpec,
+            requestedUrl: urlOf.get(previous.pageId) as string,
+            finalUrl: previous.evidence[0]?.finalUrl ?? (urlOf.get(previous.pageId) as string),
+            stateId: previous.stateId,
+          }),
+        ),
+      };
+      const valid = UnitResultSchema.safeParse(candidate);
+      if (valid.success) results.set(previous.unitId, valid.data);
+      else
+        limitations.push(
+          `Agregação de ${meta.id} descartada para ${previous.unitId}: resultado inválido.`,
+        );
+    }
+  }
+
   const planUnits = [...plan.values()];
-  const resultList = planUnits.map((u) => results.get(u.unitId) as UnitResult);
-  const executed = planUnits.filter((u) => u.executed).length;
+  for (const unit of planUnits) {
+    if (!results.has(unit.unitId)) notExecuted(unit, 'Unidade planejada sem resultado registrado.');
+  }
+  const finalUnits = [...plan.values()];
+  const resultList = finalUnits.map((u) => results.get(u.unitId) as UnitResult);
+  const executed = finalUnits.filter((u) => u.executed).length;
+  const groupedFindings = groupFindings(resultList);
+  const axe = options.checks.find((c) => c.engine?.name === 'axe-core')?.engine;
 
   const run: AuditRun = {
     schemaVersion: SCHEMA_VERSION,
     runId: randomUUID(),
     createdAt,
-    target: { origin: targets.origin, requestedUrls: targets.pages.map((p) => p.url) },
+    target: {
+      origin: resolved.origin,
+      requestedUrls: resolved.pages.map((p) => p.url),
+      discovery: {
+        mode: 'user-provided',
+        requestedPages: resolved.pages.length,
+        method: 'URLs informadas pelo usuário, auditadas exatamente como recebidas.',
+        sources: [],
+        candidates: resolved.pages.length,
+        omitted: [],
+        omittedTruncated: 0,
+      },
+    },
     environment: {
       tool: { name: TOOL_NAME, version: TOOL_VERSION },
       node: process.version,
       nodeIntl: { icu: process.versions.icu ?? null, cldr: process.versions.cldr ?? null },
       platform: `${process.platform}-${process.arch}`,
       browser: { name: 'chromium', version: browserVersion },
-      axeCore: { used: false, version: null },
+      axeCore: { used: axe !== undefined, version: axe?.version ?? null },
+      wcagTable: { recommendation: WCAG22_SOURCE.recommendation, sha256: WCAG22_SOURCE.sha256 },
+      autoplayPolicy: AUTOPLAY_POLICY,
       userAgent,
     },
     sampledPages,
     checks: metas,
-    executionPlan: { states: [...STATES], viewports: [...VIEWPORTS], units: planUnits },
+    executionPlan: {
+      states: [STATE_SPECS.loaded],
+      viewports: [...VIEWPORTS],
+      units: finalUnits,
+    },
     results: resultList,
-    groupedFindings: [],
-    summary: computeSummary(resultList, executed, 0),
+    groupedFindings,
+    summary: computeSummary(resultList, executed, groupedFindings.length),
     coverage: computeCoverage(resultList, metas),
     limitations,
   };
   return AuditRunSchema.parse(run);
 }
 
-function toPlanUnit(unit: PlanUnit, executed: boolean, reason?: string): PlanUnit {
-  const base: PlanUnit = {
+function stripReason(unit: PlanUnit): PlanUnit {
+  const { notExecutedReason: _omit, ...rest } = unit;
+  return rest as PlanUnit;
+}
+
+function notVerifiedResult(
+  unit: Pick<PlanUnit, 'unitId' | 'checkId' | 'pageId' | 'stateId' | 'viewportId'>,
+  meta: CheckMeta | undefined,
+  reason: string,
+  started: boolean,
+  durationMs: number | null,
+): UnitResult {
+  const base = {
     unitId: unit.unitId,
     checkId: unit.checkId,
     pageId: unit.pageId,
     stateId: unit.stateId,
     viewportId: unit.viewportId,
-    executed,
+    reason,
+    evidence: [],
+    occurrences: [],
+    durationMs,
   };
-  return executed || !reason ? base : { ...base, notExecutedReason: reason };
+  if (meta?.kind === 'informational')
+    return { kind: 'informational', status: 'not-verified', ...base };
+  const completeness: Completeness = started ? 'partial' : 'not-executed';
+  return {
+    kind: 'assertion',
+    status: 'not-verified',
+    completeness,
+    ...base,
+    ...(meta?.kind === 'assertion' && meta.aggregator && started ? { subResults: [] } : {}),
+  };
 }
 
-function skipped(viewport: ViewportSpec, reason: string): SampledPage['loads'][number] {
+function skipped(viewport: ViewportSpec, reason: string): PageLoad {
   return {
     viewportId: viewport.viewportId,
     status: 'skipped',
@@ -335,6 +447,25 @@ async function identifiableUserAgent(browser: Browser): Promise<string> {
   } finally {
     await context.close();
   }
+}
+
+async function newGuardedContext(
+  browser: Browser,
+  viewport: ViewportSpec,
+  userAgent: string | null,
+  origin: string,
+): Promise<BrowserContext> {
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    isMobile: viewport.isMobile,
+    hasTouch: viewport.hasTouch,
+    deviceScaleFactor: viewport.deviceScaleFactor,
+    ...(userAgent ? { userAgent } : {}),
+    acceptDownloads: false,
+    serviceWorkers: 'block',
+  });
+  await guardContext(context, origin);
+  return context;
 }
 
 /**
@@ -367,13 +498,10 @@ async function loadPage(
   origin: string,
   limits: AuditLimits,
   viewport: ViewportSpec,
-): Promise<{ load: SampledPage['loads'][number]; page?: LoadedPage }> {
+): Promise<{ load: PageLoad; page?: Page }> {
   const page = await context.newPage();
   page.setDefaultTimeout(limits.checkTimeoutMs);
-  const fail = (
-    error: string,
-    extra: Partial<SampledPage['loads'][number]> = {},
-  ): { load: SampledPage['loads'][number] } => {
+  const fail = (error: string, extra: Partial<PageLoad> = {}): { load: PageLoad } => {
     void page.close().catch(() => undefined);
     return {
       load: {
@@ -402,10 +530,7 @@ async function loadPage(
   const meta = { finalUrl, httpStatus, contentType };
 
   if (new URL(finalUrl).origin !== origin) {
-    return fail(`a página foi redirecionada para outra origem (${new URL(finalUrl).origin})`, {
-      ...meta,
-      finalUrl,
-    });
+    return fail(`a página foi redirecionada para outra origem (${new URL(finalUrl).origin})`, meta);
   }
   if (httpStatus !== null && httpStatus >= 400) {
     return fail(`a página respondeu com HTTP ${httpStatus}`, meta);
@@ -415,22 +540,22 @@ async function loadPage(
   }
   return {
     load: { viewportId: viewport.viewportId, status: 'loaded', ...meta, error: null },
-    page: { page, finalUrl },
+    page,
   };
 }
 
-function buildEvidence(input: EvidenceInput, ctx: CheckContext): Evidence {
+function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   const v = ctx.viewport;
-  const reproduction =
-    `Abrir ${ctx.finalUrl} no Chromium com viewport ${v.width}×${v.height}` +
-    `${v.isMobile ? ' (modo móvel com toque)' : ''}, aguardar o evento load e não interagir. ` +
-    input.reproductionStep;
+  const stateStep =
+    ctx.stateId === 'loaded'
+      ? 'aguardar o evento load e não interagir.'
+      : `aguardar o evento load e levar a página ao estado ${ctx.stateId} (ver sampledPages.states).`;
   const evidence: Evidence = {
     requestedUrl: ctx.requestedUrl,
     finalUrl: ctx.finalUrl,
     viewportId: v.viewportId,
     stateId: ctx.stateId,
-    reproduction,
+    reproduction: `Abrir ${ctx.finalUrl} no Chromium com viewport ${v.width}×${v.height}${v.isMobile ? ' (modo móvel com toque)' : ''}, ${stateStep} ${input.reproductionStep}`,
   };
   if (input.selector) evidence.selector = input.selector;
   if (input.html !== undefined) {
@@ -441,7 +566,34 @@ function buildEvidence(input: EvidenceInput, ctx: CheckContext): Evidence {
   if (input.measurement) evidence.measurement = input.measurement;
   if (input.threshold) evidence.threshold = input.threshold;
   if (input.suggestion) evidence.suggestion = input.suggestion;
+  if (input.ruleRef) evidence.ruleRef = input.ruleRef;
   return evidence;
+}
+
+type EvidenceContext = Pick<CheckContext, 'viewport' | 'finalUrl' | 'requestedUrl' | 'stateId'>;
+
+function toOccurrence(
+  input: OccurrenceInput,
+  index: number,
+  unitId: string,
+  ctx: EvidenceContext,
+): Occurrence {
+  return {
+    occurrenceId: `${unitId}#${index + 1}`,
+    unitId,
+    cause: input.cause,
+    message: input.message,
+    evidence: buildEvidence(input.evidence, ctx),
+  };
+}
+
+function defaultCompleteness(meta: CheckMeta, status: string): Completeness {
+  if (status === 'needs-review') {
+    return meta.kind === 'assertion' && meta.automationLevel === 'human-review-required'
+      ? 'complete'
+      : 'partial';
+  }
+  return status === 'not-verified' ? 'partial' : 'complete';
 }
 
 /**
@@ -451,27 +603,25 @@ function buildEvidence(input: EvidenceInput, ctx: CheckContext): Evidence {
  */
 async function executeCheck(
   check: CheckDefinition,
+  meta: CheckMeta,
   ctx: CheckContext,
   timeoutMs: number,
 ): Promise<UnitResult> {
   const started = Date.now();
-  const base = {
-    unitId: ctx.unitId,
-    checkId: check.meta.id,
-    pageId: ctx.pageId,
-    stateId: ctx.stateId,
-    viewportId: ctx.viewport.viewportId,
-  };
-  const notVerified = (reason: string): UnitResult =>
-    ({
-      ...base,
-      kind: check.meta.kind,
-      status: 'not-verified',
+  const failed = (reason: string) =>
+    notVerifiedResult(
+      {
+        unitId: ctx.unitId,
+        checkId: meta.id,
+        pageId: ctx.pageId,
+        stateId: ctx.stateId,
+        viewportId: ctx.viewport.viewportId,
+      },
+      meta,
       reason,
-      evidence: [],
-      occurrences: [],
-      durationMs: Date.now() - started,
-    }) as UnitResult;
+      true,
+      Date.now() - started,
+    );
 
   let raw: unknown;
   try {
@@ -482,42 +632,63 @@ async function executeCheck(
     );
   } catch (error) {
     const prefix = error instanceof TimeoutError ? 'Tempo esgotado' : 'Erro ao executar a regra';
-    return notVerified(`${prefix}: ${errorMessage(error)}`);
+    return failed(`${prefix}: ${errorMessage(error)}`);
   }
 
-  const schema =
-    check.meta.kind === 'assertion' ? AssertionOutcomeSchema : InformationalOutcomeSchema;
+  const schema = meta.kind === 'assertion' ? AssertionOutcomeSchema : InformationalOutcomeSchema;
   const outcome = schema.safeParse(raw);
   if (!outcome.success) {
     const detail = outcome.error.issues
       .map((i) => `${i.path.join('.') || 'resultado'}: ${i.message}`)
       .join('; ');
-    return notVerified(
-      `A regra devolveu um resultado inválido para o tipo ${check.meta.kind}: ${truncateText(detail, 200).text}`,
+    return failed(
+      `A regra devolveu um resultado inválido para o tipo ${meta.kind}: ${truncateText(detail, 200).text}`,
     );
   }
 
-  const occurrences: Occurrence[] = outcome.data.occurrences.map((o, i) => ({
-    occurrenceId: `${ctx.unitId}#${i + 1}`,
+  const data = outcome.data;
+  const evidence = data.evidence.map((e) => buildEvidence(e, ctx));
+  const occurrences = data.occurrences.map((o, i) => toOccurrence(o, i, ctx.unitId, ctx));
+  const common = {
     unitId: ctx.unitId,
-    message: o.message,
-    evidence: buildEvidence(o.evidence, ctx),
-  }));
-  const candidate = {
-    ...base,
-    kind: check.meta.kind,
-    status: outcome.data.status,
-    reason: outcome.data.reason,
-    evidence: outcome.data.evidence.map((e) => buildEvidence(e, ctx)),
+    checkId: meta.id,
+    pageId: ctx.pageId,
+    stateId: ctx.stateId,
+    viewportId: ctx.viewport.viewportId,
+    reason: data.reason,
+    evidence,
     occurrences,
     durationMs: Date.now() - started,
   };
+  const candidate =
+    meta.kind === 'assertion'
+      ? {
+          kind: 'assertion' as const,
+          status: data.status,
+          completeness:
+            ('completeness' in data && data.completeness) || defaultCompleteness(meta, data.status),
+          ...common,
+          ...('subResults' in data && data.subResults ? { subResults: data.subResults } : {}),
+        }
+      : { kind: 'informational' as const, status: data.status, ...common };
   const validated = UnitResultSchema.safeParse(candidate);
   if (!validated.success) {
     const detail = validated.error.issues.map((i) => i.message).join('; ');
-    return notVerified(
-      `A regra devolveu um resultado inconsistente: ${truncateText(detail, 200).text}`,
-    );
+    return failed(`A regra devolveu um resultado inconsistente: ${truncateText(detail, 200).text}`);
+  }
+  if (validated.data.kind === 'assertion' && meta.kind === 'assertion') {
+    const r = validated.data;
+    if (
+      meta.automationLevel === 'human-review-required' &&
+      (r.status === 'passed' || r.status === 'failed')
+    ) {
+      return failed(`A regra human-review-required devolveu ${r.status}, que não é permitido.`);
+    }
+    if (meta.aggregator !== (r.subResults !== undefined)) {
+      return failed(
+        'A regra devolveu subResults incompatíveis com o seu tipo (agregadora ou não).',
+      );
+    }
   }
   return validated.data;
 }

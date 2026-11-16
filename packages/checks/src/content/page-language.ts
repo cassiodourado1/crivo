@@ -143,12 +143,13 @@ export const pageLanguageCheck: AssertionCheck = {
       '- **not-verified:** falha de leitura ou de carregamento, atribuída pelo motor. A regra não produz not-applicable.',
     ].join('\n'),
     family: 'content',
-    wcag: ['3.1.1'],
+    normative: 'wcag',
+    wcag: [{ criterion: '3.1.1', level: 'A' }],
     nbr: [],
-    level: 'A',
     severity: 'serious',
     confidence: 'high',
     automationLevel: 'conclusive-capable',
+    aggregator: false,
     references: [
       {
         title: 'WCAG 2.2 — Compreendendo o critério 3.1.1 Idioma da página (W3C)',
@@ -208,7 +209,13 @@ export const pageLanguageCheck: AssertionCheck = {
     return {
       status,
       reason,
-      occurrences: [{ message: reason, evidence: { ...evidence, suggestion: SUGGESTION_PT } }],
+      occurrences: [
+        {
+          cause: `lang-${analysis.verdict}`,
+          message: reason,
+          evidence: { ...evidence, suggestion: SUGGESTION_PT },
+        },
+      ],
     };
   },
 };

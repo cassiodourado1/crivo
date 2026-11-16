@@ -20,7 +20,10 @@
     "dist"
   ],
   "dependencies": {
-    "@validador/core": "workspace:*"
+    "@axe-core/playwright": "4.14.0",
+    "@validador/core": "workspace:*",
+    "axe-core": "4.14.1",
+    "playwright": "1.65.1"
   },
   "devDependencies": {
     "@validador/fixture-site": "workspace:*"

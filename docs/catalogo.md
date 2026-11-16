@@ -2,9 +2,9 @@
 
 <!-- Arquivo gerado por `pnpm docs:gerar`. Não editar manualmente. -->
 
-Contrato do findings.json: versão `0.1.0` (esquema em [findings.schema.json](findings.schema.json)).
+Contrato do findings.json: versão `0.2.0` (esquema em [findings.schema.json](findings.schema.json)).
 
-Total de regras no catálogo de produção: **1**.
+Total de regras no catálogo de produção: **3**.
 
 Resultados de regras informativas são descritivos: `observed` não é aprovação e
 `not-observed` não é violação. Eles não entram em cobertura nem em nota.
@@ -12,9 +12,90 @@ Nenhum resultado automático equivale a declarar conformidade com a WCAG.
 Em regras avaliativas, `passed` significa que a verificação automatizada descrita
 no método foi aprovada; não significa atendimento integral do critério WCAG citado.
 
-| ID | Título | Tipo | Automação | WCAG | Nível | Versão |
+| ID | Título | Tipo | Automação | Normativa | WCAG (nível) | Versão |
 |---|---|---|---|---|---|---|
-| `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | 3.1.1 | A | 1.2.0 |
+| `axe-best-practice` | Regras axe-core de boa prática | assertion | conclusive-capable | best-practice | — | 1.0.0 |
+| `axe-wcag` | Regras axe-core WCAG A/AA | assertion | conclusive-capable | wcag | 21 critérios (ver seção) | 1.0.0 |
+| `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | wcag | 3.1.1 (A) | 1.2.0 |
+
+## `axe-best-practice` — Regras axe-core de boa prática
+
+Executa as 27 regras de boa prática do axe-core 4.14.1 (sem deprecated/experimental). Fora da cobertura WCAG e de qualquer nota.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Moderada
+- **Classificação normativa:** Boa prática (sem critério WCAG; fora da cobertura WCAG)
+- **Critérios WCAG 2.2 (nível oficial):** —
+- **Família:** axe
+- **Confiança:** Alta
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Mesma execução do axe-core usada por axe-wcag (uma por unidade), filtrada para as regras com tag best-practice. Mapeamento de status por regra e por unidade igual ao de axe-wcag.
+
+### Aplicabilidade
+
+Toda página HTML carregada, em todos os estados alcançados e viewports.
+
+### Exceções consideradas
+
+- Boa prática não é critério WCAG: uma falha aqui não é violação normativa.
+
+### Exige revisão manual
+
+- Itens incomplete do axe exigem verificação humana.
+
+### Referências
+
+- [axe-core 4.14.1 — regras](https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md)
+
+## `axe-wcag` — Regras axe-core WCAG A/AA
+
+Executa as 64 regras do axe-core 4.14.1 com tags WCAG A/AA (sem deprecated/experimental) e preserva o resultado original de cada regra.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.1.1 (A), 1.2.2 (A), 1.3.1 (A), 1.3.5 (AA), 1.4.1 (A), 1.4.2 (A), 1.4.3 (AA), 1.4.4 (AA), 1.4.12 (AA), 2.1.1 (A), 2.2.1 (A), 2.2.2 (A), 2.4.1 (A), 2.4.2 (A), 2.4.4 (A), 2.5.3 (A), 2.5.8 (AA), 3.1.1 (A), 3.1.2 (AA), 3.3.2 (A), 4.1.2 (A)
+- **Família:** axe
+- **Confiança:** Alta
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+@axe-core/playwright com axe-core 4.14.1: uma execução por unidade (página × estado × viewport), com as regras WCAG A/AA e de boa prática numa única chamada; os resultados são separados em axe-wcag e axe-best-practice. A unidade pesa 1 na cobertura, qualquer que seja o número de regras.
+
+- Por regra: violations → failed; incomplete → needs-review; erro ou regra prevista ausente da resposta → not-verified; passes → passed; sem nós aplicáveis → not-applicable. Nós de violations e de incomplete da mesma regra são mantidos.
+- Unidade: failed se houver ao menos uma violação (completude partial se houver inconclusivos ou erros); needs-review se não houver violação e houver incomplete; not-verified se alguma regra não concluiu; passed só com completude complete; not-applicable se todas forem inaplicáveis.
+- Excluídas: aria-roledescription, audio-caption, color-contrast-enhanced, css-orientation-lock, duplicate-id, duplicate-id-active, focus-order-semantics, hidden-content, identical-links-same-purpose, landmark-complementary-is-top-level, meta-refresh-no-exceptions, p-as-heading, table-fake-caption, td-has-header (AAA-only, obsoletas, deprecated e experimental).
+- Critérios AAA de uma regra A/AA (2.1.3 em scrollable-region-focusable) ficam só nas tags originais.
+
+### Aplicabilidade
+
+Toda página HTML carregada, em todos os estados alcançados e viewports.
+
+### Exceções consideradas
+
+- Não cobre toda a WCAG e não substitui revisão humana.
+- Resultados incomplete não são prova de conformidade nem de falha.
+- Até 25 nós por regra e unidade são guardados como ocorrência; os demais são contados em subResults[].nodesOmitted.
+
+### Exige revisão manual
+
+- Itens incomplete do axe exigem verificação humana.
+- Critérios sem regra automatizada no axe (ex.: qualidade de alternativas, ordem de leitura) não são avaliados.
+
+### Referências
+
+- [axe-core 4.14.1 — regras](https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md)
+- [WCAG 2.2 (W3C)](https://www.w3.org/TR/WCAG22/)
 
 ## `content-page-language` — Idioma primário da página declarado
 
@@ -22,13 +103,14 @@ Verifica se o elemento html declara, no atributo lang, uma etiqueta de idioma v�
 
 - **Tipo:** Avaliativa (assertion)
 - **Nível de automação:** Pode concluir sozinha (conclusive-capable)
-- **Critérios WCAG:** 3.1.1 (nível A)
 - **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.1.1 (A)
 - **Família:** content
 - **Confiança:** Alta
 - **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
 - **Versão da regra:** 1.2.0
-- **Status aceitos pelo contrato do tipo:** passed, failed, needs-review, not-verified, not-applicable
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
 

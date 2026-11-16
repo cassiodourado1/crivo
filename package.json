@@ -18,7 +18,8 @@
     "test": "vitest run",
     "docs:gerar": "pnpm build && node scripts/gerar-docs.mjs",
     "fixture:servir": "pnpm build && node fixtures/site/dist/cli.js",
-    "auditar": "node packages/cli/dist/index.js auditar"
+    "auditar": "node packages/cli/dist/index.js auditar",
+    "migrar": "node packages/cli/dist/index.js migrar"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -31,5 +32,10 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.73.0",
     "vitest": "5.1.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "axe-core": "4.14.1"
+    }
   }
 }

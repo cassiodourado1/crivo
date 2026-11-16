@@ -4,7 +4,7 @@
   "properties": {
     "schemaVersion": {
       "type": "string",
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "runId": {
       "type": "string",
@@ -30,11 +30,121 @@
             "type": "string",
             "format": "uri"
           }
+        },
+        "discovery": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "user-provided",
+                "discovered"
+              ]
+            },
+            "requestedPages": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "robots",
+                      "sitemap",
+                      "menu"
+                    ]
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "failed",
+                      "not-found",
+                      "skipped"
+                    ]
+                  },
+                  "detail": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "url",
+                  "status",
+                  "detail"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "candidates": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "omitted": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "url",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "omittedTruncated": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "mode",
+            "requestedPages",
+            "method",
+            "sources",
+            "candidates",
+            "omitted",
+            "omittedTruncated"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
         "origin",
-        "requestedUrls"
+        "requestedUrls",
+        "discovery"
       ],
       "additionalProperties": false
     },
@@ -131,6 +241,28 @@
           ],
           "additionalProperties": false
         },
+        "wcagTable": {
+          "type": "object",
+          "properties": {
+            "recommendation": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "recommendation",
+            "sha256"
+          ],
+          "additionalProperties": false
+        },
+        "autoplayPolicy": {
+          "type": "string",
+          "minLength": 1
+        },
         "userAgent": {
           "anyOf": [
             {
@@ -150,6 +282,8 @@
         "platform",
         "browser",
         "axeCore",
+        "wcagTable",
+        "autoplayPolicy",
         "userAgent"
       ],
       "additionalProperties": false
@@ -170,7 +304,12 @@
           },
           "selection": {
             "type": "string",
-            "const": "user-provided"
+            "enum": [
+              "user-provided",
+              "home",
+              "menu",
+              "sitemap"
+            ]
           },
           "loads": {
             "type": "array",
@@ -240,13 +379,67 @@
               ],
               "additionalProperties": false
             }
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "viewportId": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                "stateId": {
+                  "type": "string",
+                  "enum": [
+                    "loaded",
+                    "menu-open",
+                    "modal-open",
+                    "form-empty-validated"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "planned",
+                    "not-detected",
+                    "reached",
+                    "not-reached"
+                  ]
+                },
+                "trigger": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "detail": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "viewportId",
+                "stateId",
+                "status",
+                "trigger",
+                "detail"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
           "pageId",
           "requestedUrl",
           "selection",
-          "loads"
+          "loads",
+          "states"
         ],
         "additionalProperties": false
       }
@@ -277,6 +470,7 @@
               "family": {
                 "type": "string",
                 "enum": [
+                  "axe",
                   "content",
                   "keyboard",
                   "form",
@@ -350,21 +544,37 @@
                 "type": "string",
                 "const": "assertion"
               },
+              "normative": {
+                "type": "string",
+                "enum": [
+                  "wcag",
+                  "best-practice"
+                ]
+              },
               "wcag": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "pattern": "^[1-4]\\.\\d{1,2}\\.\\d{1,2}$"
+                  "type": "object",
+                  "properties": {
+                    "criterion": {
+                      "type": "string",
+                      "pattern": "^[1-4]\\.\\d{1,2}\\.\\d{1,2}$"
+                    },
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "A",
+                        "AA",
+                        "AAA"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "criterion",
+                    "level"
+                  ],
+                  "additionalProperties": false
                 }
-              },
-              "level": {
-                "type": "string",
-                "enum": [
-                  "A",
-                  "AA",
-                  "AAA",
-                  "best-practice"
-                ]
               },
               "severity": {
                 "type": "string",
@@ -381,6 +591,9 @@
                   "conclusive-capable",
                   "human-review-required"
                 ]
+              },
+              "aggregator": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -397,10 +610,11 @@
               "manualReview",
               "exceptions",
               "kind",
+              "normative",
               "wcag",
-              "level",
               "severity",
-              "automationLevel"
+              "automationLevel",
+              "aggregator"
             ],
             "additionalProperties": false
           },
@@ -426,6 +640,7 @@
               "family": {
                 "type": "string",
                 "enum": [
+                  "axe",
                   "content",
                   "keyboard",
                   "form",
@@ -499,6 +714,10 @@
                 "type": "string",
                 "const": "informational"
               },
+              "normative": {
+                "type": "string",
+                "const": "best-practice"
+              },
               "wcag": {
                 "type": "array",
                 "prefixItems": [],
@@ -520,6 +739,7 @@
               "manualReview",
               "exceptions",
               "kind",
+              "normative",
               "wcag"
             ],
             "additionalProperties": false
@@ -538,16 +758,26 @@
             "properties": {
               "stateId": {
                 "type": "string",
-                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                "enum": [
+                  "loaded",
+                  "menu-open",
+                  "modal-open",
+                  "form-empty-validated"
+                ]
               },
               "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "safety": {
                 "type": "string",
                 "minLength": 1
               }
             },
             "required": [
               "stateId",
-              "description"
+              "description",
+              "safety"
             ],
             "additionalProperties": false
           }
@@ -618,7 +848,12 @@
               },
               "stateId": {
                 "type": "string",
-                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                "enum": [
+                  "loaded",
+                  "menu-open",
+                  "modal-open",
+                  "form-empty-validated"
+                ]
               },
               "viewportId": {
                 "type": "string",
@@ -672,6 +907,14 @@
                   "not-applicable"
                 ]
               },
+              "completeness": {
+                "type": "string",
+                "enum": [
+                  "complete",
+                  "partial",
+                  "not-executed"
+                ]
+              },
               "unitId": {
                 "type": "string",
                 "minLength": 1
@@ -686,7 +929,12 @@
               },
               "stateId": {
                 "type": "string",
-                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                "enum": [
+                  "loaded",
+                  "menu-open",
+                  "modal-open",
+                  "form-empty-validated"
+                ]
               },
               "viewportId": {
                 "type": "string",
@@ -715,7 +963,12 @@
                     },
                     "stateId": {
                       "type": "string",
-                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      "enum": [
+                        "loaded",
+                        "menu-open",
+                        "modal-open",
+                        "form-empty-validated"
+                      ]
                     },
                     "selector": {
                       "type": "string",
@@ -812,6 +1065,32 @@
                     "suggestion": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "ruleRef": {
+                      "type": "object",
+                      "properties": {
+                        "engine": {
+                          "type": "string",
+                          "enum": [
+                            "axe-core",
+                            "validador"
+                          ]
+                        },
+                        "ruleId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "version": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "engine",
+                        "ruleId",
+                        "version"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -837,6 +1116,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "cause": {
+                      "type": "string",
+                      "minLength": 1
+                    },
                     "message": {
                       "type": "string",
                       "minLength": 1
@@ -858,7 +1141,12 @@
                         },
                         "stateId": {
                           "type": "string",
-                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                          "enum": [
+                            "loaded",
+                            "menu-open",
+                            "modal-open",
+                            "form-empty-validated"
+                          ]
                         },
                         "selector": {
                           "type": "string",
@@ -955,6 +1243,32 @@
                         "suggestion": {
                           "type": "string",
                           "minLength": 1
+                        },
+                        "ruleRef": {
+                          "type": "object",
+                          "properties": {
+                            "engine": {
+                              "type": "string",
+                              "enum": [
+                                "axe-core",
+                                "validador"
+                              ]
+                            },
+                            "ruleId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "version": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "engine",
+                            "ruleId",
+                            "version"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -970,6 +1284,7 @@
                   "required": [
                     "occurrenceId",
                     "unitId",
+                    "cause",
                     "message",
                     "evidence"
                   ],
@@ -987,11 +1302,194 @@
                     "type": "null"
                   }
                 ]
+              },
+              "subResults": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ruleId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "impact": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "minor",
+                            "moderate",
+                            "serious",
+                            "critical"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "wcag": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "criterion": {
+                            "type": "string",
+                            "pattern": "^[1-4]\\.\\d{1,2}\\.\\d{1,2}$"
+                          },
+                          "level": {
+                            "type": "string",
+                            "enum": [
+                              "A",
+                              "AA",
+                              "AAA"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "criterion",
+                          "level"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "passed",
+                        "failed",
+                        "needs-review",
+                        "not-verified",
+                        "not-applicable"
+                      ]
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "violations": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "incomplete": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "passes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "violations",
+                        "incomplete",
+                        "passes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "category": {
+                            "type": "string",
+                            "enum": [
+                              "violation",
+                              "incomplete"
+                            ]
+                          },
+                          "target": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "htmlSnippet": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "htmlTruncated": {
+                            "type": "boolean"
+                          },
+                          "summary": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 600
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "occurrenceId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "category",
+                          "target",
+                          "htmlSnippet",
+                          "htmlTruncated",
+                          "summary",
+                          "occurrenceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "nodesOmitted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ruleId",
+                    "impact",
+                    "tags",
+                    "wcag",
+                    "status",
+                    "counts",
+                    "nodes",
+                    "nodesOmitted",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
               "kind",
               "status",
+              "completeness",
               "unitId",
               "checkId",
               "pageId",
@@ -1033,7 +1531,12 @@
               },
               "stateId": {
                 "type": "string",
-                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                "enum": [
+                  "loaded",
+                  "menu-open",
+                  "modal-open",
+                  "form-empty-validated"
+                ]
               },
               "viewportId": {
                 "type": "string",
@@ -1062,7 +1565,12 @@
                     },
                     "stateId": {
                       "type": "string",
-                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      "enum": [
+                        "loaded",
+                        "menu-open",
+                        "modal-open",
+                        "form-empty-validated"
+                      ]
                     },
                     "selector": {
                       "type": "string",
@@ -1159,6 +1667,32 @@
                     "suggestion": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "ruleRef": {
+                      "type": "object",
+                      "properties": {
+                        "engine": {
+                          "type": "string",
+                          "enum": [
+                            "axe-core",
+                            "validador"
+                          ]
+                        },
+                        "ruleId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "version": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "engine",
+                        "ruleId",
+                        "version"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -1184,6 +1718,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "cause": {
+                      "type": "string",
+                      "minLength": 1
+                    },
                     "message": {
                       "type": "string",
                       "minLength": 1
@@ -1205,7 +1743,12 @@
                         },
                         "stateId": {
                           "type": "string",
-                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                          "enum": [
+                            "loaded",
+                            "menu-open",
+                            "modal-open",
+                            "form-empty-validated"
+                          ]
                         },
                         "selector": {
                           "type": "string",
@@ -1302,6 +1845,32 @@
                         "suggestion": {
                           "type": "string",
                           "minLength": 1
+                        },
+                        "ruleRef": {
+                          "type": "object",
+                          "properties": {
+                            "engine": {
+                              "type": "string",
+                              "enum": [
+                                "axe-core",
+                                "validador"
+                              ]
+                            },
+                            "ruleId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "version": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "engine",
+                            "ruleId",
+                            "version"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -1317,6 +1886,7 @@
                   "required": [
                     "occurrenceId",
                     "unitId",
+                    "cause",
                     "message",
                     "evidence"
                   ],
@@ -1363,54 +1933,72 @@
             "type": "string",
             "minLength": 1
           },
-          "checkId": {
+          "cause": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "assertion",
-              "informational"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "failed",
-              "needs-review",
-              "observed"
-            ]
+            "minLength": 1
           },
           "summary": {
             "type": "string",
             "minLength": 1
           },
-          "occurrenceIds": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
+          "pageId": {
+            "type": "string",
+            "pattern": "^p\\d+$"
           },
-          "unitIds": {
-            "minItems": 1,
+          "stateId": {
+            "type": "string",
+            "enum": [
+              "loaded",
+              "menu-open",
+              "modal-open",
+              "form-empty-validated"
+            ]
+          },
+          "viewportId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "selector": {
+            "type": "string",
+            "minLength": 1
+          },
+          "members": {
+            "minItems": 2,
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1
+              "type": "object",
+              "properties": {
+                "checkId": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                "unitId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "occurrenceId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "checkId",
+                "unitId",
+                "occurrenceId"
+              ],
+              "additionalProperties": false
             }
           }
         },
         "required": [
           "groupId",
-          "checkId",
-          "kind",
-          "status",
+          "cause",
           "summary",
-          "occurrenceIds",
-          "unitIds"
+          "pageId",
+          "stateId",
+          "viewportId",
+          "selector",
+          "members"
         ],
         "additionalProperties": false
       }
@@ -1482,6 +2070,32 @@
           ],
           "additionalProperties": false
         },
+        "completeness": {
+          "type": "object",
+          "properties": {
+            "complete": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "partial": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "not-executed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "complete",
+            "partial",
+            "not-executed"
+          ],
+          "additionalProperties": false
+        },
         "informational": {
           "type": "object",
           "properties": {
@@ -1522,6 +2136,7 @@
       "required": [
         "units",
         "assertion",
+        "completeness",
         "informational",
         "occurrences",
         "groupedFindings"
@@ -1534,26 +2149,6 @@
         "conclusiveAutomatable": {
           "type": "object",
           "properties": {
-            "passed": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "failed": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "needsReview": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "notVerified": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
             "numerator": {
               "type": "integer",
               "minimum": 0,
@@ -1575,56 +2170,144 @@
                   "type": "null"
                 }
               ]
+            },
+            "passedComplete": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "failedComplete": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "partialUnits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "failedInPartialUnits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "needsReviewUnits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "notVerifiedUnits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "notApplicableExcluded": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
             }
           },
           "required": [
-            "passed",
-            "failed",
-            "needsReview",
-            "notVerified",
             "numerator",
             "denominator",
-            "ratio"
+            "ratio",
+            "passedComplete",
+            "failedComplete",
+            "partialUnits",
+            "failedInPartialUnits",
+            "needsReviewUnits",
+            "notVerifiedUnits",
+            "notApplicableExcluded"
           ],
           "additionalProperties": false
         },
         "humanReview": {
           "type": "object",
           "properties": {
+            "applicableUnits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
             "needsReviewUnits": {
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
             },
-            "humanReviewRequiredUnits": {
+            "notVerifiedUnits": {
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
             }
           },
           "required": [
+            "applicableUnits",
             "needsReviewUnits",
-            "humanReviewRequiredUnits"
+            "notVerifiedUnits"
           ],
           "additionalProperties": false
         },
-        "notVerifiedUnits": {
+        "bestPractice": {
           "type": "object",
           "properties": {
-            "assertion": {
+            "passed": {
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
             },
-            "informational": {
+            "failed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "needs-review": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "not-verified": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "not-applicable": {
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
             }
           },
           "required": [
-            "assertion",
-            "informational"
+            "passed",
+            "failed",
+            "needs-review",
+            "not-verified",
+            "not-applicable"
+          ],
+          "additionalProperties": false
+        },
+        "informational": {
+          "type": "object",
+          "properties": {
+            "observed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "not-observed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "not-verified": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "observed",
+            "not-observed",
+            "not-verified"
           ],
           "additionalProperties": false
         },
@@ -1636,12 +2319,17 @@
               "minimum": 0,
               "maximum": 9007199254740991
             },
-            "assertionConclusiveCapable": {
+            "wcagConclusiveCapable": {
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
             },
-            "assertionHumanReviewRequired": {
+            "wcagHumanReviewRequired": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "bestPractice": {
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
@@ -1654,8 +2342,9 @@
           },
           "required": [
             "totalChecks",
-            "assertionConclusiveCapable",
-            "assertionHumanReviewRequired",
+            "wcagConclusiveCapable",
+            "wcagHumanReviewRequired",
+            "bestPractice",
             "informational"
           ],
           "additionalProperties": false
@@ -1664,7 +2353,8 @@
       "required": [
         "conclusiveAutomatable",
         "humanReview",
-        "notVerifiedUnits",
+        "bestPractice",
+        "informational",
         "catalog"
       ],
       "additionalProperties": false

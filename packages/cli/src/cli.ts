@@ -1,7 +1,11 @@
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { productionChecks } from '@validador/checks';
 import {
+  migrateFindings010To020,
   runAudit,
+  serializeAuditRun,
   TargetValidationError,
   writeAuditOutput,
   type AuditOptions,
@@ -24,14 +28,24 @@ export interface CliOverrides {
 
 const AJUDA = `Uso:
   validador auditar <url...> [--saida <pasta>]
+  validador migrar <findings-0.1.0.json> [--saida <arquivo>]
 
-Audita as URLs informadas (uma ou mais, todas da mesma origem, apenas http/https)
-em Chromium, nos viewports celular (390×844) e desktop (1366×768), e grava
-findings.json na pasta de saída.
+auditar
+  Audita, em Chromium, nos viewports celular (390×844) e desktop (1366×768), e grava
+  findings.json na pasta de saída. Todas as URLs precisam ter a mesma origem
+  (apenas http/https). Reutilizar a pasta sobrescreve o findings.json existente.
 
-Opções:
-  -o, --saida <pasta>  Pasta de saída (padrão: ./auditoria-<data-hora>)
-  -h, --ajuda          Mostra esta ajuda
+  -o, --saida <pasta>   Pasta de saída (padrão: ./auditoria-<data-hora>)
+                        Audita exatamente as URLs informadas, no estado loaded.
+
+migrar
+  Converte um findings.json do contrato 0.1.0 para 0.2.0 sem alterar o original.
+  Grava o arquivo convertido e um relatório de migração. Se algum item não puder
+  ser convertido com segurança, nada é convertido e o relatório explica o motivo.
+
+  -o, --saida <arquivo> Arquivo convertido (padrão: <entrada>.v0.2.0.json)
+
+  -h, --ajuda           Mostra esta ajuda
 
 Esta é uma auditoria automatizada parcial. Ela não declara conformidade com a WCAG.`;
 
@@ -59,25 +73,100 @@ function timestamp(date: Date): string {
     .replace('T', '-');
 }
 
+const pct = (ratio: number | null) => (ratio === null ? 'n/d' : `${(ratio * 100).toFixed(1)}%`);
+
+/** Resumo com todos os indicadores exigidos ao publicar um percentual (catálogo M1 v3, 3.5). */
 function printSummary(run: AuditRun, file: string, io: CliIo): void {
   const a = run.summary.assertion;
-  const cov = run.coverage.conclusiveAutomatable;
-  const ratio = cov.ratio === null ? 'n/d' : `${(cov.ratio * 100).toFixed(1)}%`;
+  const c = run.coverage.conclusiveAutomatable;
+  const cat = run.coverage.catalog;
+  const h = run.coverage.humanReview;
+  const bp = run.coverage.bestPractice;
+  const inf = run.coverage.informational;
   io.out(`Auditoria concluída: ${run.runId}`);
   io.out(`Arquivo: ${file}`);
   io.out(
-    `Páginas: ${run.sampledPages.length} · Viewports: ${run.executionPlan.viewports.length} · Unidades planejadas: ${run.summary.units.planned} (executadas: ${run.summary.units.executed})`,
+    `Páginas: ${run.sampledPages.length} (${run.target.discovery.mode === 'discovered' ? 'descobertas' : 'informadas'}) · Viewports: ${run.executionPlan.viewports.length} · Estados: ${run.executionPlan.states.map((s) => s.stateId).join(', ')}`,
   );
   io.out(
-    `Avaliativas — aprovadas: ${a.passed} · reprovadas: ${a.failed} · revisão manual: ${a['needs-review']} · não verificadas: ${a['not-verified']} · não aplicáveis: ${a['not-applicable']}`,
+    `Unidades planejadas: ${run.summary.units.planned} (executadas: ${run.summary.units.executed}, não executadas: ${run.summary.units.notExecuted})`,
   );
   io.out(
-    `Cobertura automatizável conclusiva: ${cov.numerator}/${cov.denominator} unidades planejadas concluídas (${ratio}), com ${run.coverage.catalog.totalChecks} ${run.coverage.catalog.totalChecks === 1 ? 'regra' : 'regras'} no catálogo desta execução.`,
+    `Avaliativas — aprovadas: ${a.passed} · reprovadas: ${a.failed} · revisão: ${a['needs-review']} · não verificadas: ${a['not-verified']} · não aplicáveis: ${a['not-applicable']}`,
   );
   io.out(
-    'Essa cobertura mede a execução das unidades planejadas: não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de conformidade.',
+    `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades (${pct(c.ratio)}) — catálogo: ${cat.totalChecks} regras (${cat.wcagConclusiveCapable} WCAG conclusivas, ${cat.wcagHumanReviewRequired} WCAG de revisão humana, ${cat.bestPractice} boa prática, ${cat.informational} informativa).`,
+  );
+  io.out(
+    `  Não verificadas: ${c.notVerifiedUnits} · parciais: ${c.partialUnits} · reprovações em unidades parciais: ${c.failedInPartialUnits} · revisão em regras conclusivas: ${c.needsReviewUnits}`,
+  );
+  io.out(
+    `Pendências humanas (fora da cobertura): ${h.needsReviewUnits} unidade(s) em revisão de ${h.applicableUnits} aplicável(is).`,
+  );
+  io.out(
+    `Boa prática (fora da cobertura WCAG): ${bp.failed} reprovada(s), ${bp['needs-review']} em revisão, ${bp.passed} aprovada(s).`,
+  );
+  io.out(
+    `Informativas (não são aprovação nem violação): ${inf.observed} observada(s), ${inf['not-observed']} não observada(s), ${inf['not-verified']} não verificada(s).`,
+  );
+  io.out(`Achados agrupados (mesma causa e elemento): ${run.summary.groupedFindings}.`);
+  io.out(
+    'A cobertura mede unidades de verificação concluídas: não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de conformidade.',
   );
   io.out('Auditoria automatizada parcial: não declara conformidade com a WCAG.');
+}
+
+async function migrate(args: string[], saida: string | undefined, io: CliIo): Promise<number> {
+  const [input] = args;
+  if (!input || args.length > 1) {
+    io.err('Erro: informe exatamente um arquivo. Ex.: validador migrar auditoria/findings.json');
+    return EXIT.uso;
+  }
+  const source = resolve(input);
+  let text: string;
+  try {
+    text = await readFile(source, 'utf8');
+  } catch {
+    io.err(`Erro: não foi possível ler ${source}.`);
+    return EXIT.uso;
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    io.err('Erro: o arquivo não é JSON válido.');
+    return EXIT.uso;
+  }
+  const stem = basename(source, extname(source));
+  const target = resolve(saida ?? join(dirname(source), `${stem}.v0.2.0.json`));
+  if (target === source) {
+    io.err('Erro: a saída não pode sobrescrever o arquivo original.');
+    return EXIT.uso;
+  }
+  const exists = await stat(target).then(
+    () => true,
+    () => false,
+  );
+  if (exists) {
+    io.err(`Erro: ${target} já existe; escolha outra saída com --saida.`);
+    return EXIT.uso;
+  }
+  const { run, report } = migrateFindings010To020(data);
+  const reportFile = join(
+    dirname(target),
+    `${basename(target, extname(target))}.relatorio-migracao.json`,
+  );
+  await writeFile(reportFile, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  if (!run) {
+    io.err(`Migração bloqueada: nada foi convertido. Relatório: ${reportFile}`);
+    for (const line of [...report.divergences, ...report.notConverted]) io.err(`- ${line}`);
+    return EXIT.erro;
+  }
+  await writeFile(target, serializeAuditRun(run), 'utf8');
+  io.out(`Migrado para ${run.schemaVersion}: ${target}`);
+  io.out(`Relatório de migração: ${reportFile}`);
+  io.out(`O original não foi alterado: ${source}`);
+  return EXIT.ok;
 }
 
 export async function runCli(
@@ -102,29 +191,27 @@ export async function runCli(
     return EXIT.uso;
   }
 
-  const [command, ...urls] = parsed.positionals;
+  const [command, ...rest] = parsed.positionals;
   if (parsed.values.ajuda || command === undefined) {
     io.out(AJUDA);
     return command === undefined && !parsed.values.ajuda ? EXIT.uso : EXIT.ok;
   }
+  if (command === 'migrar') {
+    return migrate(rest, parsed.values.saida, io);
+  }
   if (command !== 'auditar') {
-    io.err(`Erro: comando desconhecido "${command}". Comando disponível: auditar.`);
+    io.err(`Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, migrar.`);
     return EXIT.uso;
   }
-  if (urls.length === 0) {
+  if (rest.length === 0) {
     io.err('Erro: informe ao menos uma URL. Ex.: validador auditar https://exemplo.com.br/');
     return EXIT.uso;
   }
-
   const outputDir =
     parsed.values.saida ?? `auditoria-${timestamp((overrides.now ?? (() => new Date()))())}`;
 
   try {
-    const run = await runAudit({
-      urls,
-      checks: productionChecks,
-      ...overrides.audit,
-    });
+    const run = await runAudit({ urls: rest, checks: productionChecks, ...overrides.audit });
     const file = await writeAuditOutput(run, outputDir);
     printSummary(run, file, io);
     return EXIT.ok;

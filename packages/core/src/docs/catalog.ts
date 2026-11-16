@@ -7,13 +7,20 @@ const AUTOMATION = {
   'conclusive-capable': 'Pode concluir sozinha (conclusive-capable)',
   'human-review-required': 'Exige julgamento humano (human-review-required)',
 };
-const LEVEL = { A: 'A', AA: 'AA', AAA: 'AAA', 'best-practice': 'Boa prática (sem critério WCAG)' };
+const NORMATIVE = {
+  wcag: 'WCAG (entra na cobertura se conclusive-capable)',
+  'best-practice': 'Boa prática (sem critério WCAG; fora da cobertura WCAG)',
+};
 const SEVERITY = { critical: 'Crítica', serious: 'Grave', moderate: 'Moderada', minor: 'Leve' };
 const CONFIDENCE = { high: 'Alta', medium: 'Média', low: 'Baixa' };
 const STATUS = {
-  assertion: 'passed, failed, needs-review, not-verified, not-applicable',
+  'conclusive-capable': 'passed, failed, needs-review, not-verified, not-applicable',
+  'human-review-required': 'needs-review, not-applicable, not-verified (nunca passed nem failed)',
   informational: 'observed, not-observed, not-verified',
 };
+
+const wcagList = (c: CheckMeta) =>
+  c.wcag.length ? c.wcag.map((w) => `${w.criterion} (${w.level})`).join(', ') : '—';
 
 const list = (items: readonly string[], empty: string): string =>
   items.length === 0 ? `- ${empty}` : items.map((i) => `- ${i}`).join('\n');
@@ -22,10 +29,9 @@ const list = (items: readonly string[], empty: string): string =>
 export function renderCatalogMarkdown(checks: readonly CheckMeta[]): string {
   const sorted = [...checks].sort((a, b) => a.id.localeCompare(b.id));
   const rows = sorted.map((c) => {
-    const wcag = c.wcag.length ? c.wcag.join(', ') : '—';
-    const level = c.kind === 'assertion' ? LEVEL[c.level] : '—';
     const automation = c.kind === 'assertion' ? c.automationLevel : '—';
-    return `| \`${c.id}\` | ${c.title} | ${c.kind} | ${automation} | ${wcag} | ${level} | ${c.version} |`;
+    const wcag = c.wcag.length > 4 ? `${c.wcag.length} critérios (ver seção)` : wcagList(c);
+    return `| \`${c.id}\` | ${c.title} | ${c.kind} | ${automation} | ${c.normative} | ${wcag} | ${c.version} |`;
   });
 
   const sections = sorted.map((c) => {
@@ -39,16 +45,17 @@ export function renderCatalogMarkdown(checks: readonly CheckMeta[]): string {
     if (c.kind === 'assertion') {
       lines.push(
         `- **Nível de automação:** ${AUTOMATION[c.automationLevel]}`,
-        `- **Critérios WCAG:** ${c.wcag.join(', ') || '—'} (nível ${LEVEL[c.level]})`,
         `- **Severidade:** ${SEVERITY[c.severity]}`,
       );
     }
     lines.push(
+      `- **Classificação normativa:** ${NORMATIVE[c.normative]}`,
+      `- **Critérios WCAG 2.2 (nível oficial):** ${wcagList(c)}`,
       `- **Família:** ${c.family}`,
       `- **Confiança:** ${CONFIDENCE[c.confidence]}`,
       `- **ABNT NBR 17225:** ${c.nbr.length ? c.nbr.join(', ') : 'não mapeada (pendente de conferência no texto oficial)'}`,
       `- **Versão da regra:** ${c.version}`,
-      `- **Status aceitos pelo contrato do tipo:** ${STATUS[c.kind]}`,
+      `- **Status aceitos pelo contrato:** ${STATUS[c.kind === 'assertion' ? c.automationLevel : 'informational']}`,
       '',
       '### Método',
       '',
@@ -88,7 +95,7 @@ export function renderCatalogMarkdown(checks: readonly CheckMeta[]): string {
     'Em regras avaliativas, `passed` significa que a verificação automatizada descrita',
     'no método foi aprovada; não significa atendimento integral do critério WCAG citado.',
     '',
-    '| ID | Título | Tipo | Automação | WCAG | Nível | Versão |',
+    '| ID | Título | Tipo | Automação | Normativa | WCAG (nível) | Versão |',
     '|---|---|---|---|---|---|---|',
     ...rows,
     '',

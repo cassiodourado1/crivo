@@ -11,3 +11,4 @@ docs/catalogo.md
 docs/findings.schema.json
 docs/exemplos
 .claude
+packages/core/test/data

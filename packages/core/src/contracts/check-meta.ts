@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { lookupWcagCriterion } from './wcag.js';
 
 /** Identificador estável de regra: minúsculas, números e hífens (ex.: `content-page-language`). */
 export const CheckIdSchema = z
@@ -12,8 +13,13 @@ export type CheckKind = z.infer<typeof CheckKindSchema>;
 export const AutomationLevelSchema = z.enum(['conclusive-capable', 'human-review-required']);
 export type AutomationLevel = z.infer<typeof AutomationLevelSchema>;
 
+/** Classificação normativa: só `wcag` entra na cobertura WCAG. */
+export const NormativeSchema = z.enum(['wcag', 'best-practice']);
+export type Normative = z.infer<typeof NormativeSchema>;
+
 /** Famílias previstas no catálogo (prefixos dos IDs). */
 export const CheckFamilySchema = z.enum([
+  'axe',
   'content',
   'keyboard',
   'form',
@@ -25,15 +31,38 @@ export const CheckFamilySchema = z.enum([
 ]);
 export type CheckFamily = z.infer<typeof CheckFamilySchema>;
 
-/** Nível WCAG do critério, ou `best-practice` quando não há critério normativo direto. */
-export const ConformanceLevelSchema = z.enum(['A', 'AA', 'AAA', 'best-practice']);
+export const WcagLevelSchema = z.enum(['A', 'AA', 'AAA']);
 export const SeveritySchema = z.enum(['critical', 'serious', 'moderate', 'minor']);
 export const ConfidenceSchema = z.enum(['high', 'medium', 'low']);
 
-/** Número de critério de sucesso WCAG, ex.: `3.1.1`, `2.4.11`. */
-export const WcagCriterionSchema = z
-  .string()
-  .regex(/^[1-4]\.\d{1,2}\.\d{1,2}$/, 'critério WCAG deve ter o formato 3.1.1');
+/**
+ * Referência a critério da WCAG 2.2 com o nível do texto oficial. O par
+ * critério/nível é conferido contra a tabela gerada do texto oficial.
+ */
+export const WcagRefSchema = z
+  .strictObject({
+    criterion: z
+      .string()
+      .regex(/^[1-4]\.\d{1,2}\.\d{1,2}$/, 'critério WCAG deve ter o formato 3.1.1'),
+    level: WcagLevelSchema,
+  })
+  .superRefine((ref, ctx) => {
+    const found = lookupWcagCriterion(ref.criterion);
+    if (!found) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['criterion'],
+        message: `critério inexistente na WCAG 2.2: ${ref.criterion}`,
+      });
+    } else if (found.level !== ref.level) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['level'],
+        message: `nível divergente para ${ref.criterion}: ${ref.level} (WCAG 2.2: ${found.level})`,
+      });
+    }
+  });
+export type WcagRef = z.infer<typeof WcagRefSchema>;
 
 export const ReferenceSchema = z.strictObject({
   title: z.string().min(1),
@@ -65,37 +94,43 @@ export const AssertionCheckMetaSchema = z
   .strictObject({
     ...checkMetaBase,
     kind: z.literal('assertion'),
-    wcag: z.array(WcagCriterionSchema),
-    level: ConformanceLevelSchema,
+    normative: NormativeSchema,
+    wcag: z.array(WcagRefSchema),
     severity: SeveritySchema,
     automationLevel: AutomationLevelSchema,
+    /** Unidade agregadora (ex.: axe): resultados por sub-regra em `subResults`. */
+    aggregator: z.boolean(),
   })
   .superRefine((meta, ctx) => {
-    const isBestPractice = meta.level === 'best-practice';
-    if (isBestPractice && meta.wcag.length > 0) {
+    if (meta.normative === 'best-practice' && meta.wcag.length > 0) {
       ctx.addIssue({
         code: 'custom',
         path: ['wcag'],
         message: 'regras de boa prática não podem citar critério WCAG',
       });
     }
-    if (!isBestPractice && meta.wcag.length === 0) {
+    if (meta.normative === 'wcag' && meta.wcag.length === 0) {
       ctx.addIssue({
         code: 'custom',
         path: ['wcag'],
-        message: 'regra com nível WCAG precisa citar ao menos um critério',
+        message: 'regra normativa WCAG precisa citar ao menos um critério',
       });
+    }
+    const criteria = meta.wcag.map((w) => w.criterion);
+    if (new Set(criteria).size !== criteria.length) {
+      ctx.addIssue({ code: 'custom', path: ['wcag'], message: 'critério WCAG repetido' });
     }
   });
 
 /**
- * Regras informativas descrevem presença/ausência de algo. Não têm nível WCAG,
- * severidade nem nível de automação, e não podem citar critérios WCAG — assim
- * não há como uma observação ser lida como aprovação ou violação.
+ * Regras informativas descrevem presença/ausência de algo. São sempre
+ * `best-practice`, sem critério WCAG, severidade nem nível de automação — uma
+ * observação nunca pode ser lida como aprovação ou violação.
  */
 export const InformationalCheckMetaSchema = z.strictObject({
   ...checkMetaBase,
   kind: z.literal('informational'),
+  normative: z.literal('best-practice'),
   wcag: z.tuple([]),
 });
 
