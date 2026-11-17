@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dados pessoais sem autocomplete — Site de teste</title>
+  </head>
+  <body>
+    <main>
+      <h1>Dados pessoais sem autocomplete</h1>
+      <form action="/conteudo.html">
+        <label for="nome">Nome</label> <input id="nome" name="nome" />
+        <label for="mail">E-mail</label>
+        <input id="mail" name="email" type="email" autocomplete="off" />
+        <label for="tel">Telefone</label> <input id="tel" name="telefone" type="tel" />
+        <label for="msg">Mensagem</label> <textarea id="msg" name="mensagem"></textarea>
+      </form>
+    </main>
+  </body>
+</html>

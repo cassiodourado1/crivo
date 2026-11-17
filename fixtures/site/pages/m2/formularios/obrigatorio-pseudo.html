@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Obrigatoriedade só visual — Site de teste</title>
+    <style>
+      .obrig::after {
+        content: ' *';
+        color: #b00;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Obrigatoriedade só visual</h1>
+      <form action="/conteudo.html">
+        <label for="a" class="obrig">Nome</label> <input id="a" name="nome" autocomplete="name" />
+        <label for="b">Cidade (obrigatório)</label> <input id="b" name="cidade" />
+        <label for="c">Telefone</label> <input id="c" name="tel" required />
+      </form>
+    </main>
+  </body>
+</html>

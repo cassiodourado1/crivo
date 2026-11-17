@@ -4,7 +4,7 @@
 
 Contrato do findings.json: versão `0.2.0` (esquema em [findings.schema.json](findings.schema.json)).
 
-Total de regras no catálogo de produção: **20**.
+Total de regras no catálogo de produção: **26**.
 
 Resultados de regras informativas são descritivos: `observed` não é aprovação e
 `not-observed` não é violação. Eles não entram em cobertura nem em nota.
@@ -25,6 +25,12 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | wcag | 3.1.1 (A) | 1.2.0 |
 | `content-page-title` | Título da página presente | assertion | conclusive-capable | wcag | 2.4.2 (A) | 1.0.0 |
 | `content-zoom` | Ampliação e redimensionamento de texto (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.0.0 |
+| `form-accessible-name` | Campo de formulário com nome acessível | assertion | conclusive-capable | wcag | 3.3.2 (A), 4.1.2 (A) | 1.0.0 |
+| `form-autocomplete` | Finalidade de campos de dados pessoais (revisão) | assertion | human-review-required | wcag | 1.3.5 (AA) | 1.0.0 |
+| `form-captcha` | Desafios e CAPTCHA (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
+| `form-errors` | Identificação e anúncio de erros de formulário (revisão) | assertion | human-review-required | wcag | 3.3.1 (A), 3.3.3 (AA), 4.1.3 (AA) | 1.0.0 |
+| `form-paste-password` | Autenticação e campos de senha (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
+| `form-required` | Obrigatoriedade de campos (revisão) | assertion | human-review-required | wcag | 3.3.2 (A), 1.4.1 (A) | 1.0.0 |
 | `keyboard-focus-not-obscured` | Foco não encoberto por conteúdo fixo | assertion | conclusive-capable | wcag | 2.4.11 (AA) | 1.0.0 |
 | `keyboard-focus-order` | Ordem de foco (revisão) | assertion | human-review-required | wcag | 2.4.3 (A) | 1.0.0 |
 | `keyboard-focus-visible` | Indicador de foco visível | assertion | conclusive-capable | wcag | 2.4.7 (AA) | 1.0.0 |
@@ -502,6 +508,240 @@ Páginas com texto visível, no estado loaded.
 ### Referências
 
 - [WCAG 2.2 — Compreendendo o critério 1.4.4 Redimensionar texto](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)
+
+## `form-accessible-name` — Campo de formulário com nome acessível
+
+Verifica, pelo nome calculado pelo navegador, se cada campo exposto tem nome acessível e se esse nome vem de rótulo, aria-label ou aria-labelledby, e não só de placeholder ou title.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Crítica
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.2 (A), 4.1.2 (A)
+- **Família:** form
+- **Confiança:** Alta
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Árvore de acessibilidade do Chromium no estado loaded: campos com papel textbox, searchbox, combobox, listbox, checkbox, radio, spinbutton, slider ou switch; origem do nome lida no DOM (aria-labelledby, aria-label, label associado, placeholder, title).
+
+- **failed:** campo exposto com nome calculado vazio (4.1.2).
+- **needs-review:** nome vindo só de placeholder ou title (3.3.2: pode não ser rótulo nem instrução suficientes).
+- **passed:** todos os campos com nome de rótulo, aria-label ou aria-labelledby; a adequação do texto é revisão manual.
+- **not-applicable:** nenhum campo exposto (campos ocultos ou type="hidden" não são expostos).
+
+### Aplicabilidade
+
+Páginas com campos de formulário expostos, no estado loaded.
+
+### Exceções consideradas
+
+- Somente o documento principal; campos em iframes não são avaliados.
+
+### Exige revisão manual
+
+- Se o rótulo descreve o campo e se há instruções quando necessárias.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.2 Rótulos ou instruções](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)
+- [WCAG 2.2 — Compreendendo o critério 4.1.2 Nome, função, valor](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)
+
+## `form-autocomplete` — Finalidade de campos de dados pessoais (revisão)
+
+Lista campos que parecem pedir dados pessoais do usuário sem autocomplete adequado, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Moderada
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.3.5 (AA)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Campos de texto expostos (estado loaded) cujas pistas (name, id, rótulo, placeholder, type) indicam finalidade da lista do 1.3.5: nome, e-mail, telefone, endereço, CEP, cidade, data de nascimento, organização; type="email"/"tel" também contam.
+
+- **needs-review:** sempre que houver campos; candidatos sem autocomplete ou com autocomplete="off" viram ocorrências. Sem candidatos continua needs-review (ausência de indícios não é aprovação).
+- **not-applicable:** nenhum campo exposto. Tokens inválidos ficam com o axe (autocomplete-valid). Nunca passed nem failed.
+
+### Aplicabilidade
+
+Páginas com campos de formulário expostos, no estado loaded.
+
+### Exceções consideradas
+
+- Campos que não pedem dado do próprio usuário (ex.: e-mail de um destinatário) não são abrangidos.
+
+### Exige revisão manual
+
+- Se o campo pede dado do próprio usuário e se o token de autocomplete é o adequado.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 1.3.5 Identificar a finalidade da entrada](https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose.html)
+
+## `form-captcha` — Desafios e CAPTCHA (revisão)
+
+Procura sinais genéricos de CAPTCHA para revisão humana do 3.3.8. Não tenta resolver desafios.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.8 (AA)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado loaded: "captcha" em title, name, id, classe, src, aria-label ou alt de iframes, imagens, campos e contêineres, e textos como "não sou um robô". Sem listas de fornecedores.
+
+- **needs-review:** sinal encontrado (as alternativas exigem julgamento).
+- **not-applicable:** a página não tem formulário, campo nem iframe (nenhum mecanismo onde um desafio pudesse estar no estado carregado).
+- **not-verified:** há formulário, campo ou iframe, mas nenhum sinal: a detecção por sinais não demonstra ausência de desafio (pode surgir após envio ou estar num iframe sem esses termos).
+
+### Aplicabilidade
+
+Páginas com formulários, campos ou iframes, no estado loaded.
+
+### Exceções consideradas
+
+- Reconhecimento de objetos e de conteúdo pessoal são exceções do 3.3.8.
+
+### Exige revisão manual
+
+- Se há alternativa ao desafio que não dependa de teste cognitivo.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.8 Autenticação acessível (mínimo)](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)
+
+## `form-errors` — Identificação e anúncio de erros de formulário (revisão)
+
+Inventaria, após a validação nativa sem envio, como os erros são identificados, descritos e anunciados, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.1 (A), 3.3.3 (AA), 4.1.3 (AA)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado form-empty-validated (somente form.reportValidity(), sem envio, contexto descartável): campos inválidos, aria-invalid, texto associado (aria-describedby/aria-errormessage), regiões vivas (role="alert"/"status", aria-live) com conteúdo e a mensagem nativa do navegador.
+
+- **needs-review:** sempre que o estado for alcançado, com o inventário. Uso só da mensagem nativa e ausência de região viva são registrados como informação, não como falha.
+- Estado não alcançado: not-verified com o motivo do M1. Validação feita por JavaScript no envio não é observada (nunca há envio). Nunca passed nem failed.
+
+### Aplicabilidade
+
+Páginas em que o estado form-empty-validated foi alcançado.
+
+### Exceções consideradas
+
+- A mensagem nativa do navegador pode identificar o erro; região viva não é exigida em todos os casos.
+
+### Exige revisão manual
+
+- Se o erro é identificado em texto, descrito com sugestão de correção e anunciado por tecnologias assistivas.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.1 Identificação do erro](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)
+- [WCAG 2.2 — Compreendendo o critério 4.1.3 Mensagens de status](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+
+## `form-paste-password` — Autenticação e campos de senha (revisão)
+
+Inventaria campos de senha para revisão humana do 3.3.8. Não testa colagem: sem método validado, nenhum indício de bloqueio é gerado.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.8 (AA)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado loaded, lista input[type="password"] do documento principal com autocomplete e formulário. Nenhum valor é digitado e nada é enviado. Um evento paste sintético sem mudança de valor não demonstra bloqueio de colagem, por isso não é usado.
+
+- **needs-review:** há campo de senha (inventário; ausência de indícios continua needs-review).
+- **not-applicable:** nenhum campo de senha no documento principal e nenhum iframe ou shadow root aberto que pudesse contê-lo.
+- **not-verified:** nenhum campo de senha encontrado, mas há iframes ou shadow roots que o método não inspeciona.
+
+### Aplicabilidade
+
+Páginas com campos de senha, no estado loaded.
+
+### Exceções consideradas
+
+- Alternativa sem teste cognitivo, mecanismo de ajuda, reconhecimento de objetos ou de conteúdo pessoal.
+
+### Exige revisão manual
+
+- Se a colagem e gerenciadores de senha funcionam e se há alternativa sem teste cognitivo.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.8 Autenticação acessível (mínimo)](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)
+
+## `form-required` — Obrigatoriedade de campos (revisão)
+
+Compara indicadores visuais de obrigatoriedade com os atributos required/aria-required, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Moderada
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.2 (A), 1.4.1 (A)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Campos expostos (estado loaded): texto do rótulo, conteúdo de ::before/::after do rótulo e atributos required/aria-required.
+
+- **needs-review:** sempre que houver campos; ocorrências quando o indicador está só em pseudo-elemento (fora do nome acessível) sem atributo, quando o rótulo indica obrigatoriedade sem atributo, ou quando o atributo existe sem indicação no rótulo.
+- **not-applicable:** nenhum campo. Indicação apenas por cor não é detectada. Nunca passed nem failed.
+
+### Aplicabilidade
+
+Páginas com campos de formulário expostos, no estado loaded.
+
+### Exceções consideradas
+
+- Instrução geral ("todos os campos são obrigatórios") pode substituir a marcação campo a campo.
+
+### Exige revisão manual
+
+- Se a obrigatoriedade é transmitida em texto e programaticamente.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.2 Rótulos ou instruções](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)
 
 ## `keyboard-focus-not-obscured` — Foco não encoberto por conteúdo fixo
 

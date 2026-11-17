@@ -182,6 +182,16 @@ documento dentro do orçamento.
 
 ### Entrega 2 — Formulários e validação segura
 
+> **Implementada (17/11/2026)** com os ajustes da seção 0. Diferenças em relação ao texto
+> abaixo, por esses ajustes: `form-paste-password` não testa colagem (sem método validado)
+> e só inventaria campos de senha — `not-applicable` quando não há campo de senha, iframe
+> nem shadow root; `not-verified` quando há iframe ou shadow root não inspecionados.
+> `form-captcha` usa `not-applicable` só quando a página não tem formulário, campo nem
+> iframe; sem sinal mas com esses mecanismos, `not-verified`. Em `form-errors`, mensagem
+> nativa e ausência de região viva são registradas como informação, não como falha.
+> Agrupamentos adicionados e demonstrados em fixture: `label` e `select-name` (axe) ↔
+> `form-missing-name`.
+
 **`form-accessible-name`** — 3.3.2 (A), 4.1.2 (A).
 - Método: campos expostos na árvore de acessibilidade (textbox, searchbox, combobox, listbox,
   checkbox, radio, spinbutton, slider, switch).

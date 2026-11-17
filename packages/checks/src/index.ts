@@ -10,6 +10,12 @@ import { newWindowCheck } from './content/new-window.js';
 import { pageLanguageCheck } from './content/page-language.js';
 import { pageTitleCheck } from './content/page-title.js';
 import { zoomCheck } from './content/zoom.js';
+import { formAccessibleNameCheck } from './form/accessible-name.js';
+import { formAutocompleteCheck } from './form/autocomplete.js';
+import { formCaptchaCheck } from './form/captcha.js';
+import { formErrorsCheck } from './form/errors.js';
+import { formPastePasswordCheck } from './form/paste-password.js';
+import { formRequiredCheck } from './form/required.js';
 import { focusNotObscuredCheck } from './keyboard/focus-not-obscured.js';
 import { focusOrderCheck } from './keyboard/focus-order.js';
 import { focusVisibleCheck } from './keyboard/focus-visible.js';
@@ -49,6 +55,12 @@ export {
 } from './content/shared.js';
 export { NEW_WINDOW_WARNINGS } from './content/new-window.js';
 export {
+  formAccessibleNameCheck,
+  formAutocompleteCheck,
+  formCaptchaCheck,
+  formErrorsCheck,
+  formPastePasswordCheck,
+  formRequiredCheck,
   focusNotObscuredCheck,
   focusOrderCheck,
   focusVisibleCheck,
@@ -94,4 +106,11 @@ export const productionChecks: readonly CheckDefinition[] = [
   focusOrderCheck,
   keyboardMenuCheck,
   keyboardModalCheck,
+  // M2, entrega 2 (catálogo M2 v2): formulários e validação segura.
+  formAccessibleNameCheck,
+  formAutocompleteCheck,
+  formErrorsCheck,
+  formRequiredCheck,
+  formPastePasswordCheck,
+  formCaptchaCheck,
 ];

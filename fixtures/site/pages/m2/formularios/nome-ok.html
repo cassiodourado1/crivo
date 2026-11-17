@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Campos com nome — Site de teste</title>
+  </head>
+  <body>
+    <main>
+      <h1>Campos com nome</h1>
+      <form action="/conteudo.html">
+        <label for="n">Nome completo</label> <input id="n" name="nome" autocomplete="name" />
+        <label>E-mail <input name="email" type="email" autocomplete="email" /></label>
+        <span id="rot-cidade">Cidade</span>
+        <input name="cidade" aria-labelledby="rot-cidade" autocomplete="address-level2" />
+        <input name="busca" type="search" aria-label="Buscar no site" />
+        <label for="uf">Estado</label>
+        <select id="uf" name="uf">
+          <option>BA</option>
+        </select>
+        <input type="checkbox" id="ok" name="ok" /> <label for="ok">Aceito receber avisos</label>
+        <input type="hidden" name="token" value="x" />
+        <button type="button">Enviar</button>
+      </form>
+    </main>
+  </body>
+</html>
