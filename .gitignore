@@ -9,3 +9,10 @@ coverage/
 auditoria-*/
 saida-auditoria/
 .DS_Store
+
+# Relatório (M4)
+apps/report/.nuxt/
+apps/report/.output/
+apps/report/.gerado/
+relatorio-*/
+apps/report/dist

@@ -11,6 +11,10 @@ export default tseslint.config(
       'coverage/**',
       'auditoria-*/**',
       'saida-auditoria/**',
+      'apps/report/.nuxt/**',
+      'apps/report/.output/**',
+      'apps/report/.gerado/**',
+      'relatorio-*/**',
     ],
   },
   js.configs.recommended,
@@ -32,11 +36,16 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
   {
-    files: ['packages/cli/src/**', 'fixtures/site/src/cli.ts', 'scripts/**'],
+    files: [
+      'packages/cli/src/**',
+      'fixtures/site/src/cli.ts',
+      'scripts/**',
+      'apps/report/scripts/**',
+    ],
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['fixtures/site/pages/**/*.js'],
+    files: ['fixtures/site/pages/**/*.js', 'apps/report/estatico/**/*.js'],
     languageOptions: { globals: { ...globals.browser } },
   },
 );

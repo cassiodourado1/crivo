@@ -1,0 +1,255 @@
+import { readFile } from 'node:fs/promises';
+import { describe, expect, it } from 'vitest';
+import { migrateFindingsLegacy } from '@validador/core';
+import { postprocessHtml, REPORT_CSP, securityProblems } from '../lib/postprocess.ts';
+import { contrastRatio, pngSize, safeCapturePath, safeHref } from '../lib/safe.ts';
+import { buildReportView, resolveBranding } from '../lib/view-model.ts';
+import { plainFor, verifyTitle } from '../lib/linguagem.ts';
+import { cssString } from '../lib/generate.ts';
+import { serveDirectory } from '../lib/static-server.ts';
+import { request } from 'node:http';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+describe('saneamento', () => {
+  it('safeHref: só http(s) vira link; javascript:, data:, credenciais e lixo viram texto', () => {
+    expect(safeHref('https://exemplo.com.br/a?b=1')).toBe('https://exemplo.com.br/a?b=1');
+    for (const bad of [
+      'javascript:alert(1)',
+      ' JaVaScRiPt:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'vbscript:msgbox(1)',
+      'https://user:senha@exemplo.com.br/',
+      'não é url',
+      '',
+      null,
+    ]) {
+      expect(safeHref(bad), String(bad)).toBeNull();
+    }
+  });
+
+  it('caminhos de captura: só capturas/<nome>.png, sem travessia nem esquema', () => {
+    expect(safeCapturePath('capturas/a-b_c.1.png')).toBe('capturas/a-b_c.1.png');
+    for (const bad of [
+      '../capturas/a.png',
+      'capturas/../../etc/passwd.png',
+      'capturas/sub/a.png',
+      '/capturas/a.png',
+      'https://x/a.png',
+      'capturas/a.svg',
+      'capturas/"onerror=x.png',
+    ]) {
+      expect(safeCapturePath(bad), bad).toBeNull();
+    }
+  });
+
+  it('marca: cor sem contraste 4,5:1 com o fundo azul-noite ou fora de #rrggbb é recusada', () => {
+    expect(resolveBranding({}).branding).toMatchObject({ nome: 'CRIVO' });
+    expect(resolveBranding({ nome: 'Agência', corPrimaria: '#ffcc00' }).branding).toMatchObject({
+      nome: 'Agência',
+      corPrimaria: '#ffcc00',
+    });
+    const fraca = resolveBranding({ corPrimaria: '#1d4f91' });
+    expect(fraca.branding.corPrimaria).toBe('#9d8cff');
+    expect(fraca.warnings[0]).toMatch(/contraste/);
+    const injecao = resolveBranding({ corDestaque: 'red;}body{display:none' });
+    expect(injecao.branding.corDestaque).toBe('#5ce0b8');
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 0);
+  });
+
+  it('pngSize lê o IHDR e recusa o que não é PNG', () => {
+    const png = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 0, 0, 0,
+      0, 200,
+    ]);
+    expect(pngSize(png)).toEqual({ width: 256, height: 200 });
+    expect(pngSize(new TextEncoder().encode('<svg onload=alert(1)>'))).toBeNull();
+  });
+
+  it('pós-processamento remove scripts do Nuxt e o verificador acusa injeções em tags', () => {
+    const html = postprocessHtml(
+      '<html><head><script type="module" src="/_nuxt/a.js"></script><link rel="modulepreload" href="/_nuxt/a.js"></head><body><p>&lt;script&gt;texto&lt;/script&gt;</p><script>window.__NUXT__={}</script></body></html>',
+    );
+    expect(securityProblems(html)).toEqual([]);
+    expect(html).toContain(REPORT_CSP);
+    expect(html).not.toContain('_nuxt');
+    for (const bad of [
+      '<img src="x" onerror="alert(1)">',
+      '<a href="javascript:alert(1)">x</a>',
+      '<p style="color:red">x</p>',
+      '<iframe src="https://x"></iframe>',
+    ]) {
+      expect(securityProblems(html.replace('<p>', `${bad}<p>`)).length, bad).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('linguagem e marca', () => {
+  it('indícios recebem título condicional que nunca afirma o problema', () => {
+    expect(verifyTitle(plainFor('drag-candidate', 'pointer', 'x'))).toBe(
+      'Verificar alternativa para arrastar',
+    );
+    const causes = [
+      'link-empty-name',
+      'axe:color-contrast:incomplete',
+      'form-missing-name',
+      'focus-visible-none',
+      'reflow-review',
+      'nontext-contrast-review',
+      'auto-advancing-carousel',
+      'status-change-outside-live-region',
+      'hover-focus-review',
+      'form-captcha-signal',
+      'causa-desconhecida',
+    ];
+    for (const c of causes) {
+      const t = verifyTitle(plainFor(c, 'content', 'Regra X (revisão)'));
+      expect(t, c).toMatch(/^(Verificar|Completar)/);
+      expect(t, c).not.toMatch(/\bsem\b|ausente|inválid|quebrad|bloquead/i);
+    }
+  });
+
+  it('cssString escapa aspas e barras e remove quebras e sinais de tag', () => {
+    expect(cssString('CRIVO')).toBe('"CRIVO"');
+    expect(cssString('a"}body{display:none\\\n<b>')).toBe('"a\\"}body{display:none\\\\ b"');
+  });
+});
+
+describe('modelo de visualização (findings.json real migrado)', () => {
+  it('separa falhas, revisão e boa prática; principais barreiras só com falhas; NBR pendente', async () => {
+    const data = JSON.parse(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as unknown;
+    const { run } = migrateFindingsLegacy(data);
+    expect(run).not.toBeNull();
+    const view = buildReportView(run!);
+    expect(view.totals.issues).toBe(run!.analysis.issues.length);
+    expect(
+      view.totals.byGroup.falha + view.totals.byGroup.revisao + view.totals.byGroup['boa-pratica'],
+    ).toBe(view.totals.issues);
+    for (const key of view.topBarriers) {
+      expect(view.barriers.find((b) => b.key === key)?.group).toBe('falha');
+    }
+    expect(view.topBarriers.length).toBeLessThanOrEqual(5);
+    // Barreiras somam todos os problemas; títulos em português, sem mensagens brutas do axe.
+    expect(view.barriers.reduce((n, b) => n + b.elements, 0)).toBe(view.totals.issues);
+    for (const b of view.barriers) expect(b.title).not.toMatch(/axe-core|Fix (any|all)|WCAG A\/AA/);
+    for (const i of view.issues.filter((x) => x.checkId.startsWith('axe'))) {
+      expect(i.message).not.toMatch(/Fix (any|all) of the following/);
+      expect(i.technical.find((t) => t.label === 'Mensagem da regra')?.value).toBeTruthy();
+    }
+    // Síntese factual: números da execução, sem nota, horas, preço, receita ou risco jurídico.
+    const capa = [view.summary.conclusion, view.summary.nextStep, view.summary.method].join(' ');
+    expect(capa).not.toMatch(/nota|R\$|receita|multa|processo|risco legal|\d+\s?h\b/i);
+    expect(view.summary.indicators.map((i) => i.label)).toEqual([
+      'barreiras confirmadas',
+      'pontos em revisão humana',
+      view.site.pages.length === 1 ? 'página analisada' : 'páginas analisadas',
+    ]);
+    expect(view.plan.at(-1)?.id).not.toBe(undefined);
+    expect(view.plan.some((f) => f.id === 'fase-3')).toBe(true);
+    for (const i of view.issues) {
+      expect(i.nbr).toMatch(/Não verificada/);
+      if (i.group === 'boa-pratica') expect(i.priority).not.toBe('alta');
+      for (const w of i.wcag) expect(w.href).toMatch(/^https:\/\/www\.w3\.org\/TR\/WCAG22\/#/);
+    }
+    // Contadores dos filtros consistentes com a lista.
+    const sum = (xs: { count: number }[]) => xs.reduce((n, x) => n + x.count, 0);
+    expect(sum(view.filters.priority)).toBe(view.totals.issues);
+    expect(sum(view.filters.group)).toBe(view.totals.issues);
+    expect(sum(view.filters.family)).toBe(view.totals.issues);
+    // Sem frases de certificação; limitações do arquivo migrado preservadas.
+    expect(view.disclaimers.join(' ')).toMatch(/Não é certificação/);
+    expect(view.limitations.some((l) => /Prontidão de conteúdo não avaliada/.test(l))).toBe(true);
+    expect(view.site.pages[0]!.loads[0]!.status).toBe('carregada (prontidão não avaliada)');
+    // Fixture local: identificada como demonstração de teste, não cliente real.
+    expect(view.summary.notice).toMatch(/Demonstração de teste/);
+    for (const i of view.issues.filter((x) => x.group === 'revisao')) {
+      expect(i.title, i.id).toMatch(/^(Verificar|Completar)/);
+    }
+  });
+});
+
+describe('servidor estático local', () => {
+  const get = (url: string, path: string) =>
+    new Promise<number>((ok, fail) => {
+      const u = new URL(url);
+      const req = request({ host: u.hostname, port: u.port, path, method: 'GET' }, (res) => {
+        res.resume();
+        ok(res.statusCode ?? 0);
+      });
+      req.on('error', fail);
+      req.end();
+    });
+
+  it('URL malformada responde 400 sem derrubar o servidor; travessia é recusada', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'servidor-'));
+    writeFileSync(join(dir, 'index.html'), '<p>ok</p>');
+    const server = await serveDirectory(dir);
+    try {
+      expect(await get(server.url, '/%E0%A4%A')).toBe(400);
+      expect(await get(server.url, '/%')).toBe(400);
+      expect(await get(server.url, '/..%2F..%2Fetc%2Fpasswd')).toBe(403);
+      expect(await get(server.url, '/')).toBe(200);
+      expect(await get(server.url, '/nao-existe.png')).toBe(404);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe('execução parcial', () => {
+  it('unidades não executadas tornam a execução parcial explícita na capa e nos limites', async () => {
+    const data = JSON.parse(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as unknown;
+    const original = migrateFindingsLegacy(data).run!;
+    // Linha de base completa: todas as unidades executadas.
+    const run = {
+      ...original,
+      executionPlan: {
+        ...original.executionPlan,
+        units: original.executionPlan.units.map(({ notExecutedReason: _r, ...u }) => ({
+          ...u,
+          executed: true,
+        })),
+      },
+      summary: {
+        ...original.summary,
+        units: {
+          ...original.summary.units,
+          executed: original.summary.units.planned,
+          notExecuted: 0,
+        },
+      },
+    } as typeof original;
+    expect(buildReportView(run).summary.execution.partial).toBe(false);
+    const units = run.executionPlan.units.map((u, i) =>
+      i < 2
+        ? { ...u, executed: false, notExecutedReason: 'Página não carregada: tempo esgotado.' }
+        : u,
+    );
+    const partial = {
+      ...run,
+      executionPlan: { ...run.executionPlan, units },
+      summary: {
+        ...run.summary,
+        units: { ...run.summary.units, executed: run.summary.units.planned - 2, notExecuted: 2 },
+      },
+    };
+    const view = buildReportView(partial as typeof run);
+    expect(view.summary.execution.partial).toBe(true);
+    expect(view.summary.execution.text).toMatch(
+      /^Execução parcial: \d+ de \d+ verificações planejadas foram executadas; 2 não chegaram a rodar \(motivo mais frequente: Página não carregada: tempo esgotado\.\)/,
+    );
+    expect(view.keyLimits[0]).toBe(view.summary.execution.text);
+    expect(view.summary.indicators[2]!.detail).toMatch(/verificações executadas/);
+  });
+});

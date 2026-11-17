@@ -1,0 +1,876 @@
+/* Relatório CRIVO (M4). Tema azul-noite com acentos configuráveis (marca.css define
+   --cor-primaria e --cor-destaque, validadas em 4,5:1 com o fundo). Sem estilos inline (CSP).
+   Tela: tema escuro. PDF: capa escura de página inteira e páginas internas claras. */
+:root {
+  --fundo: #0b1026;
+  --superficie: #131a3a;
+  --superficie-2: #1a2350;
+  --borda: #34407a;
+  --texto: #f2f4ff;
+  --suave: #c6cbe8;
+  --cor-primaria: #9d8cff;
+  --cor-destaque: #5ce0b8;
+  --alerta: #ff9eb8;
+  --raio: 14px;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  font-size: 100%;
+  background: var(--fundo);
+}
+body {
+  margin: 0;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  line-height: 1.55;
+  color: var(--texto);
+  background: var(--fundo);
+  /* Dados do site (URLs, seletores, IDs) podem ter palavras longas: quebram em 320 px. */
+  overflow-wrap: anywhere;
+}
+.faixa {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+a {
+  color: var(--cor-destaque);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+:focus-visible {
+  outline: 3px solid var(--cor-destaque);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.pular {
+  position: absolute;
+  left: -10000px;
+  top: 0.5rem;
+  padding: 0.6rem 1rem;
+  background: var(--texto);
+  color: var(--fundo);
+  font-weight: 700;
+  z-index: 20;
+}
+.pular:focus {
+  left: 0.5rem;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Barra superior */
+.barra {
+  border-bottom: 1px solid var(--borda);
+}
+.barra-interna {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+.marca {
+  margin: 0;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  font-size: 1.05rem;
+}
+.marca-sub {
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--suave);
+  font-size: 0.9rem;
+  margin-left: 0.5rem;
+}
+.barra ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.92rem;
+}
+.barra a {
+  color: var(--texto);
+  text-decoration-color: var(--borda);
+  display: inline-block;
+  padding: 0.3rem 0;
+}
+
+/* Tipografia */
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+h2 {
+  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+  margin: 0 0 0.5rem;
+}
+h3 {
+  font-size: 1.25rem;
+  margin: 1.75rem 0 0.5rem;
+}
+h4 {
+  font-size: 1.1rem;
+  margin: 0 0 0.5rem;
+}
+.lead {
+  color: var(--suave);
+  font-size: 1.1rem;
+  max-width: 60rem;
+  margin: 0 0 1.75rem;
+}
+
+/* Capa */
+.capa {
+  padding: clamp(2.5rem, 7vw, 5.5rem) 0 clamp(2.5rem, 6vw, 4.5rem);
+  background:
+    radial-gradient(60rem 30rem at 0% 100%, rgba(108, 76, 255, 0.28), transparent 70%),
+    radial-gradient(40rem 22rem at 100% 0%, rgba(92, 224, 184, 0.1), transparent 70%), var(--fundo);
+  border-bottom: 1px solid var(--borda);
+}
+.execucao-parcial {
+  max-width: 54rem;
+  margin: 0 0 1.25rem;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid #ffd28a;
+  background: var(--superficie);
+  color: var(--texto);
+}
+.so-pdf {
+  display: none;
+}
+.anexo {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 0.75rem 1rem;
+  max-width: 60rem;
+}
+.capa-marca {
+  /* Na tela a marca está na barra superior; na capa do PDF (sem barra) ela aparece aqui. */
+  display: none;
+  margin: 0 0 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  font-size: 1.1rem;
+  color: var(--cor-primaria);
+}
+.aviso-demo {
+  display: inline-block;
+  margin: 0 0 1.25rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px dashed #ffd28a;
+  border-radius: 8px;
+  color: #ffd28a;
+  font-size: 0.92rem;
+}
+.impactos {
+  max-width: 60rem;
+  margin: 0 0 1.25rem;
+}
+.impactos-titulo {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--cor-destaque);
+  margin: 0 0 0.5rem;
+}
+.impactos ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.impactos li {
+  display: flex;
+  flex-direction: column;
+  border-left: 3px solid var(--cor-primaria);
+  padding: 0.15rem 0 0.15rem 0.8rem;
+}
+.impactos li strong {
+  font-size: 1.08rem;
+}
+.impactos li span {
+  color: var(--suave);
+  font-size: 0.92rem;
+}
+.sobretitulo {
+  color: var(--cor-destaque);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin: 0 0 0.75rem;
+}
+.capa h1 {
+  font-size: clamp(1.9rem, 8vw, 4.75rem);
+  /* O domínio quebra só após os pontos (<wbr>), nunca no meio de uma parte. */
+  overflow-wrap: normal;
+  margin: 0 0 1.25rem;
+  font-weight: 800;
+}
+.conclusao {
+  font-size: clamp(1.2rem, 2.4vw, 1.65rem);
+  line-height: 1.4;
+  max-width: 54rem;
+  margin: 0 0 0.75rem;
+}
+.metodo {
+  color: var(--suave);
+  max-width: 54rem;
+  margin: 0 0 2rem;
+}
+.indicadores {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+.indicadores li {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+}
+.valor {
+  font-size: clamp(2.5rem, 5vw, 3.25rem);
+  font-weight: 800;
+  line-height: 1;
+}
+.rotulo {
+  font-weight: 700;
+  margin-top: 0.35rem;
+}
+.detalhe {
+  color: var(--suave);
+  font-size: 0.92rem;
+}
+.decisao {
+  border: 1px solid var(--cor-primaria);
+  background: var(--superficie);
+  border-radius: var(--raio);
+  padding: 1rem 1.25rem;
+  max-width: 54rem;
+}
+.decisao-titulo {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--cor-primaria);
+  margin: 0 0 0.35rem;
+}
+.decisao p {
+  margin: 0;
+  font-size: 1.08rem;
+}
+.cobertura {
+  color: var(--suave);
+  font-size: 0.95rem;
+  margin: 1.25rem 0 0;
+  max-width: 54rem;
+}
+
+/* Blocos */
+.bloco {
+  padding: clamp(2.5rem, 6vw, 4.5rem) 0;
+  border-bottom: 1px solid var(--borda);
+}
+.lista-barreiras {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+}
+.barreira {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1rem;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1.25rem;
+}
+.barreira h3 {
+  margin: 0.15rem 0 0.5rem;
+  font-size: 1.3rem;
+}
+.numero {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--cor-primaria);
+  color: var(--fundo);
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+}
+.chip {
+  display: inline-block;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  padding: 0.12rem 0.65rem;
+  font-size: 0.85rem;
+  color: var(--suave);
+}
+.prioridade-alta {
+  border-color: var(--alerta);
+  color: var(--alerta);
+}
+.prioridade-media {
+  border-color: #ffd28a;
+  color: #ffd28a;
+}
+.prioridade-baixa {
+  border-color: var(--cor-destaque);
+  color: var(--cor-destaque);
+}
+.par {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+}
+.par dt,
+.tecnico dt {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--cor-destaque);
+  font-weight: 700;
+}
+.par dd,
+.tecnico dd {
+  margin: 0 0 0.5rem;
+}
+.ir {
+  margin: 0.5rem 0 0;
+}
+.destaque-texto {
+  font-size: 1.25rem;
+}
+
+/* Evidências: altura limitada, proporção preservada (sem distorção nem corte extra). */
+.grade-evidencias {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1.25rem;
+}
+.evidencia {
+  margin: 0;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 0.75rem;
+}
+.evidencia img {
+  /* Nunca amplia além do tamanho natural (sem borrar); reduz mantendo a proporção. */
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 22rem;
+  object-fit: contain;
+  margin: 0 auto;
+  background: #ffffff;
+  border-radius: 8px;
+}
+.evidencia figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.25rem 0.1rem;
+  font-size: 0.92rem;
+  color: var(--suave);
+}
+.evidencia figcaption .chip {
+  align-self: flex-start;
+  margin-bottom: 0.25rem;
+}
+.status-falha {
+  border-color: var(--alerta);
+  color: var(--alerta);
+}
+.status-revisao {
+  border-color: #ffd28a;
+  color: #ffd28a;
+}
+.evidencia .legenda {
+  color: var(--texto);
+}
+.evidencia .meta {
+  font-size: 0.85rem;
+}
+.dados-captura summary {
+  min-height: 2.75rem;
+  font-size: 0.9rem;
+}
+.dados-captura p {
+  margin: 0.2rem 0;
+  font-size: 0.85rem;
+}
+.evidencia figcaption strong {
+  color: var(--texto);
+  font-size: 1rem;
+}
+
+/* Plano */
+.fases {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.fase {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1.25rem;
+}
+.fase h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.15rem;
+}
+.fase-porque {
+  color: var(--suave);
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+}
+.item-plano {
+  border-top: 1px solid var(--borda);
+  padding: 0.75rem 0;
+}
+.item-plano p {
+  margin: 0 0 0.2rem;
+}
+.item-titulo {
+  font-weight: 700;
+}
+.rotulo-inline {
+  color: var(--cor-destaque);
+  font-weight: 700;
+}
+.escopo {
+  color: var(--suave);
+  font-size: 0.9rem;
+}
+.lista-simples {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.aprovados {
+  columns: 2 18rem;
+  color: var(--suave);
+}
+
+/* Detalhes técnicos */
+.filtros {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1rem 1.25rem;
+  margin: 0 0 1.5rem;
+}
+.filtros[hidden] {
+  display: none;
+}
+.filtros h3 {
+  margin-top: 0;
+}
+.campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+label {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 0.2rem;
+}
+select,
+button {
+  font: inherit;
+  min-height: 2.75rem;
+  max-width: 100%;
+}
+select {
+  width: 100%;
+  border: 1px solid var(--suave);
+  border-radius: 8px;
+  background: var(--fundo);
+  color: var(--texto);
+  padding: 0 0.5rem;
+}
+button {
+  padding: 0.4rem 1.1rem;
+  border: 2px solid var(--cor-destaque);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cor-destaque);
+  font-weight: 700;
+  cursor: pointer;
+}
+.problema {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1.1rem 1.25rem;
+  margin: 0 0 1rem;
+}
+.problema[hidden],
+.vazio-filtro[hidden] {
+  display: none;
+}
+details {
+  margin-top: 0.75rem;
+}
+summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 2.75rem;
+  display: list-item;
+  padding: 0.5rem 0;
+  color: var(--cor-destaque);
+}
+.nota {
+  display: block;
+  color: var(--suave);
+  font-size: 0.88rem;
+}
+pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  padding: 0.75rem;
+  border-radius: 8px;
+  color: var(--texto);
+}
+code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+/* Metodologia */
+.limites li {
+  margin-bottom: 0.4rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5rem 0 1.25rem;
+}
+th,
+td {
+  border: 1px solid var(--borda);
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+thead th {
+  background: var(--superficie-2);
+}
+.todas-limitacoes ul {
+  color: var(--suave);
+}
+.tecnico div {
+  margin-bottom: 0.25rem;
+}
+.rodape {
+  padding: 2rem 0 3rem;
+  color: var(--suave);
+  font-size: 0.9rem;
+}
+
+/* Celular: síntese primeiro, sem pilha de metadados. */
+@media (max-width: 40rem) {
+  .barra ul {
+    font-size: 0.85rem;
+    gap: 0 0.85rem;
+  }
+  .marca-sub {
+    display: block;
+    margin: 0;
+  }
+  .barreira {
+    grid-template-columns: 1fr;
+  }
+  .indicadores {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* PDF: capa escura de página inteira; demais páginas claras, com margens. */
+@page {
+  size: A4 landscape;
+  margin: 14mm 16mm;
+}
+@page :first {
+  margin: 0;
+  @bottom-left {
+    content: none;
+  }
+  @bottom-right {
+    content: none;
+  }
+}
+/* Rodapé das páginas internas: marca (marca.css) à esquerda e paginação à direita. */
+@page {
+  @bottom-left {
+    font:
+      8pt system-ui,
+      sans-serif;
+    color: #3d4466;
+  }
+  @bottom-right {
+    content: counter(page) ' / ' counter(pages);
+    font:
+      8pt system-ui,
+      sans-serif;
+    color: #3d4466;
+  }
+}
+@media print {
+  :root {
+    --fundo: #ffffff;
+    --superficie: #ffffff;
+    --superficie-2: #eef0f8;
+    --borda: #b9bfd8;
+    --texto: #12162e;
+    --suave: #3d4466;
+    --cor-primaria: #4b37c8;
+    --cor-destaque: #0b6b52;
+    --alerta: #a3123a;
+  }
+  html,
+  body {
+    background: #ffffff;
+  }
+  .pular,
+  .barra,
+  .filtros,
+  .ir,
+  .rodape {
+    display: none !important;
+  }
+  .faixa {
+    max-width: none;
+    padding: 0;
+  }
+  .capa {
+    --fundo: #0b1026;
+    --superficie: #131a3a;
+    --texto: #f2f4ff;
+    --suave: #c6cbe8;
+    --borda: #34407a;
+    --cor-primaria: #9d8cff;
+    --cor-destaque: #5ce0b8;
+    color: #f2f4ff;
+    height: 210mm;
+    overflow: hidden;
+    padding: 14mm 18mm;
+    border: 0;
+    break-after: page;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .capa h1 {
+    font-size: 32pt;
+    margin-bottom: 2mm;
+  }
+  .capa .capa-marca {
+    display: block;
+    margin-bottom: 5mm;
+  }
+  .capa .impactos {
+    margin-bottom: 4mm;
+  }
+  .capa .impactos li strong {
+    font-size: 10pt;
+  }
+  .capa .impactos ul {
+    gap: 1.5mm;
+  }
+  .capa .sobretitulo {
+    margin-bottom: 2mm;
+  }
+  .capa .impactos li span {
+    font-size: 9pt;
+  }
+  .capa .conclusao {
+    margin-bottom: 4mm;
+  }
+  .capa .conclusao {
+    font-size: 13pt;
+  }
+  /* O método também está em Metodologia e limites: na capa impressa, o espaço vai para os
+     limites essenciais (execução parcial, cobertura) e o próximo passo. */
+  .capa .metodo {
+    display: none;
+  }
+  .capa .indicadores {
+    margin-bottom: 5mm;
+  }
+  .capa .valor {
+    font-size: 22pt;
+  }
+  .capa .indicadores li {
+    padding: 3mm 4mm;
+  }
+  .capa .decisao p,
+  .capa .cobertura {
+    font-size: 10.5pt;
+  }
+  .capa .cobertura {
+    margin-top: 4mm;
+  }
+  .bloco {
+    padding: 0;
+    border: 0;
+    break-before: page;
+  }
+  h2 {
+    font-size: 24pt;
+  }
+  .barreira,
+  .evidencia,
+  .item-plano,
+  tr {
+    break-inside: avoid;
+  }
+  .problema h4 {
+    break-after: avoid;
+  }
+  /* Detalhes técnicos compactos no PDF (nada é omitido). */
+  .problema {
+    padding: 4mm 5mm;
+    font-size: 9.5pt;
+  }
+  .problema .par {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .problema .tecnico {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 6mm;
+  }
+  .problema summary {
+    min-height: 0;
+    padding: 1mm 0;
+  }
+  .problema pre {
+    font-size: 8.5pt;
+    margin: 1mm 0 0;
+  }
+  .numero {
+    color: #ffffff;
+  }
+  .prioridade-media,
+  .status-revisao {
+    border-color: #8a5a00;
+    color: #8a5a00;
+  }
+  .lista-barreiras {
+    grid-template-columns: 1fr 1fr;
+    gap: 4mm;
+  }
+  .barreira {
+    padding: 4mm 5mm;
+  }
+  .barreira h3 {
+    font-size: 13pt;
+  }
+  .barreira .par {
+    grid-template-columns: 1fr;
+    font-size: 10pt;
+  }
+  /* Plano em lista contínua: sem cartões de altura igual que deixam páginas vazias. */
+  .fases {
+    display: block;
+  }
+  .fase {
+    margin-bottom: 5mm;
+    padding: 4mm 5mm;
+  }
+  .fase ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8mm;
+  }
+  .item-plano {
+    font-size: 10pt;
+  }
+  .evidencia img {
+    max-height: 70mm;
+    border: 1px solid var(--borda);
+  }
+  .grade-evidencias {
+    grid-template-columns: 1fr 1fr;
+  }
+  summary {
+    color: var(--texto);
+  }
+  a {
+    color: var(--cor-primaria);
+  }
+}
+
+/* PDF executivo (padrão): capa, barreiras, evidências, plano e limites essenciais. O anexo por
+   elemento fica no HTML e no PDF técnico, e o texto .anexo diz onde. */
+@media print {
+  html[data-pdf='executivo'] #detalhes,
+  html[data-pdf='executivo'] .metodologia-completa,
+  html[data-pdf='executivo'] .dados-captura {
+    display: none !important;
+  }
+  .capa .execucao-parcial {
+    font-size: 10pt;
+    margin-bottom: 4mm;
+    border-left-color: #ffd28a;
+  }
+}
+/* No PDF, links relativos apontariam para o servidor temporário da geração: o caminho do
+   arquivo na pasta do relatório substitui o link. */
+@media print {
+  .link-captura {
+    display: none !important;
+  }
+  .so-pdf {
+    display: inline;
+  }
+}

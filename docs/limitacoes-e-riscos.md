@@ -466,3 +466,16 @@ O prazo máximo padrão é de 10 s por carregamento.
 - Técnicas de ocultação diferentes dessas (ex.: `left: -9999px`) não são reconhecidas.
 - Tempo de navegação: o limite de 30 s continua insuficiente para o faifaculdade no Chromium
   (38 unidades `not-verified` na validação desta etapa). Não foi alterado.
+
+## M4: relatório local
+
+Ver `docs/entrega-m4.md`, seções 2, 4 e 6.
+
+- **Relatório:** HTML estático sem JavaScript do framework, com CSP estrita e filtros por
+  melhoria progressiva.
+- **Dados:** os dados do site só aparecem como texto.
+- **PDF:** marcado pelo Chromium, sem validação PDF/UA.
+- **Textos genéricos:** "Quem é afetado" e "Correção sugerida" são textos por família ou
+  critério.
+- **Aprovação:** o relatório não aprova nada além do procedimento automatizado e não declara
+  conformidade.

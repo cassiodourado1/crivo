@@ -13,3 +13,7 @@ docs/exemplos
 .claude
 packages/core/test/data
 docs/mapeamento-wcag.md
+apps/report/.nuxt
+apps/report/.output
+apps/report/.gerado
+relatorio-*

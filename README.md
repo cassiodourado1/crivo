@@ -102,6 +102,28 @@ pnpm fixture:servir            # sobe o site fixture em http://127.0.0.1:4173/
 pnpm auditar http://127.0.0.1:4173/ http://127.0.0.1:4173/idioma/sem-lang.html --saida auditoria-fixture
 ```
 
+## Relatório local (HTML e PDF)
+
+Gera um relatório estático e um PDF a partir de um `findings.json` (contrato atual), sem acessar
+o site auditado:
+
+```sh
+pnpm build
+pnpm --filter @validador/report gerar --findings auditoria-fixture/findings.json --saida relatorio-fixture
+```
+
+Opções:
+
+- `--marca marca.json`: `{ "nome", "subtitulo", "corPrimaria", "corDestaque" }`, com cores
+  `#rrggbb` e contraste mínimo de 4,5:1 com o fundo azul-noite `#0b1026`;
+- `--sem-pdf`: não gera o PDF executivo;
+- `--pdf-tecnico`: gera também `relatorio-tecnico.pdf`, o anexo completo por elemento.
+
+O `index.html` é sempre completo, e o `relatorio-executivo.pdf` é o resumo para o cliente. Para
+usar os filtros, sirva a pasta por HTTP local: aberto direto do disco, o conteúdo aparece
+completo, mas o navegador pode bloquear o script de filtros. Detalhes e limitações (inclusive
+dos PDFs) em `docs/entrega-m4.md`.
+
 ## Desenvolvimento
 
 | Comando               | O que faz                                                                    |

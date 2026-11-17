@@ -1,0 +1,234 @@
+import { execFile } from 'node:child_process';
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { chromium, type Browser } from 'playwright';
+import { parseFindingsJson } from '@validador/core';
+import { pngSize } from './safe.ts';
+import { postprocessHtml, securityProblems } from './postprocess.ts';
+import { serveDirectory } from './static-server.ts';
+import { buildReportView, resolveBranding, type ReportView } from './view-model.ts';
+
+const run = promisify(execFile);
+
+/** String CSS segura para texto de marca (só aspas e barras escapadas; sem quebras). */
+export function cssString(value: string): string {
+  return `"${value
+    .replace(/[\\"]/g, '\\$&')
+    .replace(/[\r\n\f]/g, ' ')
+    .replace(/[<>]/g, '')}"`;
+}
+export const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
+
+export interface GenerateOptions {
+  findingsPath: string;
+  outDir: string;
+  /** JSON local de marca: { nome, subtitulo, corPrimaria }. */
+  brandingPath?: string;
+  /** PDF executivo (padrão: sim). */
+  pdf?: boolean;
+  /** PDF técnico completo, com o anexo por elemento (padrão: não). */
+  pdfTecnico?: boolean;
+}
+
+export interface GenerateResult {
+  html: string;
+  pdf: string | null;
+  pdfTecnico: string | null;
+  view: ReportView;
+  warnings: string[];
+  capturesCopied: number;
+}
+
+/**
+ * Gera o relatório local: valida o findings.json, monta o modelo de visualização, renderiza
+ * com o Nuxt (geração estática), remove o JavaScript do framework, aplica a CSP, copia só as
+ * capturas referenciadas e, opcionalmente, imprime o PDF com marcação (tagged) e sumário.
+ * Execuções concorrentes no mesmo checkout não são suportadas (pasta .gerado do app).
+ */
+export async function generateReport(options: GenerateOptions): Promise<GenerateResult> {
+  const findingsPath = resolve(options.findingsPath);
+  const outDir = resolve(options.outDir);
+  const sourceDir = dirname(findingsPath);
+  const runData = parseFindingsJson(await readFile(findingsPath, 'utf8'));
+  const warnings: string[] = [];
+  let brandingInput: unknown = {};
+  if (options.brandingPath) {
+    try {
+      brandingInput = JSON.parse(await readFile(resolve(options.brandingPath), 'utf8'));
+    } catch (error) {
+      warnings.push(`marca não lida (${String(error)}); usado o padrão.`);
+    }
+  }
+  const { branding, warnings: bw } = resolveBranding(brandingInput);
+  warnings.push(...bw);
+
+  // Capturas: só as referenciadas, com caminho validado e PNG legível.
+  const sizes = new Map<string, { width: number; height: number } | null>();
+  const sizeOf = (rel: string) => sizes.get(rel) ?? null;
+  for (const r of runData.results) {
+    for (const o of r.occurrences) {
+      const p = o.evidence.screenshot?.path;
+      if (!p || sizes.has(p)) continue;
+      try {
+        sizes.set(p, pngSize(await readFile(join(sourceDir, p))));
+      } catch {
+        sizes.set(p, null);
+      }
+    }
+  }
+  const view = buildReportView(runData, { branding, imageSize: sizeOf });
+  await mkdir(join(outDir, 'capturas'), { recursive: true });
+  let pdf: string | null = null;
+  let pdfTecnico: string | null = null;
+  let capturesCopied = 0;
+  const browser = await chromium.launch();
+  try {
+    await cropEvidence(view, sourceDir, outDir, browser);
+
+    const gen = join(APP_DIR, '.gerado');
+    await rm(gen, { recursive: true, force: true });
+    await mkdir(gen, { recursive: true });
+    await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
+    await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
+    await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
+      cwd: APP_DIR,
+      env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    const built = await readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
+    const html = postprocessHtml(built);
+    const problems = securityProblems(html);
+    if (problems.length > 0) throw new Error(`HTML do relatório recusado: ${problems.join('; ')}`);
+
+    await writeFile(join(outDir, 'index.html'), html);
+    await copyFile(join(APP_DIR, 'estatico/relatorio.css'), join(outDir, 'relatorio.css'));
+    await copyFile(join(APP_DIR, 'estatico/filtros.js'), join(outDir, 'filtros.js'));
+    await writeFile(
+      join(outDir, 'marca.css'),
+      // Cores da marca (validadas contra o fundo escuro): tela e capa do PDF. As páginas internas
+      // do PDF são claras e usam acentos próprios com contraste sobre branco.
+      `@media screen{:root{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@media print{.capa{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@page{@bottom-left{content:${cssString(`${branding.nome} · ${branding.subtitulo}`)}}}\n`,
+    );
+    for (const issue of view.issues) {
+      if (!issue.screenshot) continue;
+      const target = join(outDir, issue.screenshot.src);
+      if (await stat(target).catch(() => null)) continue;
+      await copyFile(join(sourceDir, issue.screenshot.src), target);
+      capturesCopied += 1;
+    }
+
+    if (options.pdf !== false || options.pdfTecnico) {
+      const server = await serveDirectory(outDir);
+      try {
+        if (options.pdf !== false) {
+          pdf = join(outDir, PDF_EXECUTIVO);
+          await printPdf(browser, server.url, 'executivo', pdf);
+        }
+        if (options.pdfTecnico) {
+          pdfTecnico = join(outDir, PDF_TECNICO);
+          await printPdf(browser, server.url, 'tecnico', pdfTecnico);
+        }
+      } finally {
+        await server.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  return { html: join(outDir, 'index.html'), pdf, pdfTecnico, view, warnings, capturesCopied };
+}
+
+export const PDF_EXECUTIVO = 'relatorio-executivo.pdf';
+export const PDF_TECNICO = 'relatorio-tecnico.pdf';
+
+/**
+ * Imprime o relatório. Executivo: capa, barreiras, evidências, plano e limites essenciais (o
+ * anexo por elemento é omitido e o texto .anexo diz onde ele está). Técnico: tudo, com os
+ * detalhes abertos. Tamanho e margens vêm do @page do CSS (A4 paisagem).
+ */
+async function printPdf(
+  browser: Browser,
+  url: string,
+  mode: 'executivo' | 'tecnico',
+  path: string,
+): Promise<void> {
+  const page = await browser.newPage();
+  try {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.evaluate((m) => {
+      document.documentElement.dataset.pdf = m;
+      if (m === 'tecnico') {
+        for (const d of Array.from(document.querySelectorAll('details'))) d.open = true;
+      }
+      document.title = `${document.title} (${m === 'tecnico' ? 'anexo técnico' : 'resumo executivo'})`;
+    }, mode);
+    await page.emulateMedia({ media: 'print' });
+    await page.pdf({
+      path,
+      preferCSSPageSize: true,
+      printBackground: true,
+      tagged: true,
+      outline: true,
+    });
+  } finally {
+    await page.close();
+  }
+}
+
+/** Tamanho mínimo do recorte (proporção 16:9) e margem em torno do elemento destacado. */
+const CROP_MIN = { width: 720, height: 405 };
+const CROP_PADDING = 96;
+
+/**
+ * Recorte legível em torno do elemento destacado, com o contorno desenhado na imagem. A captura
+ * original é preservada e continua acessível por link. Sem destaque, não há recorte (a captura
+ * inteira é exibida com altura limitada, sem cortes enganosos).
+ */
+async function cropEvidence(
+  view: ReportView,
+  sourceDir: string,
+  outDir: string,
+  browser: Browser,
+): Promise<void> {
+  // Destaque útil: nem minúsculo (linha) nem quase a tela inteira; senão, sem recorte.
+  const shots = view.issues.filter((i) => {
+    const s = i.screenshot;
+    const h = s?.highlight;
+    if (!s || !h) return false;
+    return h.width >= 8 && h.height >= 8 && h.width * h.height <= 0.5 * s.width * s.height;
+  });
+  if (shots.length === 0) return;
+  const server = await serveDirectory(sourceDir);
+  try {
+    const page = await browser.newPage();
+    for (const issue of shots) {
+      const s = issue.screenshot;
+      const h = s?.highlight;
+      if (!s || !h) continue;
+      const w = Math.min(s.width, Math.max(CROP_MIN.width, h.width + 2 * CROP_PADDING));
+      const ht = Math.min(
+        s.height,
+        Math.max(CROP_MIN.height, Math.round((w * 9) / 16), h.height + 2 * CROP_PADDING),
+      );
+      const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
+      const x = Math.round(clamp(h.x + h.width / 2 - w / 2, s.width - w));
+      const y = Math.round(clamp(h.y + h.height / 2 - ht / 2, s.height - ht));
+      await page.setViewportSize({ width: w, height: ht });
+      await page.setContent(
+        `<body style="margin:0;background:#fff"><div style="position:relative;width:${w}px;height:${ht}px;overflow:hidden"><img src="${server.url}${s.src}" style="position:absolute;left:${-x}px;top:${-y}px"><div style="position:absolute;left:${h.x - x - 4}px;top:${h.y - y - 4}px;width:${h.width + 2}px;height:${h.height + 2}px;border:3px solid #ff3d7f;box-shadow:0 0 0 3px #ffffff;border-radius:4px"></div></div></body>`,
+        { waitUntil: 'load' },
+      );
+      const src = `capturas/recorte-${issue.id}.png`;
+      await page.screenshot({
+        path: join(outDir, src),
+        clip: { x: 0, y: 0, width: w, height: ht },
+      });
+      s.crop = { src, width: w, height: ht, x, y };
+    }
+    await page.close();
+  } finally {
+    await server.close();
+  }
+}

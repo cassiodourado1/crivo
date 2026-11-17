@@ -1,0 +1,847 @@
+import {
+  lookupWcagCriterion,
+  wcagAnchor,
+  WCAG22_SOURCE,
+  type AuditRun,
+  type CheckMeta,
+  type Issue,
+  type Occurrence,
+  type WcagRef,
+} from '@validador/core';
+import { axeRuleCriteria } from '@validador/checks';
+import { plainFor, verifyTitle } from './linguagem.ts';
+import { contrastRatio, safeCapturePath, safeHexColor, safeHref } from './safe.ts';
+
+/**
+ * Modelo de visualização do relatório (M4). Função pura: recebe um findings.json já validado
+ * pelo contrato e devolve só texto, números e URLs/caminhos já saneados. O relatório nunca
+ * relê o site e nunca renderiza HTML vindo dele. Toda frase de síntese é derivada dos números
+ * da execução; nada de receita, risco jurídico, horas ou preço.
+ */
+export const REPORT_VERSION = '2.0.0';
+
+/** Fundo do tema (azul-noite). As cores da marca precisam de contraste 4,5:1 com ele. */
+export const THEME_BACKGROUND = '#0b1026';
+
+export interface Branding {
+  nome: string;
+  subtitulo: string;
+  /** Acento principal (violeta por padrão). */
+  corPrimaria: string;
+  /** Acento secundário (menta por padrão). */
+  corDestaque: string;
+}
+
+export const DEFAULT_BRANDING: Branding = {
+  nome: 'CRIVO',
+  subtitulo: 'Diagnóstico de acessibilidade digital',
+  corPrimaria: '#9d8cff',
+  corDestaque: '#5ce0b8',
+};
+
+export interface BrandingResult {
+  branding: Branding;
+  warnings: string[];
+}
+
+/** Aplica a marca local; cor fora de #rrggbb ou sem contraste 4,5:1 com o fundo é recusada. */
+export function resolveBranding(input: unknown): BrandingResult {
+  const warnings: string[] = [];
+  const raw = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
+  const text = (v: unknown, fallback: string, field: string) => {
+    if (v === undefined) return fallback;
+    if (typeof v === 'string' && v.trim().length > 0 && v.length <= 120) return v.trim();
+    warnings.push(`marca.${field} inválido (texto de 1 a 120 caracteres); usado o padrão.`);
+    return fallback;
+  };
+  const color = (v: unknown, fallback: string, field: string) => {
+    if (v === undefined) return fallback;
+    const c = safeHexColor(v);
+    if (!c) {
+      warnings.push(`marca.${field} deve ser #rrggbb; usado o padrão.`);
+      return fallback;
+    }
+    const ratio = contrastRatio(c, THEME_BACKGROUND);
+    if (ratio < 4.5) {
+      warnings.push(
+        `marca.${field} ${c} tem contraste ${ratio.toFixed(2)}:1 com o fundo ${THEME_BACKGROUND} (mínimo 4,5:1); usado o padrão.`,
+      );
+      return fallback;
+    }
+    return c;
+  };
+  return {
+    branding: {
+      nome: text(raw.nome, DEFAULT_BRANDING.nome, 'nome'),
+      subtitulo: text(raw.subtitulo, DEFAULT_BRANDING.subtitulo, 'subtitulo'),
+      corPrimaria: color(raw.corPrimaria, DEFAULT_BRANDING.corPrimaria, 'corPrimaria'),
+      corDestaque: color(raw.corDestaque, DEFAULT_BRANDING.corDestaque, 'corDestaque'),
+    },
+    warnings,
+  };
+}
+
+export type IssueGroup = 'falha' | 'revisao' | 'boa-pratica';
+
+export interface ViewLink {
+  text: string;
+  href: string | null;
+}
+
+export interface ViewScreenshot {
+  /** Captura original (preservada e acessível por link). */
+  src: string;
+  width: number;
+  height: number;
+  /** Destaque em pixels da captura original, quando registrado. */
+  highlight: { x: number; y: number; width: number; height: number } | null;
+  /** Recorte legível em torno do destaque, gerado pelo gerador (null até lá). */
+  crop: { src: string; width: number; height: number; x: number; y: number } | null;
+  alt: string;
+  /** Legenda completa (URL e condição), mostrada nos detalhes. */
+  caption: string;
+  /** Página curta (caminho) e condição da captura, para a vitrine de evidências. */
+  pageShort: string;
+  condition: string;
+}
+
+export interface ViewIssue {
+  id: string;
+  group: IssueGroup;
+  checkId: string;
+  family: string;
+  familyLabel: string;
+  /** Título em português simples (por causa); o título da regra fica em ruleTitle. */
+  title: string;
+  ruleTitle: string;
+  task: string;
+  deliverable: string;
+  benefit: string;
+  message: string;
+  explanation: string;
+  affected: string;
+  priority: Issue['priority'];
+  priorityLabel: string;
+  confidenceLabel: string;
+  sourceLabel: string;
+  wcag: { criterion: string; level: string; title: string; href: string }[];
+  wcagNote: string | null;
+  nbr: string;
+  pages: (ViewLink & { pageId: string })[];
+  selector: string | null;
+  html: string | null;
+  states: string[];
+  viewports: string[];
+  occurrenceCount: number;
+  screenshot: ViewScreenshot | null;
+  technical: { label: string; value: string }[];
+  suggestion: string;
+}
+
+/** Barreira = problemas com o mesmo título simples, somados (elementos, páginas, ocorrências). */
+export interface ViewBarrier {
+  key: string;
+  group: IssueGroup;
+  title: string;
+  affected: string;
+  task: string;
+  deliverable: string;
+  benefit: string;
+  priority: Issue['priority'];
+  priorityLabel: string;
+  elements: number;
+  occurrences: number;
+  pages: string[];
+  wcag: string[];
+  issueIds: string[];
+  /** Problema com evidência visual (para a seção de evidências). */
+  evidenceIssueId: string | null;
+}
+
+export interface PlanPhase {
+  id: string;
+  title: string;
+  why: string;
+  items: { title: string; deliverable: string; benefit: string; scope: string }[];
+}
+
+export interface ReportView {
+  version: string;
+  branding: Branding;
+  summary: {
+    /** Aviso de demonstração (dados do site de teste local), quando aplicável. */
+    notice: string | null;
+    /** Execução parcial (unidades planejadas não executadas), explícita na capa e nos limites. */
+    execution: { partial: boolean; text: string };
+    impactIntro: string;
+    impacts: { title: string; task: string; affected: string }[];
+    domain: string;
+    conclusion: string;
+    method: string;
+    indicators: { value: string; label: string; detail: string }[];
+    nextStep: string;
+  };
+  site: {
+    origin: ViewLink;
+    createdAt: string;
+    pages: {
+      pageId: string;
+      link: ViewLink;
+      selection: string;
+      loads: { viewport: string; status: string }[];
+    }[];
+    states: string[];
+    viewports: string[];
+  };
+  coverage: {
+    numerator: number;
+    denominator: number;
+    percent: string;
+    notVerified: number;
+    needsReview: number;
+    catalog: string;
+    humanPending: number;
+    humanApplicable: number;
+    unitsPlanned: number;
+  };
+  totals: {
+    issues: number;
+    occurrences: number;
+    byGroup: Record<IssueGroup, number>;
+    byPriority: Record<Issue['priority'], number>;
+  };
+  barriers: ViewBarrier[];
+  /** Até 5 barreiras confirmadas (só falhas WCAG), por prioridade e alcance. */
+  topBarriers: string[];
+  plan: PlanPhase[];
+  approved: { title: string; wcag: string; units: number }[];
+  issues: ViewIssue[];
+  informational: { title: string; units: number; pages: string[]; examples: string[] }[];
+  notVerified: { total: number; reasons: { reason: string; units: number }[] };
+  filters: {
+    priority: FilterOption[];
+    group: FilterOption[];
+    page: FilterOption[];
+    family: FilterOption[];
+  };
+  limitations: string[];
+  keyLimits: string[];
+  technical: { label: string; value: string }[];
+  disclaimers: string[];
+}
+
+export interface FilterOption {
+  value: string;
+  label: string;
+  count: number;
+}
+
+const PRIORITY_LABEL: Record<Issue['priority'], string> = {
+  alta: 'Alta',
+  media: 'Média',
+  baixa: 'Baixa',
+};
+const CONFIDENCE_LABEL: Record<string, string> = {
+  high: 'Alta',
+  medium: 'Média',
+  low: 'Baixa',
+};
+export const GROUP_LABEL: Record<IssueGroup, string> = {
+  falha: 'Falha em critério WCAG detectada pelo procedimento automatizado',
+  revisao: 'Indício que exige revisão humana',
+  'boa-pratica': 'Recomendação de boa prática (não é requisito WCAG)',
+};
+const FAMILY_LABEL: Record<string, string> = {
+  axe: 'Verificações do axe-core',
+  content: 'Conteúdo e semântica',
+  keyboard: 'Teclado e foco',
+  form: 'Formulários',
+  layout: 'Adaptação visual',
+  pointer: 'Ponteiro e toque',
+  media: 'Mídia',
+  dynamic: 'Conteúdo dinâmico',
+  brasil: 'Contexto brasileiro',
+};
+
+/** Quem é afetado, por critério (mais específico primeiro) e, sem critério, por família. */
+const AFFECTED_BY_CRITERION: [string, string][] = [
+  ['1.1', 'Pessoas cegas ou com baixa visão que usam leitor de tela.'],
+  ['1.2', 'Pessoas surdas ou com deficiência auditiva e pessoas cegas (audiodescrição).'],
+  ['1.3', 'Pessoas que usam leitor de tela ou outras tecnologias assistivas.'],
+  ['1.4.1', 'Pessoas com daltonismo ou baixa visão.'],
+  ['1.4.2', 'Pessoas que usam leitor de tela, cuja fala é encoberta pelo áudio.'],
+  ['1.4.3', 'Pessoas com baixa visão ou daltonismo e qualquer pessoa sob luz forte.'],
+  ['1.4.11', 'Pessoas com baixa visão ou daltonismo.'],
+  ['1.4.13', 'Pessoas com baixa visão que usam ampliação e pessoas que navegam por teclado.'],
+  ['1.4', 'Pessoas com baixa visão que ampliam o texto ou a página.'],
+  [
+    '2.1',
+    'Pessoas que navegam só pelo teclado, inclusive usuárias de leitor de tela e de acionadores.',
+  ],
+  [
+    '2.2',
+    'Pessoas que precisam de mais tempo para ler ou agir e pessoas que se distraem com movimento.',
+  ],
+  ['2.3', 'Pessoas com fotossensibilidade.'],
+  ['2.4', 'Pessoas que navegam por teclado ou leitor de tela e pessoas com deficiência cognitiva.'],
+  ['2.5', 'Pessoas com limitações motoras ou que usam tela sensível ao toque.'],
+  ['3.1', 'Pessoas que usam leitor de tela (pronúncia) e pessoas com deficiência cognitiva.'],
+  ['3.2', 'Pessoas com deficiência cognitiva ou que usam leitor de tela.'],
+  ['3.3', 'Pessoas com deficiência cognitiva, visual ou motora ao preencher formulários.'],
+  ['4.1', 'Pessoas que usam leitor de tela e outras tecnologias assistivas.'],
+];
+const AFFECTED_BY_FAMILY: Record<string, string> = {
+  content: 'Pessoas que usam leitor de tela ou outras tecnologias assistivas.',
+  keyboard: 'Pessoas que navegam só pelo teclado.',
+  form: 'Pessoas que usam leitor de tela ou têm deficiência cognitiva ao preencher formulários.',
+  layout: 'Pessoas com baixa visão que ampliam ou adaptam a página.',
+  pointer: 'Pessoas com limitações motoras ou que usam tela sensível ao toque.',
+  media: 'Pessoas surdas, cegas ou que usam leitor de tela.',
+  dynamic: 'Pessoas que usam leitor de tela ou que precisam de mais tempo e menos distração.',
+  axe: 'Pessoas que usam tecnologias assistivas.',
+  brasil: 'Pessoas que usam tecnologias assistivas.',
+};
+
+function affectedFor(wcag: readonly WcagRef[], family: string): string {
+  for (const [prefix, text] of AFFECTED_BY_CRITERION) {
+    if (wcag.some((w) => w.criterion === prefix || w.criterion.startsWith(`${prefix}.`)))
+      return text;
+  }
+  return AFFECTED_BY_FAMILY[family] ?? 'Pessoas que usam tecnologias assistivas.';
+}
+
+/** Título oficial e link para o critério no texto da WCAG 2.2 (mesma âncora do mapeamento). */
+function wcagInfo(criterion: string): { title: string; href: string } {
+  const found = lookupWcagCriterion(criterion);
+  return found
+    ? { title: found.title, href: `${WCAG22_SOURCE.url}#${wcagAnchor(found.title)}` }
+    : { title: 'critério não encontrado na tabela WCAG 2.2', href: WCAG22_SOURCE.url };
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : new Intl.DateTimeFormat('pt-BR', {
+        dateStyle: 'long',
+        timeStyle: 'short',
+        timeZone: 'UTC',
+      }).format(d) + ' (UTC)';
+}
+
+export interface BuildOptions {
+  branding?: Branding;
+  /** Dimensões de uma captura copiada (null se não existir ou não for PNG válido). */
+  imageSize?: (path: string) => { width: number; height: number } | null;
+}
+
+const PRIORITY_ORDER = { alta: 0, media: 1, baixa: 2 } as const;
+const GROUP_ORDER: Record<IssueGroup, number> = { falha: 0, revisao: 1, 'boa-pratica': 2 };
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function buildReportView(run: AuditRun, options: BuildOptions = {}): ReportView {
+  const metas = new Map<string, CheckMeta>(run.checks.map((c) => [c.id, c]));
+  const occurrences = new Map<string, Occurrence>();
+  for (const r of run.results) for (const o of r.occurrences) occurrences.set(o.occurrenceId, o);
+  const pageUrl = new Map(run.sampledPages.map((p) => [p.pageId, p.requestedUrl]));
+  const viewportLabel = new Map(run.executionPlan.viewports.map((v) => [v.viewportId, v.label]));
+  const stateLabel = new Map(run.executionPlan.states.map((s) => [s.stateId, s.description]));
+  const link = (url: string): ViewLink => ({ text: url, href: safeHref(url) });
+
+  const issues: ViewIssue[] = run.analysis.issues.map((issue) => {
+    const meta = metas.get(issue.checkId);
+    const occs = issue.occurrences
+      .map((id) => occurrences.get(id))
+      .filter((o): o is Occurrence => o !== undefined);
+    const first = occs[0];
+    const axeRule = first?.evidence.ruleRef?.engine === 'axe-core' ? first.evidence.ruleRef : null;
+    const wcag = axeRule ? axeRuleCriteria(axeRule.ruleId) : issue.wcag;
+    const group: IssueGroup =
+      issue.normative === 'best-practice'
+        ? 'boa-pratica'
+        : issue.sourceStatus === 'failed'
+          ? 'falha'
+          : 'revisao';
+    const ruleTitle = axeRule
+      ? `Regra ${axeRule.ruleId} do axe-core`
+      : (meta?.title ?? issue.checkId);
+    const plain = plainFor(issue.cause, issue.family, meta?.title ?? issue.checkId);
+    // Indício (needs-review) nunca afirma o problema: título pede verificação.
+    const plainTitle = issue.sourceStatus === 'failed' ? plain.titulo : verifyTitle(plain);
+    const shotOcc = occs.find((o) => safeCapturePath(o.evidence.screenshot?.path));
+    let screenshot: ViewScreenshot | null = null;
+    if (shotOcc?.evidence.screenshot) {
+      const src = safeCapturePath(shotOcc.evidence.screenshot.path) as string;
+      const size = options.imageSize?.(src) ?? null;
+      if (size) {
+        const h = shotOcc.evidence.screenshot.highlight;
+        const page = pageUrl.get(shotOcc.unitId.split('::')[1] ?? '') ?? '';
+        const vp = viewportLabel.get(shotOcc.evidence.viewportId) ?? shotOcc.evidence.viewportId;
+        const vpSpec = run.executionPlan.viewports.find(
+          (v) => v.viewportId === shotOcc.evidence.viewportId,
+        );
+        screenshot = {
+          src,
+          width: size.width,
+          height: size.height,
+          highlight: h ? { x: h.x, y: h.y, width: h.width, height: h.height } : null,
+          crop: null,
+          alt: `${plainTitle}: captura de ${page} (${vp})${h ? ', com o elemento contornado' : ''}.`,
+          pageShort: (() => {
+            try {
+              const u = new URL(page);
+              return u.pathname === '/' ? 'Página inicial' : decodeURIComponent(u.pathname);
+            } catch {
+              return page;
+            }
+          })(),
+          condition:
+            vpSpec && (vpSpec.width !== size.width || vpSpec.height !== size.height)
+              ? `${vp} · captura de ${size.width} × ${size.height} px`
+              : vp,
+          // A regra pode medir em condição própria (ex.: 320 × 256 no reflow): a legenda diz
+          // o tamanho real da captura em vez de atribuí-la ao viewport da unidade.
+          caption:
+            vpSpec && (vpSpec.width !== size.width || vpSpec.height !== size.height)
+              ? `${page} · captura de ${size.width} × ${size.height} px registrada pela regra (unidade ${vp})`
+              : `${page} · ${vp}`,
+        };
+      }
+    }
+    const ev = first?.evidence;
+    const technical: { label: string; value: string }[] = [
+      { label: 'Mensagem da regra', value: issue.message },
+      { label: 'Regra', value: `${issue.checkId} (versão ${meta?.version ?? '?'})` },
+      { label: 'Causa', value: issue.cause },
+      ...(axeRule
+        ? [{ label: 'Regra do axe-core', value: `${axeRule.ruleId} ${axeRule.version}` }]
+        : []),
+      { label: 'Ocorrências', value: String(issue.occurrenceCount) },
+      { label: 'Unidades de origem', value: issue.units.join(', ') },
+      ...(ev?.measurement
+        ? [
+            {
+              label: `Medida: ${ev.measurement.name}`,
+              value: `${String(ev.measurement.value)}${ev.measurement.unit ? ` ${ev.measurement.unit}` : ''}`,
+            },
+          ]
+        : []),
+      ...(ev?.threshold ? [{ label: 'Limiar', value: ev.threshold }] : []),
+      ...(ev ? [{ label: 'Como reproduzir', value: ev.reproduction }] : []),
+    ];
+    return {
+      id: issue.issueId,
+      group,
+      checkId: issue.checkId,
+      family: issue.family,
+      familyLabel: FAMILY_LABEL[issue.family] ?? issue.family,
+      title: plainTitle,
+      ruleTitle,
+      task: plain.tarefa,
+      deliverable: plain.entrega,
+      benefit: plain.beneficio,
+      // Mensagens do axe-core (em inglês) ficam só nos dados técnicos.
+      message: axeRule ? plain.tarefa : issue.message,
+      explanation: meta?.description ?? '',
+      affected: affectedFor(wcag, issue.family),
+      priority: issue.priority,
+      priorityLabel: PRIORITY_LABEL[issue.priority],
+      confidenceLabel: CONFIDENCE_LABEL[meta?.confidence ?? ''] ?? 'Não informada',
+      sourceLabel:
+        issue.sourceStatus === 'failed'
+          ? 'Confirmado no teste automatizado'
+          : 'Indício: precisa de revisão humana',
+      wcag: wcag.map((w) => ({ criterion: w.criterion, level: w.level, ...wcagInfo(w.criterion) })),
+      wcagNote: axeRule
+        ? `Critérios associados à regra ${axeRule.ruleId} pelos metadados do axe-core instalado; a execução usou o axe-core ${axeRule.version}.`
+        : null,
+      nbr: 'Não verificada: o mapeamento para a NBR 17225 está pendente de conferência na fonte oficial.',
+      pages: issue.pages.map((id) => ({ pageId: id, ...link(pageUrl.get(id) ?? id) })),
+      selector: issue.selector,
+      html: issue.html,
+      states: issue.states.map((s) => stateLabel.get(s) ?? s),
+      viewports: issue.viewports.map((v) => viewportLabel.get(v) ?? v),
+      occurrenceCount: issue.occurrenceCount,
+      screenshot,
+      technical,
+      suggestion: occs.find((o) => o.evidence.suggestion)?.evidence.suggestion ?? plain.entrega,
+    };
+  });
+  issues.sort(
+    (a, b) =>
+      GROUP_ORDER[a.group] - GROUP_ORDER[b.group] ||
+      PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+      b.occurrenceCount - a.occurrenceCount ||
+      a.id.localeCompare(b.id),
+  );
+
+  // Barreiras: mesmo grupo e mesmo título simples.
+  const barrierMap = new Map<string, ViewBarrier>();
+  for (const i of issues) {
+    const key = `${i.group}:${i.title}`;
+    let b = barrierMap.get(key);
+    if (!b) {
+      b = {
+        key: `b-${barrierMap.size + 1}`,
+        group: i.group,
+        title: i.title,
+        affected: i.affected,
+        task: i.task,
+        deliverable: i.deliverable,
+        benefit: i.benefit,
+        priority: i.priority,
+        priorityLabel: i.priorityLabel,
+        elements: 0,
+        occurrences: 0,
+        pages: [],
+        wcag: [],
+        issueIds: [],
+        evidenceIssueId: null,
+      };
+      barrierMap.set(key, b);
+    }
+    b.elements += 1;
+    b.occurrences += i.occurrenceCount;
+    for (const p of i.pages) if (!b.pages.includes(p.pageId)) b.pages.push(p.pageId);
+    for (const w of i.wcag) {
+      const label = `${w.criterion} ${w.title}`;
+      if (!b.wcag.includes(label)) b.wcag.push(label);
+    }
+    b.issueIds.push(i.id);
+    if (!b.evidenceIssueId && i.screenshot) b.evidenceIssueId = i.id;
+    if (PRIORITY_ORDER[i.priority] < PRIORITY_ORDER[b.priority]) {
+      b.priority = i.priority;
+      b.priorityLabel = i.priorityLabel;
+    }
+  }
+  const barriers = [...barrierMap.values()].sort(
+    (a, b) =>
+      GROUP_ORDER[a.group] - GROUP_ORDER[b.group] ||
+      PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+      b.pages.length - a.pages.length ||
+      b.elements - a.elements ||
+      a.title.localeCompare(b.title),
+  );
+  const confirmed = barriers.filter((b) => b.group === 'falha');
+  const review = barriers.filter((b) => b.group === 'revisao');
+  const practice = barriers.filter((b) => b.group === 'boa-pratica');
+  const topBarriers = confirmed.slice(0, 5).map((b) => b.key);
+
+  const scope = (b: ViewBarrier) =>
+    `${plural(b.elements, 'elemento', 'elementos')} em ${plural(b.pages.length, 'página', 'páginas')} (${b.pages.join(', ')})`;
+  const nvTotal = run.results.filter((r) => r.status === 'not-verified').length;
+  const plan: PlanPhase[] = [];
+  if (confirmed.length > 0) {
+    plan.push({
+      id: 'fase-1',
+      title: 'Fase 1 · Corrigir as barreiras confirmadas',
+      why: 'Itens reprovados pelo teste automatizado na amostra; confirmar na revisão e corrigir.',
+      items: confirmed.map((b) => ({
+        title: b.title,
+        deliverable: b.deliverable,
+        benefit: b.benefit,
+        scope: scope(b),
+      })),
+    });
+  }
+  if (review.length > 0) {
+    plan.push({
+      id: 'fase-2',
+      title: 'Fase 2 · Confirmar os indícios com revisão humana',
+      why: 'Sinais que as regras não conseguem concluir sozinhas; a revisão decide o que corrigir.',
+      items: review.map((b) => ({
+        title: b.title,
+        deliverable: `Revisar e decidir: ${b.deliverable.charAt(0).toLowerCase()}${b.deliverable.slice(1)}`,
+        benefit: b.benefit,
+        scope: scope(b),
+      })),
+    });
+  }
+  plan.push({
+    id: 'fase-3',
+    title: 'Fase 3 · Completar a verificação',
+    why: 'O que o teste automatizado não alcançou ou não pode concluir.',
+    items: [
+      {
+        title: 'Testes manuais e com tecnologia assistiva',
+        deliverable: `Avaliar com leitor de tela e teclado as ${plural(run.coverage.humanReview.applicableUnits, 'verificação', 'verificações')} que exigem julgamento humano e as ${plural(nvTotal, 'verificação não concluída', 'verificações não concluídas')}.`,
+        benefit: 'Diagnóstico completo antes de declarar qualquer adequação.',
+        scope: `${run.sampledPages.length} página(s) da amostra; ampliar a amostra se o site tiver outros modelos de página.`,
+      },
+    ],
+  });
+  if (practice.length > 0) {
+    plan.push({
+      id: 'fase-4',
+      title: 'Fase 4 · Boas práticas recomendadas',
+      why: 'Melhorias que não são requisitos WCAG, mas facilitam o uso.',
+      items: practice.map((b) => ({
+        title: b.title,
+        deliverable: b.deliverable,
+        benefit: b.benefit,
+        scope: scope(b),
+      })),
+    });
+  }
+
+  // Aspectos aprovados: regras conclusivas com unidades aprovadas e nenhuma pendente.
+  const approved: ReportView['approved'] = [];
+  for (const meta of run.checks) {
+    if (meta.kind !== 'assertion' || meta.automationLevel !== 'conclusive-capable') continue;
+    const units = run.results.filter((r) => r.checkId === meta.id);
+    const passed = units.filter((r) => r.status === 'passed').length;
+    const blocking = units.filter(
+      (r) => r.status === 'failed' || r.status === 'needs-review' || r.status === 'not-verified',
+    ).length;
+    if (passed > 0 && blocking === 0) {
+      approved.push({
+        title: meta.title,
+        wcag: meta.wcag.map((w) => `${w.criterion} (${w.level})`).join(', ') || 'boa prática',
+        units: passed,
+      });
+    }
+  }
+
+  const informational: ReportView['informational'] = [];
+  for (const meta of run.checks) {
+    if (meta.kind !== 'informational') continue;
+    const observed = run.results.filter((r) => r.checkId === meta.id && r.status === 'observed');
+    if (observed.length === 0) continue;
+    informational.push({
+      title: meta.title,
+      units: observed.length,
+      pages: [...new Set(observed.map((r) => pageUrl.get(r.pageId) ?? r.pageId))],
+      examples: [...new Set(observed.flatMap((r) => r.occurrences.map((o) => o.message)))].slice(
+        0,
+        3,
+      ),
+    });
+  }
+
+  const nvReasons = new Map<string, number>();
+  for (const r of run.results) {
+    if (r.status !== 'not-verified') continue;
+    const key = r.reason.length > 160 ? `${r.reason.slice(0, 159)}…` : r.reason;
+    nvReasons.set(key, (nvReasons.get(key) ?? 0) + 1);
+  }
+
+  const count = <T extends string>(values: T[]) => {
+    const m = new Map<T, number>();
+    for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
+    return m;
+  };
+  const byPriority = count(issues.map((i) => i.priority));
+  const byGroup = count(issues.map((i) => i.group));
+  const byFamily = count(issues.map((i) => i.family));
+  const byPage = count(issues.flatMap((i) => i.pages.map((p) => p.pageId)));
+  const c = run.coverage.conclusiveAutomatable;
+  const cat = run.coverage.catalog;
+  const env = run.environment;
+
+  // Execução parcial: unidades planejadas que não chegaram a executar, com o motivo principal.
+  const units = run.summary.units;
+  const notExecReasons = new Map<string, number>();
+  for (const u of run.executionPlan.units) {
+    if (u.executed) continue;
+    const reason = (u.notExecutedReason ?? 'motivo não registrado').replace(/\s+/g, ' ');
+    const key = reason.length > 110 ? `${reason.slice(0, 109)}…` : reason;
+    notExecReasons.set(key, (notExecReasons.get(key) ?? 0) + 1);
+  }
+  const mainReason = [...notExecReasons].sort((a, b) => b[1] - a[1])[0];
+  const execution =
+    units.notExecuted > 0
+      ? {
+          partial: true,
+          text: `Execução parcial: ${units.executed} de ${units.planned} verificações planejadas foram executadas; ${units.notExecuted} não chegaram a rodar${mainReason ? ` (motivo mais frequente: ${mainReason[0]})` : ''}. Elas não são aprovações.`,
+        }
+      : {
+          partial: false,
+          text: `Execução completa: as ${units.planned} verificações planejadas foram executadas.`,
+        };
+
+  // Síntese: só números da execução.
+  const pagesTotal = run.sampledPages.length;
+  const readyPages = run.sampledPages.filter((p) =>
+    p.loads.some(
+      (l) => l.status === 'loaded' && (l.readiness === null || l.readiness.status !== 'not-ready'),
+    ),
+  ).length;
+  const failPages = new Set(confirmed.flatMap((b) => b.pages)).size;
+  const domain = (() => {
+    try {
+      return new URL(run.target.origin).host;
+    } catch {
+      return run.target.origin;
+    }
+  })();
+  const conclusion =
+    confirmed.length > 0
+      ? `O teste automatizado confirmou ${plural(confirmed.length, 'tipo de barreira', 'tipos de barreira')} em ${failPages} de ${plural(pagesTotal, 'página analisada', 'páginas analisadas')}. Outros ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana antes de qualquer conclusão.`
+      : `O teste automatizado não confirmou barreiras nas verificações conclusivas executadas. ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana e ${plural(nvTotal, 'verificação não pôde ser concluída', 'verificações não puderam ser concluídas')}.`;
+  const vpLabels = run.executionPlan.viewports.map((v) => v.label.split(' ')[0]?.toLowerCase());
+  const method = `Análise automatizada feita de fora, sem login e sem envio de formulários, em ${vpLabels.join(' e ')}: ${plural(run.summary.units.planned, 'verificação planejada', 'verificações planejadas')} com ${cat.totalChecks} regras.`;
+
+  return {
+    version: REPORT_VERSION,
+    branding: options.branding ?? DEFAULT_BRANDING,
+    summary: {
+      notice: /^(127\.|localhost$|\[?::1\]?$)/.test(new URL(run.target.origin).hostname)
+        ? 'Demonstração de teste: dados do site de teste local do validador, não de um cliente real.'
+        : null,
+      execution,
+      impactIntro:
+        confirmed.length > 0
+          ? 'O que as barreiras confirmadas dificultam'
+          : 'O que precisa ser verificado primeiro',
+      impacts: (confirmed.length > 0 ? confirmed : review).slice(0, 3).map((b) => ({
+        title: b.title,
+        task: b.task,
+        affected: b.affected,
+      })),
+      domain,
+      conclusion,
+      method,
+      indicators: [
+        {
+          value: String(confirmed.length),
+          label: 'barreiras confirmadas',
+          detail: `${plural(byGroup.get('falha') ?? 0, 'elemento', 'elementos')} reprovados no teste automatizado`,
+        },
+        {
+          value: String(review.length),
+          label: 'pontos em revisão humana',
+          detail: `${plural(byGroup.get('revisao') ?? 0, 'indício', 'indícios')} que as regras não concluem sozinhas`,
+        },
+        {
+          value: String(pagesTotal),
+          label: pagesTotal === 1 ? 'página analisada' : 'páginas analisadas',
+          detail: execution.partial
+            ? `${readyPages} de ${pagesTotal} carregadas; ${units.executed} de ${units.planned} verificações executadas`
+            : `${readyPages} de ${pagesTotal} com conteúdo carregado e pronto`,
+        },
+      ],
+      nextStep:
+        confirmed.length > 0
+          ? 'Aprovar a fase 1 (correção das barreiras confirmadas) junto com a revisão humana da fase 2. Horas e investimento serão estimados por uma pessoa depois de definido o escopo.'
+          : 'Aprovar a revisão humana dos indícios e a verificação manual (fases 2 e 3). Horas e investimento serão estimados por uma pessoa depois de definido o escopo.',
+    },
+    site: {
+      origin: link(run.target.origin),
+      createdAt: formatDate(run.createdAt),
+      pages: run.sampledPages.map((p) => ({
+        pageId: p.pageId,
+        link: link(p.requestedUrl),
+        selection: p.selection,
+        loads: p.loads.map((l) => ({
+          viewport: viewportLabel.get(l.viewportId) ?? l.viewportId,
+          status:
+            l.status !== 'loaded'
+              ? `não carregada: ${l.error ?? 'motivo não informado'}`
+              : l.readiness === null
+                ? 'carregada (prontidão não avaliada)'
+                : l.readiness.status === 'ready'
+                  ? 'carregada e pronta'
+                  : l.readiness.status === 'continuous-updates'
+                    ? 'carregada, conteúdo em atualização contínua'
+                    : 'conteúdo não ficou pronto: unidades não verificadas',
+        })),
+      })),
+      states: run.executionPlan.states.map((s) => s.description),
+      viewports: run.executionPlan.viewports.map((v) => v.label),
+    },
+    coverage: {
+      numerator: c.numerator,
+      denominator: c.denominator,
+      percent:
+        c.denominator === 0
+          ? 'não calculável (nenhuma unidade conclusiva aplicável)'
+          : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format((c.numerator / c.denominator) * 100)}%`,
+      notVerified: c.notVerifiedUnits,
+      needsReview: c.needsReviewUnits,
+      catalog: `${cat.totalChecks} regras no catálogo: ${cat.wcagConclusiveCapable} WCAG conclusivas, ${cat.wcagHumanReviewRequired} WCAG de revisão humana, ${cat.bestPractice} de boa prática e ${cat.informational} informativas.`,
+      humanPending: run.coverage.humanReview.needsReviewUnits,
+      humanApplicable: run.coverage.humanReview.applicableUnits,
+      unitsPlanned: run.summary.units.planned,
+    },
+    totals: {
+      issues: issues.length,
+      occurrences: issues.reduce((n, i) => n + i.occurrenceCount, 0),
+      byGroup: {
+        falha: byGroup.get('falha') ?? 0,
+        revisao: byGroup.get('revisao') ?? 0,
+        'boa-pratica': byGroup.get('boa-pratica') ?? 0,
+      },
+      byPriority: {
+        alta: byPriority.get('alta') ?? 0,
+        media: byPriority.get('media') ?? 0,
+        baixa: byPriority.get('baixa') ?? 0,
+      },
+    },
+    barriers,
+    topBarriers,
+    plan,
+    approved,
+    issues,
+    informational,
+    notVerified: {
+      total: nvTotal,
+      reasons: [...nvReasons]
+        .map(([reason, units]) => ({ reason, units }))
+        .sort((a, b) => b.units - a.units || a.reason.localeCompare(b.reason))
+        .slice(0, 15),
+    },
+    filters: {
+      priority: (['alta', 'media', 'baixa'] as const).map((p) => ({
+        value: p,
+        label: PRIORITY_LABEL[p],
+        count: byPriority.get(p) ?? 0,
+      })),
+      group: (['falha', 'revisao', 'boa-pratica'] as const).map((g) => ({
+        value: g,
+        label: { falha: 'Confirmados', revisao: 'Revisão humana', 'boa-pratica': 'Boas práticas' }[
+          g
+        ],
+        count: byGroup.get(g) ?? 0,
+      })),
+      page: run.sampledPages.map((p) => ({
+        value: p.pageId,
+        label: `${p.pageId}: ${p.requestedUrl}`,
+        count: byPage.get(p.pageId) ?? 0,
+      })),
+      family: [...byFamily.keys()].sort().map((f) => ({
+        value: f,
+        label: FAMILY_LABEL[f] ?? f,
+        count: byFamily.get(f) ?? 0,
+      })),
+    },
+    limitations: run.limitations,
+    keyLimits: [
+      ...(execution.partial ? [execution.text] : []),
+      'Auditoria automatizada parcial: não é certificação, laudo nem declaração de conformidade com a WCAG, a NBR 17225 ou qualquer norma.',
+      `Cobertura de execução dos testes conclusivos: ${c.numerator} de ${c.denominator} verificações concluídas (${c.denominator === 0 ? 'não calculável' : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format((c.numerator / c.denominator) * 100)}%`}). Mede execução de testes, não é nota de acessibilidade.`,
+      `${plural(run.coverage.humanReview.applicableUnits, 'verificação exige', 'verificações exigem')} julgamento humano e ${plural(nvTotal, 'não foi concluída', 'não foram concluídas')}; ausência de achado nelas não é aprovação.`,
+      `Amostra de ${plural(pagesTotal, 'página', 'páginas')}, sem login, sem envio de formulários e sem interação além da descrita em cada regra; outras páginas e fluxos não foram avaliados.`,
+      'NBR 17225: correspondências não verificadas na fonte oficial.',
+    ],
+    technical: [
+      { label: 'Execução', value: run.runId },
+      { label: 'Data', value: formatDate(run.createdAt) },
+      { label: 'Contrato do findings.json', value: run.schemaVersion },
+      { label: 'Análise', value: run.analysis.version },
+      { label: 'Ferramenta', value: `${env.tool.name} ${env.tool.version}` },
+      { label: 'Navegador', value: `${env.browser.name} ${env.browser.version}` },
+      {
+        label: 'axe-core',
+        value: env.axeCore.used ? (env.axeCore.version ?? 'versão não registrada') : 'não usado',
+      },
+      { label: 'Tabela WCAG 2.2', value: env.wcagTable.recommendation },
+      { label: 'Relatório', value: REPORT_VERSION },
+    ],
+    disclaimers: [
+      'Este relatório resulta de uma auditoria automatizada parcial. Não é certificação, laudo nem declaração de conformidade com a WCAG, a NBR 17225 ou qualquer norma.',
+      'Uma barreira confirmada indica que o procedimento automatizado reprovou o item na amostra observada; a confirmação e a correção devem ser feitas por pessoas qualificadas.',
+      'Indícios para revisão e recomendações de boa prática não são violações. Aspectos aprovados valem só para o procedimento automatizado descrito em cada regra.',
+      'A cobertura mede a execução dos testes conclusivos: não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de conformidade.',
+    ],
+  };
+}
