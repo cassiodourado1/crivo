@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CheckMeta } from '../contracts/check-meta.js';
 import { AuditRunSchema, SCHEMA_VERSION } from '../contracts/findings.js';
+import { WCAG22_CRITERIA, WCAG22_SOURCE } from '../contracts/wcag22-table.js';
 
 const KIND = { assertion: 'Avaliativa (assertion)', informational: 'Informativa (informational)' };
 const AUTOMATION = {
@@ -110,4 +111,47 @@ export function renderCatalogMarkdown(checks: readonly CheckMeta[]): string {
 export function renderFindingsJsonSchema(): string {
   const schema = z.toJSONSchema(AuditRunSchema, { target: 'draft-2020-12', io: 'output' });
   return `${JSON.stringify(schema, null, 2)}\n`;
+}
+
+/** Âncora do critério na Recomendação WCAG 2.2 (derivada do título oficial em inglês). */
+export function wcagAnchor(title: string): string {
+  return title.toLowerCase().replace(/[(),]/g, '').replace(/\s+/g, '-');
+}
+
+/**
+ * Gera docs/mapeamento-wcag.md: todos os critérios da WCAG 2.2 (tabela extraída do texto
+ * oficial) e as regras do catálogo que os verificam. Critérios sem regra ficam explícitos.
+ */
+export function renderWcagMappingMarkdown(checks: readonly CheckMeta[]): string {
+  const rows = WCAG22_CRITERIA.map(([criterion, level, title]) => {
+    const covering = checks
+      .filter((c) => c.wcag.some((w) => w.criterion === criterion))
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((c) =>
+        c.kind === 'assertion'
+          ? `\`${c.id}\` (${c.automationLevel === 'conclusive-capable' ? 'conclusiva' : 'revisão humana'})`
+          : `\`${c.id}\` (informativa)`,
+      );
+    const source = `[${title}](${WCAG22_SOURCE.url}#${wcagAnchor(title)})`;
+    return `| ${criterion} | ${level} | ${source} | ${covering.length ? covering.join(', ') : 'sem regra no catálogo'} | pendente |`;
+  });
+  const covered = WCAG22_CRITERIA.filter(([c]) =>
+    checks.some((m) => m.wcag.some((w) => w.criterion === c)),
+  ).length;
+  return [
+    '# Mapeamento WCAG 2.2 → regras',
+    '',
+    '> Gerado por `pnpm docs:gerar` a partir dos metadados das regras. Não edite à mão.',
+    '',
+    `Fonte: ${WCAG22_SOURCE.url} (Recomendação de ${WCAG22_SOURCE.recommendation}), tabela extraída em ${WCAG22_SOURCE.extractedAt}, SHA-256 do documento \`${WCAG22_SOURCE.sha256}\`. Os links apontam para a âncora do critério na Recomendação, derivada do título oficial.`,
+    '',
+    `Critérios com ao menos uma regra: ${covered} de ${WCAG22_CRITERIA.length}. **Isso não é cobertura de conformidade**: uma regra pode verificar só parte do critério, e regras de revisão humana nunca aprovam. Regras de boa prática e informativas não aparecem aqui (wcag vazio).`,
+    '',
+    '**NBR 17225:** nenhuma correspondência foi registrada. O número e o item só serão incluídos depois de conferidos no texto oficial da norma; até lá, o campo `nbr` das regras fica vazio e a coluna abaixo indica a pendência.',
+    '',
+    '| Critério | Nível | Título oficial (fonte) | Regras | NBR 17225 |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows,
+    '',
+  ].join('\n');
 }

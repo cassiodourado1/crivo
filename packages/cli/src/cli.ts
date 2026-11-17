@@ -5,6 +5,9 @@ import { productionChecks } from '@validador/checks';
 import {
   MAX_DISCOVERED_PAGES,
   migrateFindings010To020,
+  migrateFindings020To030,
+  SCHEMA_VERSION,
+  SCHEMA_VERSION_V020,
   runAudit,
   serializeAuditRun,
   TargetValidationError,
@@ -29,7 +32,7 @@ export interface CliOverrides {
 
 const AJUDA = `Uso:
   validador auditar <url...> [--saida <pasta>] [--paginas <n>]
-  validador migrar <findings-0.1.0.json> [--saida <arquivo>]
+  validador migrar <findings-0.1.0.json|findings-0.2.0.json> [--saida <arquivo>]
 
 auditar
   Audita, em Chromium, nos viewports celular (390×844) e desktop (1366×768), e grava
@@ -44,7 +47,8 @@ auditar
                         Padrão: 1 (audita exatamente as URLs informadas). Estado: loaded.
 
 migrar
-  Converte um findings.json do contrato 0.1.0 para 0.2.0 sem alterar o original.
+  Converte um findings.json dos contratos 0.1.0 ou 0.2.0 para o atual (0.3.0) sem
+  alterar o original. De 0.2.0, só acrescenta a análise derivada (problemas agregados).
   Grava o arquivo convertido e um relatório de migração. Se algum item não puder
   ser convertido com segurança, nada é convertido e o relatório explica o motivo.
 
@@ -107,7 +111,7 @@ function printSummary(run: AuditRun, file: string, io: CliIo): void {
     `Avaliativas — aprovadas: ${a.passed} · reprovadas: ${a.failed} · revisão: ${a['needs-review']} · não verificadas: ${a['not-verified']} · não aplicáveis: ${a['not-applicable']}`,
   );
   io.out(
-    `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades (${pct(c.ratio)}) — catálogo: ${cat.totalChecks} regras (${cat.wcagConclusiveCapable} WCAG conclusivas, ${cat.wcagHumanReviewRequired} WCAG de revisão humana, ${cat.bestPractice} boa prática, ${cat.informational} informativa).`,
+    `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades (${pct(c.ratio)}) — catálogo: ${cat.totalChecks} regras (${cat.wcagConclusiveCapable} WCAG conclusivas, ${cat.wcagHumanReviewRequired} WCAG de revisão humana, ${cat.bestPractice} boa prática, ${cat.informational} informativa(s)).`,
   );
   io.out(
     `  Não verificadas: ${c.notVerifiedUnits} · parciais: ${c.partialUnits} · reprovações em unidades parciais: ${c.failedInPartialUnits} · revisão em regras conclusivas: ${c.needsReviewUnits}`,
@@ -122,6 +126,10 @@ function printSummary(run: AuditRun, file: string, io: CliIo): void {
     `Informativas (não são aprovação nem violação): ${inf.observed} observada(s), ${inf['not-observed']} não observada(s), ${inf['not-verified']} não verificada(s).`,
   );
   io.out(`Achados agrupados (mesma causa e elemento): ${run.summary.groupedFindings}.`);
+  const an = run.analysis;
+  io.out(
+    `Problemas agregados (mesma regra, causa e componente): ${an.issues.length} — prioridade alta ${an.byPriority.alta}, média ${an.byPriority.media}, baixa ${an.byPriority.baixa}; origem reprovada ${an.bySourceStatus.failed}, em revisão ${an.bySourceStatus['needs-review']}. Prioridade é heurística, não nota.`,
+  );
   io.out(
     'A cobertura mede unidades de verificação concluídas: não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de conformidade.',
   );
@@ -150,7 +158,7 @@ async function migrate(args: string[], saida: string | undefined, io: CliIo): Pr
     return EXIT.uso;
   }
   const stem = basename(source, extname(source));
-  const target = resolve(saida ?? join(dirname(source), `${stem}.v0.2.0.json`));
+  const target = resolve(saida ?? join(dirname(source), `${stem}.v${SCHEMA_VERSION}.json`));
   if (target === source) {
     io.err('Erro: a saída não pode sobrescrever o arquivo original.');
     return EXIT.uso;
@@ -163,7 +171,14 @@ async function migrate(args: string[], saida: string | undefined, io: CliIo): Pr
     io.err(`Erro: ${target} já existe; escolha outra saída com --saida.`);
     return EXIT.uso;
   }
-  const { run, report } = migrateFindings010To020(data);
+  const sourceVersion =
+    typeof data === 'object' && data !== null && 'schemaVersion' in data
+      ? (data as { schemaVersion: unknown }).schemaVersion
+      : undefined;
+  const { run, report } =
+    sourceVersion === SCHEMA_VERSION_V020
+      ? migrateFindings020To030(data)
+      : migrateFindings010To020(data);
   const reportFile = join(
     dirname(target),
     `${basename(target, extname(target))}.relatorio-migracao.json`,

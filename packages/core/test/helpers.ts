@@ -1,4 +1,5 @@
 import {
+  computeAnalysis,
   computeCoverage,
   computeSummary,
   makeUnitId,
@@ -69,7 +70,7 @@ export const informationalMeta: InformationalCheckMeta = {
 
 export const URL_BASE = 'https://exemplo.com.br/';
 
-export function evidence(viewportId = 'mobile', selector?: string): Evidence {
+export function evidence(viewportId = 'mobile', selector?: string, html?: string): Evidence {
   return {
     requestedUrl: URL_BASE,
     finalUrl: URL_BASE,
@@ -77,6 +78,7 @@ export function evidence(viewportId = 'mobile', selector?: string): Evidence {
     stateId: 'loaded',
     reproduction: 'Abrir a página.',
     ...(selector ? { selector } : {}),
+    ...(html !== undefined ? { htmlSnippet: html, htmlTruncated: false } : {}),
   };
 }
 
@@ -95,6 +97,7 @@ export interface ResultOptions {
   occurrences?: number;
   cause?: string;
   selector?: string;
+  html?: string | undefined;
 }
 
 export function result(
@@ -122,7 +125,7 @@ export function result(
       unitId,
       cause: options.cause ?? 'teste',
       message: 'Ocorrência.',
-      evidence: evidence(viewportId, options.selector),
+      evidence: evidence(viewportId, options.selector, options.html),
     })),
     durationMs: 1,
   };
@@ -191,6 +194,7 @@ export function buildRun(
     groupedFindings: [],
     summary: computeSummary(results, executed, 0),
     coverage: computeCoverage(results, checks),
+    analysis: computeAnalysis(results, checks),
     limitations: ['Execução sintética de teste.'],
   };
 }

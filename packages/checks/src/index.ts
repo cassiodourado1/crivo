@@ -8,6 +8,11 @@ import { reducedMotionCheck } from './layout/reduced-motion.js';
 import { targetSizeCheck } from './pointer/target-size.js';
 import { dragAlternativeCheck } from './pointer/drag-alternative.js';
 import { hoverFocusCheck } from './pointer/hover-focus.js';
+import { statusMessagesCheck } from './dynamic/status-messages.js';
+import { movingContentCheck } from './dynamic/moving-content.js';
+import { timeLimitsCheck } from './dynamic/time-limits.js';
+import { colorOnlyCheck } from './dynamic/color-only.js';
+import { overlayDetectionCheck, librasPresenceCheck } from './brasil/overlay-detection.js';
 import type { CheckDefinition } from '@validador/core';
 import { axeBestPracticeCheck } from './axe/axe-best-practice.js';
 import { axeWcagCheck } from './axe/axe-wcag.js';
@@ -134,6 +139,13 @@ export const productionChecks: readonly CheckDefinition[] = [
   targetSizeCheck,
   dragAlternativeCheck,
   hoverFocusCheck,
+  // M3 (catálogo M3 v1 aprovado): conteúdo dinâmico (revisão humana) e informativas brasileiras.
+  statusMessagesCheck,
+  movingContentCheck,
+  timeLimitsCheck,
+  colorOnlyCheck,
+  overlayDetectionCheck,
+  librasPresenceCheck,
 ];
 
 export {
@@ -147,4 +159,18 @@ export {
   targetSizeCheck,
   dragAlternativeCheck,
   hoverFocusCheck,
+  statusMessagesCheck,
+  movingContentCheck,
+  timeLimitsCheck,
+  colorOnlyCheck,
+  overlayDetectionCheck,
+  librasPresenceCheck,
 };
+export { parseRefreshDelay } from './dynamic/time-limits.js';
+export { STATE_CLASS } from './dynamic/color-only.js';
+export {
+  hostMatches,
+  LIBRAS_SIGNATURES,
+  OVERLAY_SIGNATURES,
+  SIGNATURES_VERSION,
+} from './brasil/signatures.js';

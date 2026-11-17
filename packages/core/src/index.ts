@@ -1,6 +1,7 @@
 export * from './contracts/check-meta.js';
 export * from './contracts/result.js';
 export * from './contracts/metrics.js';
+export * from './contracts/analysis.js';
 export * from './contracts/findings.js';
 export * from './contracts/wcag.js';
 export * from './contracts/migrate.js';

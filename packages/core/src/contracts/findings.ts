@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { CheckIdSchema, CheckMetaSchema } from './check-meta.js';
+import { AnalysisSchema, computeAnalysis } from './analysis.js';
 import { computeCoverage, computeSummary, CoverageSchema, SummarySchema } from './metrics.js';
 import {
   GroupedFindingSchema,
@@ -14,7 +15,9 @@ import {
  * Versão do contrato do findings.json. Toda mudança incompatível aumenta esta
  * versão e exige testes e migração declarada (ver migrate.ts).
  */
-export const SCHEMA_VERSION = '0.2.0';
+export const SCHEMA_VERSION = '0.3.0';
+/** Versão anterior, aceita apenas pela migração 0.2.0 → 0.3.0. */
+export const SCHEMA_VERSION_V020 = '0.2.0';
 
 /** ID estável da unidade de execução dentro de uma execução. */
 export function makeUnitId(
@@ -152,8 +155,7 @@ export const TargetSchema = z.strictObject({
   discovery: DiscoverySchema,
 });
 
-const AuditRunObjectSchema = z.strictObject({
-  schemaVersion: z.literal(SCHEMA_VERSION),
+const AuditRunBaseShape = {
   runId: z.uuid(),
   createdAt: z.iso.datetime({ offset: true }),
   target: TargetSchema,
@@ -166,6 +168,18 @@ const AuditRunObjectSchema = z.strictObject({
   summary: SummarySchema,
   coverage: CoverageSchema,
   limitations: z.array(z.string().min(1)),
+};
+
+const AuditRunObjectSchema = z.strictObject({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  ...AuditRunBaseShape,
+  /** Problemas agregados e resumos (M3); dado derivado de results e checks. */
+  analysis: AnalysisSchema,
+});
+
+const AuditRunV020ObjectSchema = z.strictObject({
+  schemaVersion: z.literal(SCHEMA_VERSION_V020),
+  ...AuditRunBaseShape,
 });
 
 function duplicates(values: readonly string[]): string[] {
@@ -179,7 +193,10 @@ function duplicates(values: readonly string[]): string[] {
  * Contrato completo do findings.json. Além da forma, valida a coerência entre
  * plano, resultados, ocorrências, agrupamentos e indicadores.
  */
-export const AuditRunSchema = AuditRunObjectSchema.superRefine((run, ctx) => {
+function refineRun(
+  run: z.infer<typeof AuditRunV020ObjectSchema> | z.infer<typeof AuditRunObjectSchema>,
+  ctx: z.RefinementCtx,
+): void {
   const issue = (path: (string | number)[], message: string) =>
     ctx.addIssue({ code: 'custom', path, message });
 
@@ -323,7 +340,21 @@ export const AuditRunSchema = AuditRunObjectSchema.superRefine((run, ctx) => {
   if (!isDeepStrictEqual(computeCoverage(run.results, run.checks), run.coverage)) {
     issue(['coverage'], 'coverage diverge dos resultados');
   }
-});
+  if ('analysis' in run) {
+    if (!isDeepStrictEqual(computeAnalysis(run.results, run.checks), run.analysis)) {
+      issue(['analysis'], 'analysis diverge dos resultados');
+    }
+  }
+}
+
+export const AuditRunSchema = AuditRunObjectSchema.superRefine(refineRun);
+
+/**
+ * Contrato 0.2.0, usado só para ler arquivos antigos na migração. Compartilha os
+ * subesquemas atuais (a única diferença do 0.3.0 é o campo derivado `analysis`).
+ */
+export const AuditRunSchemaV020 = AuditRunV020ObjectSchema.superRefine(refineRun);
+export type AuditRunV020 = z.infer<typeof AuditRunSchemaV020>;
 
 export type AuditRun = z.infer<typeof AuditRunSchema>;
 

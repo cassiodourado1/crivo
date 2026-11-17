@@ -12,3 +12,4 @@ docs/findings.schema.json
 docs/exemplos
 .claude
 packages/core/test/data
+docs/mapeamento-wcag.md

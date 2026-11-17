@@ -2,9 +2,9 @@
 
 <!-- Arquivo gerado por `pnpm docs:gerar`. Não editar manualmente. -->
 
-Contrato do findings.json: versão `0.2.0` (esquema em [findings.schema.json](findings.schema.json)).
+Contrato do findings.json: versão `0.3.0` (esquema em [findings.schema.json](findings.schema.json)).
 
-Total de regras no catálogo de produção: **36**.
+Total de regras no catálogo de produção: **42**.
 
 Resultados de regras informativas são descritivos: `observed` não é aprovação e
 `not-observed` não é violação. Eles não entram em cobertura nem em nota.
@@ -16,6 +16,8 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 |---|---|---|---|---|---|---|
 | `axe-best-practice` | Regras axe-core de boa prática | assertion | conclusive-capable | best-practice | — | 1.0.0 |
 | `axe-wcag` | Regras axe-core WCAG A/AA | assertion | conclusive-capable | wcag | 21 critérios (ver seção) | 1.0.0 |
+| `brasil-libras-presence` | Recurso de Libras | informational | — | best-practice | — | 1.0.0 |
+| `brasil-overlay-detection` | Overlay de acessibilidade | informational | — | best-practice | — | 1.0.0 |
 | `content-heading-structure` | Cabeçalhos e hierarquia (revisão) | assertion | human-review-required | wcag | 1.3.1 (A), 2.4.6 (AA) | 1.0.0 |
 | `content-image-alternative` | Alternativa textual de imagens | assertion | conclusive-capable | wcag | 1.1.1 (A) | 1.0.0 |
 | `content-landmarks` | Regiões (landmarks) e seus nomes (revisão) | assertion | human-review-required | wcag | 1.3.1 (A), 2.4.1 (A) | 1.0.0 |
@@ -25,6 +27,10 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | wcag | 3.1.1 (A) | 1.2.0 |
 | `content-page-title` | Título da página presente | assertion | conclusive-capable | wcag | 2.4.2 (A) | 1.0.0 |
 | `content-zoom` | Ampliação e redimensionamento de texto (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.0.0 |
+| `dynamic-color-only` | Informação transmitida só por cor (revisão) | assertion | human-review-required | wcag | 1.4.1 (A) | 1.0.0 |
+| `dynamic-moving-content` | Movimento automático sem pausa (revisão) | assertion | human-review-required | wcag | 2.2.2 (A) | 1.0.0 |
+| `dynamic-status-messages` | Mensagens de status após digitação (revisão) | assertion | human-review-required | wcag | 4.1.3 (AA) | 1.0.0 |
+| `dynamic-time-limits` | Limite de tempo sem controle (revisão) | assertion | human-review-required | wcag | 2.2.1 (A) | 1.0.0 |
 | `form-accessible-name` | Campo de formulário com nome acessível | assertion | conclusive-capable | wcag | 3.3.2 (A), 4.1.2 (A) | 1.0.0 |
 | `form-autocomplete` | Finalidade de campos de dados pessoais (revisão) | assertion | human-review-required | wcag | 1.3.5 (AA) | 1.0.0 |
 | `form-captcha` | Desafios e CAPTCHA (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
@@ -129,6 +135,82 @@ Toda página HTML carregada, em todos os estados alcançados e viewports.
 
 - [axe-core 4.14.1 — regras](https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md)
 - [WCAG 2.2 (W3C)](https://www.w3.org/TR/WCAG22/)
+
+## `brasil-libras-presence` — Recurso de Libras
+
+Informa sinais de widgets de tradução para Libras conhecidos. Vídeo com intérprete não é detectável por este método.
+
+- **Tipo:** Informativa (informational)
+- **Classificação normativa:** Boa prática (sem critério WCAG; fora da cobertura WCAG)
+- **Critérios WCAG 2.2 (nível oficial):** —
+- **Família:** brasil
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** observed, not-observed, not-verified
+
+### Método
+
+No estado loaded, sem interação, procura assinaturas da lista 1.0.0 no documento principal: atributo src de <script>, recursos de script registrados em performance.getEntriesByType("resource") e elementos do widget.
+
+- Assinaturas: VLibras (scripts de vlibras.gov.br; elementos [vw], [vw-access-button], [vw-plugin-wrapper]); Hand Talk (scripts de handtalk.me).
+- **observed:** alguma assinatura encontrada. **not-observed:** documento inspecionado sem assinatura. **not-verified:** documento sem texto e só com iframes, ou falha de leitura.
+- Registra apenas sinais observados: presença não comprova recurso de Libras funcional nem acessibilidade; ausência não comprova ausência de recurso de Libras. Informação descritiva, fora de cobertura e nota.
+
+### Aplicabilidade
+
+Qualquer página, no estado loaded.
+
+### Exceções consideradas
+
+- observed não é violação nem aprovação; é informação descritiva.
+
+### Exige revisão manual
+
+- not-observed não significa ausência de Libras nem violação: vídeos com intérprete e outros fornecedores não são detectados.
+- Widget presente não garante tradução adequada do conteúdo; conferir com especialista.
+
+### Referências
+
+- [VLibras — suíte de tradução para Libras do governo federal](https://vlibras.gov.br/)
+
+## `brasil-overlay-detection` — Overlay de acessibilidade
+
+Informa sinais de overlays de acessibilidade conhecidos (scripts e elementos de widget). Não avalia a qualidade do overlay nem a acessibilidade da página.
+
+- **Tipo:** Informativa (informational)
+- **Classificação normativa:** Boa prática (sem critério WCAG; fora da cobertura WCAG)
+- **Critérios WCAG 2.2 (nível oficial):** —
+- **Família:** brasil
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** observed, not-observed, not-verified
+
+### Método
+
+No estado loaded, sem interação, procura assinaturas da lista 1.0.0 no documento principal: atributo src de <script>, recursos de script registrados em performance.getEntriesByType("resource") e elementos do widget.
+
+- Assinaturas: accessiBe (scripts de acsbapp.com, acsbap.com); UserWay (scripts de userway.org); AudioEye (scripts de audioeye.com); EqualWeb (scripts de equalweb.com); Recite Me (scripts de reciteme.com).
+- **observed:** alguma assinatura encontrada. **not-observed:** documento inspecionado sem assinatura. **not-verified:** documento sem texto e só com iframes, ou falha de leitura.
+- Registra apenas sinais observados: presença não comprova overlay funcional nem acessibilidade; ausência não comprova ausência de overlay. Informação descritiva, fora de cobertura e nota.
+
+### Aplicabilidade
+
+Qualquer página, no estado loaded.
+
+### Exceções consideradas
+
+- observed não é violação nem aprovação; é informação descritiva.
+
+### Exige revisão manual
+
+- Overlay não substitui a correção do código; conferir se a página é acessível sem ele.
+- Fornecedores fora da lista, scripts carregados por gerenciadores de tags depois da janela ou em iframes não são detectados.
+
+### Referências
+
+- [Overlay Fact Sheet (declaração de profissionais de acessibilidade sobre overlays)](https://overlayfactsheet.com/)
 
 ## `content-heading-structure` — Cabeçalhos e hierarquia (revisão)
 
@@ -518,6 +600,184 @@ Páginas com texto visível, no estado loaded.
 ### Referências
 
 - [WCAG 2.2 — Compreendendo o critério 1.4.4 Redimensionar texto](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)
+
+## `dynamic-color-only` — Informação transmitida só por cor (revisão)
+
+Registra trechos de texto que diferem do texto vizinho apenas pela cor e indicadores de estado (erro, sucesso, aviso) sem texto nem ícone, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.4.1 (A)
+- **Família:** dynamic
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado loaded, sem interação, compara estilos computados no documento principal:
+
+- Trechos inline (span, b, i, em, strong, mark, font, small) dentro de p, li, td, dd e figcaption cuja cor difere do pai e cujo peso, estilo, família, tamanho, caixa, sublinhado, fundo e borda são iguais, sem ícone nem conteúdo ::before/::after. Trechos dentro de links ficam com o axe (link-in-text-block), sem duplicar.
+- Elementos com classe de estado ((^|[-_\s])(erro|error|invalid|invalido|sucesso|success|valid|valido|aviso|warning|danger|perigo)([-_\s]|$)) ou aria-invalid="true" sem texto associado: campos sem texto em aria-describedby/aria-errormessage; demais elementos sem texto, ícone nem ::before/::after.
+- **needs-review:** candidatos encontrados (no máximo 50). **not-verified:** nenhum candidato; o método não cobre gráficos, legendas, mapas nem imagens.
+Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.
+
+### Aplicabilidade
+
+Textos e indicadores de estado no documento principal, no estado loaded.
+
+### Exceções consideradas
+
+- Cor que não transmite informação (ex.: identidade visual) não viola o critério.
+- Informação repetida em texto, ícone ou forma não depende só da cor.
+
+### Exige revisão manual
+
+- Se a diferença de cor transmite informação, ação, resposta ou distingue um elemento, e se existe outro meio visual.
+- Gráficos, legendas, mapas, imagens e estados aplicados depois de interação não são inspecionados.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 1.4.1 Uso de cor](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)
+- [Falha F73: links que dependem só da cor (W3C)](https://www.w3.org/WAI/WCAG22/Techniques/failures/F73)
+
+## `dynamic-moving-content` — Movimento automático sem pausa (revisão)
+
+Observa, sem interação, carrosséis, animações longas ou infinitas, marquee e vídeos em autoplay com loop durante uma janela fixa, e registra se há controle de pausa próximo, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.2.2 (A)
+- **Família:** dynamic
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado loaded, sem interação, observa a página por uma janela fixa de 6 s (compartilhada com dynamic-time-limits). O início da janela é registrado em relação ao início da navegação.
+
+- Carrosséis: elementos com aria-roledescription carousel/carrossel ou classes carousel, carrossel, slider, swiper, slick, ticker, marquee, e seus filhos diretos; há movimento quando transform, rolagem, texto visível ou filhos ocultos mudam sozinhos entre a leitura inicial e as leituras no meio e no fim da janela (conteúdo cíclico que volta ao estado inicial no fim ainda é detectado pela leitura do meio, salvo se o ciclo coincidir também com ela).
+- Animações (document.getAnimations(), CSS e Web Animations) em execução ao fim da janela, infinitas ou com duração total maior que 5 s; elementos <marquee>; <video> com autoplay e loop em reprodução.
+- Controle de pausa: botão ou link cujo texto, aria-label ou title corresponda a paus|parar|interromper|pause|stop, dentro do elemento ou sob um dos três ancestrais mais próximos do controle.
+- **needs-review:** algum movimento observado, com ou sem controle (o controle precisa ser conferido). **not-verified:** nada observado na janela (movimento que começa depois, por canvas, por requestAnimationFrame sem mudança nos candidatos, ou em iframes não é detectado).
+Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.
+
+### Aplicabilidade
+
+Páginas com conteúdo que se move, pisca, rola ou se atualiza automaticamente, no estado loaded.
+
+### Exceções consideradas
+
+- Movimento essencial para a atividade.
+- Movimento que começa automaticamente e termina em até 5 s (animações com duração total finita até esse limite não são registradas).
+- Indicadores de carregamento curtos: animações pequenas (até 64×64 px) ou dentro de aria-busy/progressbar/status são registradas com causa própria, para revisão.
+
+### Exige revisão manual
+
+- Se o movimento dura mais de 5 s, se é apresentado junto de outro conteúdo e se há mecanismo para pausar, parar ou ocultar (o controle encontrado pode não funcionar).
+- Movimento que começa depois da janela, após rolagem ou interação não é observado.
+- prefers-reduced-motion não é aplicado nesta regra (ver layout-reduced-motion).
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.2.2 Pausar, parar, ocultar](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
+
+## `dynamic-status-messages` — Mensagens de status após digitação (revisão)
+
+Inventaria regiões vivas e, em contexto descartável, digita um caractere em até três campos de busca, sem Enter nem envio, registrando mudanças de texto dentro e fora de regiões vivas para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 4.1.3 (AA)
+- **Família:** dynamic
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado loaded, em contexto descartável com a trava de navegação armada (navegações e janelas novas abortadas; requisições diferentes de GET/HEAD bloqueadas; eventos submit cancelados):
+
+- Inventaria regiões vivas: [role="status"], [role="alert"], [role="log"], [role="progressbar"], [role="marquee"], [role="timer"], output, [aria-live]:not([aria-live="off"]).
+- Até 3 campos visíveis e editáveis (input[type="search"], input[role="searchbox"], input[role="combobox"], textarea[role="searchbox"], textarea[role="combobox"], input:not([type])[role="combobox"]): foca, digita "a" (sem Enter, sem envio), espera 1 s e registra elementos cujo texto ou visibilidade mudou, fora do próprio campo, indicando se estão dentro de região viva.
+- **needs-review:** alguma mudança observada, dentro ou fora de região viva (a mudança pode ser o próprio resultado, que não é mensagem de status). **not-verified:** nenhum campo candidato; a digitação tentou enviar formulário, navegar ou fazer requisição bloqueada (efeito impedido pelas proteções); ou nenhuma mudança observada.
+Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.
+
+### Aplicabilidade
+
+Páginas com campos de busca ou filtro que atualizam conteúdo sem mudar o contexto, no estado loaded.
+
+### Exceções consideradas
+
+- Mudança que move o foco ou abre novo contexto não é mensagem de status.
+- O conteúdo principal atualizado (ex.: a lista de resultados) não é, em si, mensagem de status; a contagem ou o aviso de resultados é.
+
+### Exige revisão manual
+
+- Se alguma mudança é mensagem de status (resultado, progresso, erro, sucesso) e se é anunciada por tecnologia assistiva sem receber foco.
+- Atualizações que dependem de requisições POST, de Enter ou de envio não são observadas: as proteções as bloqueiam e o resultado fica not-verified.
+- Somente busca/filtro por digitação; mensagens após outras ações (adicionar ao carrinho, salvar) não são exercitadas.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 4.1.3 Mensagens de status](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+- [Técnica ARIA22: usar role=status para mensagens de status (W3C)](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22)
+
+## `dynamic-time-limits` — Limite de tempo sem controle (revisão)
+
+Registra meta refresh com atraso e textos de contagem regressiva que mudam sozinhos, para revisão humana do limite de tempo e dos mecanismos para desligar, ajustar ou estender.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.2.1 (A)
+- **Família:** dynamic
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado loaded, sem interação:
+
+- Lê <meta http-equiv="refresh"> do documento. Atraso maior que 0 e até 20 h é indício forte de limite de tempo (falhas documentadas F40 e F41); atraso maior que 20 h é registrado como exceção do critério; atraso 0 (redirecionamento imediato) não é limite de tempo e não é registrado.
+- Compara textos curtos que lembram tempo (mm:ss, "N segundos/minutos") no início, no meio e no fim da janela de 6 s compartilhada com dynamic-moving-content; texto que muda sozinho é registrado como possível contagem regressiva, com a leitura inicial e a primeira leitura diferente.
+- **needs-review:** algum sinal encontrado. **not-verified:** nenhum sinal; timeouts de sessão por script não são observáveis sem esperar o tempo esgotar.
+Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.
+Decisão do supervisor (catálogo M3): esta regra não reprova, nem mesmo por meta refresh.
+
+### Aplicabilidade
+
+Páginas com limite de tempo definido pelo conteúdo, no estado loaded.
+
+### Exceções consideradas
+
+- Tempo real (ex.: leilão), limite essencial ou maior que 20 horas.
+- meta refresh com atraso 0 (redirecionamento imediato) não é limite de tempo.
+
+### Exige revisão manual
+
+- Se o limite existe, se o usuário pode desligar, ajustar ou estender (aviso com pelo menos 20 s) e se alguma exceção se aplica.
+- Texto que muda e lembra tempo pode ser relógio, cronômetro ou placar, não limite de tempo.
+- Timeouts de sessão iniciados por script e avisos que aparecem depois da janela não são observados.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.2.1 Ajustável por temporização](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html)
+- [Falha F40: redirecionamento temporizado com meta refresh (W3C)](https://www.w3.org/WAI/WCAG22/Techniques/failures/F40)
+- [Falha F41: atualização temporizada com meta refresh (W3C)](https://www.w3.org/WAI/WCAG22/Techniques/failures/F41)
 
 ## `form-accessible-name` — Campo de formulário com nome acessível
 

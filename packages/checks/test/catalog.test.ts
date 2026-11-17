@@ -1,12 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { productionChecks } from '@validador/checks';
-import { CheckMetaSchema, renderCatalogMarkdown, renderFindingsJsonSchema } from '@validador/core';
+import {
+  CheckMetaSchema,
+  renderCatalogMarkdown,
+  renderFindingsJsonSchema,
+  renderWcagMappingMarkdown,
+} from '@validador/core';
 
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}`, import.meta.url), 'utf8');
 
 describe('catálogo de produção do M1 (catálogo v3)', () => {
-  it('contém as 13 regras do M1 e as 23 do M2; content-image-of-text adiada', () => {
+  it('contém as 13 regras do M1, as 23 do M2 e as 6 do M3; content-image-of-text adiada', () => {
     expect(productionChecks.map((c) => c.meta.id)).toEqual([
       'axe-wcag',
       'axe-best-practice',
@@ -44,6 +49,12 @@ describe('catálogo de produção do M1 (catálogo v3)', () => {
       'pointer-target-size',
       'pointer-drag-alternative',
       'pointer-hover-focus',
+      'dynamic-status-messages',
+      'dynamic-moving-content',
+      'dynamic-time-limits',
+      'dynamic-color-only',
+      'brasil-overlay-detection',
+      'brasil-libras-presence',
     ]);
   });
 
@@ -96,6 +107,28 @@ describe('catálogo de produção do M1 (catálogo v3)', () => {
       normative: 'best-practice',
       wcag: [],
     });
+    for (const id of [
+      'dynamic-status-messages',
+      'dynamic-moving-content',
+      'dynamic-time-limits',
+      'dynamic-color-only',
+    ]) {
+      expect(by(id), id).toMatchObject({
+        kind: 'assertion',
+        family: 'dynamic',
+        normative: 'wcag',
+        automationLevel: 'human-review-required',
+      });
+    }
+    for (const id of ['brasil-overlay-detection', 'brasil-libras-presence']) {
+      expect(by(id), id).toMatchObject({
+        kind: 'informational',
+        family: 'brasil',
+        normative: 'best-practice',
+        wcag: [],
+      });
+    }
+    expect(by('dynamic-time-limits')?.wcag).toEqual([{ criterion: '2.2.1', level: 'A' }]);
     expect(by('content-zoom')?.wcag).toEqual([{ criterion: '1.4.4', level: 'AA' }]);
     expect(by('content-heading-structure')?.wcag).toEqual([
       { criterion: '1.3.1', level: 'A' },
@@ -119,6 +152,12 @@ describe('catálogo de produção do M1 (catálogo v3)', () => {
   it('docs/catalogo.md está atualizado (pnpm docs:gerar)', async () => {
     expect(await doc('catalogo.md')).toBe(
       renderCatalogMarkdown(productionChecks.map((c) => c.meta)),
+    );
+  });
+
+  it('docs/mapeamento-wcag.md está atualizado (pnpm docs:gerar)', async () => {
+    expect(await doc('mapeamento-wcag.md')).toBe(
+      renderWcagMappingMarkdown(productionChecks.map((c) => c.meta)),
     );
   });
 

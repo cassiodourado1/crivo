@@ -36,9 +36,9 @@ describe('validador auditar', () => {
     expect(io.stderr).toEqual([]);
     expect(code).toBe(EXIT.ok);
     const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
-    expect(run.schemaVersion).toBe('0.2.0');
+    expect(run.schemaVersion).toBe('0.3.0');
     expect(run.sampledPages).toHaveLength(2);
-    expect(run.checks).toHaveLength(36);
+    expect(run.checks).toHaveLength(42);
     const status = (checkId: string, pageId: string) =>
       run.results.filter((r) => r.checkId === checkId && r.pageId === pageId).map((r) => r.status);
     expect(status('content-page-language', 'p1')).toEqual(['passed', 'passed']);
@@ -50,7 +50,7 @@ describe('validador auditar', () => {
       `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades`,
     );
     expect(out).toContain(
-      'catálogo: 36 regras (14 WCAG conclusivas, 19 WCAG de revisão humana, 2 boa prática, 1 informativa)',
+      'catálogo: 42 regras (14 WCAG conclusivas, 23 WCAG de revisão humana, 2 boa prática, 3 informativa(s))',
     );
     expect(out).toMatch(
       /Não verificadas: \d+ · parciais: \d+ · reprovações em unidades parciais: \d+/,
@@ -129,22 +129,38 @@ describe('validador auditar', () => {
 describe('validador migrar', () => {
   const legacy = new URL('../../core/test/data/findings-0.1.0.json', import.meta.url);
 
-  it('converte 0.1.0 → 0.2.0 sem alterar o original e grava relatório', async () => {
+  it('converte 0.1.0 → 0.3.0 sem alterar o original e grava relatório', async () => {
     const source = join(dir, 'antigo.json');
     await copyFile(legacy, source);
     const before = await readFile(source, 'utf8');
     const io = captureIo();
     expect(await runCli(['migrar', source], io)).toBe(EXIT.ok);
     expect(io.stderr).toEqual([]);
-    const migrated = parseFindingsJson(await readFile(join(dir, 'antigo.v0.2.0.json'), 'utf8'));
-    expect(migrated.schemaVersion).toBe('0.2.0');
+    const migrated = parseFindingsJson(await readFile(join(dir, 'antigo.v0.3.0.json'), 'utf8'));
+    expect(migrated.schemaVersion).toBe('0.3.0');
     const report = JSON.parse(
-      await readFile(join(dir, 'antigo.v0.2.0.relatorio-migracao.json'), 'utf8'),
+      await readFile(join(dir, 'antigo.v0.3.0.relatorio-migracao.json'), 'utf8'),
     ) as {
       notConverted: string[];
     };
     expect(report.notConverted).toEqual([]);
     expect(await readFile(source, 'utf8')).toBe(before);
+  });
+
+  it('converte um findings.json real 0.2.0 → 0.3.0 acrescentando só a análise', async () => {
+    const example = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url);
+    const source = join(dir, 'exemplo-020.json');
+    await copyFile(example, source);
+    const original = JSON.parse(await readFile(source, 'utf8')) as Record<string, unknown>;
+    const io = captureIo();
+    expect(await runCli(['migrar', source], io)).toBe(EXIT.ok);
+    const migrated = parseFindingsJson(
+      await readFile(join(dir, 'exemplo-020.v0.3.0.json'), 'utf8'),
+    );
+    expect(migrated.schemaVersion).toBe('0.3.0');
+    expect(migrated.results).toEqual(original.results);
+    expect(migrated.coverage).toEqual(original.coverage);
+    expect(migrated.analysis.version).toBe('1.0.0');
   });
 
   it('bloqueia e explica quando há critério removido; não sobrescreve saída existente', async () => {

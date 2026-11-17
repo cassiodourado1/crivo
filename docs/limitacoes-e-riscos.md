@@ -1,6 +1,6 @@
-# Limitações, desvios de classificação e riscos (M0 a M2)
+# Limitações, desvios de classificação e riscos (M0 a M3)
 
-Este documento registra decisões do M0, do M1 e do M2 que não são óbvias pelo código e os
+Este documento registra decisões do M0, do M1, do M2 e do M3 que não são óbvias pelo código e os
 riscos conhecidos. As seções 1 a 3 são do M0 e estão preservadas como registro histórico.
 Ele não descreve funcionalidades futuras.
 
@@ -308,3 +308,75 @@ Amostras incompletas conhecidas são parciais; o método não cobre frames, shad
 fechado, todos os padrões de tooltip nem toda funcionalidade. Capturas limitadas a
 20 por unidade; dados do site permanecem texto não confiável. Estes limites não são
 promessa de conformidade. Nenhuma auditoria externa nem funcionalidade M3 foi executada.
+
+## M3: conteúdo dinâmico, informativas brasileiras e análise
+
+Catálogo M3 v1 aprovado pelo supervisor (`docs/planejamento/catalogo-m3.md`).
+
+**Classificação.**
+
+- As quatro regras dinâmicas (`dynamic-status-messages`, `dynamic-moving-content`,
+  `dynamic-time-limits` e `dynamic-color-only`) são de revisão humana. Nunca dão `passed` nem
+  `failed` e ficam fora da cobertura conclusiva.
+- Ausência de sinal resulta em `not-verified`, nunca em aprovação.
+- `dynamic-time-limits` não reprova nem por `meta refresh`, por decisão do supervisor.
+
+**Informativas.** `brasil-overlay-detection` e `brasil-libras-presence` registram só sinais
+observados.
+
+- Presença não comprova acessibilidade nem recurso funcional.
+- Ausência não comprova falta do recurso.
+- A lista de assinaturas (versão 1.0.0) não é exaustiva. Usa domínios de script de fornecedores
+  conhecidos e, no VLibras, os elementos da marcação de integração (`[vw]`,
+  `[vw-access-button]`, `[vw-plugin-wrapper]`).
+- Vídeo com intérprete de Libras não é detectável.
+
+**Interação.** A única interação do M3 é digitar "a" em até três campos de busca, sem Enter e
+sem envio.
+
+- Roda em contexto descartável, com navegação travada e métodos diferentes de GET/HEAD
+  bloqueados. Eventos `submit` são cancelados.
+- Se a digitação tenta enviar ou navegar, o efeito é bloqueado e a unidade fica `not-verified`,
+  com o motivo registrado.
+- Requisições GET de autocompletar continuam permitidas. JavaScript pode ter efeitos locais
+  (ex.: `localStorage`), que morrem com o contexto.
+
+**Janela temporal.** Movimento e contagem regressiva são observados numa janela de 6 s, com
+leituras no início, no meio e no fim. A janela é compartilhada pelas duas regras na mesma
+página × viewport.
+
+- A janela começa quando a primeira dessas regras roda, não exatamente no `load`. O início real
+  fica registrado na mensagem.
+- Conteúdo que só começa depois da janela não é observado.
+- Conteúdo cíclico com período que coincida com as leituras (3 s e 6 s) não é detectado.
+- Movimento por canvas ou por `requestAnimationFrame` fora dos candidatos também não é detectado.
+- As capturas de início e fim pertencem à unidade de `dynamic-moving-content`. Se
+  `dynamic-time-limits` abrir a janela primeiro, não há capturas.
+
+**Falsos positivos conhecidos.**
+
+- Relógios, cronômetros e placares podem ser registrados como contagem regressiva.
+- Animações pequenas podem ser indicadores de carregamento; há causa própria
+  (`possible-loading-indicator`).
+- Trechos coloridos podem ser só identidade visual (fixture `cor-ambiguo.html`).
+- A lista de resultados atualizada pela busca não é, em si, mensagem de status.
+
+**Custo.** As janelas de 6 s somam cerca de 6 s por página × viewport. Na fixture com 6
+páginas, a CLI passou de cerca de 27 s para 100 s. Ainda não há paralelismo entre páginas.
+
+**Agregação (análise 1.0.0).**
+
+- O problema agregado usa regra, causa, seletor **e** o trecho de HTML da evidência.
+- Elementos diferentes com o mesmo seletor em páginas distintas não são misturados.
+- O mesmo componente com atributos diferentes entre páginas fica dividido em mais de um
+  problema. É uma divisão conservadora, que preserva toda a trilha de origem.
+
+**SPA e conteúdo ainda não carregado.** Continua sem tratamento no motor (risco confirmado na
+validação externa do M2). As regras dinâmicas podem observar só a tela de carregamento e ficar
+`not-verified`, ou as informativas podem dar `not-observed`, sem que o conteúdo real tenha sido
+avaliado.
+
+**Sem nota numérica.** A prioridade (alta, média ou baixa) é heurística documentada.
+
+**NBR 17225.** O mapeamento continua pendente até conferir uma fonte oficial. Nenhuma
+correspondência foi inventada.
