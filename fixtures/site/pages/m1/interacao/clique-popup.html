@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clique com janela nova — Site de teste</title>
+    <link rel="stylesheet" href="/estilo.css" />
+  </head>
+  <body>
+    <header>
+      <button type="button" id="abrir-menu" aria-expanded="false" aria-controls="menu">Menu</button>
+      <nav id="menu" aria-label="Principal" hidden>
+        <a href="/">Início</a>
+        <a href="/conteudo.html">Conteúdo</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Clique com janela nova</h1>
+      <p><a href="/">Voltar ao início</a></p>
+    </main>
+    <script>
+      const botao = document.getElementById('abrir-menu');
+      botao.addEventListener('click', () => {
+        botao.setAttribute('aria-expanded', 'true');
+        document.getElementById('menu').hidden = false;
+        fetch('/m1/interacao/sinal-clique-popup');
+        window.open('/m1/interacao/destino-popup.html');
+      });
+    </script>
+  </body>
+</html>

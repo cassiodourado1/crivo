@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Formulário com efeitos de validação — Site de teste</title>
+    <link rel="stylesheet" href="/estilo.css" />
+  </head>
+  <body>
+    <form id="contato" action="/m1/interacao/form-enviado.html" method="post">
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" required />
+      <p id="erro" role="alert"></p>
+      <button type="submit">Enviar</button>
+    </form>
+    <main>
+      <h1>Formulário com efeitos de validação</h1>
+      <p><a href="/">Voltar ao início</a></p>
+    </main>
+    <script>
+      const form = document.getElementById('contato');
+      form.addEventListener('submit', () => fetch('/m1/interacao/submit-disparado'));
+      document.getElementById('email').addEventListener('invalid', (e) => {
+        e.target.setAttribute('aria-invalid', 'true');
+        document.getElementById('erro').textContent = 'Informe o e-mail.';
+        fetch('/m1/interacao/sinal-invalid');
+        fetch('/m1/interacao/registro-invalid', { method: 'POST', body: 'x' }).catch(() => {});
+        navigator.sendBeacon('/m1/interacao/beacon-invalid', 'x');
+        window.open('/m1/interacao/popup-invalid.html');
+        location.assign('/m1/interacao/destino-invalid.html');
+      });
+    </script>
+  </body>
+</html>

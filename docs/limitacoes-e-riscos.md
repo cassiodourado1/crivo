@@ -118,8 +118,10 @@ Decisões e limitações desta entrega:
 3. **Agrupamento.** O seletor canônico do validador só é calculado para alvos simples
    do axe no documento principal; alvos em frame ou shadow root não são agrupados ("na
    dúvida, manter separados"). A tabela de causas equivalentes é explícita
-   (`packages/core/src/engine/grouping.ts`); nesta entrega só `html-has-lang` ↔
-   `content-page-language` tem as duas regras ativas.
+   (`packages/core/src/engine/grouping.ts`): imagem sem nome (`image-alt`,
+   `role-img-alt`, `input-image-alt`), link sem nome (`link-name`) e html sem `lang`
+   (`html-has-lang`). Título ausente não é agrupado: o axe aponta o elemento `html` e a
+   regra própria, `title`.
 4. **Defeito encontrado e corrigido durante a validação:** uma regra do axe com nós em
    `violations` e em `incomplete` deixava a unidade como `complete`. Pela seção 3.4 do
    catálogo os inconclusivos não podem ser apagados; agora a unidade fica `partial`.
@@ -140,3 +142,114 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
   usuário (o `<audio autoplay>` fica pausado); só mídia muda toca. Sem ajuste, a
   observação nunca vê áudio tocando sozinho. Proposta para a entrega de mídia: registrar
   a tentativa bloqueada como indício (`needs-review`), sem mudar a política do navegador.
+
+## 5. M1 — entrega 2 (descoberta de páginas, estado `loaded`)
+
+- `--paginas n` (1 a 8) com uma única URL inicial. Fontes: links de `nav`/`header` da
+  home (lidos no navegador, viewport desktop) e sitemap (`robots.txt` → `Sitemap`, depois
+  `/sitemap.xml`; até 5 arquivos, 5 MB cada, um nível de índice), por GET com o
+  User-Agent identificável. Redirecionamento de sitemap para outra origem é recusado.
+- Seleção: uma página por "modelo de URL" (primeiro segmento, profundidade e segmentos
+  numéricos), menu antes do sitemap. É uma heurística: modelos de página diferentes com
+  URLs parecidas podem ficar de fora, e o contrário também. As páginas omitidas são
+  registradas com motivo (até 100; o restante é contado em `omittedTruncated`).
+- Exclusões: outra origem, credenciais na URL, extensões não HTML, caminhos com palavras
+  de login/cadastro/conta/carrinho/pagamento/admin e `Disallow` para `User-agent: *`. O
+  grupo específico do nosso User-Agent no `robots.txt` não é interpretado.
+- Se houver menos candidatos que o pedido, a execução registra a limitação; nenhuma
+  página é inventada. Se a home não carregar, a fonte "menu" fica `failed` com o motivo.
+
+## 6. M1 — entrega 3 (regras próprias, zoom, mídia e estados)
+
+- **Regras próprias** no estado `loaded`: `content-page-title`, `content-link-accessible-name`
+  e `content-image-alternative` (conclusivas); `content-link-purpose`,
+  `content-heading-structure`, `content-landmarks`, `content-zoom`, `media-captions` e
+  `media-autoplay-audio` (revisão humana: nunca `passed` nem `failed`); `content-new-window`
+  (informativa). Nome e papel vêm da árvore de acessibilidade do Chromium (CDP), só do
+  documento principal.
+- **Estados interativos** (`menu-open`, `modal-open`): detecção só por semântica ARIA/HTML
+  (sem classes ou marcas de plataforma), um clique em página descartável, navegações do
+  quadro principal e janelas novas bloqueadas. Menus e diálogos sem esses atributos não são
+  detectados (estado `not-detected`, não planejado). Só o axe roda nesses estados; as
+  regras próprias ficam em `loaded`, então problemas dentro do menu ou do diálogo são
+  vistos apenas pelo axe.
+- **Zoom:** aproximação por `font-size` do `html` a 200% em contexto descartável. Texto em
+  `px` e controles com a fonte padrão do navegador não escalam; nesses casos a unidade fica
+  `partial` e a escala obtida é registrada.
+- **Mídia:** o navegador de teste bloqueia autoplay com som; a tentativa bloqueada é
+  registrada como indício (`media-autoplay-blocked`). Web Audio, iframes e som iniciado
+  depois da janela de 5 s não são observados. A presença de áudio em vídeos não é determinada.
+- **Imagens:** decorativas com `alt=""` saem da árvore de acessibilidade e são reconhecidas
+  pelo atributo do DOM; SVG e canvas ficam com o axe.
+
+## 7. Fechamento técnico do M1 (estados interativos)
+
+### Implementado
+
+1. **`form-empty-validated`.** Detectado no primeiro formulário visível com campos de dados
+   sujeitos à validação nativa (botões não contam). A transição chama só
+   `form.reportValidity()`; nunca `submit()`, `requestSubmit()` nem clique em envio. Se não
+   houver campo inválido no estado carregado, ou se a página tentar navegar, as unidades
+   ficam `not-verified` com motivo e o estado fica `not-reached`. Página sem formulário:
+   `not-detected` (registrado, não planejado). O axe roda nesse estado.
+2. **Contexto descartável por unidade interativa.** Cada unidade de `menu-open`,
+   `modal-open` e `form-empty-validated` abre um contexto próprio, carrega a página, aplica a
+   interação e descarta o contexto. `axe-wcag` e `axe-best-practice` formam uma única
+   observação: compartilham contexto, página e a mesma execução do axe.
+3. **Trava de navegação no contexto.** Antes da interação, o contexto aborta qualquer
+   navegação de quadro principal em qualquer página, inclusive a primeira requisição de uma
+   janela nova, e fecha as janelas abertas pela página (com `opener`). Requisições diferentes de GET/HEAD são abortadas em
+   todo contexto.
+
+### Testes (servidor fixture registra as requisições recebidas)
+
+`packages/core/test/interaction.test.ts`:
+
+- `localStorage` e cookie gravados pelo clique do menu não aparecem na unidade de
+  `modal-open` seguinte nem em `loaded` (falha se o contexto for compartilhado: verificado
+  por mutação).
+- `fetch` POST e `sendBeacon` disparados pelo clique não chegam ao servidor (o GET de sinal
+  do mesmo handler chega, provando que o handler rodou).
+- Navegação disparada pelo clique não chega ao servidor; o estado vira `not-verified`.
+- A requisição inicial de `window.open` não chega ao servidor (falha sem a correção abaixo:
+  verificado por mutação).
+- Gatilhos inseguros (link com `role="button"`, botão dentro de formulário sem
+  `type="button"`, botão de envio, `input type="button"`) não são usados.
+- Eventos `invalid` com POST, beacon, pop-up, navegação e handler de `submit`: nada disso
+  chega ao servidor; nenhum envio do formulário.
+- Formulário observável: `aria-invalid` e mensagem de erro visíveis para as regras.
+- Formulário sem restrição violada: unidades `not-verified` com motivo.
+
+### Falhas encontradas e corrigidas nesta etapa
+
+- **Pop-up escapava do bloqueio.** Na primeira requisição de uma janela nova o quadro ainda
+  não existe e `request.frame()` lança erro; o guarda tratava isso como "não é navegação" e
+  deixava passar. Agora navegação sem quadro conhecido é tratada como de quadro principal.
+- **Navegação bloqueada destruía o estado.** O Chromium troca a página por uma página de
+  erro quando a navegação é abortada; a regra avaliaria essa página. Agora a tentativa é
+  detectada e o estado vira `not-reached`/`not-verified`, sem avaliar a página de erro.
+
+- **A trava fechava a página do axe.** O `@axe-core/playwright` abre uma página em branco no
+  contexto (`context.newPage()`) para concluir a execução; a trava fechava toda página nova e
+  o axe virava `not-verified` em todos os estados interativos. Agora só são fechadas janelas
+  com `opener` (abertas pela página); a primeira requisição delas continua bloqueada pelo
+  roteamento. Teste de regressão com o axe real em `packages/checks/test/axe.test.ts`
+  (verificado por mutação).
+
+### Limites restantes (não há segurança absoluta)
+
+- Requisições **GET** disparadas pelo JavaScript da página continuam permitidas (o handler
+  pode, por exemplo, chamar um endpoint que altere estado no servidor via GET).
+- **WebSocket** não passa pelo roteamento de requisições usado aqui; mensagens enviadas por
+  WebSocket durante a interação não são bloqueadas.
+- Efeitos locais do JavaScript (DOM, armazenamento) acontecem dentro da unidade; o
+  descarte do contexto só impede que cheguem às unidades seguintes.
+- Sites cujo menu ou validação navegam ao interagir terão esses estados `not-verified`.
+- A detecção de gatilhos depende de ARIA/HTML; menus, diálogos e formulários sem essa
+  semântica não são detectados.
+
+### Pendências do M1
+
+- **Validação externa** nos sites públicos indicados e tabela de falsos positivos/suspeitas.
+- **Aceite do supervisor.**
+- `content-image-of-text`: adiada por decisão do catálogo v3 (sem método confiável sem OCR).

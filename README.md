@@ -4,11 +4,15 @@ Validador open source de acessibilidade para sites de qualquer tecnologia. Execu
 verificações determinísticas em navegador (Chromium, via Playwright) e registra
 evidências reproduzíveis em `findings.json`.
 
-> **Estado: M1, entrega 1.** Contrato `findings.json` 0.2.0, migração do 0.1.0,
-> axe-core 4.14.1 (`axe-wcag` e `axe-best-practice`) e a regra `content-page-language`
-> (WCAG 3.1.1), no estado `loaded`. Descoberta de páginas, estados interativos e as
-> demais regras aprovadas do M1 entram nas próximas entregas. Não há pontuação nem
-> relatório HTML/PDF.
+> **Estado: M1 (catálogo v3) implementado tecnicamente; validação externa e aceite do
+> supervisor pendentes.**
+>
+> Contrato `findings.json` 0.2.0 e migração do 0.1.0; axe-core 4.14.1 (`axe-wcag` e
+> `axe-best-practice`); 10 regras próprias avaliativas (título, idioma, nome e propósito de
+> links, cabeçalhos, landmarks, imagens, zoom, legendas, autoplay de áudio) e uma
+> informativa (nova janela) — 13 checkIds; descoberta de páginas (`--paginas`); estados
+> `loaded`, `menu-open`, `modal-open` e `form-empty-validated`. `content-image-of-text`
+> está adiada pelo catálogo. Não há pontuação nem relatório HTML/PDF (M3/M4).
 >
 > Esta é uma **auditoria automatizada parcial**. Nenhum resultado equivale a declarar
 > conformidade com a WCAG.
@@ -37,19 +41,38 @@ Nenhuma variável de ambiente é obrigatória (veja `.env.example`).
 ## Uso
 
 ```sh
-node packages/cli/dist/index.js auditar <url...> [--saida <pasta>]
+node packages/cli/dist/index.js auditar <url...> [--saida <pasta>] [--paginas <n>]
 # atalho equivalente:
-pnpm auditar <url...> [--saida <pasta>]
+pnpm auditar <url...> [--saida <pasta>] [--paginas <n>]
 ```
 
-- Audita **exatamente** as URLs informadas, uma ou mais. A descoberta de páginas
-  (`--paginas`) ainda não está disponível nesta entrega.
+- Sem `--paginas`, audita **exatamente** as URLs informadas, uma ou mais.
+- `--paginas <n>` (1 a 8) descobre páginas a partir de **uma única** URL inicial: a home
+  e páginas de modelos de URL distintos, tiradas primeiro dos links de `nav`/`header` da
+  home e depois do sitemap (linhas `Sitemap` do `robots.txt` e `/sitemap.xml`, um nível de
+  índice). Só mesma origem; exclui arquivos não HTML, fluxos de login/cadastro/compra e
+  caminhos com `Disallow` para `User-agent: *`. Páginas selecionadas e omitidas (com
+  motivo) ficam em `target.discovery`. Se houver menos candidatos que o pedido, a
+  execução registra a limitação em vez de completar a amostra.
+- Estados: `loaded` sempre; `menu-open` e `modal-open` quando a página tem um gatilho
+  genérico (botão com `aria-expanded="false"` que controla navegação, ou com
+  `aria-haspopup="dialog"`/que controla um diálogo). Cada unidade parte de um
+  carregamento novo e um clique, com navegações (inclusive a primeira requisição de
+  janelas novas), requisições diferentes de GET/HEAD e downloads bloqueados. Estado que não
+  é alcançado gera unidades `not-verified` com motivo. O axe roda em todos os estados;
+  as regras próprias, só em `loaded`.
+- `form-empty-validated`: no primeiro formulário visível com campos sujeitos à validação
+  nativa, chama somente `form.reportValidity()` — nunca `submit()`, `requestSubmit()` nem
+  clique em envio. Se a validação não produzir campo inválido, ou se o JavaScript da
+  página tentar navegar, as unidades ficam `not-verified` com motivo.
+- Cada unidade de estado interativo roda em **contexto descartável próprio**; `axe-wcag` e
+  `axe-best-practice` compartilham a mesma observação (uma execução do axe).
 - Todas as URLs precisam ter a **mesma origem** (esquema, domínio e porta). Caso
   contrário a execução é recusada com mensagem explicando o motivo.
 - Somente `http` e `https` são aceitos. URLs com usuário/senha são recusadas.
 - No máximo 10 URLs por execução. Repetições e fragmentos (`#...`) são unificados.
 - Cada página é aberta em dois viewports: celular 390×844 (modo móvel, toque) e
-  desktop 1366×768. Há um único estado, `loaded` (após o evento `load`, sem interação).
+  desktop 1366×768.
 - `--saida` define a pasta onde `findings.json` é gravado (padrão:
   `./auditoria-<data-hora>`). **Reutilizar uma pasta sobrescreve o `findings.json`
   existente nela**, sem aviso.

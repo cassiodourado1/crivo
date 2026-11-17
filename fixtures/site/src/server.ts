@@ -12,11 +12,48 @@ const CONTENT_TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.pdf': 'application/pdf',
+  '.vtt': 'text/vtt; charset=utf-8',
 };
+
+/** Tom senoidal WAV (8 kHz, 8 bits, mono), gerado sob demanda: sem binário no repositório. */
+export function toneWav(seconds: number): Buffer {
+  const rate = 8000;
+  const n = rate * seconds;
+  const buf = Buffer.alloc(44 + n);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + n, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate, 28);
+  buf.writeUInt16LE(1, 32);
+  buf.writeUInt16LE(8, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(n, 40);
+  for (let i = 0; i < n; i += 1) {
+    buf[44 + i] = 128 + Math.round(60 * Math.sin((2 * Math.PI * 440 * i) / rate));
+  }
+  return buf;
+}
+
+/** Arquivos com o marcador {{ORIGIN}} substituído pela origem do servidor (robots, sitemap). */
+const TEMPLATED = new Set(['.xml', '.txt']);
+
+export interface ReceivedRequest {
+  method: string;
+  path: string;
+}
 
 export interface FixtureServer {
   /** URL base, terminando em "/". */
   readonly url: string;
+  /** Requisições efetivamente recebidas pelo servidor, na ordem de chegada. */
+  readonly requests: readonly ReceivedRequest[];
   close(): Promise<void>;
 }
 
@@ -46,13 +83,20 @@ async function resolveFile(root: string, pathname: string): Promise<string | nul
  */
 export async function startFixtureServer(port = 0): Promise<FixtureServer> {
   const root = resolve(PAGES_DIR);
+  const requests: ReceivedRequest[] = [];
   const server: Server = createServer((req, res) => {
+    requests.push({ method: req.method ?? '', path: req.url ?? '' });
     void (async () => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { allow: 'GET, HEAD' }).end();
         return;
       }
       const { pathname } = new URL(req.url ?? '/', 'http://fixture.local');
+      if (pathname === '/midia/tom.wav') {
+        res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' });
+        res.end(req.method === 'HEAD' ? undefined : toneWav(8));
+        return;
+      }
       const file = await resolveFile(root, pathname);
       if (!file) {
         res
@@ -62,7 +106,11 @@ export async function startFixtureServer(port = 0): Promise<FixtureServer> {
           );
         return;
       }
-      const body = await readFile(file);
+      let body: Buffer | string = await readFile(file);
+      if (TEMPLATED.has(extname(file))) {
+        const host = req.headers.host ?? '127.0.0.1';
+        body = body.toString('utf8').replaceAll('{{ORIGIN}}', `http://${host}`);
+      }
       res.writeHead(200, {
         'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
         'cache-control': 'no-store',
@@ -81,6 +129,7 @@ export async function startFixtureServer(port = 0): Promise<FixtureServer> {
   const { port: actual } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${actual}/`,
+    requests,
     close: () =>
       new Promise<void>((done, fail) => {
         server.closeAllConnections();

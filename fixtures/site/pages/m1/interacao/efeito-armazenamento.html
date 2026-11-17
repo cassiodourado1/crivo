@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Efeito em armazenamento — Site de teste</title>
+    <link rel="stylesheet" href="/estilo.css" />
+  </head>
+  <body>
+    <header>
+      <button type="button" id="abrir-menu" aria-expanded="false" aria-controls="menu">Menu</button>
+      <nav id="menu" aria-label="Principal" hidden>
+        <a href="/">Início</a>
+        <a href="/conteudo.html">Conteúdo</a>
+      </nav>
+    </header>
+    <button type="button" id="abrir-modal" aria-haspopup="dialog" aria-controls="aviso">
+      Aviso
+    </button>
+    <dialog id="aviso" aria-label="Aviso"><p>Aviso.</p></dialog>
+    <main>
+      <h1>Efeito em armazenamento</h1>
+      <p><a href="/">Voltar ao início</a></p>
+    </main>
+    <script>
+      const botao = document.getElementById('abrir-menu');
+      botao.addEventListener('click', () => {
+        botao.setAttribute('aria-expanded', 'true');
+        document.getElementById('menu').hidden = false;
+        localStorage.setItem('efeito', 'menu');
+        document.cookie = 'efeito=menu; path=/';
+      });
+      document
+        .getElementById('abrir-modal')
+        .addEventListener('click', () => document.getElementById('aviso').showModal());
+    </script>
+  </body>
+</html>

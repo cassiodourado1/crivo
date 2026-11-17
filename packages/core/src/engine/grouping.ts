@@ -14,16 +14,12 @@ export const EQUIVALENT_CAUSES: Readonly<Record<string, string>> = {
   'link-empty-name': 'link-empty-name',
   'axe:html-has-lang': 'lang-missing',
   'lang-missing': 'lang-missing',
-  'axe:document-title': 'title-missing',
-  'title-missing': 'title-missing',
-  'title-empty': 'title-missing',
 };
 
 const SUMMARY: Readonly<Record<string, string>> = {
   'image-missing-name': 'Imagem exposta sem nome acessível (axe e regra própria).',
   'link-empty-name': 'Link sem nome acessível (axe e regra própria).',
   'lang-missing': 'Elemento html sem atributo lang (axe e regra própria).',
-  'title-missing': 'Página sem título (axe e regra própria).',
 };
 
 /**

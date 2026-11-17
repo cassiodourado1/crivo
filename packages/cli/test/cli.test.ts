@@ -38,11 +38,7 @@ describe('validador auditar', () => {
     const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
     expect(run.schemaVersion).toBe('0.2.0');
     expect(run.sampledPages).toHaveLength(2);
-    expect(run.checks.map((c) => c.id)).toEqual([
-      'axe-wcag',
-      'axe-best-practice',
-      'content-page-language',
-    ]);
+    expect(run.checks).toHaveLength(13);
     const status = (checkId: string, pageId: string) =>
       run.results.filter((r) => r.checkId === checkId && r.pageId === pageId).map((r) => r.status);
     expect(status('content-page-language', 'p1')).toEqual(['passed', 'passed']);
@@ -54,7 +50,7 @@ describe('validador auditar', () => {
       `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades`,
     );
     expect(out).toContain(
-      'catálogo: 3 regras (2 WCAG conclusivas, 0 WCAG de revisão humana, 1 boa prática, 0 informativa)',
+      'catálogo: 13 regras (5 WCAG conclusivas, 6 WCAG de revisão humana, 1 boa prática, 1 informativa)',
     );
     expect(out).toMatch(
       /Não verificadas: \d+ · parciais: \d+ · reprovações em unidades parciais: \d+/,
@@ -84,10 +80,36 @@ describe('validador auditar', () => {
     );
   });
 
-  it('--paginas ainda não existe nesta entrega do M1', async () => {
+  it('--paginas descobre páginas da mesma origem e lista as selecionadas', async () => {
     const io = captureIo();
-    expect(await runCli(['auditar', server.url, '--paginas', '3'], io)).toBe(EXIT.uso);
-    expect(io.stderr[0]).toBe('Erro: opção não reconhecida: --paginas.');
+    const saida = join(dir, 'descoberta');
+    expect(await runCli(['auditar', server.url, '--paginas', '3', '--saida', saida], io)).toBe(
+      EXIT.ok,
+    );
+    expect(io.stderr).toEqual([]);
+    const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.target.discovery.mode).toBe('discovered');
+    expect(run.sampledPages.map((p) => p.selection)).toEqual(['home', 'menu', 'menu']);
+    const out = io.stdout.join('\n');
+    expect(out).toMatch(
+      /Descoberta: 3 de 3 página\(s\) pedidas, \d+ candidata\(s\), \d+ omitida\(s\)/,
+    );
+    expect(out).toContain(`p2 [menu] ${server.url}conteudo.html`);
+  });
+
+  it('--paginas inválido ou com mais de uma URL: erro de uso', async () => {
+    for (const value of ['0', '9', 'abc', '2.5']) {
+      const io = captureIo();
+      expect(await runCli(['auditar', server.url, '--paginas', value], io)).toBe(EXIT.uso);
+      expect(io.stderr[0]).toBe('Erro: --paginas deve ser um inteiro entre 1 e 8.');
+    }
+    const io = captureIo();
+    expect(
+      await runCli(['auditar', server.url, `${server.url}conteudo.html`, '--paginas', '3'], io),
+    ).toBe(EXIT.uso);
+    expect(io.stderr[1]).toBe(
+      '- A descoberta de páginas (--paginas maior que 1) exige exatamente uma URL inicial.',
+    );
   });
 
   it('sem URL, sem comando ou comando desconhecido: erro de uso', async () => {

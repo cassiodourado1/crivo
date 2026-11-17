@@ -9,7 +9,7 @@ import {
 
 export const axeBestPracticeCheck: AssertionCheck = {
   engine: AXE_ENGINE,
-  states: ['loaded'],
+  states: ['loaded', 'menu-open', 'modal-open', 'form-empty-validated'],
   meta: {
     id: 'axe-best-practice',
     kind: 'assertion',

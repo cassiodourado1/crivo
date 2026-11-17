@@ -3,6 +3,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { productionChecks } from '@validador/checks';
 import {
+  MAX_DISCOVERED_PAGES,
   migrateFindings010To020,
   runAudit,
   serializeAuditRun,
@@ -27,7 +28,7 @@ export interface CliOverrides {
 }
 
 const AJUDA = `Uso:
-  validador auditar <url...> [--saida <pasta>]
+  validador auditar <url...> [--saida <pasta>] [--paginas <n>]
   validador migrar <findings-0.1.0.json> [--saida <arquivo>]
 
 auditar
@@ -36,7 +37,11 @@ auditar
   (apenas http/https). Reutilizar a pasta sobrescreve o findings.json existente.
 
   -o, --saida <pasta>   Pasta de saída (padrão: ./auditoria-<data-hora>)
-                        Audita exatamente as URLs informadas, no estado loaded.
+  -p, --paginas <n>     Total de páginas (1 a ${MAX_DISCOVERED_PAGES}). Com n > 1, informe uma única URL
+                        inicial: a ferramenta seleciona a home e páginas de modelos distintos
+                        pelo menu (nav/header) e pelo sitemap (robots.txt e /sitemap.xml),
+                        só da mesma origem, sem login/cadastro/compra e respeitando robots.txt.
+                        Padrão: 1 (audita exatamente as URLs informadas). Estado: loaded.
 
 migrar
   Converte um findings.json do contrato 0.1.0 para 0.2.0 sem alterar o original.
@@ -88,6 +93,13 @@ function printSummary(run: AuditRun, file: string, io: CliIo): void {
   io.out(
     `Páginas: ${run.sampledPages.length} (${run.target.discovery.mode === 'discovered' ? 'descobertas' : 'informadas'}) · Viewports: ${run.executionPlan.viewports.length} · Estados: ${run.executionPlan.states.map((s) => s.stateId).join(', ')}`,
   );
+  if (run.target.discovery.mode === 'discovered') {
+    const d = run.target.discovery;
+    io.out(
+      `Descoberta: ${run.sampledPages.length} de ${d.requestedPages} página(s) pedidas, ${d.candidates} candidata(s), ${d.omitted.length + d.omittedTruncated} omitida(s) (motivos em target.discovery.omitted).`,
+    );
+    for (const p of run.sampledPages) io.out(`  ${p.pageId} [${p.selection}] ${p.requestedUrl}`);
+  }
   io.out(
     `Unidades planejadas: ${run.summary.units.planned} (executadas: ${run.summary.units.executed}, não executadas: ${run.summary.units.notExecuted})`,
   );
@@ -182,6 +194,7 @@ export async function runCli(
       strict: true,
       options: {
         saida: { type: 'string', short: 'o' },
+        paginas: { type: 'string', short: 'p' },
         ajuda: { type: 'boolean', short: 'h' },
       },
     });
@@ -197,6 +210,10 @@ export async function runCli(
     return command === undefined && !parsed.values.ajuda ? EXIT.uso : EXIT.ok;
   }
   if (command === 'migrar') {
+    if (parsed.values.paginas !== undefined) {
+      io.err('Erro: --paginas não se aplica ao comando migrar.');
+      return EXIT.uso;
+    }
     return migrate(rest, parsed.values.saida, io);
   }
   if (command !== 'auditar') {
@@ -207,11 +224,20 @@ export async function runCli(
     io.err('Erro: informe ao menos uma URL. Ex.: validador auditar https://exemplo.com.br/');
     return EXIT.uso;
   }
+  let pages = 1;
+  if (parsed.values.paginas !== undefined) {
+    pages = Number(parsed.values.paginas);
+    if (!/^\d+$/.test(parsed.values.paginas) || pages < 1 || pages > MAX_DISCOVERED_PAGES) {
+      io.err(`Erro: --paginas deve ser um inteiro entre 1 e ${MAX_DISCOVERED_PAGES}.`);
+      return EXIT.uso;
+    }
+  }
+
   const outputDir =
     parsed.values.saida ?? `auditoria-${timestamp((overrides.now ?? (() => new Date()))())}`;
 
   try {
-    const run = await runAudit({ urls: rest, checks: productionChecks, ...overrides.audit });
+    const run = await runAudit({ urls: rest, checks: productionChecks, pages, ...overrides.audit });
     const file = await writeAuditOutput(run, outputDir);
     printSummary(run, file, io);
     return EXIT.ok;
