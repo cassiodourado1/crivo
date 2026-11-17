@@ -1,7 +1,17 @@
 import type { CheckDefinition } from '@validador/core';
 import { axeBestPracticeCheck } from './axe/axe-best-practice.js';
 import { axeWcagCheck } from './axe/axe-wcag.js';
+import { headingStructureCheck } from './content/heading-structure.js';
+import { imageAlternativeCheck } from './content/image-alternative.js';
+import { landmarksCheck } from './content/landmarks.js';
+import { linkAccessibleNameCheck } from './content/link-accessible-name.js';
+import { linkPurposeCheck } from './content/link-purpose.js';
+import { newWindowCheck } from './content/new-window.js';
 import { pageLanguageCheck } from './content/page-language.js';
+import { pageTitleCheck } from './content/page-title.js';
+import { zoomCheck } from './content/zoom.js';
+import { autoplayAudioCheck } from './media/autoplay-audio.js';
+import { captionsCheck } from './media/captions.js';
 
 export {
   AXE_BEST_PRACTICE_RULES,
@@ -24,15 +34,42 @@ export type {
   LanguageTagVerdict,
   ParsedLanguageTag,
 } from './content/language-tag.js';
-export { axeBestPracticeCheck, axeWcagCheck, pageLanguageCheck };
+export {
+  GENERIC_IMAGE_NAMES,
+  GENERIC_LINK_TEXTS,
+  looksLikeFileName,
+  normalizeName,
+} from './content/shared.js';
+export { NEW_WINDOW_WARNINGS } from './content/new-window.js';
+export {
+  axeBestPracticeCheck,
+  axeWcagCheck,
+  autoplayAudioCheck,
+  captionsCheck,
+  headingStructureCheck,
+  imageAlternativeCheck,
+  landmarksCheck,
+  linkAccessibleNameCheck,
+  linkPurposeCheck,
+  newWindowCheck,
+  pageLanguageCheck,
+  pageTitleCheck,
+  zoomCheck,
+};
 
-/**
- * Catálogo de produção — entrega 1 do M1 (catálogo v3 aprovado): axe-core no
- * estado loaded e a regra de idioma do M0. As demais regras aprovadas entram nas
- * próximas entregas.
- */
+/** Catálogo de produção do M1 (catálogo v3 aprovado). content-image-of-text está adiada. */
 export const productionChecks: readonly CheckDefinition[] = [
   axeWcagCheck,
   axeBestPracticeCheck,
+  pageTitleCheck,
   pageLanguageCheck,
+  linkAccessibleNameCheck,
+  linkPurposeCheck,
+  headingStructureCheck,
+  landmarksCheck,
+  imageAlternativeCheck,
+  zoomCheck,
+  captionsCheck,
+  autoplayAudioCheck,
+  newWindowCheck,
 ];

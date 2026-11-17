@@ -1,9 +1,12 @@
 import type { StateSpec } from '../contracts/findings.js';
 import type { StateId } from '../contracts/result.js';
 
+const CLICK_SAFETY =
+  'Um clique num botão (nunca link, nunca botão de envio, nunca dentro de formulário sem type="button"), em página descartável, com navegações do quadro principal, novas janelas, downloads e requisições diferentes de GET/HEAD bloqueados. JavaScript da página ainda pode produzir efeitos locais.';
+
 /**
- * Especificação dos estados aceitos pelo contrato 0.2.0. Nesta entrega do M1
- * somente `loaded` é executado; os demais entram nas próximas entregas.
+ * Especificação dos estados aceitos pelo contrato 0.2.0. O M1 executa loaded,
+ * menu-open e modal-open; form-empty-validated está fora do M1.
  */
 export const STATE_SPECS: Record<StateId, StateSpec> = {
   loaded: {
@@ -13,13 +16,15 @@ export const STATE_SPECS: Record<StateId, StateSpec> = {
   },
   'menu-open': {
     stateId: 'menu-open',
-    description: 'Menu expansível aberto por um clique em botão com aria-expanded="false".',
-    safety: 'Ainda não executado nesta entrega.',
+    description:
+      'Menu expansível aberto: botão com aria-expanded="false" que controla navegação ou lista de links, acionado e verificado (aria-expanded="true" ou região controlada visível).',
+    safety: CLICK_SAFETY,
   },
   'modal-open': {
     stateId: 'modal-open',
-    description: 'Primeiro diálogo controlado aberto por um clique.',
-    safety: 'Ainda não executado nesta entrega.',
+    description:
+      'Primeiro diálogo controlado aberto: botão com aria-haspopup="dialog" ou que controla dialog/[role=dialog], acionado e verificado (diálogo visível).',
+    safety: CLICK_SAFETY,
   },
   'form-empty-validated': {
     stateId: 'form-empty-validated',

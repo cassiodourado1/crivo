@@ -4,11 +4,13 @@ Validador open source de acessibilidade para sites de qualquer tecnologia. Execu
 verificações determinísticas em navegador (Chromium, via Playwright) e registra
 evidências reproduzíveis em `findings.json`.
 
-> **Estado: M1, entrega 1.** Contrato `findings.json` 0.2.0, migração do 0.1.0,
-> axe-core 4.14.1 (`axe-wcag` e `axe-best-practice`), a regra `content-page-language`
-> (WCAG 3.1.1) e descoberta de páginas (`--paginas`), no estado `loaded`. Estados
-> interativos e as demais regras aprovadas do M1 entram nas próximas entregas. Não há pontuação nem
-> relatório HTML/PDF.
+> **Estado: M1 (catálogo v3) implementado, aguardando validação externa e aceite.**
+> Contrato `findings.json` 0.2.0 e migração do 0.1.0; axe-core 4.14.1 (`axe-wcag` e
+> `axe-best-practice`); 10 regras próprias (título, idioma, nome e propósito de links,
+> cabeçalhos, landmarks, imagens, zoom, legendas, autoplay de áudio) e uma informativa
+> (nova janela); descoberta de páginas (`--paginas`); estados `loaded`, `menu-open` e
+> `modal-open`. `content-image-of-text` está adiada. Não há pontuação nem relatório
+> HTML/PDF (M3/M4).
 >
 > Esta é uma **auditoria automatizada parcial**. Nenhum resultado equivale a declarar
 > conformidade com a WCAG.
@@ -50,12 +52,18 @@ pnpm auditar <url...> [--saida <pasta>] [--paginas <n>]
   caminhos com `Disallow` para `User-agent: *`. Páginas selecionadas e omitidas (com
   motivo) ficam em `target.discovery`. Se houver menos candidatos que o pedido, a
   execução registra a limitação em vez de completar a amostra.
+- Estados: `loaded` sempre; `menu-open` e `modal-open` quando a página tem um gatilho
+  genérico (botão com `aria-expanded="false"` que controla navegação, ou com
+  `aria-haspopup="dialog"`/que controla um diálogo). Cada unidade parte de um
+  carregamento novo e um clique, com navegações e janelas novas bloqueadas. Estado que não
+  é alcançado gera unidades `not-verified` com motivo. O axe roda em todos os estados;
+  as regras próprias, só em `loaded`.
 - Todas as URLs precisam ter a **mesma origem** (esquema, domínio e porta). Caso
   contrário a execução é recusada com mensagem explicando o motivo.
 - Somente `http` e `https` são aceitos. URLs com usuário/senha são recusadas.
 - No máximo 10 URLs por execução. Repetições e fragmentos (`#...`) são unificados.
 - Cada página é aberta em dois viewports: celular 390×844 (modo móvel, toque) e
-  desktop 1366×768. Há um único estado, `loaded` (após o evento `load`, sem interação).
+  desktop 1366×768.
 - `--saida` define a pasta onde `findings.json` é gravado (padrão:
   `./auditoria-<data-hora>`). **Reutilizar uma pasta sobrescreve o `findings.json`
   existente nela**, sem aviso.

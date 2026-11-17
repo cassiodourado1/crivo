@@ -118,8 +118,10 @@ Decisões e limitações desta entrega:
 3. **Agrupamento.** O seletor canônico do validador só é calculado para alvos simples
    do axe no documento principal; alvos em frame ou shadow root não são agrupados ("na
    dúvida, manter separados"). A tabela de causas equivalentes é explícita
-   (`packages/core/src/engine/grouping.ts`); nesta entrega só `html-has-lang` ↔
-   `content-page-language` tem as duas regras ativas.
+   (`packages/core/src/engine/grouping.ts`): imagem sem nome (`image-alt`,
+   `role-img-alt`, `input-image-alt`), link sem nome (`link-name`) e html sem `lang`
+   (`html-has-lang`). Título ausente não é agrupado: o axe aponta o elemento `html` e a
+   regra própria, `title`.
 4. **Defeito encontrado e corrigido durante a validação:** uma regra do axe com nós em
    `violations` e em `incomplete` deixava a unidade como `complete`. Pela seção 3.4 do
    catálogo os inconclusivos não podem ser apagados; agora a unidade fica `partial`.
@@ -156,3 +158,26 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
   grupo específico do nosso User-Agent no `robots.txt` não é interpretado.
 - Se houver menos candidatos que o pedido, a execução registra a limitação; nenhuma
   página é inventada. Se a home não carregar, a fonte "menu" fica `failed` com o motivo.
+
+## 6. M1 — entrega 3 (regras próprias, zoom, mídia e estados)
+
+- **Regras próprias** no estado `loaded`: `content-page-title`, `content-link-accessible-name`
+  e `content-image-alternative` (conclusivas); `content-link-purpose`,
+  `content-heading-structure`, `content-landmarks`, `content-zoom`, `media-captions` e
+  `media-autoplay-audio` (revisão humana: nunca `passed` nem `failed`); `content-new-window`
+  (informativa). Nome e papel vêm da árvore de acessibilidade do Chromium (CDP), só do
+  documento principal.
+- **Estados interativos** (`menu-open`, `modal-open`): detecção só por semântica ARIA/HTML
+  (sem classes ou marcas de plataforma), um clique em página descartável, navegações do
+  quadro principal e janelas novas bloqueadas. Menus e diálogos sem esses atributos não são
+  detectados (estado `not-detected`, não planejado). Só o axe roda nesses estados; as
+  regras próprias ficam em `loaded`, então problemas dentro do menu ou do diálogo são
+  vistos apenas pelo axe.
+- **Zoom:** aproximação por `font-size` do `html` a 200% em contexto descartável. Texto em
+  `px` e controles com a fonte padrão do navegador não escalam; nesses casos a unidade fica
+  `partial` e a escala obtida é registrada.
+- **Mídia:** o navegador de teste bloqueia autoplay com som; a tentativa bloqueada é
+  registrada como indício (`media-autoplay-blocked`). Web Audio, iframes e som iniciado
+  depois da janela de 5 s não são observados. A presença de áudio em vídeos não é determinada.
+- **Imagens:** decorativas com `alt=""` saem da árvore de acessibilidade e são reconhecidas
+  pelo atributo do DOM; SVG e canvas ficam com o axe.

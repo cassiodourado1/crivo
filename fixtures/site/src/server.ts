@@ -14,7 +14,32 @@ const CONTENT_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
   '.pdf': 'application/pdf',
+  '.vtt': 'text/vtt; charset=utf-8',
 };
+
+/** Tom senoidal WAV (8 kHz, 8 bits, mono), gerado sob demanda: sem binário no repositório. */
+export function toneWav(seconds: number): Buffer {
+  const rate = 8000;
+  const n = rate * seconds;
+  const buf = Buffer.alloc(44 + n);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + n, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate, 28);
+  buf.writeUInt16LE(1, 32);
+  buf.writeUInt16LE(8, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(n, 40);
+  for (let i = 0; i < n; i += 1) {
+    buf[44 + i] = 128 + Math.round(60 * Math.sin((2 * Math.PI * 440 * i) / rate));
+  }
+  return buf;
+}
 
 /** Arquivos com o marcador {{ORIGIN}} substituído pela origem do servidor (robots, sitemap). */
 const TEMPLATED = new Set(['.xml', '.txt']);
@@ -58,6 +83,11 @@ export async function startFixtureServer(port = 0): Promise<FixtureServer> {
         return;
       }
       const { pathname } = new URL(req.url ?? '/', 'http://fixture.local');
+      if (pathname === '/midia/tom.wav') {
+        res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' });
+        res.end(req.method === 'HEAD' ? undefined : toneWav(8));
+        return;
+      }
       const file = await resolveFile(root, pathname);
       if (!file) {
         res

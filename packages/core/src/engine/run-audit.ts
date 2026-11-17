@@ -44,6 +44,13 @@ import {
 import { discoverPages, MAX_DISCOVERED_PAGES, readMenuLinks } from './discovery.js';
 import { groupFindings } from './grouping.js';
 import { STATE_SPECS } from './state-specs.js';
+import {
+  detectTriggers,
+  enterState,
+  INTERACTIVE_STATES,
+  type InteractiveState,
+  type StateTrigger,
+} from './states.js';
 import { resolveTargets, TargetValidationError } from './targets.js';
 
 export const VIEWPORTS: readonly ViewportSpec[] = [
@@ -100,13 +107,15 @@ export const AUTOPLAY_POLICY =
 
 const BASE_LIMITATIONS = [
   'Auditoria automatizada parcial: avalia somente as regras listadas em "checks". Não declara conformidade com a WCAG; "passed" aprova apenas o procedimento automatizado descrito em cada regra.',
-  'Um único estado por página nesta entrega: loaded (após o evento load, sem interação). Os estados menu-open e modal-open entram numa entrega posterior do M1; form-empty-validated está fora do M1.',
+  'Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique em página descartável). O estado form-empty-validated está fora do M1.',
+  'Regras próprias rodam no estado loaded; o axe-core roda em todos os estados alcançados.',
   'As páginas auditadas são as URLs informadas ou, com descoberta, a home e as páginas selecionadas (ver target.discovery: método, fontes e páginas omitidas com motivo). A descoberta não garante representatividade de todos os modelos do site.',
   'Somente o documento principal é inspecionado pelas regras próprias; iframes ficam fora. O axe-core inspeciona os frames que conseguir alcançar.',
   'Páginas auditadas são apenas as selecionadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.',
-  'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas. Isso pode alterar o comportamento de algumas páginas.',
+  'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas; nos estados interativos, qualquer navegação do quadro principal e janelas novas são bloqueadas. Isso pode alterar o comportamento de algumas páginas.',
   'Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.',
   'Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento "context" usam um contexto descartável próprio.',
+  AUTOPLAY_POLICY,
   'groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.',
 ];
 
@@ -273,64 +282,108 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             loadedUnits.forEach((u) => notExecuted(u, reason));
             continue;
           }
+          let triggers: Partial<Record<InteractiveState, StateTrigger>> = {};
+          const wantsInteractive = options.checks.some((c) =>
+            checkStates(c).some((st) => st !== 'loaded'),
+          );
+          if (wantsInteractive) {
+            try {
+              triggers = await detectTriggers(probe.page);
+            } catch (error) {
+              limitations.push(
+                `Detecção de estados falhou em ${target.pageId}/${viewport.viewportId}: ${errorMessage(error)}`,
+              );
+            }
+          }
           await probe.page.close().catch(() => undefined);
 
-          const stateId: StateId = 'loaded';
-          const memo = new Map<string, Promise<unknown>>();
-          for (const check of loadedChecks) {
-            const unit = ensureUnit(check.meta.id, target.pageId, stateId, viewport.viewportId);
-            const late = deadlineReason();
-            if (late) {
-              notExecuted(unit, late);
-              continue;
+          const states: StateId[] = ['loaded'];
+          if (wantsInteractive) {
+            for (const state of INTERACTIVE_STATES) {
+              const trigger = triggers[state];
+              sampled.states.push({
+                viewportId: viewport.viewportId,
+                stateId: state,
+                status: trigger ? 'planned' : 'not-detected',
+                trigger: trigger?.selector ?? null,
+                detail: trigger
+                  ? `gatilho detectado: "${truncateText(trigger.label || trigger.selector, 80).text}"`
+                  : 'nenhum gatilho genérico detectado pelo método; estado não planejado',
+              });
+              if (trigger) states.push(state);
             }
-            const dedicated = check.isolation === 'context';
-            const runContext = dedicated
-              ? await newGuardedContext(browser, viewport, userAgent, resolved.origin)
-              : context;
-            try {
-              const loaded = await loadPage(
-                runContext,
-                target.url,
-                resolved.origin,
-                limits,
-                viewport,
-              );
-              if (!loaded.page) {
-                notExecuted(
-                  unit,
-                  `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`,
-                );
+          }
+
+          for (const stateId of states) {
+            const trigger =
+              stateId === 'loaded' ? undefined : triggers[stateId as InteractiveState];
+            const memo = new Map<string, Promise<unknown>>();
+            let unreachable: string | null = null;
+            let reached = false;
+            for (const check of options.checks.filter((c) => checkStates(c).includes(stateId))) {
+              const unit = ensureUnit(check.meta.id, target.pageId, stateId, viewport.viewportId);
+              const late = deadlineReason();
+              if (late || unreachable) {
+                notExecuted(unit, late ?? (unreachable as string));
                 continue;
               }
-              const page = loaded.page;
+              const dedicated = check.isolation === 'context';
+              const runContext = dedicated
+                ? await newGuardedContext(browser, viewport, userAgent, resolved.origin)
+                : context;
               try {
-                const ctx: CheckContext = {
-                  page,
-                  unitId: unit.unitId,
-                  pageId: unit.pageId,
-                  stateId,
+                const prepared = await preparePage(
+                  runContext,
+                  target.url,
+                  resolved.origin,
+                  limits,
                   viewport,
-                  requestedUrl: target.url,
-                  finalUrl: loaded.load.finalUrl as string,
-                  memo: <T>(key: string, compute: () => Promise<T>) => {
-                    if (!memo.has(key)) memo.set(key, compute());
-                    return memo.get(key) as Promise<T>;
-                  },
-                };
-                const result = await executeCheck(
-                  check,
-                  metaById.get(check.meta.id) as CheckMeta,
-                  ctx,
-                  limits.checkTimeoutMs,
+                  stateId,
+                  trigger,
                 );
-                plan.set(unit.unitId, { ...stripReason(unit), executed: true });
-                results.set(unit.unitId, result);
+                if (!prepared.page) {
+                  notExecuted(unit, prepared.reason);
+                  if (prepared.stateFailure) unreachable = prepared.reason;
+                  continue;
+                }
+                reached = true;
+                try {
+                  const ctx: CheckContext = {
+                    page: prepared.page,
+                    unitId: unit.unitId,
+                    pageId: unit.pageId,
+                    stateId,
+                    viewport,
+                    requestedUrl: target.url,
+                    finalUrl: prepared.finalUrl,
+                    memo: <T>(key: string, compute: () => Promise<T>) => {
+                      if (!memo.has(key)) memo.set(key, compute());
+                      return memo.get(key) as Promise<T>;
+                    },
+                  };
+                  const result = await executeCheck(
+                    check,
+                    metaById.get(check.meta.id) as CheckMeta,
+                    ctx,
+                    limits.checkTimeoutMs,
+                  );
+                  plan.set(unit.unitId, { ...stripReason(unit), executed: true });
+                  results.set(unit.unitId, result);
+                } finally {
+                  await prepared.page.close().catch(() => undefined);
+                }
               } finally {
-                await page.close().catch(() => undefined);
+                if (dedicated) await runContext.close().catch(() => undefined);
               }
-            } finally {
-              if (dedicated) await runContext.close().catch(() => undefined);
+            }
+            if (stateId !== 'loaded') {
+              const record = sampled.states.find(
+                (st) => st.viewportId === viewport.viewportId && st.stateId === stateId,
+              );
+              if (record) {
+                record.status = reached ? 'reached' : 'not-reached';
+                if (!reached && unreachable) record.detail = unreachable;
+              }
             }
           }
         } catch (error) {
@@ -423,7 +476,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     sampledPages,
     checks: metas,
     executionPlan: {
-      states: [STATE_SPECS.loaded],
+      states: (['loaded', ...INTERACTIVE_STATES] as StateId[])
+        .filter((st) => st === 'loaded' || finalUnits.some((u) => u.stateId === st))
+        .map((st) => STATE_SPECS[st]),
       viewports: [...VIEWPORTS],
       units: finalUnits,
     },
@@ -624,6 +679,46 @@ async function loadPage(
     load: { viewportId: viewport.viewportId, status: 'loaded', ...meta, error: null },
     page,
   };
+}
+
+/** Página nova, carregada e levada ao estado da unidade. */
+async function preparePage(
+  context: BrowserContext,
+  url: string,
+  origin: string,
+  limits: AuditLimits,
+  viewport: ViewportSpec,
+  stateId: StateId,
+  trigger: StateTrigger | undefined,
+): Promise<
+  { page: Page; finalUrl: string } | { page?: undefined; reason: string; stateFailure: boolean }
+> {
+  const loaded = await loadPage(context, url, origin, limits, viewport);
+  if (!loaded.page) {
+    return {
+      reason: `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`,
+      stateFailure: false,
+    };
+  }
+  const page = loaded.page;
+  const finalUrl = loaded.load.finalUrl as string;
+  if (stateId === 'loaded') return { page, finalUrl };
+  if (!trigger || !(INTERACTIVE_STATES as readonly string[]).includes(stateId)) {
+    await page.close().catch(() => undefined);
+    return { reason: `Estado ${stateId} não suportado nesta versão.`, stateFailure: true };
+  }
+  try {
+    const entered = await enterState(page, stateId as InteractiveState, trigger);
+    if (entered.reached) return { page, finalUrl };
+    await page.close().catch(() => undefined);
+    return { reason: `Estado ${stateId} não alcançado: ${entered.detail}.`, stateFailure: true };
+  } catch (error) {
+    await page.close().catch(() => undefined);
+    return {
+      reason: `Estado ${stateId} não alcançado: ${errorMessage(error)}`,
+      stateFailure: true,
+    };
+  }
 }
 
 function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {

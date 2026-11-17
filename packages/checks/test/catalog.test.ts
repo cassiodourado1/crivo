@@ -5,22 +5,74 @@ import { CheckMetaSchema, renderCatalogMarkdown, renderFindingsJsonSchema } from
 
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}`, import.meta.url), 'utf8');
 
-describe('catálogo de produção (entrega 1 do M1)', () => {
-  it('contém o axe-core e a regra de idioma, nesta ordem', () => {
+describe('catálogo de produção do M1 (catálogo v3)', () => {
+  it('contém as 13 regras aprovadas; content-image-of-text adiada', () => {
     expect(productionChecks.map((c) => c.meta.id)).toEqual([
       'axe-wcag',
       'axe-best-practice',
+      'content-page-title',
       'content-page-language',
+      'content-link-accessible-name',
+      'content-link-purpose',
+      'content-heading-structure',
+      'content-landmarks',
+      'content-image-alternative',
+      'content-zoom',
+      'media-captions',
+      'media-autoplay-audio',
+      'content-new-window',
     ]);
   });
 
-  it('metadados válidos, IDs únicos e só o estado loaded nesta entrega', () => {
+  it('metadados válidos, IDs únicos; axe em todos os estados e regras próprias só em loaded', () => {
     for (const c of productionChecks) {
       expect(() => CheckMetaSchema.parse(c.meta)).not.toThrow();
-      expect(c.states ?? ['loaded']).toEqual(['loaded']);
+      const expected = c.meta.family === 'axe' ? ['loaded', 'menu-open', 'modal-open'] : ['loaded'];
+      expect(c.states ?? ['loaded'], c.meta.id).toEqual(expected);
     }
     const ids = productionChecks.map((c) => c.meta.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('classificação do catálogo v3: conclusivas, de revisão humana e informativa', () => {
+    const by = (id: string) => productionChecks.find((c) => c.meta.id === id)?.meta;
+    for (const id of [
+      'axe-wcag',
+      'content-page-title',
+      'content-page-language',
+      'content-link-accessible-name',
+      'content-image-alternative',
+    ]) {
+      expect(by(id), id).toMatchObject({
+        kind: 'assertion',
+        automationLevel: 'conclusive-capable',
+        normative: 'wcag',
+      });
+    }
+    for (const id of [
+      'content-link-purpose',
+      'content-heading-structure',
+      'content-landmarks',
+      'content-zoom',
+      'media-captions',
+      'media-autoplay-audio',
+    ]) {
+      expect(by(id), id).toMatchObject({
+        kind: 'assertion',
+        automationLevel: 'human-review-required',
+      });
+    }
+    expect(by('axe-best-practice')).toMatchObject({ normative: 'best-practice', wcag: [] });
+    expect(by('content-new-window')).toMatchObject({
+      kind: 'informational',
+      normative: 'best-practice',
+      wcag: [],
+    });
+    expect(by('content-zoom')?.wcag).toEqual([{ criterion: '1.4.4', level: 'AA' }]);
+    expect(by('content-heading-structure')?.wcag).toEqual([
+      { criterion: '1.3.1', level: 'A' },
+      { criterion: '2.4.6', level: 'AA' },
+    ]);
   });
 
   it('content-page-language: assertion conclusiva, WCAG 3.1.1 (A), contrato 0.2.0', () => {

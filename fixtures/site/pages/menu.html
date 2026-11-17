@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Menu — Site de teste</title>
+    <link rel="stylesheet" href="/estilo.css" />
+  </head>
+  <body>
+    <header>
+      <button type="button" id="abrir-menu" aria-expanded="false" aria-controls="menu-principal">
+        Menu
+      </button>
+      <nav id="menu-principal" aria-label="Principal" hidden>
+        <ul>
+          <li><a href="/">Início</a></li>
+          <li><a href="/conteudo.html">Conteúdo</a></li>
+          <li><a href="/formulario.html">Formulário</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Página com menu</h1>
+      <p>Página com menu expansível controlado por botão.</p>
+      <p><a href="/">Voltar ao início</a></p>
+    </main>
+    <script src="/menu.js"></script>
+  </body>
+</html>
