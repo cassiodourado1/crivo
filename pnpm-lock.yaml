@@ -44,6 +44,9 @@ importers:
 
   apps/report:
     dependencies:
+      '@validador/checks':
+        specifier: workspace:*
+        version: link:../../packages/checks
       '@validador/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -86,6 +89,9 @@ importers:
       '@validador/core':
         specifier: workspace:*
         version: link:../core
+      '@validador/desempenho':
+        specifier: workspace:*
+        version: link:../desempenho
     devDependencies:
       '@validador/fixture-site':
         specifier: workspace:*
@@ -93,6 +99,22 @@ importers:
 
   packages/core:
     dependencies:
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@validador/fixture-site':
+        specifier: workspace:*
+        version: link:../../fixtures/site
+
+  packages/desempenho:
+    dependencies:
+      '@validador/core':
+        specifier: workspace:*
+        version: link:../core
       playwright:
         specifier: 1.65.1
         version: 1.65.1

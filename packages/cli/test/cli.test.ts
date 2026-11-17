@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import { parseFindingsJson } from '@validador/core';
+import { parseDesempenho, profilesFor } from '@validador/desempenho';
 import { EXIT, runCli, type CliIo } from '../src/cli.js';
 
 function captureIo(): CliIo & { stdout: string[]; stderr: string[] } {
@@ -186,5 +187,45 @@ describe('validador migrar', () => {
       ),
     ).toBe(EXIT.uso);
     expect(again.stderr[0]).toMatch(/já existe/);
+  });
+});
+
+describe('validador desempenho', () => {
+  it('mede em laboratório, grava desempenho.json válido e separa da acessibilidade', async () => {
+    const io = captureIo();
+    const saida = join(dir, 'desempenho');
+    const code = await runCli(
+      ['desempenho', `${server.url}m5/deslocamento.html`, '--execucoes', '1', '--saida', saida],
+      io,
+      { desempenho: { profiles: profilesFor(['desktop']) }, env: {} },
+    );
+    expect(io.stderr).toEqual([]);
+    expect(code).toBe(EXIT.ok);
+    const run = parseDesempenho(
+      JSON.parse(await readFile(join(saida, 'desempenho.json'), 'utf8')) as unknown,
+    );
+    expect(run.environment.runsPerViewport).toBe(1);
+    const out = io.stdout.join('\n');
+    expect(out).toMatch(/laboratório desktop: LCP .* CLS .* \(1\/1 medições\)/);
+    expect(out).toContain('PageSpeed: não solicitado');
+    expect(out).toContain('Campo (CrUX): não solicitado');
+    expect(out).toContain('Core Web Vitals não são requisitos da WCAG');
+  }, 120_000);
+
+  it('opções inválidas ou fora do comando: erro de uso', async () => {
+    for (const v of ['0', '6', 'x']) {
+      const io = captureIo();
+      expect(await runCli(['desempenho', server.url, '--execucoes', v], io)).toBe(EXIT.uso);
+      expect(io.stderr[0]).toBe('Erro: --execucoes deve ser um inteiro entre 1 e 5.');
+    }
+    const io = captureIo();
+    expect(await runCli(['auditar', server.url, '--pagespeed'], io)).toBe(EXIT.uso);
+    expect(io.stderr[0]).toMatch(/só se aplicam ao comando desempenho/);
+    const bad = captureIo();
+    await writeFile(join(dir, 'nao-findings.json'), '{}');
+    expect(
+      await runCli(['desempenho', server.url, '--findings', join(dir, 'nao-findings.json')], bad),
+    ).toBe(EXIT.uso);
+    expect(bad.stderr[0]).toMatch(/--findings não é um findings.json válido/);
   });
 });
