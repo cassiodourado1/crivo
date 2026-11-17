@@ -47,6 +47,12 @@ import {
 } from './check-api.js';
 import { discoverPages, MAX_DISCOVERED_PAGES, readMenuLinks } from './discovery.js';
 import { groupFindings } from './grouping.js';
+import {
+  DEFAULT_READINESS_TIMEOUT_MS,
+  READINESS_METHOD,
+  readinessReason,
+  waitForReadiness,
+} from './readiness.js';
 import { STATE_SPECS } from './state-specs.js';
 import {
   detectTriggers,
@@ -83,6 +89,8 @@ export interface AuditLimits {
   navigationTimeoutMs: number;
   checkTimeoutMs: number;
   runTimeoutMs: number;
+  /** Prazo máximo da política de prontidão de conteúdo, por carregamento. */
+  readinessTimeoutMs: number;
 }
 
 export const DEFAULT_LIMITS: AuditLimits = {
@@ -90,6 +98,7 @@ export const DEFAULT_LIMITS: AuditLimits = {
   navigationTimeoutMs: 30_000,
   checkTimeoutMs: 30_000,
   runTimeoutMs: 20 * 60_000,
+  readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
 };
 
 export interface AuditOptions {
@@ -110,7 +119,7 @@ export interface AuditOptions {
 }
 
 export interface TimingEvent {
-  kind: 'context' | 'navigation' | 'probe' | 'check' | 'capture' | 'rule-step';
+  kind: 'context' | 'navigation' | 'readiness' | 'probe' | 'check' | 'capture' | 'rule-step';
   label: string;
   ms: number;
 }
@@ -133,6 +142,7 @@ const BASE_LIMITATIONS = [
   'Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.',
   'Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento "context" usam um contexto descartável próprio.',
   AUTOPLAY_POLICY,
+  READINESS_METHOD,
   'groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.',
 ];
 
@@ -276,12 +286,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     }
     return plan.get(unitId) as PlanUnit;
   };
-  const notExecuted = (unit: PlanUnit, reason: string): void => {
+  const notExecuted = (unit: PlanUnit, reason: string, evidence: Evidence[] = []): void => {
     plan.set(unit.unitId, { ...stripReason(unit), executed: false, notExecutedReason: reason });
-    results.set(
-      unit.unitId,
-      notVerifiedResult(unit, metaById.get(unit.checkId), reason, false, null),
-    );
+    results.set(unit.unitId, {
+      ...notVerifiedResult(unit, metaById.get(unit.checkId), reason, false, null),
+      evidence,
+    });
   };
 
   const sampledPages: SampledPage[] = targets.map((t) => ({
@@ -324,6 +334,49 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             loadedUnits.forEach((u) => notExecuted(u, reason));
             continue;
           }
+          // Política de prontidão: a tela de carregamento não é avaliada como conteúdo real.
+          const tReady = Date.now();
+          const ready = await waitForReadiness(probe.page, {
+            timeoutMs: limits.readinessTimeoutMs,
+          });
+          timing('readiness', `sondagem: ${ready.status}`, tReady);
+          const shot =
+            ready.status === 'not-ready'
+              ? await captureFor(
+                  probe.page,
+                  `prontidao-${target.pageId}-${viewport.viewportId}`,
+                )({ name: 'nao-pronta' }).catch(() => null)
+              : null;
+          const { fingerprint: _fingerprint, ...observed } = ready;
+          probe.load.readiness = { ...observed, screenshot: shot };
+          if (ready.status === 'not-ready') {
+            const reason = readinessReason(ready);
+            const evidence: Evidence = {
+              requestedUrl: target.url,
+              finalUrl: probe.page.url(),
+              viewportId: viewport.viewportId,
+              stateId: 'loaded',
+              measurement: {
+                name: 'prontidão do conteúdo',
+                value: truncateText(
+                  `${ready.status}; sinais: ${ready.signals.join('; ') || 'nenhum'}; texto visível (${ready.textLength} caracteres): "${ready.excerpt}"`,
+                ).text,
+              },
+              threshold: `prazo de ${limits.readinessTimeoutMs / 1000} s`,
+              reproduction: `Abrir a página no viewport ${viewport.viewportId}, aguardar o evento load e observar a página por até ${limits.readinessTimeoutMs / 1000} s (sampledPages.loads[].readiness).`,
+              ...(shot ? { screenshot: shot } : {}),
+            };
+            loadedUnits.forEach((u) => notExecuted(u, reason, [evidence]));
+            await probe.page.close().catch(() => undefined);
+            continue;
+          }
+          if (ready.status === 'continuous-updates') {
+            limitations.push(
+              `Página ${target.pageId} (${viewport.viewportId}): conteúdo em atualização contínua até o prazo de prontidão (${limits.readinessTimeoutMs / 1000} s); os resultados refletem o momento de cada observação.`,
+            );
+          }
+          const requireStability = ready.status === 'ready';
+          const reference = ready.status === 'ready' ? ready.fingerprint : undefined;
           let triggers: Partial<Record<InteractiveState, StateTrigger>> = {};
           const wantsInteractive = options.checks.some(
             (c) =>
@@ -420,6 +473,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   stateId,
                   trigger,
                   interacts,
+                  requireStability,
+                  reference,
                 );
                 timing(
                   'navigation',
@@ -448,6 +503,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                         stateId,
                         trigger,
                         interacts,
+                        requireStability,
+                        reference,
                       );
                       if (!again.page) {
                         notExecuted(unit, again.reason);
@@ -640,6 +697,7 @@ async function discover(
     try {
       const loaded = await loadPage(context, home.href, home.origin, limits, desktop);
       if (loaded.page) {
+        await waitForReadiness(loaded.page, { timeoutMs: limits.readinessTimeoutMs });
         menuLinks = await readMenuLinks(loaded.page).catch((error: unknown) => {
           menuError = `leitura do menu falhou: ${errorMessage(error)}`;
           return [];
@@ -702,6 +760,7 @@ function skipped(viewport: ViewportSpec, reason: string): PageLoad {
     httpStatus: null,
     contentType: null,
     error: reason,
+    readiness: null,
   };
 }
 
@@ -808,6 +867,7 @@ async function loadPage(
         contentType: null,
         ...extra,
         error,
+        readiness: null,
       },
     };
   };
@@ -835,7 +895,13 @@ async function loadPage(
     return fail(`o conteúdo não é HTML (Content-Type: ${contentType ?? 'ausente'})`, meta);
   }
   return {
-    load: { viewportId: viewport.viewportId, status: 'loaded', ...meta, error: null },
+    load: {
+      viewportId: viewport.viewportId,
+      status: 'loaded',
+      ...meta,
+      error: null,
+      readiness: null,
+    },
     page,
   };
 }
@@ -850,6 +916,8 @@ async function preparePage(
   stateId: StateId,
   trigger: StateTrigger | undefined,
   armForInteraction = false,
+  requireStability = true,
+  reference?: string,
 ): Promise<
   { page: Page; finalUrl: string } | { page?: undefined; reason: string; stateFailure: boolean }
 > {
@@ -862,6 +930,15 @@ async function preparePage(
   }
   const page = loaded.page;
   const finalUrl = loaded.load.finalUrl as string;
+  const ready = await waitForReadiness(page, {
+    timeoutMs: limits.readinessTimeoutMs,
+    requireStability,
+    ...(reference ? { referenceFingerprint: reference } : {}),
+  });
+  if (ready.status === 'not-ready') {
+    await page.close().catch(() => undefined);
+    return { reason: readinessReason(ready), stateFailure: false };
+  }
   if (stateId === 'loaded') {
     // Regras interativas no loaded: a trava é armada depois do carregamento.
     if (armForInteraction) armNavigationLock(context);

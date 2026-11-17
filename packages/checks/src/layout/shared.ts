@@ -76,6 +76,23 @@ export function visualMeta(
 
 /** Função serializável: apenas inventário geométrico no documento principal. */
 export function inspectVisualPage() {
+  // Texto só para leitor de tela (padrão "visually hidden": recorte nulo ou caixa de até
+  // 1×1 px com overflow oculto) não é texto visual e não entra nas medições de layout.
+  const visuallyHidden = (el: Element) => {
+    for (let cur: Element | null = el; cur && cur !== document.body; cur = cur.parentElement) {
+      const s = getComputedStyle(cur);
+      const r = cur.getBoundingClientRect();
+      const clipped =
+        /rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(s.clip) ||
+        /inset\((50|100)%/.test(s.clipPath);
+      const tiny =
+        r.width <= 1 &&
+        r.height <= 1 &&
+        (['hidden', 'clip'].includes(s.overflowX) || ['hidden', 'clip'].includes(s.overflowY));
+      if (clipped || tiny) return true;
+    }
+    return false;
+  };
   const visible = (el: Element) => {
     const s = getComputedStyle(el);
     const r = el.getBoundingClientRect();
@@ -84,7 +101,8 @@ export function inspectVisualPage() {
       r.height > 0 &&
       s.display !== 'none' &&
       s.visibility === 'visible' &&
-      Number(s.opacity) > 0
+      Number(s.opacity) > 0 &&
+      !visuallyHidden(el)
     );
   };
   const selector = (el: Element): string => {
@@ -112,9 +130,15 @@ export function inspectVisualPage() {
     let clipped = false;
     let clipper = '';
     let uncertain = false;
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const rects = Array.from(range.getClientRects());
+    // Retângulos do texto do elemento, sem os de descendentes visualmente ocultos.
+    const rects: DOMRect[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent?.trim() || (n.parentElement && visuallyHidden(n.parentElement))) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      rects.push(...Array.from(range.getClientRects()));
+    }
     for (
       let parent: Element | null = el;
       parent && parent !== document.documentElement;

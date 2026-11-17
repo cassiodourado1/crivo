@@ -7,6 +7,10 @@ existentes (GET/HEAD apenas, trava de navegação, sem login, sem envio de formu
 
 **Nenhum resultado abaixo serve para aceite de site nem declara conformidade.**
 
+> Atualização (etapa de confiabilidade pré-M4): nova validação com a política de prontidão em
+> `docs/confiabilidade-prontidao.md`, seção 5. Este documento fica preservado como registro
+> histórico do M2.
+
 ## Execuções
 
 | Site                  | Tentativa                                      | Situação                                                                                                                                                                                                                                                                                                                                                                                                     |

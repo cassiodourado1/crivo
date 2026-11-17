@@ -36,7 +36,9 @@ describe('validador auditar', () => {
     expect(io.stderr).toEqual([]);
     expect(code).toBe(EXIT.ok);
     const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
-    expect(run.schemaVersion).toBe('0.3.0');
+    expect(run.schemaVersion).toBe('0.4.0');
+    for (const p of run.sampledPages)
+      for (const l of p.loads) expect(l.readiness?.status).toBe('ready');
     expect(run.sampledPages).toHaveLength(2);
     expect(run.checks).toHaveLength(42);
     const status = (checkId: string, pageId: string) =>
@@ -60,7 +62,7 @@ describe('validador auditar', () => {
       'não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de conformidade',
     );
     expect(out).toContain('não declara conformidade com a WCAG');
-  });
+  }, 180_000); // auditoria real do catálogo completo (janelas de 6 s do M3 + prontidão)
 
   it('recusa URLs de origens diferentes com mensagem clara', async () => {
     const io = captureIo();
@@ -95,7 +97,7 @@ describe('validador auditar', () => {
       /Descoberta: 3 de 3 página\(s\) pedidas, \d+ candidata\(s\), \d+ omitida\(s\)/,
     );
     expect(out).toContain(`p2 [menu] ${server.url}conteudo.html`);
-  });
+  }, 180_000); // auditoria real do catálogo completo (janelas de 6 s do M3 + prontidão)
 
   it('--paginas inválido ou com mais de uma URL: erro de uso', async () => {
     for (const value of ['0', '9', 'abc', '2.5']) {
@@ -129,17 +131,17 @@ describe('validador auditar', () => {
 describe('validador migrar', () => {
   const legacy = new URL('../../core/test/data/findings-0.1.0.json', import.meta.url);
 
-  it('converte 0.1.0 → 0.3.0 sem alterar o original e grava relatório', async () => {
+  it('converte 0.1.0 → 0.4.0 sem alterar o original e grava relatório', async () => {
     const source = join(dir, 'antigo.json');
     await copyFile(legacy, source);
     const before = await readFile(source, 'utf8');
     const io = captureIo();
     expect(await runCli(['migrar', source], io)).toBe(EXIT.ok);
     expect(io.stderr).toEqual([]);
-    const migrated = parseFindingsJson(await readFile(join(dir, 'antigo.v0.3.0.json'), 'utf8'));
-    expect(migrated.schemaVersion).toBe('0.3.0');
+    const migrated = parseFindingsJson(await readFile(join(dir, 'antigo.v0.4.0.json'), 'utf8'));
+    expect(migrated.schemaVersion).toBe('0.4.0');
     const report = JSON.parse(
-      await readFile(join(dir, 'antigo.v0.3.0.relatorio-migracao.json'), 'utf8'),
+      await readFile(join(dir, 'antigo.v0.4.0.relatorio-migracao.json'), 'utf8'),
     ) as {
       notConverted: string[];
     };
@@ -147,7 +149,7 @@ describe('validador migrar', () => {
     expect(await readFile(source, 'utf8')).toBe(before);
   });
 
-  it('converte um findings.json real 0.2.0 → 0.3.0 acrescentando só a análise', async () => {
+  it('converte um findings.json real 0.2.0 → 0.4.0 (análise e prontidão não avaliada)', async () => {
     const example = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url);
     const source = join(dir, 'exemplo-020.json');
     await copyFile(example, source);
@@ -155,9 +157,9 @@ describe('validador migrar', () => {
     const io = captureIo();
     expect(await runCli(['migrar', source], io)).toBe(EXIT.ok);
     const migrated = parseFindingsJson(
-      await readFile(join(dir, 'exemplo-020.v0.3.0.json'), 'utf8'),
+      await readFile(join(dir, 'exemplo-020.v0.4.0.json'), 'utf8'),
     );
-    expect(migrated.schemaVersion).toBe('0.3.0');
+    expect(migrated.schemaVersion).toBe('0.4.0');
     expect(migrated.results).toEqual(original.results);
     expect(migrated.coverage).toEqual(original.coverage);
     expect(migrated.analysis.version).toBe('1.0.0');

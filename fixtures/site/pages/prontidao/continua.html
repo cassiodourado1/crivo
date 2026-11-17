@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Prontidão: atualização contínua</title>
+  </head>
+  <body>
+    <main>
+      <h1>Feed ao vivo</h1>
+      <p>Itens chegam continuamente, sem indicador de carregamento.</p>
+      <ul id="feed"></ul>
+    </main>
+    <script>
+      let n = 0;
+      setInterval(() => {
+        n += 1;
+        const li = document.createElement('li');
+        li.textContent = 'Atualização número ' + n + ' do feed ao vivo';
+        document.getElementById('feed').appendChild(li);
+      }, 100);
+    </script>
+  </body>
+</html>

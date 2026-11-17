@@ -37,6 +37,9 @@ const pages = [
   'orientacao.html',
   'hover.html',
   'vazio.html',
+  'sem-texto.html',
+  'oculto.html',
+  'oculto-ruim.html',
 ];
 let server: FixtureServer;
 let run: AuditRun;
@@ -60,6 +63,27 @@ const result = (id: string, file: string, viewport = 'desktop') => {
   );
 };
 describe('M2 entrega 3: medições reais no Chromium', () => {
+  it('reflow: overflow real continua reprovando e o texto visualmente oculto não vira ocorrência', () => {
+    // layout-reflow é planejada só no viewport desktop (medição em 320×256).
+    expect(result('layout-reflow', 'oculto-ruim.html', 'mobile')).toBeUndefined();
+    const r = result('layout-reflow', 'oculto-ruim.html')!;
+    expect(r.status).toBe('failed');
+    const html = r.occurrences.map((o) => o.evidence.htmlSnippet ?? '').join(' ');
+    expect(html).toContain('sem-quebra');
+    expect(html).not.toContain('sr-only');
+  });
+
+  it('página totalmente vazia: prontidão not-ready, unidades not-verified (nunca not-applicable)', () => {
+    const p = run.sampledPages.find((x) => x.requestedUrl.endsWith('/vazio.html'))!;
+    expect(p.loads.map((l) => l.readiness?.status)).toEqual(['not-ready', 'not-ready']);
+    const rs = run.results.filter((r) => r.pageId === p.pageId);
+    expect(rs.length).toBeGreaterThan(0);
+    for (const r of rs) {
+      expect(r.status).toBe('not-verified');
+      expect(r.reason).toMatch(/Conteúdo não pronto/);
+    }
+  });
+
   it('serializa execução válida e não perde unidades planejadas', () => {
     expect(() => parseAuditRun(run)).not.toThrow();
     expect(run.results.length).toBe(run.executionPlan.units.length);
@@ -73,9 +97,12 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     ['layout-reflow', 'bom.html', 'passed'],
     ['layout-reflow', 'ruim.html', 'failed'],
     ['layout-reflow', 'ambiguo.html', 'needs-review'],
+    // Texto só para leitor de tela (falso positivo confirmado na validação externa).
+    ['layout-reflow', 'oculto.html', 'passed'],
+    ['layout-reflow', 'oculto-ruim.html', 'failed'],
     ['layout-text-resize', 'bom.html', 'needs-review'],
     ['layout-text-resize', 'ruim.html', 'needs-review'],
-    ['layout-text-resize', 'vazio.html', 'not-applicable'],
+    ['layout-text-resize', 'sem-texto.html', 'not-applicable'],
     ['layout-text-spacing', 'bom.html', 'passed'],
     ['layout-text-spacing', 'ruim.html', 'failed'],
     ['layout-text-spacing', 'ambiguo.html', 'needs-review'],
@@ -83,14 +110,14 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     ['layout-orientation', 'orientacao.html', 'needs-review', 'mobile'],
     ['layout-nontext-contrast', 'bom.html', 'needs-review'],
     ['layout-nontext-contrast', 'ruim.html', 'needs-review'],
-    ['layout-nontext-contrast', 'vazio.html', 'not-applicable'],
+    ['layout-nontext-contrast', 'sem-texto.html', 'not-applicable'],
     ['layout-forced-colors', 'bom.html', 'needs-review'],
-    ['layout-forced-colors', 'vazio.html', 'not-applicable'],
+    ['layout-forced-colors', 'sem-texto.html', 'not-applicable'],
     ['layout-reduced-motion', 'bom.html', 'needs-review'],
     ['layout-reduced-motion', 'ambiguo.html', 'needs-review'],
     ['pointer-target-size', 'bom.html', 'needs-review'],
     ['pointer-target-size', 'ruim.html', 'needs-review'],
-    ['pointer-target-size', 'vazio.html', 'not-applicable'],
+    ['pointer-target-size', 'sem-texto.html', 'not-applicable'],
     ['pointer-drag-alternative', 'ruim.html', 'needs-review'],
     ['pointer-drag-alternative', 'ambiguo.html', 'needs-review'],
     ['pointer-drag-alternative', 'vazio.html', 'not-verified'],

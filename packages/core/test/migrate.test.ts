@@ -7,7 +7,7 @@ const legacy = async (): Promise<Record<string, unknown>> =>
     await readFile(new URL('./data/findings-0.1.0.json', import.meta.url), 'utf8'),
   ) as Record<string, unknown>;
 
-describe('migração 0.1.0 → atual (0.3.0)', () => {
+describe('migração 0.1.0 → atual (0.4.0)', () => {
   it('migra o findings-fixture.json real do M0 e gera arquivo válido', async () => {
     const input = await legacy();
     const original = structuredClone(input);
@@ -26,7 +26,11 @@ describe('migração 0.1.0 → atual (0.3.0)', () => {
       aggregator: false,
     });
     expect('level' in check).toBe(false);
-    expect(run!.schemaVersion).toBe('0.3.0');
+    expect(run!.schemaVersion).toBe('0.4.0');
+    for (const p of run!.sampledPages) for (const l of p.loads) expect(l.readiness).toBeNull();
+    expect(run!.limitations).toContainEqual(
+      expect.stringMatching(/Prontidão de conteúdo não avaliada/),
+    );
     expect(run!.runId).toBe(original.runId);
     expect(run!.results.map((r) => r.status)).toEqual(
       (original.results as { status: string }[]).map((r) => r.status),
@@ -38,7 +42,7 @@ describe('migração 0.1.0 → atual (0.3.0)', () => {
       );
     }
     expect(report.wcagTable.sha256).toBe(WCAG22_SOURCE.sha256);
-    expect(run!.limitations.at(-1)).toMatch(/migrado de 0\.1\.0 para 0\.3\.0/);
+    expect(run!.limitations.at(-1)).toMatch(/migrado de 0\.1\.0 para 0\.4\.0/);
   });
 
   it('critério inexistente na WCAG 2.2 (4.1.1) bloqueia e é relatado', async () => {
