@@ -1,11 +1,46 @@
-# Catálogo do M2 — versão 1 (proposta)
+# Catálogo do M2 — versão 2
 
-> **Status: proposta para aprovação, não aprovada. Nenhum código do M2 foi escrito.**
+> **Status: entrega 1 aprovada para implementação** (17/11/2026), com os ajustes do supervisor
+> incorporados nesta versão (seção 0). Entregas 2 e 3: proposta, ainda sem implementação.
+> O início do M2 não equivale ao aceite retroativo do M1 (dívida em `estado-final-m1.md`).
 > Data: 17/11/2026. Base: seção M2 de `prompts-do-agente.md` (catálogo candidato, linhas M2) e
 > AGENTS.md. Níveis WCAG conferidos na tabela gerada do texto oficial da WCAG 2.2
 > (`packages/core/src/contracts/wcag22-table.ts`); sobreposições calculadas a partir das tags
 > do axe-core 4.14.1 instalado.
 > O M1 está sem aceite e com validação externa incompleta (`estado-final-m1.md`).
+
+## 0. Ajustes do supervisor incorporados (v2)
+
+Gerais:
+- Esgotar um orçamento (Tab, paradas, gatilhos) não demonstra inacessibilidade nem armadilha:
+  resulta em `needs-review`.
+- `failed` só quando a barreira é demonstrada e uma saída/alternativa válida foi descartada.
+  Ciclo de foco e ausência de saída nas teclas testadas são indícios.
+- Ouvintes de eventos via CDP (D8) são fonte de candidatos, nunca prova de funcionalidade nem
+  de ausência de alternativa por teclado.
+- Diferença de pixels não comprova indicador de foco; ausência de diferença num recorte não
+  comprova ausência de indicador fora dele. Sem conclusão possível: `needs-review`.
+- Pontos amostrados encobertos não demonstram que todo o componente está encoberto.
+- Link de salto: verificar a continuidade da navegação por teclado, não só a rolagem.
+- Desempenho: medir custo por navegação, regra e captura numa fixture representativa;
+  corrigir só desperdícios demonstrados, sem refatoração geral e sem remover isolamento;
+  compartilhar observações só quando preservar estado e independência; reportar o tempo real
+  (os 2 min são "quando viável").
+- Mantidos: contexto descartável, proibição de submissão, capturas limitadas e agrupamento só
+  com equivalência demonstrada.
+
+Registrados para as entregas 2 e 3 (aplicar quando forem implementadas):
+- Viewport reduzido + DPR 2 é aproximação, não zoom real comprovado (`layout-text-resize`).
+- Evento `paste` sintético sem mudança de valor não demonstra bloqueio de colagem; não gerar
+  esse indício sem método validado (`form-paste-password`).
+- Ausência de candidatos a CAPTCHA/arrastar não prova inaplicabilidade: diferenciar escopo
+  comprovadamente inaplicável de detecção insuficiente, com `not-verified` quando não for
+  possível determinar (substitui a proposta D10).
+- Evidências registram o viewport e as condições efetivamente usados (ex.: uma medição a
+  320 px não é identificada como desktop 1366 px).
+- Regras humanas: ausência de indícios em unidade aplicável continua `needs-review`.
+- Animação automática observada sem interação não demonstra o comportamento coberto por
+  2.3.3 (`layout-reduced-motion`).
 
 ## 1. O que é reaproveitado do M1 (sem nova decisão)
 
@@ -27,10 +62,10 @@ navegação, bloqueio de mutações e de janelas novas; árvore de acessibilidad
 | D4 | `layout-text-resize` × `content-zoom` (M1) | `content-zoom` já simula fonte a 200% por `font-size`. Proposta: `layout-text-resize` mede o **zoom do navegador** a 200%, emulado como viewport desktop pela metade com `deviceScaleFactor` 2 (1366×768 → 683×384 CSS px), e procura texto cortado, sobreposto ou controles ocultos. São métodos complementares; não reabre o M1. |
 | D5 | `form-errors` sem envio | Mantida a decisão aprovada de nunca submeter, **também na fixture** (o prompt do M2 sugeria envio na fixture). Consequência: só a validação nativa (`form-empty-validated`) é observável; validação feita por JavaScript no envio fica `not-verified` com motivo. |
 | D6 | Classificação de casos especiais | `layout-reduced-motion`: assertion, `normative: wcag`, 2.3.3 (AAA), `human-review-required` (fora da cobertura; nunca falha AA). `layout-forced-colors`: assertion, `normative: best-practice`, `human-review-required`. |
-| D7 | Orçamentos | Tab: até 150 passos e Shift+Tab até 150 por unidade; foco visível e encoberto: as primeiras 40 paradas de foco; hover: até 20 gatilhos; alvos de toque: todos os alvos expostos. Orçamento esgotado não prova conformidade (`needs-review` com o motivo). |
+| D7 | Orçamentos | Tab: até 150 passos por unidade; foco visível e encoberto: as primeiras 40 paradas de foco; hover: até 20 gatilhos; alvos de toque: todos os alvos expostos. Orçamento esgotado não prova conformidade nem inacessibilidade (`needs-review` com o motivo). |
 | D8 | Ouvintes de eventos | Candidatos de 2.1.1 (clicável sem foco) e 2.5.7 (arrastar) usam `DOMDebugger.getEventListeners` (CDP), sem classes ou marcas de plataforma. |
 | D9 | Novos agrupamentos | Só após demonstração em fixture: `label`/`aria-input-field-name`/`select-name`/`aria-toggle-field-name` (axe) ↔ campo sem nome; `target-size` (axe) ↔ alvo pequeno; `skip-link` (axe, boa prática) ↔ link de salto quebrado. |
-| D10 | `not-applicable` sem sinal | Em `form-captcha` e `pointer-drag-alternative`, ausência de sinal detectado → `not-applicable` **com a limitação explícita** de que o método não observa conteúdo que surge após envio ou interação. Alternativa: `needs-review` em toda página (gera volume sem informação). |
+| D10 | `not-applicable` sem sinal — **substituída pela seção 0** | Em `form-captcha` e `pointer-drag-alternative`, ausência de sinal detectado → `not-applicable` **com a limitação explícita** de que o método não observa conteúdo que surge após envio ou interação. Alternativa: `needs-review` em toda página (gera volume sem informação). |
 
 ## 3. Resumo das regras (23)
 
@@ -72,80 +107,78 @@ Em todas: `not-verified` com motivo quando a execução falhar ou o estado não 
 documento. Evidência sempre inclui URL, viewport, estado, seletor, HTML truncado e passos de
 reprodução (padrão do M1).
 
-### Entrega 1 — Teclado, foco, menus e modais
+### Entrega 1 — Teclado, foco, menus e modais (v2, aprovada)
 
-**`keyboard-traversal`** — 2.1.1 (A), 2.1.2 (A). Interação (D1).
-- Método: a partir do início do documento, Tab até 150 vezes registrando a sequência; depois
-  Shift+Tab. Candidatos 2.1.1: elementos com ouvinte de clique (D8) ou papel interativo, sem
-  foco possível nem descendente focável.
-- `failed`: armadilha demonstrada — a sequência entra num ciclo que não inclui o início nem o
-  fim do documento, não sai com Tab, Shift+Tab nem Escape.
-- `needs-review`: orçamento esgotado sem completar o ciclo; candidatos 2.1.1 encontrados.
-- `passed`: a sequência volta ao início dentro do orçamento, sem armadilha nem candidatos.
-  Não prova que todo conteúdo é operável por teclado.
+Todas: interação (D1) em contexto descartável com a trava do M1; somente o estado `loaded`
+(as regras de menu e diálogo abrem o componente por teclado a partir dele, usando os
+gatilhos detectados pelo M1). "Ciclo completo" = a sequência de Tab volta ao início do
+documento dentro do orçamento.
+
+**`keyboard-traversal`** — 2.1.1 (A), 2.1.2 (A).
+- Método: Tab até 150 vezes a partir do início do documento; candidatos 2.1.1 por papel
+  interativo sem foco, fora de widgets compostos (foco composto e `aria-activedescendant`
+  não contam), e por ouvintes de clique (D8, só candidatos).
+- `needs-review`: ciclo que não inclui início nem fim e do qual Tab, Shift+Tab, Escape e setas
+  não saem (indício de armadilha: o critério admite saída não padrão informada ao usuário, que
+  o método não consegue descartar); orçamento esgotado; candidatos 2.1.1.
+- `passed`: ciclo completo, sem indícios. Não prova operabilidade de todo o conteúdo.
+- `failed`: não usado nesta versão (barreira e alternativa não são descartáveis
+  automaticamente).
 - `not-applicable`: nenhum elemento focável.
-- Exceções: contenção de foco em diálogo modal com saída por teclado não é armadilha.
-- Evidência: sequência de seletores (truncada), contêiner do ciclo, número de passos, teclas.
 
-**`keyboard-focus-visible`** — 2.4.7 (AA). Interação (D1), capturas (D3).
-- Método: para as primeiras 40 paradas de foco, captura a área do elemento com margem de 8 px
-  sem foco e com foco; antes, duas capturas sem foco para verificar estabilidade (animação).
-- `failed`: área estável e nenhuma diferença de pixel entre sem foco e com foco.
-- `needs-review`: área instável (animação, carrossel) ou indicador fora da área medida.
-- `passed`: todas as paradas medidas têm diferença visível. Não avalia contraste do indicador
-  (2.4.13, AAA).
-- `not-applicable`: nenhuma parada de foco.
-- Evidência: capturas sem foco e com foco, pixels diferentes, limiar (> 0).
+**`keyboard-focus-visible`** — 2.4.7 (AA). Capturas (D3).
+- Método: para as primeiras 40 paradas, capturas do **viewport inteiro** com o elemento focado
+  e sem foco (`blur()` sem rolar), mais uma captura de estabilidade sem foco.
+- `failed`: viewport estável e nenhuma diferença de pixel em todo o viewport entre focado e
+  sem foco (nada visível mudou ao receber foco).
+- `needs-review`: viewport instável; diferença só fora da área do elemento; mais paradas que o
+  orçamento.
+- `passed`: todas as paradas da página medidas, cada uma com diferença na área do elemento
+  (margem de 8 px). Não avalia contraste do indicador (2.4.13, AAA).
 
-**`keyboard-focus-not-obscured`** — 2.4.11 (AA). Interação (D1).
-- Método: em cada parada (até 40), após o foco, testa 5 pontos internos do elemento com
-  `elementsFromPoint`.
-- `failed`: em todos os pontos o elemento do topo é conteúdo do autor com `position: fixed`
-  ou `sticky` que não contém o elemento focado (encoberto por inteiro).
-- `passed`: nenhuma parada totalmente encoberta (encobrimento parcial é registrado como
-  medida; 2.4.12, AAA, não é avaliado).
-- `needs-review`: encobrimento por elemento não fixo (pode ser transitório).
-- Exceção: conteúdo aberto pelo usuário que ele pode fechar sem mover o foco.
-- Evidência: seletores do focado e do que encobre, retângulos, captura (D3).
+**`keyboard-focus-not-obscured`** — 2.4.11 (AA).
+- Método: em cada parada (até 40), após o foco, compara o retângulo do elemento com os
+  elementos `position: fixed/sticky` do autor que estão por cima (grade de pontos como
+  confirmação).
+- `failed`: o retângulo do elemento focado está **contido** no de um elemento fixo/sticky do
+  autor que é opaco (fundo sem transparência e opacidade 1) e está por cima em toda a grade.
+- `needs-review`: encobrimento total por elemento translúcido ou sem contenção geométrica;
+  orçamento esgotado.
+- `passed`: nenhuma parada totalmente encoberta (parcial não reprova o 2.4.11).
 
-**`keyboard-skip-link`** — 2.4.1 (A). Interação (D1).
-- Método: entre as 3 primeiras paradas de foco, procura link `href="#…"` para elemento
-  existente; ativa com Enter e verifica se o foco ou a rolagem foram para o alvo.
-- `failed`: link de salto encontrado com alvo inexistente ou ativação sem efeito.
-- `passed`: link de salto leva ao alvo.
-- `needs-review`: nenhum link de salto (2.4.1 pode ser atendido por cabeçalhos ou landmarks).
-- Evidência: link, alvo, foco/rolagem antes e depois.
+**`keyboard-skip-link`** — 2.4.1 (A).
+- Método: entre as 3 primeiras paradas, link `href="#…"`; ativa com Enter e pressiona Tab:
+  a próxima parada deve estar dentro do alvo ou depois dele na ordem do documento
+  (continuidade), não de volta ao topo.
+- `failed`: link de salto quebrado (alvo inexistente ou continuidade não ocorre) **e** a página
+  não expõe outro mecanismo (região `main` ou cabeçalhos).
+- `needs-review`: link quebrado, mas há `main` ou cabeçalhos; nenhum link de salto.
+- `passed`: alvo existe e a navegação por Tab continua a partir dele.
 
-**`keyboard-focus-order`** — 2.4.3 (A). Revisão. Interação (D1).
-- Método: sequência de foco comparada à posição visual.
-- `needs-review`: sempre que houver paradas de foco, com indícios — `tabindex` positivo;
-  parada seguinte acima da anterior e à esquerda dela (salto visual para trás); foco que vai
-  para elemento oculto ou fora da tela.
-- `not-applicable`: nenhuma parada de foco. Nunca `passed`/`failed`.
-- Evidência: pares de paradas com retângulos e motivo.
+**`keyboard-focus-order`** — 2.4.3 (A). Revisão.
+- `needs-review` sempre que houver paradas, com indícios (`tabindex` positivo, salto visual
+  para trás, foco em elemento oculto). `not-applicable`: sem paradas.
 
-**`keyboard-menu`** — 2.1.1 (A). Interação (D1). Reaproveita o gatilho de `menu-open` (M1).
-- Método: Tab até o gatilho (dentro do orçamento), Enter e, se preciso, Espaço; confirma o
-  estado (mesmo critério do M1) e Tab até um link da região controlada.
-- `failed`: gatilho fora da sequência de Tab; ou abre por clique (M1) mas não por Enter nem
-  Espaço; ou, aberto, nenhum item recebe foco por Tab.
-- `passed`: abre por teclado e o primeiro item recebe foco.
-- `needs-review`: comportamento ambíguo (abre e fecha, foco vai para fora).
+**`keyboard-menu`** — 2.1.1 (A). Gatilho de `menu-open` (M1).
+- Método: Tab até o gatilho; Enter e, se preciso, Espaço; confirma a abertura; procura um item
+  da região por Tab **ou por setas** (foco composto, padrão menu/menubar).
+- `failed`: o menu não abre por teclado ou seus itens não são alcançáveis (gatilho fora da
+  sequência, Enter/Espaço sem efeito, itens sem foco por Tab nem setas) **e**, num ciclo
+  completo de Tab, nenhum dos destinos do menu é alcançável por outro caminho.
+- `needs-review`: barreira com alternativa possível (destinos alcançáveis em outro lugar, ou
+  ciclo incompleto); comportamento ambíguo.
+- `passed`: abre por teclado e um item recebe foco por Tab ou setas.
 - `not-applicable`: nenhum gatilho de menu detectado.
-- Evidência: gatilho, teclas, `aria-expanded` antes/depois, sequência de foco.
 
-**`keyboard-modal`** — 2.1.2 (A), 2.4.3 (A), 4.1.2 (A). Interação (D1). Reaproveita o
-gatilho de `modal-open`.
-- Método: Tab até o gatilho, Enter; verifica nome do diálogo, foco dentro do diálogo, Tab
-  repetido (contenção, se modal), Escape ou controle de fechar por teclado, retorno do foco.
-- `failed`: diálogo sem nome acessível (4.1.2); nenhuma saída por teclado (Escape ou controle
-  focável que feche) — 2.1.2.
-- `needs-review`: foco não entra no diálogo; foco escapa de diálogo modal; foco não volta ao
-  gatilho (2.4.3).
-- `passed`: nome presente, foco entra, saída por teclado e retorno do foco.
+**`keyboard-modal`** — 2.1.2 (A), 2.4.3 (A), 4.1.2 (A). Gatilho de `modal-open` (M1).
+- Método: Tab até o gatilho, Enter; nome do diálogo; foco dentro; Tab repetido; Escape ou
+  controle de fechar por teclado; retorno do foco.
+- `needs-review`: não abre por teclado; diálogo sem nome (o axe trata `aria-dialog-name` como
+  boa prática); foco não entra; sem saída por Tab, Shift+Tab, Escape ou controle de fechar
+  (indício de armadilha); foco não volta ao gatilho.
+- `passed`: abre por teclado, tem nome, o foco entra, há saída por teclado e o foco volta.
+- `failed`: não usado nesta versão (mesmo motivo de `keyboard-traversal`).
 - `not-applicable`: nenhum gatilho de diálogo detectado.
-- Exceção: diálogo não modal não precisa conter o foco.
-- Evidência: diálogo, nome, sequência de foco, teclas, foco final.
 
 ### Entrega 2 — Formulários e validação segura
 
