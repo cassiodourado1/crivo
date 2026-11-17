@@ -140,18 +140,21 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     await page.keyboard.press('Enter');
     expect(await page.evaluate(() => location.hash)).toBe('#conteudo');
     const reached = new Set<string>();
-    for (let i = 0; i < 80; i += 1) {
+    for (let i = 0; i < 160; i += 1) {
       await page.keyboard.press('Tab');
       const id = await page.evaluate(() => {
         const el = document.activeElement;
-        return el ? `${el.localName}${el.id ? `#${el.id}` : ''}` : '';
+        if (!el) return '';
+        // summary dentro de um item dos detalhes técnicos (não o "Dados da captura").
+        if (el.localName === 'summary' && el.closest('article.problema')) return 'summary-item';
+        return `${el.localName}${el.id ? `#${el.id}` : ''}`;
       });
       reached.add(id);
-      if (id === 'summary') break;
+      if (id === 'summary-item') break;
     }
     expect(reached).toContain('select#f-prioridade');
     expect(reached).toContain('select#f-familia');
-    expect(reached).toContain('summary');
+    expect(reached).toContain('summary-item');
     // Enter no summary abre os dados técnicos.
     await page.keyboard.press('Enter');
     expect(await page.evaluate(() => document.activeElement?.closest('details')?.open)).toBe(true);

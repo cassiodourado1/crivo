@@ -9,7 +9,7 @@ import {
   type WcagRef,
 } from '@validador/core';
 import { axeRuleCriteria } from '@validador/checks';
-import { plainFor } from './linguagem.ts';
+import { plainFor, verifyTitle } from './linguagem.ts';
 import { contrastRatio, safeCapturePath, safeHexColor, safeHref } from './safe.ts';
 
 /**
@@ -98,7 +98,11 @@ export interface ViewScreenshot {
   /** Recorte legível em torno do destaque, gerado pelo gerador (null até lá). */
   crop: { src: string; width: number; height: number; x: number; y: number } | null;
   alt: string;
+  /** Legenda completa (URL e condição), mostrada nos detalhes. */
   caption: string;
+  /** Página curta (caminho) e condição da captura, para a vitrine de evidências. */
+  pageShort: string;
+  condition: string;
 }
 
 export interface ViewIssue {
@@ -165,6 +169,10 @@ export interface ReportView {
   version: string;
   branding: Branding;
   summary: {
+    /** Aviso de demonstração (dados do site de teste local), quando aplicável. */
+    notice: string | null;
+    impactIntro: string;
+    impacts: { title: string; task: string; affected: string }[];
     domain: string;
     conclusion: string;
     method: string;
@@ -356,6 +364,8 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       ? `Regra ${axeRule.ruleId} do axe-core`
       : (meta?.title ?? issue.checkId);
     const plain = plainFor(issue.cause, issue.family, meta?.title ?? issue.checkId);
+    // Indício (needs-review) nunca afirma o problema: título pede verificação.
+    const plainTitle = issue.sourceStatus === 'failed' ? plain.titulo : verifyTitle(plain);
     const shotOcc = occs.find((o) => safeCapturePath(o.evidence.screenshot?.path));
     let screenshot: ViewScreenshot | null = null;
     if (shotOcc?.evidence.screenshot) {
@@ -374,12 +384,24 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
           height: size.height,
           highlight: h ? { x: h.x, y: h.y, width: h.width, height: h.height } : null,
           crop: null,
-          alt: `${plain.titulo}: captura de ${page} (${vp})${h ? ', com o elemento contornado' : ''}.`,
+          alt: `${plainTitle}: captura de ${page} (${vp})${h ? ', com o elemento contornado' : ''}.`,
+          pageShort: (() => {
+            try {
+              const u = new URL(page);
+              return u.pathname === '/' ? 'Página inicial' : decodeURIComponent(u.pathname);
+            } catch {
+              return page;
+            }
+          })(),
+          condition:
+            vpSpec && (vpSpec.width !== size.width || vpSpec.height !== size.height)
+              ? `${vp} · captura de ${size.width} × ${size.height} px`
+              : vp,
           // A regra pode medir em condição própria (ex.: 320 × 256 no reflow): a legenda diz
           // o tamanho real da captura em vez de atribuí-la ao viewport da unidade.
           caption:
             vpSpec && (vpSpec.width !== size.width || vpSpec.height !== size.height)
-              ? `${page} · captura em ${size.width} × ${size.height} px (condição da regra; unidade ${vp})`
+              ? `${page} · captura de ${size.width} × ${size.height} px registrada pela regra (unidade ${vp})`
               : `${page} · ${vp}`,
         };
       }
@@ -411,7 +433,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       checkId: issue.checkId,
       family: issue.family,
       familyLabel: FAMILY_LABEL[issue.family] ?? issue.family,
-      title: plain.titulo,
+      title: plainTitle,
       ruleTitle,
       task: plain.tarefa,
       deliverable: plain.entrega,
@@ -640,6 +662,18 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     version: REPORT_VERSION,
     branding: options.branding ?? DEFAULT_BRANDING,
     summary: {
+      notice: /^(127\.|localhost$|\[?::1\]?$)/.test(new URL(run.target.origin).hostname)
+        ? 'Demonstração de teste: dados do site de teste local do validador, não de um cliente real.'
+        : null,
+      impactIntro:
+        confirmed.length > 0
+          ? 'O que as barreiras confirmadas dificultam'
+          : 'O que precisa ser verificado primeiro',
+      impacts: (confirmed.length > 0 ? confirmed : review).slice(0, 3).map((b) => ({
+        title: b.title,
+        task: b.task,
+        affected: b.affected,
+      })),
       domain,
       conclusion,
       method,

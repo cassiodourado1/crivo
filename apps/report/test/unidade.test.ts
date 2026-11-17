@@ -4,6 +4,8 @@ import { migrateFindingsLegacy } from '@validador/core';
 import { postprocessHtml, REPORT_CSP, securityProblems } from '../lib/postprocess.ts';
 import { contrastRatio, pngSize, safeCapturePath, safeHref } from '../lib/safe.ts';
 import { buildReportView, resolveBranding } from '../lib/view-model.ts';
+import { plainFor, verifyTitle } from '../lib/linguagem.ts';
+import { cssString } from '../lib/generate.ts';
 
 describe('saneamento', () => {
   it('safeHref: só http(s) vira link; javascript:, data:, credenciais e lixo viram texto', () => {
@@ -78,6 +80,37 @@ describe('saneamento', () => {
   });
 });
 
+describe('linguagem e marca', () => {
+  it('indícios recebem título condicional que nunca afirma o problema', () => {
+    expect(verifyTitle(plainFor('drag-candidate', 'pointer', 'x'))).toBe(
+      'Verificar alternativa para arrastar',
+    );
+    const causes = [
+      'link-empty-name',
+      'axe:color-contrast:incomplete',
+      'form-missing-name',
+      'focus-visible-none',
+      'reflow-review',
+      'nontext-contrast-review',
+      'auto-advancing-carousel',
+      'status-change-outside-live-region',
+      'hover-focus-review',
+      'form-captcha-signal',
+      'causa-desconhecida',
+    ];
+    for (const c of causes) {
+      const t = verifyTitle(plainFor(c, 'content', 'Regra X (revisão)'));
+      expect(t, c).toMatch(/^(Verificar|Completar)/);
+      expect(t, c).not.toMatch(/\bsem\b|ausente|inválid|quebrad|bloquead/i);
+    }
+  });
+
+  it('cssString escapa aspas e barras e remove quebras e sinais de tag', () => {
+    expect(cssString('CRIVO')).toBe('"CRIVO"');
+    expect(cssString('a"}body{display:none\\\n<b>')).toBe('"a\\"}body{display:none\\\\ b"');
+  });
+});
+
 describe('modelo de visualização (findings.json real migrado)', () => {
   it('separa falhas, revisão e boa prática; principais barreiras só com falhas; NBR pendente', async () => {
     const data = JSON.parse(
@@ -128,5 +161,10 @@ describe('modelo de visualização (findings.json real migrado)', () => {
     expect(view.disclaimers.join(' ')).toMatch(/Não é certificação/);
     expect(view.limitations.some((l) => /Prontidão de conteúdo não avaliada/.test(l))).toBe(true);
     expect(view.site.pages[0]!.loads[0]!.status).toBe('carregada (prontidão não avaliada)');
+    // Fixture local: identificada como demonstração de teste, não cliente real.
+    expect(view.summary.notice).toMatch(/Demonstração de teste/);
+    for (const i of view.issues.filter((x) => x.group === 'revisao')) {
+      expect(i.title, i.id).toMatch(/^(Verificar|Completar)/);
+    }
   });
 });

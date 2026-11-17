@@ -11,6 +11,14 @@ import { serveDirectory } from './static-server.ts';
 import { buildReportView, resolveBranding, type ReportView } from './view-model.ts';
 
 const run = promisify(execFile);
+
+/** String CSS segura para texto de marca (só aspas e barras escapadas; sem quebras). */
+export function cssString(value: string): string {
+  return `"${value
+    .replace(/[\\"]/g, '\\$&')
+    .replace(/[\r\n\f]/g, ' ')
+    .replace(/[<>]/g, '')}"`;
+}
 export const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
 
 export interface GenerateOptions {
@@ -96,7 +104,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       join(outDir, 'marca.css'),
       // Cores da marca (validadas contra o fundo escuro): tela e capa do PDF. As páginas internas
       // do PDF são claras e usam acentos próprios com contraste sobre branco.
-      `@media screen{:root{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@media print{.capa{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n`,
+      `@media screen{:root{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@media print{.capa{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@page{@bottom-left{content:${cssString(`${branding.nome} · ${branding.subtitulo}`)}}}\n`,
     );
     for (const issue of view.issues) {
       if (!issue.screenshot) continue;

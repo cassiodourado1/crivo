@@ -426,3 +426,57 @@ export function plainFor(cause: string, _family: string, ruleTitle: string): Pla
     'Decisão fundamentada sobre a correção.',
   );
 }
+
+/**
+ * Título condicional para indícios (needs-review): pede verificação e nunca afirma o problema.
+ * Ex.: "Ações de arrastar sem alternativa" vira "Verificar alternativa para arrastar".
+ */
+const VERIFY: Record<string, string> = {
+  'Links sem nome compreensível': 'Verificar nomes dos links',
+  'Imagens sem descrição adequada': 'Verificar descrições das imagens',
+  'Campos de formulário sem rótulo': 'Verificar rótulos dos campos',
+  'Texto com pouco contraste': 'Verificar contraste do texto',
+  'Foco do teclado invisível ou instável': 'Verificar a visibilidade do foco',
+  'Partes do site inacessíveis pelo teclado': 'Verificar uso pelo teclado',
+  'Conteúdo que exige rolagem lateral ao ampliar': 'Verificar adaptação a telas estreitas',
+  'Texto cortado ao aumentar o espaçamento': 'Verificar texto com espaçamento aumentado',
+  'Idioma da página ausente ou inválido': 'Verificar o idioma declarado',
+  'Título da página ausente ou repetido': 'Verificar títulos das páginas',
+  'Ampliação bloqueada ou prejudicada': 'Verificar a ampliação da página',
+  'Conteúdo em movimento sem controle': 'Verificar controle do movimento automático',
+  'Atualização ou limite de tempo automático': 'Verificar limites de tempo',
+  'Marcação ARIA inválida ou contraditória': 'Verificar marcação ARIA',
+  'Estrutura da página mal marcada': 'Verificar estrutura da página',
+  'Vídeo ou áudio sem alternativa ou controle': 'Verificar alternativas e controles de mídia',
+  'Informação transmitida só por cor': 'Verificar informação transmitida por cor',
+  'Mensagens de status possivelmente não anunciadas': 'Verificar anúncio de mensagens de status',
+  'Alvos de toque pequenos': 'Verificar tamanho dos alvos de toque',
+  'Atalho para o conteúdo ausente ou quebrado': 'Verificar atalho para o conteúdo',
+  'Botões sem nome compreensível': 'Verificar nomes dos botões',
+  'Nome acessível diferente do texto visível': 'Verificar nome acessível e texto visível',
+  'Quadros (iframes) sem título': 'Verificar títulos dos quadros',
+  'Verificação de teclado incompleta': 'Completar o teste de teclado',
+  'Animações que ignoram a preferência por menos movimento':
+    'Verificar a preferência por menos movimento',
+  'Elementos que podem sumir no alto contraste': 'Verificar elementos em alto contraste',
+  'Contraste de bordas e ícones de controles': 'Verificar contraste de bordas e ícones',
+  'Conteúdo preso a uma orientação de tela': 'Verificar uso em retrato e paisagem',
+  'Texto que pode falhar ao ser ampliado': 'Verificar texto ampliado a 200%',
+  'Ações de arrastar sem alternativa': 'Verificar alternativa para arrastar',
+  'Conteúdo que aparece ao passar o mouse ou focar':
+    'Verificar conteúdo exibido ao passar o mouse ou focar',
+  'Diálogos difíceis de usar pelo teclado': 'Verificar diálogos pelo teclado',
+  'Menu que não funciona pelo teclado': 'Verificar o menu pelo teclado',
+  'Verificação humana (CAPTCHA) possivelmente sem alternativa': 'Verificar alternativa ao CAPTCHA',
+  'Campo de senha: colar e preenchimento automático':
+    'Verificar colar e preencher no campo de senha',
+  'Campos obrigatórios sem indicação clara': 'Verificar indicação de campos obrigatórios',
+  'Erros de formulário pouco identificados': 'Verificar identificação de erros',
+  'Campos pessoais sem preenchimento automático': 'Verificar preenchimento automático',
+  'Foco escondido por conteúdo fixo': 'Verificar se o foco fica encoberto',
+  'Ordem de foco confusa': 'Verificar a ordem de foco',
+};
+
+export function verifyTitle(plain: Plain): string {
+  return VERIFY[plain.titulo] ?? `Verificar: ${plain.titulo.replace(/\s*\(revisão\)$/i, '')}`;
+}

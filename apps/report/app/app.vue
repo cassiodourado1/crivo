@@ -38,6 +38,8 @@ const evidence = view.barriers
   .slice(0, 6)
   .map((b) => ({ barrier: b, issue: issueById.get(b.evidenceIssueId as string)! }));
 const PLAN_LIMIT = 6;
+// Partes do domínio terminadas em ponto, para quebrar só após os pontos.
+const domainParts = view.summary.domain.split(/(?<=\.)/);
 const shortDate = view.site.createdAt.split(' às ')[0];
 useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
 </script>
@@ -66,9 +68,24 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
     <main id="conteudo" tabindex="-1">
       <section id="resumo" class="capa" aria-labelledby="t-dominio">
         <div class="faixa">
+          <p class="capa-marca">{{ view.branding.nome }}</p>
+          <p v-if="view.summary.notice" class="aviso-demo">{{ view.summary.notice }}</p>
           <p class="sobretitulo">Diagnóstico de acessibilidade · {{ shortDate }}</p>
-          <h1 id="t-dominio">{{ view.summary.domain }}</h1>
+          <h1 id="t-dominio">
+            <template v-for="(part, n) in domainParts" :key="n"
+              >{{ part }}<wbr v-if="n < domainParts.length - 1"
+            /></template>
+          </h1>
           <p class="conclusao">{{ view.summary.conclusion }}</p>
+          <div v-if="view.summary.impacts.length" class="impactos">
+            <h2 class="impactos-titulo">{{ view.summary.impactIntro }}</h2>
+            <ul>
+              <li v-for="imp in view.summary.impacts" :key="imp.title">
+                <strong>{{ imp.task }}</strong>
+                <span>{{ imp.title }} · {{ imp.affected }}</span>
+              </li>
+            </ul>
+          </div>
           <p class="metodo">{{ view.summary.method }}</p>
           <ul class="indicadores">
             <li v-for="ind in view.summary.indicators" :key="ind.label">
@@ -174,15 +191,32 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                   e.barrier.group === 'falha' ? 'Confirmada' : 'Indício para revisão'
                 }}</span>
                 <strong>{{ e.barrier.title }}</strong>
-                <span>{{ e.issue.screenshot?.caption }}</span>
-                <span v-if="e.issue.screenshot?.crop">
-                  Recorte de {{ e.issue.screenshot.crop.width }} ×
-                  {{ e.issue.screenshot.crop.height }} px da captura de
-                  {{ e.issue.screenshot.width }} × {{ e.issue.screenshot.height }} px.
-                </span>
+                <span class="legenda"
+                  >{{ e.barrier.group === 'falha' ? 'Dificulta' : 'Pode dificultar' }}:
+                  {{ e.barrier.task.charAt(0).toLowerCase() + e.barrier.task.slice(1) }}
+                  {{
+                    e.issue.screenshot?.crop ? 'O contorno marca o elemento analisado.' : ''
+                  }}</span
+                >
+                <span class="meta"
+                  >{{ e.issue.screenshot?.pageShort }} · {{ e.issue.screenshot?.condition }}</span
+                >
                 <a v-if="e.issue.screenshot" :href="`./${e.issue.screenshot.src}`"
                   >Abrir captura original</a
                 >
+                <details v-if="e.issue.screenshot" class="dados-captura">
+                  <summary>Dados da captura de “{{ e.barrier.title }}”</summary>
+                  <p>{{ e.issue.screenshot.caption }}</p>
+                  <p>
+                    Captura original de {{ e.issue.screenshot.width }} ×
+                    {{ e.issue.screenshot.height }} px<template v-if="e.issue.screenshot.crop"
+                      >; recorte de {{ e.issue.screenshot.crop.width }} ×
+                      {{ e.issue.screenshot.crop.height }} px a partir de ({{
+                        e.issue.screenshot.crop.x
+                      }}, {{ e.issue.screenshot.crop.y }})</template
+                    >.
+                  </p>
+                </details>
               </figcaption>
             </figure>
           </div>

@@ -33,7 +33,13 @@ Referência visual: `raio_x_slides.pdf`, usado só como referência, sem copiar 
 Tema azul-noite com acentos violeta e menta, tipografia grande e espaçamento generoso.
 
 1. **Capa e resumo:**
-   - domínio e conclusão factual curta, gerada só dos números da execução;
+   - marca (na barra da tela e na capa do PDF), domínio e conclusão factual curta, gerada só dos
+     números da execução;
+   - "O que as barreiras confirmadas dificultam": as tarefas prejudicadas e quem é afetado nas
+     três principais barreiras (sem barreira confirmada, "O que precisa ser verificado
+     primeiro", com títulos condicionais);
+   - aviso "Demonstração de teste" automático quando os dados vêm do site de teste local
+     (endereço de loopback);
    - método em uma linha;
    - três indicadores: barreiras confirmadas, pontos em revisão humana e páginas analisadas;
    - próximo passo sugerido;
@@ -43,8 +49,10 @@ Tema azul-noite com acentos violeta e menta, tipografia grande e espaçamento ge
    (elementos e páginas). As mensagens brutas do axe ficam nos dados técnicos.
 3. **Evidências:**
    - **recorte legível** (16:9) centrado no elemento, com contorno desenhado na imagem;
-   - **legenda** com status (confirmada ou indício), página, condição real da captura,
-     tamanho do recorte e link para a captura original preservada;
+   - **legenda curta**: status (confirmada ou indício), o que a barreira dificulta, página e
+     condição (viewport e, quando difere, o tamanho real da captura) e link para a captura
+     original preservada; URL completa e dimensões ficam em "Dados da captura";
+   - **sem ampliação**: a imagem nunca passa do tamanho natural (capturas pequenas não borram);
    - **altura limitada** com proporção mantida, sem distorção;
    - **sem recorte** quando o destaque é minúsculo ou cobre quase a tela;
    - capturas de página inteira de itens em revisão ficam só nos detalhes técnicos.
@@ -67,21 +75,42 @@ Tema azul-noite com acentos violeta e menta, tipografia grande e espaçamento ge
    - o que não foi verificado e informações observadas;
    - todas as limitações da execução (expansível) e versões.
 
-No celular, a capa vem logo após a barra da marca, sem pilha de metadados antes do diagnóstico.
+**Indícios (needs-review)** têm título condicional que pede verificação e nunca afirma o problema
+(ex.: "Verificar alternativa para arrastar" em vez de "Ações de arrastar sem alternativa"), e
+"Tarefa que pode ser prejudicada". Há teste para o vocabulário.
+
+No celular, a capa vem logo após a barra da marca, sem pilha de metadados antes do diagnóstico;
+o domínio quebra só após os pontos.
 
 O PDF tem composição própria em A4 paisagem:
 
-- capa escura de página inteira;
+- capa escura de página inteira, com a marca e sem rodapé;
+- rodapé das páginas internas com a marca e a paginação ("2 / 66"), via margin boxes do `@page`
+  (texto da marca escapado como string CSS);
 - páginas internas claras, com acentos de contraste adequado para impressão;
 - barreiras em duas colunas e evidências em grade;
 - plano em lista contínua;
 - detalhes técnicos compactos, sem omitir nada.
 
-**Imagens da apresentação** (`docs/m4/`), geradas a partir de uma auditoria da fixture com 7
-páginas, 37 problemas e 16 capturas:
+**Imagens da apresentação:**
 
-- tela: `tela-{desktop,celular}-{inicio,capa,barreiras,evidencias,plano,problema}.png`;
-- PDF: `pdf-pagina-{1,2,4,7}.png` (capa, barreiras, evidências e plano).
+- **Demonstração de teste** (fixture local, identificada na capa), em `docs/m4/`: auditoria da
+  fixture com 7 páginas, 37 problemas e 16 capturas.
+  - tela: `tela-{desktop,celular}-{inicio,capa,barreiras,evidencias,plano,problema}.png`;
+  - PDF: `pdf-pagina-{1,2,4,8}.png` (capa, barreiras, evidências e plano; 66 páginas).
+- **Demonstração com dados reais** (faifaculdade.com.br), fora do repositório, em
+  `relatorio-demo-fai/` (relatório) e `relatorio-demo-fai-capturas/` (prints), ignorados pelo
+  git.
+  - Gerada do `findings.json` já coletado na etapa de confiabilidade (contrato 0.4.0, validado),
+    sem auditoria nova.
+  - Resultado: 3 páginas, 304 problemas agregados em 6 barreiras confirmadas e 18 pontos de
+    revisão, cobertura de execução de 32,9% (execução parcial, com navegações acima de 30 s
+    registradas como não verificadas) e uma evidência visual. As demais barreiras não têm
+    captura registrada, e o relatório diz isso.
+  - O PDF tem 421 páginas, quase todas de anexo técnico por elemento.
+  - Não usei o `findings.json` do joaodourado.ba.gov.br: ele é anterior à correção do texto
+    visualmente oculto e contém o falso positivo de reflow confirmado na revisão manual. Exibi-lo
+    como barreira confirmada seria enganoso.
 
 ## 3. Segurança
 
@@ -138,8 +167,7 @@ CSS.
 **Limitações de acessibilidade do PDF:**
 
 - marcação derivada do DOM pelo Chromium, sem validação PDF/UA;
-- sem numeração de página: a capa de página inteira dispensa as margens do cabeçalho e
-  rodapé;
+- o rodapé (marca e paginação) é gerado pelo CSS de página e fica fora da árvore de estrutura;
 - o contorno das evidências é desenhado no recorte, e o texto equivalente está na legenda e
   no `alt`;
 - os filtros não existem no PDF.

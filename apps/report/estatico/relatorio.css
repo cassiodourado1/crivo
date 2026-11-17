@@ -151,6 +151,55 @@ h4 {
     radial-gradient(40rem 22rem at 100% 0%, rgba(92, 224, 184, 0.1), transparent 70%), var(--fundo);
   border-bottom: 1px solid var(--borda);
 }
+.capa-marca {
+  /* Na tela a marca está na barra superior; na capa do PDF (sem barra) ela aparece aqui. */
+  display: none;
+  margin: 0 0 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  font-size: 1.1rem;
+  color: var(--cor-primaria);
+}
+.aviso-demo {
+  display: inline-block;
+  margin: 0 0 1.25rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px dashed #ffd28a;
+  border-radius: 8px;
+  color: #ffd28a;
+  font-size: 0.92rem;
+}
+.impactos {
+  max-width: 60rem;
+  margin: 0 0 1.25rem;
+}
+.impactos-titulo {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--cor-destaque);
+  margin: 0 0 0.5rem;
+}
+.impactos ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.impactos li {
+  display: flex;
+  flex-direction: column;
+  border-left: 3px solid var(--cor-primaria);
+  padding: 0.15rem 0 0.15rem 0.8rem;
+}
+.impactos li strong {
+  font-size: 1.08rem;
+}
+.impactos li span {
+  color: var(--suave);
+  font-size: 0.92rem;
+}
 .sobretitulo {
   color: var(--cor-destaque);
   text-transform: uppercase;
@@ -160,7 +209,9 @@ h4 {
   margin: 0 0 0.75rem;
 }
 .capa h1 {
-  font-size: clamp(2.4rem, 7vw, 4.75rem);
+  font-size: clamp(1.9rem, 8vw, 4.75rem);
+  /* O domínio quebra só após os pontos (<wbr>), nunca no meio de uma parte. */
+  overflow-wrap: normal;
   margin: 0 0 1.25rem;
   font-weight: 800;
 }
@@ -329,11 +380,14 @@ h4 {
   padding: 0.75rem;
 }
 .evidencia img {
+  /* Nunca amplia além do tamanho natural (sem borrar); reduz mantendo a proporção. */
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   height: auto;
   max-height: 22rem;
   object-fit: contain;
+  margin: 0 auto;
   background: #ffffff;
   border-radius: 8px;
 }
@@ -356,6 +410,20 @@ h4 {
 .status-revisao {
   border-color: #ffd28a;
   color: #ffd28a;
+}
+.evidencia .legenda {
+  color: var(--texto);
+}
+.evidencia .meta {
+  font-size: 0.85rem;
+}
+.dados-captura summary {
+  min-height: 2.75rem;
+  font-size: 0.9rem;
+}
+.dados-captura p {
+  margin: 0.2rem 0;
+  font-size: 0.85rem;
 }
 .evidencia figcaption strong {
   color: var(--texto);
@@ -557,6 +625,28 @@ thead th {
 }
 @page :first {
   margin: 0;
+  @bottom-left {
+    content: none;
+  }
+  @bottom-right {
+    content: none;
+  }
+}
+/* Rodapé das páginas internas: marca (marca.css) à esquerda e paginação à direita. */
+@page {
+  @bottom-left {
+    font:
+      8pt system-ui,
+      sans-serif;
+    color: #3d4466;
+  }
+  @bottom-right {
+    content: counter(page) ' / ' counter(pages);
+    font:
+      8pt system-ui,
+      sans-serif;
+    color: #3d4466;
+  }
 }
 @media print {
   :root {
@@ -603,11 +693,27 @@ thead th {
     -webkit-print-color-adjust: exact;
   }
   .capa h1 {
-    font-size: 40pt;
+    font-size: 36pt;
+    margin-bottom: 3mm;
+  }
+  .capa .capa-marca {
+    display: block;
+    margin-bottom: 5mm;
+  }
+  .capa .impactos {
+    margin-bottom: 4mm;
+  }
+  .capa .impactos li strong {
+    font-size: 11pt;
+  }
+  .capa .impactos li span {
+    font-size: 9pt;
+  }
+  .capa .conclusao {
     margin-bottom: 4mm;
   }
   .capa .conclusao {
-    font-size: 16pt;
+    font-size: 14pt;
   }
   .capa .metodo {
     font-size: 10pt;
@@ -617,7 +723,10 @@ thead th {
     margin-bottom: 5mm;
   }
   .capa .valor {
-    font-size: 30pt;
+    font-size: 26pt;
+  }
+  .capa .indicadores li {
+    padding: 3mm 4mm;
   }
   .capa .decisao p,
   .capa .cobertura {
@@ -695,7 +804,8 @@ thead th {
     padding: 4mm 5mm;
   }
   .fase ul {
-    columns: 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     column-gap: 8mm;
   }
   .item-plano {

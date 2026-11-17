@@ -27,7 +27,9 @@ const i = props.issue;
         <dd>{{ i.affected }}</dd>
       </div>
       <div>
-        <dt>Tarefa prejudicada</dt>
+        <dt>
+          {{ i.group === 'revisao' ? 'Tarefa que pode ser prejudicada' : 'Tarefa prejudicada' }}
+        </dt>
         <dd>{{ i.task }}</dd>
       </div>
       <div>
