@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture visual orientacao.html</title>
+    <style>
+      body {
+        font: 16px/1.25 sans-serif;
+        margin: 16px;
+        background: white;
+        color: black;
+      }
+      button,
+      a.alvo {
+        display: inline-block;
+        min-width: 32px;
+        min-height: 32px;
+        margin: 8px;
+      }
+      input {
+        background: white;
+        border: 2px solid black;
+        outline: none;
+        box-shadow: none;
+      }
+      p {
+        max-width: 100%;
+      }
+      @media (orientation: landscape) {
+        main {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Conteúdo em retrato</h1>
+      <p>Este conteúdo desaparece em paisagem.</p>
+    </main>
+  </body>
+</html>

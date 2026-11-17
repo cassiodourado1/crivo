@@ -1,3 +1,13 @@
+import { reflowCheck } from './layout/reflow.js';
+import { textResizeCheck } from './layout/text-resize.js';
+import { textSpacingCheck } from './layout/text-spacing.js';
+import { orientationCheck } from './layout/orientation.js';
+import { nontextContrastCheck } from './layout/nontext-contrast.js';
+import { forcedColorsCheck } from './layout/forced-colors.js';
+import { reducedMotionCheck } from './layout/reduced-motion.js';
+import { targetSizeCheck } from './pointer/target-size.js';
+import { dragAlternativeCheck } from './pointer/drag-alternative.js';
+import { hoverFocusCheck } from './pointer/hover-focus.js';
 import type { CheckDefinition } from '@validador/core';
 import { axeBestPracticeCheck } from './axe/axe-best-practice.js';
 import { axeWcagCheck } from './axe/axe-wcag.js';
@@ -113,4 +123,28 @@ export const productionChecks: readonly CheckDefinition[] = [
   formRequiredCheck,
   formPastePasswordCheck,
   formCaptchaCheck,
+  // M2, entrega 3: adaptação visual e ponteiro.
+  reflowCheck,
+  textResizeCheck,
+  textSpacingCheck,
+  orientationCheck,
+  nontextContrastCheck,
+  forcedColorsCheck,
+  reducedMotionCheck,
+  targetSizeCheck,
+  dragAlternativeCheck,
+  hoverFocusCheck,
 ];
+
+export {
+  reflowCheck,
+  textResizeCheck,
+  textSpacingCheck,
+  orientationCheck,
+  nontextContrastCheck,
+  forcedColorsCheck,
+  reducedMotionCheck,
+  targetSizeCheck,
+  dragAlternativeCheck,
+  hoverFocusCheck,
+};

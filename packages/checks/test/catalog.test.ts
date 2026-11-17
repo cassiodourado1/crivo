@@ -6,7 +6,7 @@ import { CheckMetaSchema, renderCatalogMarkdown, renderFindingsJsonSchema } from
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}`, import.meta.url), 'utf8');
 
 describe('catálogo de produção do M1 (catálogo v3)', () => {
-  it('contém as 13 regras do M1 e as 13 das entregas 1 e 2 do M2; content-image-of-text adiada', () => {
+  it('contém as 13 regras do M1 e as 23 do M2; content-image-of-text adiada', () => {
     expect(productionChecks.map((c) => c.meta.id)).toEqual([
       'axe-wcag',
       'axe-best-practice',
@@ -34,6 +34,16 @@ describe('catálogo de produção do M1 (catálogo v3)', () => {
       'form-required',
       'form-paste-password',
       'form-captcha',
+      'layout-reflow',
+      'layout-text-resize',
+      'layout-text-spacing',
+      'layout-orientation',
+      'layout-nontext-contrast',
+      'layout-forced-colors',
+      'layout-reduced-motion',
+      'pointer-target-size',
+      'pointer-drag-alternative',
+      'pointer-hover-focus',
     ]);
   });
 
