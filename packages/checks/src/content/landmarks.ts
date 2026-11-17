@@ -13,6 +13,7 @@ const LANDMARK_ROLES = [
 ] as const;
 
 export const landmarksCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'content-landmarks',
     kind: 'assertion',

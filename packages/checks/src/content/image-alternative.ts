@@ -117,6 +117,7 @@ function classify(
 }
 
 export const imageAlternativeCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'content-image-alternative',
     kind: 'assertion',

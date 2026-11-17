@@ -8,6 +8,7 @@ import {
   InformationalStatusSchema,
   MeasurementSchema,
   RuleRefSchema,
+  ScreenshotSchema,
   SubResultSchema,
   type AssertionResult,
   type StateId,
@@ -30,6 +31,28 @@ export interface CheckContext {
    * (ex.: uma única execução do axe). Guarda dados, nunca a página.
    */
   memo<T>(key: string, compute: () => Promise<T>): Promise<T>;
+  /** Gatilhos de estado detectados (sem interação) na página × viewport desta unidade. */
+  readonly triggers: Readonly<
+    Partial<
+      Record<
+        'menu-open' | 'modal-open' | 'form-empty-validated',
+        { selector: string; label: string }
+      >
+    >
+  >;
+  /**
+   * Captura de evidência (PNG) gravada na pasta de saída, limitada por unidade. Devolve
+   * null quando não há pasta de saída configurada ou o limite foi atingido.
+   */
+  capture(options?: {
+    clip?: { x: number; y: number; width: number; height: number };
+    highlight?: { x: number; y: number; width: number; height: number };
+  }): Promise<{
+    path: string;
+    highlight: { x: number; y: number; width: number; height: number } | null;
+  } | null>;
+  /** Registra o custo de uma etapa da regra (medição de desempenho). */
+  timing(label: string, ms: number): void;
 }
 
 /**
@@ -46,6 +69,7 @@ export const EvidenceInputSchema = z.strictObject({
   reproductionStep: z.string().min(1),
   suggestion: z.string().min(1).optional(),
   ruleRef: RuleRefSchema.optional(),
+  screenshot: ScreenshotSchema.optional(),
 });
 export type EvidenceInput = z.infer<typeof EvidenceInputSchema>;
 
@@ -103,6 +127,17 @@ interface CheckDefinitionBase {
    * descartável próprio, para regras que alteram estilos ou estado da página.
    */
   readonly isolation?: 'page' | 'context';
+  /**
+   * A regra interage com a página (teclas, ponteiro, eventos). Cada unidade recebe um
+   * contexto descartável e a trava de navegação do contexto é armada após o carregamento.
+   */
+  readonly interaction?: boolean;
+  /**
+   * A regra só lê a página (DOM, estilos, árvore de acessibilidade) e não a altera nem
+   * interage. Regras assim compartilham a mesma página carregada por página × viewport ×
+   * estado; se uma delas estourar o tempo, as seguintes recebem uma página nova.
+   */
+  readonly readOnly?: boolean;
   /** Motor externo usado pela regra, registrado no ambiente para reprodução. */
   readonly engine?: { readonly name: 'axe-core'; readonly version: string };
 }

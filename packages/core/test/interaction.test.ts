@@ -202,3 +202,112 @@ describe('axe nos estados interativos', () => {
     }
   });
 });
+
+describe('regras interativas e somente leitura no estado loaded', () => {
+  it('interaction: true arma a trava — Enter num link não navega e o servidor não recebe o destino', async () => {
+    const tecla: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-tecla' },
+      interaction: true,
+      async run(ctx) {
+        await ctx.page.keyboard.press('Tab');
+        await ctx.page.keyboard.press('Enter');
+        await ctx.page.waitForTimeout(300);
+        return {
+          status: 'passed',
+          reason: 'ok',
+          evidence: [
+            { measurement: { name: 'url', value: ctx.page.url() }, reproductionStep: 'x' },
+          ],
+        };
+      },
+    };
+    const run = await runAudit({
+      urls: [`${server.url}m1/interacao/link-unico.html`],
+      checks: [tecla],
+    });
+    expect(received()).not.toContain('GET /m1/interacao/destino-tecla.html');
+    expect(run.results.every((r) => r.status === 'passed')).toBe(true);
+  });
+
+  it('regras somente leitura compartilham a página; após tempo esgotado, a seguinte recebe página nova', async () => {
+    const marca: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-marca' },
+      readOnly: true,
+      async run(ctx) {
+        // Lê um identificador por página (atribuído na primeira leitura desta página).
+        const id = await ctx.page.evaluate(() => {
+          const w = window as unknown as { __pagina?: number };
+          w.__pagina ??= Math.random();
+          return w.__pagina;
+        });
+        return {
+          status: 'passed',
+          reason: 'ok',
+          evidence: [{ measurement: { name: 'pagina', value: id }, reproductionStep: 'x' }],
+        };
+      },
+    };
+    const lenta: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-lenta-ro' },
+      readOnly: true,
+      run: () => new Promise(() => undefined),
+    };
+    const run = await runAudit({
+      urls: [`${server.url}m1/interacao/link-unico.html`],
+      checks: [
+        marca,
+        { ...marca, meta: { ...marca.meta, id: 'teste-marca-2' } },
+        lenta,
+        { ...marca, meta: { ...marca.meta, id: 'teste-marca-3' } },
+      ],
+      limits: { checkTimeoutMs: 400 },
+    });
+    const value = (id: string) =>
+      run.results.find((r) => r.checkId === id && r.viewportId === 'desktop')?.evidence[0]
+        ?.measurement?.value;
+    expect(value('teste-marca')).toBe(value('teste-marca-2')); // mesma página compartilhada
+    expect(
+      run.results.find((r) => r.checkId === 'teste-lenta-ro' && r.viewportId === 'desktop')?.status,
+    ).toBe('not-verified');
+    expect(value('teste-marca-3')).not.toBe(value('teste-marca')); // página nova após o tempo esgotado
+  });
+
+  it('capturas de evidência são gravadas na pasta de saída e limitadas por unidade', async () => {
+    const { mkdtemp, readdir, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = await mkdtemp(join(tmpdir(), 'validador-capturas-'));
+    try {
+      const fotos: AssertionCheck = {
+        meta: { ...assertionMeta, id: 'teste-fotos' },
+        async run(ctx) {
+          const shots = [];
+          for (let i = 0; i < 25; i += 1) shots.push(await ctx.capture());
+          const kept = shots.filter((x) => x !== null);
+          return {
+            status: 'passed',
+            reason: 'ok',
+            evidence: [
+              {
+                measurement: { name: 'capturas', value: kept.length },
+                reproductionStep: 'x',
+                ...(kept[0] ? { screenshot: kept[0] } : {}),
+              },
+            ],
+          };
+        },
+      };
+      const run = await runAudit({
+        urls: [`${server.url}m1/interacao/link-unico.html`],
+        checks: [fotos],
+        artifactsDir: dir,
+      });
+      const unit = run.results.find((r) => r.viewportId === 'desktop');
+      expect(unit?.evidence[0]?.measurement?.value).toBe(20);
+      expect(unit?.evidence[0]?.screenshot?.path).toMatch(/^capturas\/.+\.png$/);
+      expect((await readdir(join(dir, 'capturas'))).length).toBe(40); // 20 por unidade × 2 viewports
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

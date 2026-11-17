@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Armadilha de foco — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Armadilha de foco</h1>
+      <p>
+        <a href="/">Início</a> · <a href="/conteudo.html">Conteúdo</a> ·
+        <a href="/formulario.html">Formulário</a>
+      </p>
+      <div id="widget">
+        <button type="button" id="a">Primeiro</button>
+        <button type="button" id="b">Segundo</button>
+      </div>
+      <p><a href="/modal.html">Depois do widget</a></p>
+    </main>
+    <script>
+      const a = document.getElementById('a');
+      const b = document.getElementById('b');
+      document.getElementById('widget').addEventListener('keydown', (e) => {
+        if (['Tab', 'Escape', 'ArrowDown', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault();
+          (document.activeElement === a ? b : a).focus();
+        }
+      });
+    </script>
+  </body>
+</html>

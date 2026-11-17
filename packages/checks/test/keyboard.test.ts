@@ -1,0 +1,162 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
+import { parseAuditRun, runAudit, type AuditRun, type UnitResult } from '@validador/core';
+import {
+  focusNotObscuredCheck,
+  focusOrderCheck,
+  focusVisibleCheck,
+  keyboardMenuCheck,
+  keyboardModalCheck,
+  skipLinkCheck,
+  traversalCheck,
+} from '@validador/checks';
+
+const DIR = fileURLToPath(new URL('../../../fixtures/site/pages/m2/teclado/', import.meta.url));
+const PAGES = readdirSync(DIR)
+  .filter((f) => f.endsWith('.html'))
+  .sort();
+
+let server: FixtureServer;
+let run: AuditRun;
+
+beforeAll(async () => {
+  server = await startFixtureServer();
+  run = await runAudit({
+    urls: PAGES.map((p) => `${server.url}m2/teclado/${p}`),
+    checks: [
+      traversalCheck,
+      focusVisibleCheck,
+      focusNotObscuredCheck,
+      skipLinkCheck,
+      focusOrderCheck,
+      keyboardMenuCheck,
+      keyboardModalCheck,
+    ],
+    limits: { maxPages: PAGES.length },
+  });
+}, 600_000);
+afterAll(async () => {
+  await server.close();
+});
+
+const get = (checkId: string, page: string, viewportId: string): UnitResult => {
+  const p = run.sampledPages.find((x) => x.requestedUrl.endsWith(`/m2/teclado/${page}`));
+  const r = run.results.find(
+    (x) => x.checkId === checkId && x.pageId === p?.pageId && x.viewportId === viewportId,
+  );
+  if (!r) throw new Error(`sem resultado ${checkId} ${page} ${viewportId}`);
+  return r;
+};
+const outcome = (checkId: string, page: string, viewportId: string) => {
+  const r = get(checkId, page, viewportId);
+  return { status: r.status, causes: [...new Set(r.occurrences.map((o) => o.cause))].sort() };
+};
+
+/** [regra, página, status, causas] — iguais no celular e no desktop. */
+const CASES: [string, string, string, string[]][] = [
+  // keyboard-traversal: nunca failed; armadilha, orçamento e candidatos são indícios
+  ['keyboard-traversal', 'traversal-ok.html', 'passed', []],
+  ['keyboard-traversal', 'traversal-armadilha.html', 'needs-review', ['keyboard-trap-indicator']],
+  ['keyboard-traversal', 'traversal-composto.html', 'passed', []],
+  [
+    'keyboard-traversal',
+    'traversal-clicavel.html',
+    'needs-review',
+    ['keyboard-click-without-focus', 'keyboard-role-not-focusable'],
+  ],
+  ['keyboard-traversal', 'traversal-muitos.html', 'needs-review', ['keyboard-budget-exhausted']],
+  // keyboard-focus-visible
+  ['keyboard-focus-visible', 'foco-visivel-ok.html', 'passed', []],
+  ['keyboard-focus-visible', 'foco-visivel-sombra.html', 'passed', []],
+  ['keyboard-focus-visible', 'foco-visivel-nenhum.html', 'failed', ['focus-visible-none']],
+  [
+    'keyboard-focus-visible',
+    'foco-visivel-externo.html',
+    'needs-review',
+    ['focus-visible-outside'],
+  ],
+  [
+    'keyboard-focus-visible',
+    'foco-visivel-animado.html',
+    'needs-review',
+    ['focus-visible-unstable'],
+  ],
+  ['keyboard-focus-visible', 'foco-visivel-campo.html', 'needs-review', ['focus-visible-caret']],
+  ['keyboard-focus-visible', 'traversal-muitos.html', 'needs-review', ['focus-visible-budget']],
+  // keyboard-focus-not-obscured
+  [
+    'keyboard-focus-not-obscured',
+    'foco-encoberto.html',
+    'failed',
+    ['focus-obscured-contained-opaque'],
+  ],
+  [
+    'keyboard-focus-not-obscured',
+    'foco-encoberto-translucido.html',
+    'needs-review',
+    ['focus-obscured-full-unproven'],
+  ],
+  ['keyboard-focus-not-obscured', 'foco-encoberto-parcial.html', 'passed', []],
+  // keyboard-skip-link
+  ['keyboard-skip-link', 'salto-ok.html', 'passed', []],
+  ['keyboard-skip-link', 'salto-quebrado-com-main.html', 'needs-review', ['skip-link-broken']],
+  ['keyboard-skip-link', 'salto-quebrado-sem-mecanismo.html', 'failed', ['skip-link-broken']],
+  ['keyboard-skip-link', 'salto-js.html', 'needs-review', ['skip-link-broken']],
+  ['keyboard-skip-link', 'salto-ausente.html', 'needs-review', ['skip-link-absent']],
+  // keyboard-focus-order (humana)
+  [
+    'keyboard-focus-order',
+    'ordem-positiva.html',
+    'needs-review',
+    ['focus-order-positive-tabindex'],
+  ],
+  ['keyboard-focus-order', 'traversal-ok.html', 'needs-review', []],
+  // keyboard-menu
+  ['keyboard-menu', 'menu-teclado-ok.html', 'passed', []],
+  ['keyboard-menu', 'menu-setas.html', 'passed', []],
+  ['keyboard-menu', 'menu-sem-teclado.html', 'failed', ['menu-not-keyboard-operable']],
+  [
+    'keyboard-menu',
+    'menu-sem-teclado-alternativa.html',
+    'needs-review',
+    ['menu-not-keyboard-operable'],
+  ],
+  ['keyboard-menu', 'traversal-ok.html', 'not-applicable', []],
+  // keyboard-modal: nunca failed
+  ['keyboard-modal', 'modal-teclado-ok.html', 'passed', []],
+  [
+    'keyboard-modal',
+    'modal-armadilha.html',
+    'needs-review',
+    ['dialog-no-name', 'modal-no-keyboard-exit'],
+  ],
+  ['keyboard-modal', 'modal-so-ponteiro.html', 'needs-review', ['modal-not-opened-by-keyboard']],
+  ['keyboard-modal', 'traversal-ok.html', 'not-applicable', []],
+];
+
+describe('regras de teclado e foco (M2, entrega 1) no fixture', () => {
+  it('execução válida pelo contrato 0.2.0', () => {
+    expect(() => parseAuditRun(run)).not.toThrow();
+  });
+
+  for (const viewportId of ['mobile', 'desktop']) {
+    it.each(CASES)(`%s em %s (${viewportId}) → %s %j`, (checkId, page, status, causes) => {
+      expect(outcome(checkId, page, viewportId)).toEqual({ status, causes });
+    });
+  }
+
+  it('keyboard-traversal e keyboard-modal nunca reprovam nesta versão', () => {
+    const fails = run.results.filter(
+      (r) => ['keyboard-traversal', 'keyboard-modal'].includes(r.checkId) && r.status === 'failed',
+    );
+    expect(fails).toEqual([]);
+  });
+
+  it('keyboard-focus-order (humana) nunca aprova nem reprova', () => {
+    for (const r of run.results.filter((x) => x.checkId === 'keyboard-focus-order')) {
+      expect(['needs-review', 'not-applicable', 'not-verified']).toContain(r.status);
+    }
+  });
+});

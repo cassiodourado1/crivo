@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Página animada — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+      a,
+      a:focus,
+      a:focus-visible {
+        outline: none;
+      }
+      .giro {
+        width: 40px;
+        height: 40px;
+        border: 4px solid #333;
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: g 0.7s linear infinite;
+      }
+      @keyframes g {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Página animada</h1>
+      <p>
+        <a href="/">Início</a> · <a href="/conteudo.html">Conteúdo</a> ·
+        <a href="/formulario.html">Formulário</a>
+      </p>
+      <div class="giro" aria-hidden="true"></div>
+    </main>
+  </body>
+</html>

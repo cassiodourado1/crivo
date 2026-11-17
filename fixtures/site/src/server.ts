@@ -81,7 +81,15 @@ async function resolveFile(root: string, pathname: string): Promise<string | nul
  * Sobe um servidor estático somente leitura em 127.0.0.1. Porta 0 = porta livre
  * escolhida pelo sistema.
  */
-export async function startFixtureServer(port = 0): Promise<FixtureServer> {
+export interface FixtureServerOptions {
+  /** Atraso artificial antes de responder páginas HTML (simula latência de site real). */
+  htmlLatencyMs?: number;
+}
+
+export async function startFixtureServer(
+  port = 0,
+  options: FixtureServerOptions = {},
+): Promise<FixtureServer> {
   const root = resolve(PAGES_DIR);
   const requests: ReceivedRequest[] = [];
   const server: Server = createServer((req, res) => {
@@ -105,6 +113,9 @@ export async function startFixtureServer(port = 0): Promise<FixtureServer> {
             '<!doctype html><html lang="pt-BR"><title>Não encontrada</title><h1>404</h1></html>',
           );
         return;
+      }
+      if (options.htmlLatencyMs && extname(file) === '.html') {
+        await new Promise((done) => setTimeout(done, options.htmlLatencyMs));
       }
       let body: Buffer | string = await readFile(file);
       if (TEMPLATED.has(extname(file))) {

@@ -6,6 +6,7 @@ export const NEW_WINDOW_WARNINGS =
   /(nova|outra) (aba|janela|guia|página)|abre em (nova|outra)|new (tab|window)|opens? in (a )?new|external link|link externo/i;
 
 export const newWindowCheck: InformationalCheck = {
+  readOnly: true,
   meta: {
     id: 'content-new-window',
     kind: 'informational',

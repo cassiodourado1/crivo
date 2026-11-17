@@ -126,6 +126,7 @@ const REASONS: Record<
 };
 
 export const pageLanguageCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'content-page-language',
     kind: 'assertion',

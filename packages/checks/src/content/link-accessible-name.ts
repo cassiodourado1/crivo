@@ -2,6 +2,7 @@ import type { AssertionCheck, AssertionOutcome, OccurrenceInput } from '@validad
 import { elementEvidence, withAccessibility } from './shared.js';
 
 export const linkAccessibleNameCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'content-link-accessible-name',
     kind: 'assertion',

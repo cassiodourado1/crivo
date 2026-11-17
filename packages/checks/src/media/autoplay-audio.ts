@@ -17,6 +17,7 @@ interface Sample {
 }
 
 export const autoplayAudioCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'media-autoplay-audio',
     kind: 'assertion',

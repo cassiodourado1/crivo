@@ -10,6 +10,13 @@ import { newWindowCheck } from './content/new-window.js';
 import { pageLanguageCheck } from './content/page-language.js';
 import { pageTitleCheck } from './content/page-title.js';
 import { zoomCheck } from './content/zoom.js';
+import { focusNotObscuredCheck } from './keyboard/focus-not-obscured.js';
+import { focusOrderCheck } from './keyboard/focus-order.js';
+import { focusVisibleCheck } from './keyboard/focus-visible.js';
+import { keyboardMenuCheck } from './keyboard/menu.js';
+import { keyboardModalCheck } from './keyboard/modal.js';
+import { skipLinkCheck } from './keyboard/skip-link.js';
+import { traversalCheck } from './keyboard/traversal.js';
 import { autoplayAudioCheck } from './media/autoplay-audio.js';
 import { captionsCheck } from './media/captions.js';
 
@@ -42,6 +49,13 @@ export {
 } from './content/shared.js';
 export { NEW_WINDOW_WARNINGS } from './content/new-window.js';
 export {
+  focusNotObscuredCheck,
+  focusOrderCheck,
+  focusVisibleCheck,
+  keyboardMenuCheck,
+  keyboardModalCheck,
+  skipLinkCheck,
+  traversalCheck,
   axeBestPracticeCheck,
   axeWcagCheck,
   autoplayAudioCheck,
@@ -72,4 +86,12 @@ export const productionChecks: readonly CheckDefinition[] = [
   captionsCheck,
   autoplayAudioCheck,
   newWindowCheck,
+  // M2, entrega 1 (catálogo M2 v2): teclado, foco, menus e diálogos.
+  traversalCheck,
+  focusVisibleCheck,
+  focusNotObscuredCheck,
+  skipLinkCheck,
+  focusOrderCheck,
+  keyboardMenuCheck,
+  keyboardModalCheck,
 ];

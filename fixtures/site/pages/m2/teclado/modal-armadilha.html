@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diálogo sem saída — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Diálogo sem saída</h1>
+      <button type="button" id="abrir" aria-haspopup="dialog" aria-controls="caixa">
+        Abrir caixa
+      </button>
+      <div id="caixa" role="dialog" aria-modal="true" hidden>
+        <p>Caixa sem nome e sem forma de fechar.</p>
+        <button type="button" id="ok">Confirmar</button>
+        <button type="button" id="mais">Mais</button>
+      </div>
+    </main>
+    <script>
+      const c = document.getElementById('caixa');
+      document.getElementById('abrir').addEventListener('click', () => {
+        c.hidden = false;
+        document.getElementById('ok').focus();
+      });
+      c.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const ok = document.getElementById('ok');
+          (document.activeElement === ok ? document.getElementById('mais') : ok).focus();
+        }
+        if (e.key === 'Escape') e.preventDefault();
+      });
+    </script>
+  </body>
+</html>

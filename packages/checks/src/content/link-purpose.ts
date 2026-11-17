@@ -4,6 +4,7 @@ import { GENERIC_LINK_TEXTS, normalizeName, shortText, withAccessibility } from 
 const GENERIC = new Set(GENERIC_LINK_TEXTS);
 
 export const linkPurposeCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'content-link-purpose',
     kind: 'assertion',

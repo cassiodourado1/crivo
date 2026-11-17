@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diálogo só por ponteiro — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Diálogo só por ponteiro</h1>
+      <button type="button" id="abrir" aria-haspopup="dialog" aria-controls="aviso">
+        Abrir aviso
+      </button>
+      <dialog id="aviso" aria-label="Aviso">
+        <p>Aviso.</p>
+        <button type="button">Fechar</button>
+      </dialog>
+    </main>
+    <script>
+      document
+        .getElementById('abrir')
+        .addEventListener('pointerup', () => document.getElementById('aviso').showModal());
+    </script>
+  </body>
+</html>

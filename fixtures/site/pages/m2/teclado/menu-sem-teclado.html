@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Menu só por clique — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span role="button" id="abrir" aria-expanded="false" aria-controls="menu">Menu</span>
+      <nav id="menu" aria-label="Principal" hidden>
+        <a href="/conteudo.html">Conteúdo</a> <a href="/noticias/1.html">Notícias</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Menu só por clique</h1>
+      <p>Texto sem outros links.</p>
+    </main>
+    <script>
+      const b = document.getElementById('abrir');
+      b.addEventListener('click', () => {
+        const aberto = b.getAttribute('aria-expanded') === 'true';
+        b.setAttribute('aria-expanded', String(!aberto));
+        document.getElementById('menu').hidden = aberto;
+      });
+    </script>
+  </body>
+</html>

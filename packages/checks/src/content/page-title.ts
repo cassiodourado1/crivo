@@ -11,6 +11,7 @@ const SUGGESTION =
 const normalize = (t: string) => t.replace(/\s+/g, ' ').trim();
 
 export const pageTitleCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'content-page-title',
     kind: 'assertion',
