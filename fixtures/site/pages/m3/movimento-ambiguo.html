@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture M3 movimento ambíguo</title>
+    <style>
+      body {
+        font: 16px/1.4 sans-serif;
+        margin: 16px;
+        background: white;
+        color: black;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Movimento com pausa</h1>
+      <section class="destaques">
+        <div class="carousel"><div class="item">Destaque 1</div></div>
+        <button type="button">Pausar destaques</button>
+      </section>
+      <div aria-busy="true">
+        <span
+          class="spinner"
+          style="
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            animation: gira 1s linear infinite;
+          "
+          >◌</span
+        >
+      </div>
+      <p class="curta" style="animation: entra 2s 1">Entrada curta (2 s)</p>
+      <style>
+        @keyframes gira {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+        @keyframes entra {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+      </style>
+      <script>
+        let n = 1;
+        setInterval(() => {
+          n = (n % 4) + 1;
+          document.querySelector('.carousel .item').textContent = 'Destaque ' + n;
+        }, 1000);
+      </script>
+    </main>
+  </body>
+</html>

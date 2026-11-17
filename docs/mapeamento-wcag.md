@@ -26,7 +26,7 @@ Critérios com ao menos uma regra: 36 de 86. **Isso não é cobertura de conform
 | 1.3.4 | AA | [Orientation](https://www.w3.org/TR/WCAG22/#orientation) | `layout-orientation` (revisão humana) | pendente |
 | 1.3.5 | AA | [Identify Input Purpose](https://www.w3.org/TR/WCAG22/#identify-input-purpose) | `axe-wcag` (conclusiva), `form-autocomplete` (revisão humana) | pendente |
 | 1.3.6 | AAA | [Identify Purpose](https://www.w3.org/TR/WCAG22/#identify-purpose) | sem regra no catálogo | pendente |
-| 1.4.1 | A | [Use of Color](https://www.w3.org/TR/WCAG22/#use-of-color) | `axe-wcag` (conclusiva), `form-required` (revisão humana) | pendente |
+| 1.4.1 | A | [Use of Color](https://www.w3.org/TR/WCAG22/#use-of-color) | `axe-wcag` (conclusiva), `dynamic-color-only` (revisão humana), `form-required` (revisão humana) | pendente |
 | 1.4.2 | A | [Audio Control](https://www.w3.org/TR/WCAG22/#audio-control) | `axe-wcag` (conclusiva), `media-autoplay-audio` (revisão humana) | pendente |
 | 1.4.3 | AA | [Contrast (Minimum)](https://www.w3.org/TR/WCAG22/#contrast-minimum) | `axe-wcag` (conclusiva) | pendente |
 | 1.4.4 | AA | [Resize Text](https://www.w3.org/TR/WCAG22/#resize-text) | `axe-wcag` (conclusiva), `content-zoom` (revisão humana), `layout-text-resize` (revisão humana) | pendente |
@@ -43,8 +43,8 @@ Critérios com ao menos uma regra: 36 de 86. **Isso não é cobertura de conform
 | 2.1.2 | A | [No Keyboard Trap](https://www.w3.org/TR/WCAG22/#no-keyboard-trap) | `keyboard-modal` (conclusiva), `keyboard-traversal` (conclusiva) | pendente |
 | 2.1.3 | AAA | [Keyboard (No Exception)](https://www.w3.org/TR/WCAG22/#keyboard-no-exception) | sem regra no catálogo | pendente |
 | 2.1.4 | A | [Character Key Shortcuts](https://www.w3.org/TR/WCAG22/#character-key-shortcuts) | sem regra no catálogo | pendente |
-| 2.2.1 | A | [Timing Adjustable](https://www.w3.org/TR/WCAG22/#timing-adjustable) | `axe-wcag` (conclusiva) | pendente |
-| 2.2.2 | A | [Pause, Stop, Hide](https://www.w3.org/TR/WCAG22/#pause-stop-hide) | `axe-wcag` (conclusiva) | pendente |
+| 2.2.1 | A | [Timing Adjustable](https://www.w3.org/TR/WCAG22/#timing-adjustable) | `axe-wcag` (conclusiva), `dynamic-time-limits` (revisão humana) | pendente |
+| 2.2.2 | A | [Pause, Stop, Hide](https://www.w3.org/TR/WCAG22/#pause-stop-hide) | `axe-wcag` (conclusiva), `dynamic-moving-content` (revisão humana) | pendente |
 | 2.2.3 | AAA | [No Timing](https://www.w3.org/TR/WCAG22/#no-timing) | sem regra no catálogo | pendente |
 | 2.2.4 | AAA | [Interruptions](https://www.w3.org/TR/WCAG22/#interruptions) | sem regra no catálogo | pendente |
 | 2.2.5 | AAA | [Re-authenticating](https://www.w3.org/TR/WCAG22/#re-authenticating) | sem regra no catálogo | pendente |
@@ -95,4 +95,4 @@ Critérios com ao menos uma regra: 36 de 86. **Isso não é cobertura de conform
 | 3.3.8 | AA | [Accessible Authentication (Minimum)](https://www.w3.org/TR/WCAG22/#accessible-authentication-minimum) | `form-captcha` (revisão humana), `form-paste-password` (revisão humana) | pendente |
 | 3.3.9 | AAA | [Accessible Authentication (Enhanced)](https://www.w3.org/TR/WCAG22/#accessible-authentication-enhanced) | sem regra no catálogo | pendente |
 | 4.1.2 | A | [Name, Role, Value](https://www.w3.org/TR/WCAG22/#name-role-value) | `axe-wcag` (conclusiva), `content-link-accessible-name` (conclusiva), `content-link-purpose` (revisão humana), `form-accessible-name` (conclusiva), `keyboard-modal` (conclusiva) | pendente |
-| 4.1.3 | AA | [Status Messages](https://www.w3.org/TR/WCAG22/#status-messages) | `form-errors` (revisão humana) | pendente |
+| 4.1.3 | AA | [Status Messages](https://www.w3.org/TR/WCAG22/#status-messages) | `dynamic-status-messages` (revisão humana), `form-errors` (revisão humana) | pendente |

@@ -1,8 +1,7 @@
 # Catálogo do M3 — versão 1 (gate)
 
-> **Status: proposta, aguardando aprovação explícita do supervisor** (17/11/2026). Nenhuma das
-> seis regras abaixo foi codificada. A parte de **Análise** do M3 (não cria regra nova) já foi
-> implementada; ver seção 3.
+> **Status: aprovado pelo supervisor e implementado** (17/11/2026). Decisões na seção 5.
+> A proposta original abaixo está preservada.
 > Base: seção M3 de `prompts-do-agente.md` e AGENTS.md. Níveis WCAG conferidos na tabela gerada
 > do texto oficial da WCAG 2.2 (`packages/core/src/contracts/wcag22-table.ts`).
 > Pendências do M2 e dívida do M1 continuam abertas (`docs/entrega-m2-e3.md`,
@@ -60,3 +59,28 @@ regras humanas, por definição (G1).
    `meta refresh` com atraso entre 0 e 20 h (F40/F41), sem `passed`.
 2. Confirmar G3: digitação sem envio em campos de busca como única interação do M3.
 3. Confirmar que o M3 fica sem nota numérica.
+
+## 5. Decisões do supervisor (aprovação)
+
+1. As quatro regras dinâmicas são de revisão humana, sem `passed` nem `failed`.
+   `dynamic-time-limits` fica nessa classificação: a alternativa de reprovar por
+   `meta refresh` **não** foi implementada.
+2. Overlay e Libras são informativas. Registram só sinais observados: presença não comprova
+   acessibilidade, e ausência de sinal não comprova ausência do recurso.
+3. Interação autorizada: digitar "a" em até três campos de busca, em contexto descartável e com
+   as proteções existentes, sem Enter nem envio. Efeitos bloqueados pelas proteções resultam em
+   `not-verified`, com a limitação registrada.
+4. M3 sem nota numérica; prioridade continua heurística documentada.
+5. Mapeamento NBR pendente até conferir uma fonte oficial.
+6. A agregação entre páginas não pode misturar elementos diferentes só porque compartilham
+   seletor. Implementado com o trecho de HTML na identidade do problema.
+
+Diferenças em relação à proposta, decididas na implementação:
+
+- **Leitura no meio da janela de 6 s:** detecta carrosséis cíclicos que voltam ao estado
+  inicial no fim da janela.
+- **Indicadores de carregamento** (animação pequena ou em `aria-busy`/`progressbar`/`status`):
+  registrados com causa própria, em vez de serem descartados.
+- **Libras:** além do VLibras, assinatura do Hand Talk (domínio de script). A lista é versionada
+  em `packages/checks/src/brasil/signatures.ts`.
+- **G7 (SPA):** sem mudança no motor; registrado como limitação.

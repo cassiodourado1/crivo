@@ -111,7 +111,7 @@ function printSummary(run: AuditRun, file: string, io: CliIo): void {
     `Avaliativas — aprovadas: ${a.passed} · reprovadas: ${a.failed} · revisão: ${a['needs-review']} · não verificadas: ${a['not-verified']} · não aplicáveis: ${a['not-applicable']}`,
   );
   io.out(
-    `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades (${pct(c.ratio)}) — catálogo: ${cat.totalChecks} regras (${cat.wcagConclusiveCapable} WCAG conclusivas, ${cat.wcagHumanReviewRequired} WCAG de revisão humana, ${cat.bestPractice} boa prática, ${cat.informational} informativa).`,
+    `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades (${pct(c.ratio)}) — catálogo: ${cat.totalChecks} regras (${cat.wcagConclusiveCapable} WCAG conclusivas, ${cat.wcagHumanReviewRequired} WCAG de revisão humana, ${cat.bestPractice} boa prática, ${cat.informational} informativa(s)).`,
   );
   io.out(
     `  Não verificadas: ${c.notVerifiedUnits} · parciais: ${c.partialUnits} · reprovações em unidades parciais: ${c.failedInPartialUnits} · revisão em regras conclusivas: ${c.needsReviewUnits}`,

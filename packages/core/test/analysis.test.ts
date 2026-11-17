@@ -18,8 +18,13 @@ import {
   result,
 } from './helpers.js';
 
-const failed = (viewport: string, page: string, selector = '#a', cause = 'causa-x') =>
-  result('assertion', 'failed', assertionMeta.id, viewport, page, { selector, cause });
+const failed = (
+  viewport: string,
+  page: string,
+  selector = '#a',
+  cause = 'causa-x',
+  html?: string,
+) => result('assertion', 'failed', assertionMeta.id, viewport, page, { selector, cause, html });
 
 describe('análise M3: problemas agregados', () => {
   it('reúne a mesma regra, causa e seletor entre páginas e viewports', () => {
@@ -45,7 +50,34 @@ describe('análise M3: problemas agregados', () => {
     expect(main.units).toHaveLength(3);
   });
 
-  it('IDs estáveis: dependem só de regra, causa e seletor', () => {
+  it('mesmo seletor com marcação diferente não é reunido; origem preservada', () => {
+    const sel = 'main > p:nth-of-type(2) > a';
+    const results = [
+      failed('mobile', 'p1', sel, 'causa-x', '<a href="/contato">'),
+      failed('desktop', 'p1', sel, 'causa-x', '<a href="/contato">'),
+      failed('mobile', 'p2', sel, 'causa-x', '<a href="/precos">'),
+    ];
+    const a = computeAnalysis(results, [assertionMeta]);
+    expect(a.issues).toHaveLength(2);
+    const contato = a.issues.find((i) => i.html === '<a href="/contato">')!;
+    const precos = a.issues.find((i) => i.html === '<a href="/precos">')!;
+    expect(contato).toMatchObject({ pages: ['p1'], occurrenceCount: 2 });
+    expect(precos).toMatchObject({ pages: ['p2'], occurrenceCount: 1 });
+    expect(contato.issueId).not.toBe(precos.issueId);
+    expect(precos.occurrences).toEqual([results[2]!.occurrences[0]!.occurrenceId]);
+    // Mesmo seletor e mesma marcação em páginas distintas: mesmo componente (ex.: cabeçalho).
+    const shared = computeAnalysis(
+      [
+        failed('mobile', 'p1', sel, 'causa-x', '<a href="/">'),
+        failed('mobile', 'p2', sel, 'causa-x', '<a href="/">'),
+      ],
+      [assertionMeta],
+    );
+    expect(shared.issues).toHaveLength(1);
+    expect(shared.issues[0]!.pages).toEqual(['p1', 'p2']);
+  });
+
+  it('IDs estáveis: dependem só de regra, causa, seletor e marcação', () => {
     const a1 = computeAnalysis([failed('mobile', 'p1')], [assertionMeta]);
     const a2 = computeAnalysis([failed('desktop', 'p3')], [assertionMeta]);
     expect(a1.issues[0]!.issueId).toBe(a2.issues[0]!.issueId);

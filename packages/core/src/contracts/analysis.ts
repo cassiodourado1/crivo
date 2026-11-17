@@ -21,12 +21,13 @@ export const ANALYSIS_VERSION = '1.0.0';
 
 export const ANALYSIS_METHOD = [
   `Análise ${ANALYSIS_VERSION}.`,
-  'Problema = ocorrências de regras avaliativas com a mesma regra, a mesma causa e o mesmo seletor (ou sem seletor), somadas entre páginas, estados e viewports.',
+  'Problema = ocorrências de regras avaliativas com a mesma regra, a mesma causa, o mesmo seletor (ou sem seletor) e o mesmo trecho de HTML registrado na evidência, somadas entre páginas, estados e viewports.',
+  'Seletor igual não basta: elementos diferentes que compartilham seletor (ex.: "main > p:nth-of-type(2)" em páginas distintas) só são reunidos se o trecho de HTML da evidência também for idêntico; caso contrário viram problemas separados. Cada ocorrência de origem continua listada no problema.',
   'Só entram ocorrências de unidades failed ou needs-review; regras informativas nunca viram problema.',
   'Status de origem: failed se alguma ocorrência veio de unidade failed (exceto causas axe ":incomplete", que contam como needs-review); senão needs-review. Uma ocorrência dentro de unidade reprovada pode ser só um indício: consulte a regra.',
   'Prioridade (heurística, não é nota nem severidade WCAG): alta = origem failed com severidade critical/serious em regra WCAG; média = demais origens failed, ou needs-review com severidade critical; baixa = demais needs-review. Boa prática nunca passa de média.',
-  'IDs estáveis: hash da regra, causa e seletor; o mesmo componente recebe o mesmo ID em outra execução se o seletor não mudar.',
-  'Seletores dependem da estrutura da página: o mesmo componente pode ter seletores diferentes em páginas distintas e não ser reunido.',
+  'IDs estáveis: hash da regra, causa, seletor e trecho de HTML; o mesmo componente recebe o mesmo ID em outra execução se seletor e marcação não mudarem.',
+  'Seletores e marcação dependem da página: o mesmo componente pode ter seletor ou atributos diferentes em páginas distintas (ou HTML truncado diferente) e não ser reunido; dois elementos idênticos em seletor e marcação são tratados como o mesmo componente.',
 ].join(' ');
 
 const count = z.number().int().nonnegative();
@@ -42,6 +43,8 @@ export const IssueSchema = z.strictObject({
   wcag: z.array(WcagRefSchema),
   cause: z.string().min(1),
   selector: z.string().min(1).nullable(),
+  /** Trecho de HTML (texto) da evidência que identifica o elemento junto com o seletor. */
+  html: z.string().nullable(),
   /** Mensagem da primeira ocorrência (texto da regra; dados do site só como texto). */
   message: z.string().min(1),
   sourceStatus: z.enum(['failed', 'needs-review']),
@@ -87,9 +90,14 @@ export const AnalysisSchema = z.strictObject({
 });
 export type Analysis = z.infer<typeof AnalysisSchema>;
 
-export function issueIdFor(checkId: string, cause: string, selector: string | null): string {
+export function issueIdFor(
+  checkId: string,
+  cause: string,
+  selector: string | null,
+  html: string | null = null,
+): string {
   const h = createHash('sha256')
-    .update(JSON.stringify([checkId, cause, selector]))
+    .update(JSON.stringify([checkId, cause, selector, html]))
     .digest('hex');
   return `i-${h.slice(0, 12)}`;
 }
@@ -127,7 +135,8 @@ export function computeAnalysis(
     if (!meta || meta.kind !== 'assertion') continue;
     for (const o of r.occurrences) {
       const selector = o.evidence.selector ?? null;
-      const issueId = issueIdFor(r.checkId, o.cause, selector);
+      const html = o.evidence.htmlSnippet ?? null;
+      const issueId = issueIdFor(r.checkId, o.cause, selector, html);
       const occStatus =
         r.status === 'failed' && !o.cause.endsWith(':incomplete') ? 'failed' : 'needs-review';
       let a = acc.get(issueId);
@@ -141,6 +150,7 @@ export function computeAnalysis(
           wcag: meta.wcag,
           cause: o.cause,
           selector,
+          html,
           message: o.message,
           sourceStatus: occStatus,
           occurrenceCount: 0,
