@@ -38,7 +38,7 @@ describe('validador auditar', () => {
     const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
     expect(run.schemaVersion).toBe('0.2.0');
     expect(run.sampledPages).toHaveLength(2);
-    expect(run.checks).toHaveLength(13);
+    expect(run.checks).toHaveLength(26);
     const status = (checkId: string, pageId: string) =>
       run.results.filter((r) => r.checkId === checkId && r.pageId === pageId).map((r) => r.status);
     expect(status('content-page-language', 'p1')).toEqual(['passed', 'passed']);
@@ -50,7 +50,7 @@ describe('validador auditar', () => {
       `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades`,
     );
     expect(out).toContain(
-      'catálogo: 13 regras (5 WCAG conclusivas, 6 WCAG de revisão humana, 1 boa prática, 1 informativa)',
+      'catálogo: 26 regras (12 WCAG conclusivas, 12 WCAG de revisão humana, 1 boa prática, 1 informativa)',
     );
     expect(out).toMatch(
       /Não verificadas: \d+ · parciais: \d+ · reprovações em unidades parciais: \d+/,

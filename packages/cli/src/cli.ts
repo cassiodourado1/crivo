@@ -237,7 +237,13 @@ export async function runCli(
     parsed.values.saida ?? `auditoria-${timestamp((overrides.now ?? (() => new Date()))())}`;
 
   try {
-    const run = await runAudit({ urls: rest, checks: productionChecks, pages, ...overrides.audit });
+    const run = await runAudit({
+      urls: rest,
+      checks: productionChecks,
+      pages,
+      artifactsDir: outputDir,
+      ...overrides.audit,
+    });
     const file = await writeAuditOutput(run, outputDir);
     printSummary(run, file, io);
     return EXIT.ok;

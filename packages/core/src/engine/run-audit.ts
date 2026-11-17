@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   chromium,
   request as playwrightRequest,
@@ -99,7 +101,20 @@ export interface AuditOptions {
   limits?: Partial<AuditLimits>;
   /** Permite substituir o lançamento do navegador (usado em testes). */
   launchBrowser?: () => Promise<Browser>;
+  /** Pasta onde as capturas de evidência são gravadas (`capturas/`). Sem ela, não há capturas. */
+  artifactsDir?: string;
+  /** Recebe o custo medido de cada etapa (navegação, regra, captura, contexto). */
+  onTiming?: (event: TimingEvent) => void;
 }
+
+export interface TimingEvent {
+  kind: 'context' | 'navigation' | 'probe' | 'check' | 'capture' | 'rule-step';
+  label: string;
+  ms: number;
+}
+
+/** Máximo de capturas de evidência por unidade. */
+export const MAX_CAPTURES_PER_UNIT = 20;
 
 /** Política de autoplay do navegador de teste (lançado sem flags de autoplay). */
 export const AUTOPLAY_POLICY =
@@ -183,6 +198,24 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   const metaById = new Map(metas.map((m) => [m.id, m]));
 
   const limitations = [...BASE_LIMITATIONS];
+  const timing = (kind: TimingEvent['kind'], label: string, start: number) =>
+    options.onTiming?.({ kind, label, ms: Date.now() - start });
+  const captureCount = new Map<string, number>();
+  const captureFor =
+    (page: Page, unitId: string): CheckContext['capture'] =>
+    async (opts = {}) => {
+      if (!options.artifactsDir) return null;
+      const n = (captureCount.get(unitId) ?? 0) + 1;
+      if (n > MAX_CAPTURES_PER_UNIT) return null;
+      captureCount.set(unitId, n);
+      const t0 = Date.now();
+      const name = `${unitId.replace(/[^a-z0-9-]+/gi, '_')}-${n}.png`;
+      const dir = join(options.artifactsDir, 'capturas');
+      await mkdir(dir, { recursive: true });
+      await page.screenshot({ path: join(dir, name), ...(opts.clip ? { clip: opts.clip } : {}) });
+      timing('capture', 'captura de evidência', t0);
+      return { path: `capturas/${name}`, highlight: opts.highlight ?? null };
+    };
   let browser: Browser | undefined;
   let browserVersion = 'indisponível';
   let userAgent: string | null = null;
@@ -275,7 +308,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
         try {
           context = await newGuardedContext(browser, viewport, userAgent, resolved.origin);
           // Carregamento de sondagem: registra a página e procura gatilhos de estado.
+          const tProbe = Date.now();
           const probe = await loadPage(context, target.url, resolved.origin, limits, viewport);
+          timing('navigation', 'sondagem', tProbe);
           sampled.loads.push(probe.load);
           if (!probe.page) {
             const reason = `Página não carregada: ${probe.load.error ?? 'motivo desconhecido'}`;
@@ -286,14 +321,15 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           const wantsInteractive = options.checks.some((c) =>
             checkStates(c).some((st) => st !== 'loaded'),
           );
-          if (wantsInteractive) {
-            try {
-              triggers = await detectTriggers(probe.page);
-            } catch (error) {
-              limitations.push(
-                `Detecção de estados falhou em ${target.pageId}/${viewport.viewportId}: ${errorMessage(error)}`,
-              );
-            }
+          // Detecção só lê o DOM; os gatilhos também servem às regras de teclado no loaded.
+          try {
+            const t0 = Date.now();
+            triggers = await detectTriggers(probe.page);
+            timing('probe', 'detecção de gatilhos', t0);
+          } catch (error) {
+            limitations.push(
+              `Detecção de estados falhou em ${target.pageId}/${viewport.viewportId}: ${errorMessage(error)}`,
+            );
           }
           await probe.page.close().catch(() => undefined);
 
@@ -322,14 +358,22 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             let reached = false;
             const stateChecks = options.checks.filter((c) => checkStates(c).includes(stateId));
             // Grupos de observação: regras do mesmo motor externo (axe-wcag e
-            // axe-best-practice) leem a mesma observação; as demais, uma cada.
+            // axe-best-practice) leem a mesma observação; regras declaradas somente de
+            // leitura (sem interação nem alteração da página) compartilham uma página
+            // carregada; as demais, uma página (ou contexto) cada.
             const groups = new Map<string, CheckDefinition[]>();
             for (const c of stateChecks) {
-              const key = c.engine ? `engine:${c.engine.name}` : `check:${c.meta.id}`;
+              const sharesReadOnly =
+                c.readOnly === true && !c.interaction && c.isolation !== 'context';
+              const key = c.engine
+                ? `engine:${c.engine.name}`
+                : sharesReadOnly
+                  ? 'read-only'
+                  : `check:${c.meta.id}`;
               groups.set(key, [...(groups.get(key) ?? []), c]);
             }
             const interactive = stateId !== 'loaded';
-            for (const group of interactive ? [...groups.values()] : stateChecks.map((c) => [c])) {
+            for (const group of groups.values()) {
               const units = group.map((c) =>
                 ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
               );
@@ -340,11 +384,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               }
               // Estados interativos: contexto descartável próprio por unidade de observação,
               // para que cookies, localStorage e efeitos do clique não cheguem às seguintes.
-              const dedicated = interactive || group.some((c) => c.isolation === 'context');
+              const interacts = group.some((c) => c.interaction === true);
+              const dedicated =
+                interactive || interacts || group.some((c) => c.isolation === 'context');
+              const tContext = Date.now();
               const runContext = dedicated
                 ? await newGuardedContext(browser, viewport, userAgent, resolved.origin)
                 : context;
+              if (dedicated) timing('context', 'contexto descartável', tContext);
               try {
+                const tNav = Date.now();
                 const prepared = await preparePage(
                   runContext,
                   target.url,
@@ -353,6 +402,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   viewport,
                   stateId,
                   trigger,
+                  interacts,
+                );
+                timing(
+                  'navigation',
+                  `${stateId}${stateId === 'loaded' ? '' : ' (com transição)'}`,
+                  tNav,
                 );
                 if (!prepared.page) {
                   units.forEach((u) => notExecuted(u, prepared.reason));
@@ -360,33 +415,73 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   continue;
                 }
                 reached = true;
+                let page: Page | null = prepared.page;
+                let finalUrl = prepared.finalUrl;
                 try {
                   for (const [i, check] of group.entries()) {
                     const unit = units[i] as PlanUnit;
+                    if (!page) {
+                      // A regra anterior do grupo estourou o tempo: página nova para a seguinte.
+                      const again = await preparePage(
+                        runContext,
+                        target.url,
+                        resolved.origin,
+                        limits,
+                        viewport,
+                        stateId,
+                        trigger,
+                        interacts,
+                      );
+                      if (!again.page) {
+                        notExecuted(unit, again.reason);
+                        continue;
+                      }
+                      page = again.page;
+                      finalUrl = again.finalUrl;
+                    }
                     const ctx: CheckContext = {
-                      page: prepared.page,
+                      page,
                       unitId: unit.unitId,
                       pageId: unit.pageId,
                       stateId,
                       viewport,
                       requestedUrl: target.url,
-                      finalUrl: prepared.finalUrl,
+                      finalUrl,
                       memo: <T>(key: string, compute: () => Promise<T>) => {
                         if (!memo.has(key)) memo.set(key, compute());
                         return memo.get(key) as Promise<T>;
                       },
+                      triggers,
+                      capture: captureFor(page, unit.unitId),
+                      timing: (label: string, ms: number) =>
+                        options.onTiming?.({
+                          kind: 'rule-step',
+                          label: `${check.meta.id}: ${label}`,
+                          ms,
+                        }),
                     };
+                    const tCheck = Date.now();
                     const result = await executeCheck(
                       check,
                       metaById.get(check.meta.id) as CheckMeta,
                       ctx,
                       limits.checkTimeoutMs,
                     );
+                    timing('check', check.meta.id, tCheck);
                     plan.set(unit.unitId, { ...stripReason(unit), executed: true });
                     results.set(unit.unitId, result);
+                    if (
+                      result.status === 'not-verified' &&
+                      result.reason.startsWith('Tempo esgotado')
+                    ) {
+                      // Fecha a página para interromper a regra pendente; as seguintes do grupo
+                      // recebem uma página nova (isolamento preservado).
+                      await page.close().catch(() => undefined);
+                      page = null;
+                    }
                   }
                 } finally {
-                  await prepared.page.close().catch(() => undefined);
+                  await page?.close().catch(() => undefined);
                 }
               } finally {
                 if (dedicated) await runContext.close().catch(() => undefined);
@@ -732,6 +827,7 @@ async function preparePage(
   viewport: ViewportSpec,
   stateId: StateId,
   trigger: StateTrigger | undefined,
+  armForInteraction = false,
 ): Promise<
   { page: Page; finalUrl: string } | { page?: undefined; reason: string; stateFailure: boolean }
 > {
@@ -744,7 +840,11 @@ async function preparePage(
   }
   const page = loaded.page;
   const finalUrl = loaded.load.finalUrl as string;
-  if (stateId === 'loaded') return { page, finalUrl };
+  if (stateId === 'loaded') {
+    // Regras interativas no loaded: a trava é armada depois do carregamento.
+    if (armForInteraction) armNavigationLock(context);
+    return { page, finalUrl };
+  }
   if (!trigger || !(INTERACTIVE_STATES as readonly string[]).includes(stateId)) {
     await page.close().catch(() => undefined);
     return { reason: `Estado ${stateId} não suportado nesta versão.`, stateFailure: true };
@@ -787,6 +887,7 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   if (input.threshold) evidence.threshold = input.threshold;
   if (input.suggestion) evidence.suggestion = input.suggestion;
   if (input.ruleRef) evidence.ruleRef = input.ruleRef;
+  if (input.screenshot) evidence.screenshot = input.screenshot;
   return evidence;
 }
 

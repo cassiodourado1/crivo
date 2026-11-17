@@ -4,7 +4,7 @@
 
 Contrato do findings.json: versão `0.2.0` (esquema em [findings.schema.json](findings.schema.json)).
 
-Total de regras no catálogo de produção: **13**.
+Total de regras no catálogo de produção: **26**.
 
 Resultados de regras informativas são descritivos: `observed` não é aprovação e
 `not-observed` não é violação. Eles não entram em cobertura nem em nota.
@@ -25,6 +25,19 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | wcag | 3.1.1 (A) | 1.2.0 |
 | `content-page-title` | Título da página presente | assertion | conclusive-capable | wcag | 2.4.2 (A) | 1.0.0 |
 | `content-zoom` | Ampliação e redimensionamento de texto (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.0.0 |
+| `form-accessible-name` | Campo de formulário com nome acessível | assertion | conclusive-capable | wcag | 3.3.2 (A), 4.1.2 (A) | 1.0.0 |
+| `form-autocomplete` | Finalidade de campos de dados pessoais (revisão) | assertion | human-review-required | wcag | 1.3.5 (AA) | 1.0.0 |
+| `form-captcha` | Desafios e CAPTCHA (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
+| `form-errors` | Identificação e anúncio de erros de formulário (revisão) | assertion | human-review-required | wcag | 3.3.1 (A), 3.3.3 (AA), 4.1.3 (AA) | 1.0.0 |
+| `form-paste-password` | Autenticação e campos de senha (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
+| `form-required` | Obrigatoriedade de campos (revisão) | assertion | human-review-required | wcag | 3.3.2 (A), 1.4.1 (A) | 1.0.0 |
+| `keyboard-focus-not-obscured` | Foco não encoberto por conteúdo fixo | assertion | conclusive-capable | wcag | 2.4.11 (AA) | 1.0.0 |
+| `keyboard-focus-order` | Ordem de foco (revisão) | assertion | human-review-required | wcag | 2.4.3 (A) | 1.0.0 |
+| `keyboard-focus-visible` | Indicador de foco visível | assertion | conclusive-capable | wcag | 2.4.7 (AA) | 1.0.0 |
+| `keyboard-menu` | Menu operável por teclado | assertion | conclusive-capable | wcag | 2.1.1 (A) | 1.0.0 |
+| `keyboard-modal` | Diálogo operável por teclado | assertion | conclusive-capable | wcag | 2.1.2 (A), 2.4.3 (A), 4.1.2 (A) | 1.0.0 |
+| `keyboard-skip-link` | Link para pular blocos funciona por teclado | assertion | conclusive-capable | wcag | 2.4.1 (A) | 1.0.0 |
+| `keyboard-traversal` | Navegação por Tab e indícios de armadilha | assertion | conclusive-capable | wcag | 2.1.1 (A), 2.1.2 (A) | 1.0.0 |
 | `media-autoplay-audio` | Áudio que inicia automaticamente (revisão) | assertion | human-review-required | wcag | 1.4.2 (A) | 1.0.0 |
 | `media-captions` | Legendas em mídia pré-gravada (revisão) | assertion | human-review-required | wcag | 1.2.2 (A) | 1.0.0 |
 
@@ -495,6 +508,528 @@ Páginas com texto visível, no estado loaded.
 ### Referências
 
 - [WCAG 2.2 — Compreendendo o critério 1.4.4 Redimensionar texto](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)
+
+## `form-accessible-name` — Campo de formulário com nome acessível
+
+Verifica, pelo nome calculado pelo navegador, se cada campo exposto tem nome acessível e se esse nome vem de rótulo, aria-label ou aria-labelledby, e não só de placeholder ou title.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Crítica
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.2 (A), 4.1.2 (A)
+- **Família:** form
+- **Confiança:** Alta
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Árvore de acessibilidade do Chromium no estado loaded: campos com papel textbox, searchbox, combobox, listbox, checkbox, radio, spinbutton, slider ou switch; origem do nome lida no DOM (aria-labelledby, aria-label, label associado, placeholder, title).
+
+- **failed:** campo exposto com nome calculado vazio (4.1.2).
+- **needs-review:** nome vindo só de placeholder ou title (3.3.2: pode não ser rótulo nem instrução suficientes).
+- **passed:** todos os campos com nome de rótulo, aria-label ou aria-labelledby; a adequação do texto é revisão manual.
+- **not-applicable:** nenhum campo exposto (campos ocultos ou type="hidden" não são expostos).
+
+### Aplicabilidade
+
+Páginas com campos de formulário expostos, no estado loaded.
+
+### Exceções consideradas
+
+- Somente o documento principal; campos em iframes não são avaliados.
+
+### Exige revisão manual
+
+- Se o rótulo descreve o campo e se há instruções quando necessárias.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.2 Rótulos ou instruções](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)
+- [WCAG 2.2 — Compreendendo o critério 4.1.2 Nome, função, valor](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)
+
+## `form-autocomplete` — Finalidade de campos de dados pessoais (revisão)
+
+Lista campos que parecem pedir dados pessoais do usuário sem autocomplete adequado, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Moderada
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.3.5 (AA)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Campos de texto expostos (estado loaded) cujas pistas (name, id, rótulo, placeholder, type) indicam finalidade da lista do 1.3.5: nome, e-mail, telefone, endereço, CEP, cidade, data de nascimento, organização; type="email"/"tel" também contam.
+
+- **needs-review:** sempre que houver campos; candidatos sem autocomplete ou com autocomplete="off" viram ocorrências. Sem candidatos continua needs-review (ausência de indícios não é aprovação).
+- **not-applicable:** nenhum campo exposto. Tokens inválidos ficam com o axe (autocomplete-valid). Nunca passed nem failed.
+
+### Aplicabilidade
+
+Páginas com campos de formulário expostos, no estado loaded.
+
+### Exceções consideradas
+
+- Campos que não pedem dado do próprio usuário (ex.: e-mail de um destinatário) não são abrangidos.
+
+### Exige revisão manual
+
+- Se o campo pede dado do próprio usuário e se o token de autocomplete é o adequado.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 1.3.5 Identificar a finalidade da entrada](https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose.html)
+
+## `form-captcha` — Desafios e CAPTCHA (revisão)
+
+Procura sinais genéricos de CAPTCHA para revisão humana do 3.3.8. Não tenta resolver desafios.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.8 (AA)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado loaded: "captcha" em title, name, id, classe, src, aria-label ou alt de iframes, imagens, campos e contêineres, e textos como "não sou um robô". Sem listas de fornecedores.
+
+- **needs-review:** sinal encontrado (as alternativas exigem julgamento).
+- **not-applicable:** a página não tem formulário, campo nem iframe (nenhum mecanismo onde um desafio pudesse estar no estado carregado).
+- **not-verified:** há formulário, campo ou iframe, mas nenhum sinal: a detecção por sinais não demonstra ausência de desafio (pode surgir após envio ou estar num iframe sem esses termos).
+
+### Aplicabilidade
+
+Páginas com formulários, campos ou iframes, no estado loaded.
+
+### Exceções consideradas
+
+- Reconhecimento de objetos e de conteúdo pessoal são exceções do 3.3.8.
+
+### Exige revisão manual
+
+- Se há alternativa ao desafio que não dependa de teste cognitivo.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.8 Autenticação acessível (mínimo)](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)
+
+## `form-errors` — Identificação e anúncio de erros de formulário (revisão)
+
+Inventaria, após a validação nativa sem envio, como os erros são identificados, descritos e anunciados, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.1 (A), 3.3.3 (AA), 4.1.3 (AA)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado form-empty-validated (somente form.reportValidity(), sem envio, contexto descartável): campos inválidos, aria-invalid, texto associado (aria-describedby/aria-errormessage), regiões vivas (role="alert"/"status", aria-live) com conteúdo e a mensagem nativa do navegador.
+
+- **needs-review:** sempre que o estado for alcançado, com o inventário. Uso só da mensagem nativa e ausência de região viva são registrados como informação, não como falha.
+- Estado não alcançado: not-verified com o motivo do M1. Validação feita por JavaScript no envio não é observada (nunca há envio). Nunca passed nem failed.
+
+### Aplicabilidade
+
+Páginas em que o estado form-empty-validated foi alcançado.
+
+### Exceções consideradas
+
+- A mensagem nativa do navegador pode identificar o erro; região viva não é exigida em todos os casos.
+
+### Exige revisão manual
+
+- Se o erro é identificado em texto, descrito com sugestão de correção e anunciado por tecnologias assistivas.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.1 Identificação do erro](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)
+- [WCAG 2.2 — Compreendendo o critério 4.1.3 Mensagens de status](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+
+## `form-paste-password` — Autenticação e campos de senha (revisão)
+
+Inventaria campos de senha para revisão humana do 3.3.8. Não testa colagem: sem método validado, nenhum indício de bloqueio é gerado.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.8 (AA)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+No estado loaded, lista input[type="password"] do documento principal com autocomplete e formulário. Nenhum valor é digitado e nada é enviado. Um evento paste sintético sem mudança de valor não demonstra bloqueio de colagem, por isso não é usado.
+
+- **needs-review:** há campo de senha (inventário; ausência de indícios continua needs-review).
+- **not-applicable:** nenhum campo de senha no documento principal e nenhum iframe ou shadow root aberto que pudesse contê-lo.
+- **not-verified:** nenhum campo de senha encontrado, mas há iframes ou shadow roots que o método não inspeciona.
+
+### Aplicabilidade
+
+Páginas com campos de senha, no estado loaded.
+
+### Exceções consideradas
+
+- Alternativa sem teste cognitivo, mecanismo de ajuda, reconhecimento de objetos ou de conteúdo pessoal.
+
+### Exige revisão manual
+
+- Se a colagem e gerenciadores de senha funcionam e se há alternativa sem teste cognitivo.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.8 Autenticação acessível (mínimo)](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)
+
+## `form-required` — Obrigatoriedade de campos (revisão)
+
+Compara indicadores visuais de obrigatoriedade com os atributos required/aria-required, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Moderada
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 3.3.2 (A), 1.4.1 (A)
+- **Família:** form
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Campos expostos (estado loaded): texto do rótulo, conteúdo de ::before/::after do rótulo e atributos required/aria-required.
+
+- **needs-review:** sempre que houver campos; ocorrências quando o indicador está só em pseudo-elemento (fora do nome acessível) sem atributo, quando o rótulo indica obrigatoriedade sem atributo, ou quando o atributo existe sem indicação no rótulo.
+- **not-applicable:** nenhum campo. Indicação apenas por cor não é detectada. Nunca passed nem failed.
+
+### Aplicabilidade
+
+Páginas com campos de formulário expostos, no estado loaded.
+
+### Exceções consideradas
+
+- Instrução geral ("todos os campos são obrigatórios") pode substituir a marcação campo a campo.
+
+### Exige revisão manual
+
+- Se a obrigatoriedade é transmitida em texto e programaticamente.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 3.3.2 Rótulos ou instruções](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)
+
+## `keyboard-focus-not-obscured` — Foco não encoberto por conteúdo fixo
+
+Verifica se o elemento que recebe foco por Tab fica inteiramente escondido por conteúdo fixo ou sticky do autor (cabeçalhos, rodapés, banners).
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.4.11 (AA)
+- **Família:** keyboard
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Para as primeiras 40 paradas de Tab, após o foco, compara o retângulo do elemento com elementos position: fixed/sticky que estão por cima, confirmando com uma grade de 5×5 pontos. Executada em contexto descartável próprio, com a trava de navegação armada após o carregamento (navegações, janelas novas e requisições diferentes de GET/HEAD bloqueadas). Somente o documento principal; iframes não são inspecionados.
+
+- **failed:** o retângulo do elemento focado está contido no de um elemento fixo/sticky opaco (fundo sem transparência e opacidade 1) que está por cima em todos os pontos da grade.
+- **needs-review:** todos os pontos encobertos, mas sem contenção num elemento opaco (translúcido ou vários elementos); elemento focado fora da tela; mais paradas que o orçamento.
+- **passed:** nenhuma parada medida totalmente encoberta (encobrimento parcial não reprova o 2.4.11 e é registrado).
+- **not-applicable:** nenhuma parada de foco.
+
+### Aplicabilidade
+
+Páginas com elementos focáveis por Tab, no estado loaded.
+
+### Exceções consideradas
+
+- Conteúdo aberto pelo usuário que ele pode fechar sem mover o foco.
+- Pontos amostrados encobertos não demonstram, sozinhos, encobrimento total: exige contenção geométrica.
+
+### Exige revisão manual
+
+- Encobrimento por conteúdo translúcido ou por composição de vários elementos.
+- 2.4.12 (AAA) não é avaliado.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.4.11 Foco não obscurecido (mínimo)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
+
+## `keyboard-focus-order` — Ordem de foco (revisão)
+
+Registra a sequência de foco por Tab e aponta indícios de ordem que não preserva o significado, para revisão humana.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Moderada
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.4.3 (A)
+- **Família:** keyboard
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Tab até 150 vezes, com a posição de cada parada. Executada em contexto descartável próprio, com a trava de navegação armada após o carregamento (navegações, janelas novas e requisições diferentes de GET/HEAD bloqueadas). Somente o documento principal; iframes não são inspecionados.
+
+- **needs-review:** sempre que houver paradas, com indícios: tabindex positivo; parada seguinte inteiramente acima e à esquerda da anterior (salto visual para trás); foco em elemento sem área visível ou fora da tela. Ausência de indícios continua needs-review.
+- **not-applicable:** nenhuma parada de foco. Nunca passed nem failed.
+
+### Aplicabilidade
+
+Páginas com elementos focáveis por Tab, no estado loaded.
+
+### Exceções consideradas
+
+- Ordens diferentes da visual podem preservar o significado (ex.: layouts em colunas).
+
+### Exige revisão manual
+
+- Se a ordem de foco preserva o significado e a operabilidade.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.4.3 Ordem do foco](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+
+## `keyboard-focus-visible` — Indicador de foco visível
+
+Compara a página com e sem foco em cada parada de Tab para verificar se algo visível muda quando o elemento recebe foco. Só reprova quando nada visível muda em todo o viewport estável.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.4.7 (AA)
+- **Família:** keyboard
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Para as primeiras 40 paradas de Tab: captura a área do elemento (margem de 8 px) com foco, tira o foco com blur() sem rolar e captura de novo, duas vezes (estabilidade). Se a área mudou e está estável, a parada é aprovada. Caso contrário, repete com capturas do viewport inteiro. Executada em contexto descartável próprio, com a trava de navegação armada após o carregamento (navegações, janelas novas e requisições diferentes de GET/HEAD bloqueadas). Somente o documento principal; iframes não são inspecionados.
+
+- **failed:** numa parada, o viewport está estável e nenhum pixel do viewport muda entre com foco e sem foco.
+- **needs-review:** viewport instável (animação); mudança só fora da área do elemento (diferença de pixel não comprova indicador); mais paradas que o orçamento; elemento em iframe.
+- **passed:** todas as paradas da página medidas, cada uma com mudança estável na área do elemento. Não avalia contraste do indicador (2.4.13, AAA).
+- **not-applicable:** nenhuma parada de foco.
+
+### Aplicabilidade
+
+Páginas com elementos focáveis por Tab, no estado loaded.
+
+### Exceções consideradas
+
+- Diferença de pixel não comprova indicador; ausência de diferença num recorte não comprova ausência fora dele.
+- Em campos de texto, o cursor de inserção pode ser a única mudança medida.
+
+### Exige revisão manual
+
+- Se a mudança medida é de fato percebida como indicador de foco.
+- Contraste e tamanho do indicador (2.4.11/2.4.13) não são avaliados aqui.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.4.7 Foco visível](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)
+
+## `keyboard-menu` — Menu operável por teclado
+
+Abre por teclado o menu detectado no M1 (gatilho de menu-open) e verifica se um item recebe foco por Tab ou por setas (foco composto).
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Crítica
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.1.1 (A)
+- **Família:** keyboard
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Tab até o gatilho (até 150 vezes); Enter e, se preciso, Espaço; confirma a abertura (aria-expanded="true" ou região controlada visível); procura um item da região por Tab, seta para baixo ou seta para a direita. Executada em contexto descartável próprio, com a trava de navegação armada após o carregamento (navegações, janelas novas e requisições diferentes de GET/HEAD bloqueadas). Somente o documento principal; iframes não são inspecionados.
+
+- **failed:** o menu não abre por teclado ou nenhum item é alcançável, **e** num ciclo completo de Tab nenhum destino do menu é alcançável por outro caminho.
+- **needs-review:** barreira com alternativa possível (destinos alcançáveis em outro lugar, ou ciclo incompleto); abertura ambígua.
+- **passed:** abre por teclado e um item recebe foco por Tab ou setas.
+- **not-applicable:** nenhum gatilho de menu detectado.
+
+### Aplicabilidade
+
+Páginas com gatilho de menu detectado pelo M1 (botão com aria-expanded que controla navegação).
+
+### Exceções consideradas
+
+- Itens de menu com foco por setas (roving tabindex, aria-activedescendant) não precisam receber Tab.
+
+### Exige revisão manual
+
+- Se as demais teclas do padrão (Escape, Home/End) funcionam; não são exigidas pelo 2.1.1.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.1.1 Teclado](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html)
+- [WAI-ARIA APG — Menu Button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)
+
+## `keyboard-modal` — Diálogo operável por teclado
+
+Abre por teclado o diálogo detectado no M1 (gatilho de modal-open) e verifica nome, entrada do foco, contenção, saída por teclado e retorno do foco.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.1.2 (A), 2.4.3 (A), 4.1.2 (A)
+- **Família:** keyboard
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Tab até o gatilho (até 150 vezes), Enter (e Espaço). Com o diálogo aberto: nome acessível; foco dentro do diálogo; Tab repetido (contenção se modal); Escape ou controle de fechar focado com Enter; foco de volta ao gatilho. Executada em contexto descartável próprio, com a trava de navegação armada após o carregamento (navegações, janelas novas e requisições diferentes de GET/HEAD bloqueadas). Somente o documento principal; iframes não são inspecionados.
+
+- **needs-review:** não abre por teclado; diálogo sem nome; foco não entra; foco escapa de diálogo modal; sem saída por Escape nem controle de fechar (indício de armadilha: saída não padrão informada não é descartável); foco não volta ao gatilho.
+- **passed:** abre por teclado, tem nome, o foco entra, há saída por teclado e o foco volta ao gatilho.
+- **not-applicable:** nenhum gatilho de diálogo detectado.
+- **failed:** não usado nesta versão.
+
+### Aplicabilidade
+
+Páginas com gatilho de diálogo detectado pelo M1.
+
+### Exceções consideradas
+
+- Diálogo não modal não precisa conter o foco.
+- Nome do diálogo: o axe trata aria-dialog-name como boa prática.
+
+### Exige revisão manual
+
+- Se o conteúdo do diálogo é operável por teclado e se a ordem dentro dele faz sentido.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.1.2 Sem bloqueio do teclado](https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html)
+- [WAI-ARIA APG — Dialog (Modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+
+## `keyboard-skip-link` — Link para pular blocos funciona por teclado
+
+Procura um link de salto entre as primeiras paradas de foco, ativa com Enter e verifica se a navegação por Tab continua a partir do alvo.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Moderada
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.4.1 (A)
+- **Família:** keyboard
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Entre as 3 primeiras paradas de Tab, procura link com href="#…". Ativa com Enter, pressiona Tab e verifica a continuidade: a nova parada deve estar dentro do alvo ou depois dele na ordem do documento. Executada em contexto descartável próprio, com a trava de navegação armada após o carregamento (navegações, janelas novas e requisições diferentes de GET/HEAD bloqueadas). Somente o documento principal; iframes não são inspecionados.
+
+- **failed:** link de salto quebrado (alvo inexistente ou sem continuidade) e a página não expõe outro mecanismo de salto (região main nem cabeçalhos).
+- **needs-review:** link quebrado, mas há main ou cabeçalhos; nenhum link de salto (2.4.1 pode ser atendido por cabeçalhos ou landmarks).
+- **passed:** o alvo existe e o Tab continua a partir dele.
+
+### Aplicabilidade
+
+Toda página HTML carregada, no estado loaded.
+
+### Exceções consideradas
+
+- 2.4.1 pode ser atendido por cabeçalhos, landmarks ou outros mecanismos além do link de salto.
+
+### Exige revisão manual
+
+- Se os mecanismos existentes (cabeçalhos, landmarks) de fato permitem pular os blocos repetidos.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.4.1 Ignorar blocos](https://www.w3.org/WAI/WCAG22/Understanding/bypass-blocks.html)
+
+## `keyboard-traversal` — Navegação por Tab e indícios de armadilha
+
+Percorre a página com Tab e registra a sequência de foco, indícios de armadilha e elementos interativos que não recebem foco. Não reprova nesta versão: barreiras e alternativas não são descartáveis automaticamente.
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Crítica
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.1.1 (A), 2.1.2 (A)
+- **Família:** keyboard
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Tab até 150 vezes a partir do início do documento. Executada em contexto descartável próprio, com a trava de navegação armada após o carregamento (navegações, janelas novas e requisições diferentes de GET/HEAD bloqueadas). Somente o documento principal; iframes não são inspecionados.
+
+- **needs-review:** ciclo de foco que não inclui o início nem o fim do documento e do qual Shift+Tab, Escape e setas não saem (indício de armadilha; o critério 2.1.2 admite saída não padrão informada ao usuário, que o método não descarta); orçamento esgotado (não demonstra inacessibilidade); candidatos a 2.1.1 — papel interativo sem foco fora de widget composto, ou elemento com ouvinte de clique e cursor de ponteiro sem foco (ouvintes são candidatos, não prova).
+- **passed:** a sequência volta ao início dentro do orçamento, sem indícios. Não prova que todo o conteúdo é operável por teclado.
+- **not-applicable:** nenhum elemento focável.
+- **failed:** não usado nesta versão.
+
+### Aplicabilidade
+
+Toda página HTML carregada, no estado loaded.
+
+### Exceções consideradas
+
+- Contenção de foco em diálogo modal com saída por teclado não é armadilha.
+- Itens de widgets compostos (menu, listbox, toolbar, grid, tablist, tree, radiogroup) usam foco por setas ou aria-activedescendant e não precisam receber Tab.
+- Funções que dependem do caminho do movimento (2.1.1, exceção) não são distinguidas.
+
+### Exige revisão manual
+
+- Se todas as funções estão disponíveis por teclado (o método só vê o que recebe foco).
+- Se um ciclo de foco é armadilha ou contenção legítima, e se há instrução para sair.
+
+### Referências
+
+- [WCAG 2.2 — Compreendendo o critério 2.1.1 Teclado](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html)
+- [WCAG 2.2 — Compreendendo o critério 2.1.2 Sem bloqueio do teclado](https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html)
 
 ## `media-autoplay-audio` — Áudio que inicia automaticamente (revisão)
 

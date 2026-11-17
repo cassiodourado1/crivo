@@ -6,6 +6,7 @@ import {
 } from '@validador/core';
 
 export const captionsCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'media-captions',
     kind: 'assertion',

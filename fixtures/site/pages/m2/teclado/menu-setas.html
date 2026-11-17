@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Menu por setas — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button
+        type="button"
+        id="abrir"
+        aria-haspopup="true"
+        aria-expanded="false"
+        aria-controls="menu"
+      >
+        Menu
+      </button>
+      <ul id="menu" role="menu" aria-label="Principal" hidden>
+        <li role="none"><a role="menuitem" tabindex="-1" href="/conteudo.html">Conteúdo</a></li>
+        <li role="none"><a role="menuitem" tabindex="-1" href="/formulario.html">Formulário</a></li>
+      </ul>
+    </header>
+    <main>
+      <h1>Menu por setas</h1>
+      <p><a href="/">Depois do menu</a></p>
+    </main>
+    <script>
+      const b = document.getElementById('abrir');
+      const menu = document.getElementById('menu');
+      const itens = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+      b.addEventListener('click', () => {
+        const aberto = b.getAttribute('aria-expanded') === 'true';
+        b.setAttribute('aria-expanded', String(!aberto));
+        menu.hidden = aberto;
+      });
+      b.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' && b.getAttribute('aria-expanded') === 'true') {
+          e.preventDefault();
+          itens[0].focus();
+        }
+      });
+      menu.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        const i = itens.indexOf(document.activeElement);
+        itens[(i + 1) % itens.length].focus();
+      });
+    </script>
+  </body>
+</html>

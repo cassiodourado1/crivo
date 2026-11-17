@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Salto só com rolagem — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <a href="#conteudo" id="pular">Pular para o conteúdo</a>
+    <nav aria-label="Principal"><a href="/">Início</a> <a href="/conteudo.html">Conteúdo</a></nav>
+    <main>
+      <h1>Salto só com rolagem</h1>
+      <div id="conteudo">
+        <p><a href="/formulario.html">Primeiro link do conteúdo</a></p>
+      </div>
+    </main>
+    <script>
+      document.getElementById('pular').addEventListener('click', (e) => {
+        e.preventDefault();
+        document.getElementById('conteudo').scrollIntoView();
+        document.getElementById('pular').focus();
+      });
+    </script>
+  </body>
+</html>

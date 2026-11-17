@@ -4,6 +4,7 @@ import { shortText, withAccessibility } from './shared.js';
 const MAX_OUTLINE = 60;
 
 export const headingStructureCheck: AssertionCheck = {
+  readOnly: true,
   meta: {
     id: 'content-heading-structure',
     kind: 'assertion',

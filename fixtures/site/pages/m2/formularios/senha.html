@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Campo de senha que bloqueia colar — Site de teste</title>
+  </head>
+  <body>
+    <main>
+      <h1>Campo de senha que bloqueia colar</h1>
+      <form action="/conteudo.html" method="post">
+        <label for="u">Usuário</label> <input id="u" name="usuario" autocomplete="username" />
+        <label for="s">Senha</label>
+        <input
+          id="s"
+          name="senha"
+          type="password"
+          autocomplete="current-password"
+          onpaste="return false;"
+        />
+      </form>
+    </main>
+  </body>
+</html>

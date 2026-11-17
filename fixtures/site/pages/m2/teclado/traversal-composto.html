@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Widget composto — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Widget composto</h1>
+      <p>
+        <a href="/">Início</a> · <a href="/conteudo.html">Conteúdo</a> ·
+        <a href="/formulario.html">Formulário</a>
+      </p>
+      <div role="toolbar" aria-label="Formatação" id="barra">
+        <button type="button" tabindex="0">Negrito</button>
+        <button type="button" tabindex="-1">Itálico</button>
+        <span role="button" tabindex="-1">Sublinhado</span>
+      </div>
+      <ul role="listbox" aria-label="Cores" tabindex="0" aria-activedescendant="cor1">
+        <li role="option" id="cor1">Azul</li>
+        <li role="option" id="cor2">Verde</li>
+      </ul>
+    </main>
+    <script>
+      const itens = Array.from(document.querySelectorAll('#barra > *'));
+      document.getElementById('barra').addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight') return;
+        const i = itens.indexOf(document.activeElement);
+        itens.forEach((x) => x.setAttribute('tabindex', '-1'));
+        const prox = itens[(i + 1) % itens.length];
+        prox.setAttribute('tabindex', '0');
+        prox.focus();
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,141 @@
+import { AccessibilitySnapshot, type AssertionCheck } from '@validador/core';
+import { activeStop, pageIntact } from './focus.js';
+import { INTERACTION_NOTE, KEYBOARD_BASE, UNDERSTANDING } from './shared.js';
+
+const FIRST_STOPS = 3;
+
+export const skipLinkCheck: AssertionCheck = {
+  interaction: true,
+  meta: {
+    ...KEYBOARD_BASE,
+    id: 'keyboard-skip-link',
+    title: 'Link para pular blocos funciona por teclado',
+    description:
+      'Procura um link de salto entre as primeiras paradas de foco, ativa com Enter e verifica se a navegação por Tab continua a partir do alvo.',
+    method: [
+      `Entre as ${FIRST_STOPS} primeiras paradas de Tab, procura link com href="#…". Ativa com Enter, pressiona Tab e verifica a continuidade: a nova parada deve estar dentro do alvo ou depois dele na ordem do documento. ${INTERACTION_NOTE}`,
+      '',
+      '- **failed:** link de salto quebrado (alvo inexistente ou sem continuidade) e a página não expõe outro mecanismo de salto (região main nem cabeçalhos).',
+      '- **needs-review:** link quebrado, mas há main ou cabeçalhos; nenhum link de salto (2.4.1 pode ser atendido por cabeçalhos ou landmarks).',
+      '- **passed:** o alvo existe e o Tab continua a partir dele.',
+    ].join('\n'),
+    wcag: [{ criterion: '2.4.1', level: 'A' }],
+    severity: 'moderate',
+    confidence: 'medium',
+    automationLevel: 'conclusive-capable',
+    references: [UNDERSTANDING('bypass-blocks', '2.4.1 Ignorar blocos')],
+    applicability: 'Toda página HTML carregada, no estado loaded.',
+    exceptions: [
+      '2.4.1 pode ser atendido por cabeçalhos, landmarks ou outros mecanismos além do link de salto.',
+    ],
+    manualReview: [
+      'Se os mecanismos existentes (cabeçalhos, landmarks) de fato permitem pular os blocos repetidos.',
+    ],
+  },
+
+  async run(ctx) {
+    const page = ctx.page;
+    let link: { selector: string; startTag: string; hash: string } | null = null;
+    for (let i = 0; i < FIRST_STOPS; i += 1) {
+      await page.keyboard.press('Tab');
+      const stop = await activeStop(page);
+      if (stop.isBody) break;
+      if (stop.tag === 'a' && stop.href) {
+        const url = new URL(stop.href);
+        const base = new URL(ctx.finalUrl);
+        if (url.hash.length > 1 && url.origin + url.pathname === base.origin + base.pathname) {
+          link = {
+            selector: stop.selector,
+            startTag: stop.startTag,
+            hash: decodeURIComponent(url.hash.slice(1)),
+          };
+          break;
+        }
+      }
+    }
+    const ax = await AccessibilitySnapshot.capture(page);
+    const mechanisms = { main: ax.exposed('main').length, headings: ax.exposed('heading').length };
+    await ax.dispose();
+    const mechanismText = `região main: ${mechanisms.main}; cabeçalhos: ${mechanisms.headings}`;
+    if (!link) {
+      return {
+        status: 'needs-review',
+        reason: `Nenhum link de salto entre as ${FIRST_STOPS} primeiras paradas de foco (${mechanismText}). 2.4.1 pode ser atendido por outros mecanismos.`,
+        occurrences: [
+          {
+            cause: 'skip-link-absent',
+            message: 'Nenhum link de salto entre as primeiras paradas de foco.',
+            evidence: {
+              measurement: { name: 'mecanismos expostos', value: mechanismText },
+              reproductionStep: `Pressionar Tab ${FIRST_STOPS} vezes a partir do início do documento.`,
+            },
+          },
+        ],
+      };
+    }
+    const targetExists = await page.evaluate(
+      (id) => document.getElementById(id) !== null || document.getElementsByName(id).length > 0,
+      link.hash,
+    );
+    let continuity = false;
+    let after = '';
+    if (targetExists) {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(150);
+      if (!pageIntact(page, ctx.finalUrl))
+        throw new Error('A ativação do link de salto navegou para outra página.');
+      await page.keyboard.press('Tab');
+      const next = await activeStop(page);
+      after = next.selector;
+      continuity = await page.evaluate((id) => {
+        const target = document.getElementById(id) ?? document.getElementsByName(id)[0] ?? null;
+        let el: Element | null = document.activeElement;
+        while (
+          el &&
+          (el as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot?.activeElement
+        ) {
+          el = (el as Element & { shadowRoot: ShadowRoot }).shadowRoot.activeElement;
+        }
+        if (!target || !el || el === document.body) return false;
+        return (
+          target.contains(el) ||
+          (target.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+        );
+      }, link.hash);
+    }
+    const evidence = {
+      selector: link.selector,
+      html: link.startTag,
+      measurement: { name: 'alvo', value: `#${link.hash}${targetExists ? '' : ' (inexistente)'}` },
+      reproductionStep: `Focar o link de salto, pressionar Enter e depois Tab${after ? ` (foco foi para ${after})` : ''}.`,
+    };
+    if (targetExists && continuity) {
+      return {
+        status: 'passed',
+        reason: `O link de salto leva a #${link.hash} e a navegação por Tab continua a partir do alvo.`,
+        evidence: [evidence],
+      };
+    }
+    const problem = targetExists
+      ? 'Após ativar o link de salto, o Tab não continua a partir do alvo.'
+      : `O link de salto aponta para #${link.hash}, que não existe.`;
+    const hasMechanism = mechanisms.main > 0 || mechanisms.headings > 0;
+    return {
+      status: hasMechanism ? 'needs-review' : 'failed',
+      reason: hasMechanism
+        ? `${problem} A página expõe outros mecanismos (${mechanismText}); verifique se atendem ao 2.4.1.`
+        : `${problem} A página não expõe região main nem cabeçalhos como alternativa.`,
+      occurrences: [
+        {
+          cause: 'skip-link-broken',
+          message: problem,
+          evidence: {
+            ...evidence,
+            suggestion:
+              'Aponte o link para o início do conteúdo principal e garanta que o foco ou o ponto de partida da navegação vá para lá.',
+          },
+        },
+      ],
+    };
+  },
+};

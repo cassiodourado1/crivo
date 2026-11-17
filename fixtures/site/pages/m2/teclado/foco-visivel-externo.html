@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Indicador fora do elemento — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+      a,
+      a:focus,
+      a:focus-visible {
+        outline: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Indicador fora do elemento</h1>
+      <p>
+        <a href="/">Início</a> · <a href="/conteudo.html">Conteúdo</a> ·
+        <a href="/formulario.html">Formulário</a>
+      </p>
+      <p id="estado" style="margin-top: 400px">Nenhum link focado</p>
+    </main>
+    <script>
+      for (const a of document.querySelectorAll('a')) {
+        a.addEventListener(
+          'focus',
+          () => (document.getElementById('estado').textContent = 'Focado: ' + a.textContent),
+        );
+      }
+    </script>
+  </body>
+</html>

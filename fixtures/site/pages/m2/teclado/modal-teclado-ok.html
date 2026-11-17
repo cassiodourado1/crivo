@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diálogo por teclado — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Diálogo por teclado</h1>
+      <button type="button" id="abrir" aria-haspopup="dialog" aria-controls="aviso">
+        Abrir aviso
+      </button>
+      <dialog id="aviso" aria-labelledby="t">
+        <h2 id="t">Aviso</h2>
+        <p>Conteúdo do aviso.</p>
+        <button type="button" id="fechar">Fechar</button>
+      </dialog>
+    </main>
+    <script>
+      const d = document.getElementById('aviso');
+      document.getElementById('abrir').addEventListener('click', () => d.showModal());
+      document.getElementById('fechar').addEventListener('click', () => d.close());
+    </script>
+  </body>
+</html>

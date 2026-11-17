@@ -10,6 +10,9 @@ export const EQUIVALENT_CAUSES: Readonly<Record<string, string>> = {
   'axe:role-img-alt': 'image-missing-name',
   'axe:input-image-alt': 'image-missing-name',
   'image-missing-name': 'image-missing-name',
+  'axe:label': 'form-missing-name',
+  'axe:select-name': 'form-missing-name',
+  'form-missing-name': 'form-missing-name',
   'axe:link-name': 'link-empty-name',
   'link-empty-name': 'link-empty-name',
   'axe:html-has-lang': 'lang-missing',
@@ -20,6 +23,7 @@ const SUMMARY: Readonly<Record<string, string>> = {
   'image-missing-name': 'Imagem exposta sem nome acessível (axe e regra própria).',
   'link-empty-name': 'Link sem nome acessível (axe e regra própria).',
   'lang-missing': 'Elemento html sem atributo lang (axe e regra própria).',
+  'form-missing-name': 'Campo de formulário sem nome acessível (axe e regra própria).',
 };
 
 /**
