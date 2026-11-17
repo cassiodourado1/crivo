@@ -45,6 +45,8 @@ export interface CheckContext {
    * null quando não há pasta de saída configurada ou o limite foi atingido.
    */
   capture(options?: {
+    /** Sufixo do arquivo (ex.: `antes`, `depois`), para vincular capturas da mesma unidade. */
+    name?: string;
     clip?: { x: number; y: number; width: number; height: number };
     highlight?: { x: number; y: number; width: number; height: number };
   }): Promise<{

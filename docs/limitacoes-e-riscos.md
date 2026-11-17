@@ -1,8 +1,8 @@
-# Limitações, desvios de classificação e riscos (M0)
+# Limitações, desvios de classificação e riscos (M0 a M2)
 
-Este documento registra decisões do M0 que não são óbvias pelo código e os riscos
-conhecidos que precisam de decisão antes do M1. Ele não descreve funcionalidades
-futuras.
+Este documento registra decisões do M0, do M1 e do M2 que não são óbvias pelo código e os
+riscos conhecidos. As seções 1 a 3 são do M0 e estão preservadas como registro histórico.
+Ele não descreve funcionalidades futuras.
 
 ## 1. Classificação da regra `content-page-language`
 
@@ -256,6 +256,9 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
 
 ## M2 — entrega 3: adaptação visual e ponteiro
 
+Versão integrada pelo PR #6 (commit `6072a06`, merge `3bedf72`), com a reclassificação
+posterior de quatro regras para revisão humana (ver `planejamento/catalogo-m2.md`).
+
 As dez regras completam o catálogo local de 36 checkIds. Todas executam em `loaded`.
 Reflow, aproximação de redimensionamento e hover são planejados somente no desktop;
 orientação somente no mobile. A restrição é aplicada no planejamento e na execução,
@@ -271,17 +274,20 @@ próprio e descreve viewport, DPR ou preferência efetivos nas evidências.
   são demonstradas automaticamente.
 - **Texto a 200%:** viewport 683×384 com DPR 2 é aproximação de layout; NÃO comprova
   zoom real nem ampliação de texto. Sempre revisão quando há texto.
-- **Orientação:** compara main/body em 390×844 e 844×390; não simula sensores nem
-  demonstra essencialidade. Conteúdo oculto/transformado é revisão, nunca falha automática.
-- **Contraste não textual:** mede cores sólidas opacas em um modelo simples. Limite
-  abaixo de 3:1, transparência, gradiente, sombra ou aparência ambígua exigem revisão.
-  Não presume que borda/fundo sejam a única pista; não emite failed nesta versão.
+- **Orientação (revisão humana desde a reclassificação):** compara main/body em 390×844
+  e 844×390, com captura de cada orientação; não simula sensores nem demonstra
+  essencialidade. Sempre `needs-review`; diferença de visibilidade ou transformação é indício.
+- **Contraste não textual (revisão humana desde a reclassificação):** mede cores sólidas
+  opacas em um modelo simples. Sempre `needs-review` quando há controles; limite abaixo de
+  3:1, transparência, gradiente, sombra ou aparência ambígua são indícios; razão ≥ 3:1 no
+  modelo simples não é aprovação.
 - **Cores forçadas:** inventário visual para revisão, sem critério WCAG próprio.
 - **Movimento reduzido:** inventário com reduce, sem disparar animações por interação;
   não conclui 2.3.3 e não entra na cobertura conclusiva.
-- **Alvos:** mede tamanho e círculos de espaçamento. Alvos pequenos sem espaçamento
-  exigem revisão de essencialidade, área clicável e equivalência; não emite failed
-  nesta versão. A medida de 44px é apenas descritiva.
+- **Alvos (revisão humana desde a reclassificação):** mede tamanho e círculos de
+  espaçamento. Sempre `needs-review` quando há alvos; alvos pequenos sem exceção candidata
+  são indícios (essencialidade, área clicável e equivalência exigem julgamento). A medida
+  de 44px é apenas descritiva.
 - **Arraste:** usa atributos/cursor/papéis e listeners drag via CDP. Listeners genéricos
   de pointer/mouse não são usados porque também são instalados pela automação e não
   demonstram arraste. Nenhum candidato resulta em not-verified, não inaplicabilidade.
@@ -289,6 +295,13 @@ próprio e descreve viewport, DPR ou preferência efetivos nas evidências.
   Escape, acesso por ponteiro e 1 segundo de permanência. Janela curta, outros meios
   de dispensa e candidatos não relacionados por ARIA impedem conclusão integral;
   observado é needs-review e ausência é not-verified, nunca aprovação por ausência.
+  Classificada como revisão humana desde a reclassificação.
+- **Capturas antes/depois:** reflow (referência no viewport da unidade, tirada depois da
+  medição a 320×256, e a medição), espaçamento (sem e com a folha 1.4.12), orientação
+  (retrato e paisagem) e cores forçadas (`none` e `active`). Captura do viewport, não da
+  página inteira; sem pasta de saída (testes de biblioteca) não há imagem, só a descrição
+  das condições. Cores forçadas alternadas por `emulateMedia` no mesmo documento: scripts
+  que reagem à mudança de mídia podem alterar a imagem.
 
 Limites: documento principal, no máximo 300 blocos/alvos, 100 controles e 20 gatilhos.
 Amostras incompletas conhecidas são parciais; o método não cobre frames, shadow DOM

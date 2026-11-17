@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import { parseAuditRun, runAudit, type AuditRun } from '@validador/core';
@@ -37,12 +40,18 @@ const pages = [
 ];
 let server: FixtureServer;
 let run: AuditRun;
+const artifactsDir = mkdtempSync(join(tmpdir(), 'visual-'));
 beforeAll(async () => {
   server = await startFixtureServer();
-  run = await runAudit({ urls: pages.map((p) => `${server.url}m2/visual/${p}`), checks });
-}, 120_000);
+  run = await runAudit({
+    urls: pages.map((p) => `${server.url}m2/visual/${p}`),
+    checks,
+    artifactsDir,
+  });
+}, 180_000);
 afterAll(async () => {
   await server.close();
+  rmSync(artifactsDir, { recursive: true, force: true });
 });
 const result = (id: string, file: string, viewport = 'desktop') => {
   const p = run.sampledPages.find((p) => p.requestedUrl.endsWith('/' + file));
@@ -70,15 +79,16 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     ['layout-text-spacing', 'bom.html', 'passed'],
     ['layout-text-spacing', 'ruim.html', 'failed'],
     ['layout-text-spacing', 'ambiguo.html', 'needs-review'],
-    ['layout-orientation', 'bom.html', 'passed', 'mobile'],
+    ['layout-orientation', 'bom.html', 'needs-review', 'mobile'],
     ['layout-orientation', 'orientacao.html', 'needs-review', 'mobile'],
+    ['layout-nontext-contrast', 'bom.html', 'needs-review'],
     ['layout-nontext-contrast', 'ruim.html', 'needs-review'],
     ['layout-nontext-contrast', 'vazio.html', 'not-applicable'],
     ['layout-forced-colors', 'bom.html', 'needs-review'],
     ['layout-forced-colors', 'vazio.html', 'not-applicable'],
     ['layout-reduced-motion', 'bom.html', 'needs-review'],
     ['layout-reduced-motion', 'ambiguo.html', 'needs-review'],
-    ['pointer-target-size', 'bom.html', 'passed'],
+    ['pointer-target-size', 'bom.html', 'needs-review'],
     ['pointer-target-size', 'ruim.html', 'needs-review'],
     ['pointer-target-size', 'vazio.html', 'not-applicable'],
     ['pointer-drag-alternative', 'ruim.html', 'needs-review'],
@@ -112,6 +122,41 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     expect(result('layout-text-resize', 'bom.html')?.evidence[0]?.reproduction).toContain(
       'NÃO zoom real',
     );
+  });
+  it('reclassificadas como revisão humana e fora da cobertura conclusiva', () => {
+    const ids = [
+      'layout-nontext-contrast',
+      'pointer-target-size',
+      'layout-orientation',
+      'pointer-hover-focus',
+    ];
+    for (const c of checks.filter((c) => ids.includes(c.meta.id)))
+      expect(c.meta.automationLevel).toBe('human-review-required');
+    const conclusive = new Set(
+      run.checks
+        .filter((c) => c.kind === 'assertion' && c.automationLevel === 'conclusive-capable')
+        .map((c) => c.id),
+    );
+    for (const id of ids) expect(conclusive.has(id)).toBe(false);
+  });
+  it.each([
+    ['layout-reflow', 'ruim.html', 'desktop', 'referência 1366×768', '320×256'],
+    ['layout-text-spacing', 'ruim.html', 'desktop', 'sem a folha', 'folha de espaçamento'],
+    ['layout-orientation', 'bom.html', 'mobile', 'retrato 390×844', 'paisagem 844×390'],
+    ['layout-forced-colors', 'bom.html', 'desktop', 'forced-colors: none', 'forced-colors: active'],
+  ])('%s em %s grava par antes/depois na mesma unidade', (id, file, viewport, a, b) => {
+    const r = result(id, file, viewport);
+    const base = `capturas/${r?.unitId.replace(/[^a-z0-9-]+/gi, '_')}`;
+    const pair = (label: string) =>
+      r?.evidence.find((e) => e.measurement?.name === `captura ${label}`);
+    const before = pair('antes');
+    const after = pair('depois');
+    expect(before?.screenshot?.path).toBe(`${base}-antes.png`);
+    expect(after?.screenshot?.path).toBe(`${base}-depois.png`);
+    expect(String(before?.measurement?.value)).toContain(a);
+    expect(String(after?.measurement?.value)).toContain(b);
+    for (const e of [before, after])
+      expect(existsSync(join(artifactsDir, e!.screenshot!.path))).toBe(true);
   });
   it('regras humanas não concluem nem contaminam cobertura', () => {
     const human = checks

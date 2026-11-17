@@ -10,7 +10,8 @@ export const hoverFocusCheck: AssertionCheck = {
     '1.4.13',
     'AA',
     'content-on-hover-or-focus',
-    'Até 20 gatilhos com aria-describedby/aria-controls. Observa conteúdo antes/depois de hover e foco, Escape, deslocamento ao conteúdo e permanência por 1s. Falta de Escape não prova ausência de outro mecanismo; desaparecimento exige revisar atraso, trajeto e validade da informação. Resultados incompletos são needs-review, ausência de candidato é not-verified. Nunca ativa por clique.',
+    'Até 20 gatilhos com aria-describedby/aria-controls. Observa conteúdo antes/depois de hover e foco, Escape, deslocamento ao conteúdo e permanência por 1s. Falta de Escape não prova ausência de outro mecanismo; desaparecimento exige revisar atraso, trajeto e validade da informação. Revisão humana nesta versão: conteúdo observado é needs-review, ausência de candidato é not-verified. Nunca ativa por clique.',
+    true,
   ),
   async run(ctx) {
     const triggers = ctx.page.locator('[aria-describedby],[aria-controls]');

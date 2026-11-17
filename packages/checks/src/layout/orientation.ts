@@ -1,5 +1,5 @@
 import type { AssertionCheck } from '@validador/core';
-import { occurrence, visualMeta, visualResult } from './shared.js';
+import { occurrence, pairShot, settle, visualMeta, visualResult } from './shared.js';
 export const orientationCheck: AssertionCheck = {
   viewports: ['mobile'],
   isolation: 'context',
@@ -17,7 +17,8 @@ export const orientationCheck: AssertionCheck = {
     '1.3.4',
     'AA',
     'orientation',
-    'Compara visibilidade de main (ou body) e transformação em duas proporções. Bloqueio candidato é needs-review, pois essencialidade exige julgamento. Não prova suporte a sensores ou rotação física.',
+    'Compara visibilidade de main (ou body) e transformação em duas proporções, com captura de cada uma. Revisão humana nesta versão: sempre needs-review, com as medições e indícios de bloqueio como evidência; a essencialidade e o suporte real à rotação exigem julgamento. Não prova suporte a sensores ou rotação física.',
+    true,
   ),
   async run(ctx) {
     const measure = () => {
@@ -32,14 +33,15 @@ export const orientationCheck: AssertionCheck = {
       };
     };
     const portrait = await ctx.page.evaluate(measure);
+    const shotPortrait = await pairShot(ctx, 'antes', 'retrato 390×844 CSS px, móvel com toque');
     await ctx.page.setViewportSize({ width: 844, height: 390 });
-    await ctx.page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    );
+    await settle(ctx);
     const landscape = await ctx.page.evaluate(measure);
+    const shotLandscape = await pairShot(
+      ctx,
+      'depois',
+      'paisagem 844×390 CSS px no mesmo documento (rotação física não emulada)',
+    );
     const uncertain =
       portrait.visible !== landscape.visible ||
       portrait.transform !== 'none' ||
@@ -47,8 +49,8 @@ export const orientationCheck: AssertionCheck = {
       !portrait.visible;
     return visualResult(
       ctx,
-      uncertain ? 'needs-review' : 'passed',
-      `Conteúdo visível: retrato ${portrait.visible}, paisagem ${landscape.visible}. Avalia apenas main/body e proporção do viewport.`,
+      'needs-review',
+      `Conteúdo visível: retrato ${portrait.visible}, paisagem ${landscape.visible}; transformação: retrato ${portrait.transform}, paisagem ${landscape.transform}. ${uncertain ? 'Indício de restrição de orientação.' : 'Sem indício automático; ausência de indício não é aprovação.'} Avalia apenas main/body e proporção do viewport.`,
       uncertain
         ? [
             occurrence(
@@ -59,6 +61,8 @@ export const orientationCheck: AssertionCheck = {
             ),
           ]
         : [],
+      false,
+      [shotPortrait, shotLandscape],
     );
   },
 };

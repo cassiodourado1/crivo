@@ -20,7 +20,8 @@ export const nontextContrastCheck: AssertionCheck = {
     '1.4.11',
     'AA',
     'non-text-contrast',
-    'Mede borda/fundo de campos e fundo adjacente com cores sólidas opacas. Só conclui contraste suficiente no modelo simples; contraste baixo exige revisão de pistas alternativas e aparência do navegador. Gradientes, transparência, sombra, imagens e botões são revisão. Até 100 controles.',
+    'Mede borda/fundo de campos e fundo adjacente com cores sólidas opacas (até 100 controles). Revisão humana nesta versão: sempre needs-review quando há controles, com as razões medidas como evidência; contraste baixo, gradientes, transparência, sombra, imagens, botões e aparência do navegador são apontados como indícios. Razão ≥ 3:1 no modelo simples não é aprovação.',
+    true,
   ),
   async run(ctx) {
     const rows = await ctx.page
@@ -93,16 +94,26 @@ export const nontextContrastCheck: AssertionCheck = {
           ]
         : [];
     });
+    const measured = Math.min(rows.length, 100);
     return visualResult(
       ctx,
-      !rows.length
-        ? 'not-applicable'
-        : occurrences.length || rows.length > 100
-          ? 'needs-review'
-          : 'passed',
-      `${Math.min(rows.length, 100)} controle(s) medidos. Contraste baixo não reprova sem excluir alternativas visuais.`,
-      occurrences,
+      rows.length ? 'needs-review' : 'not-applicable',
+      `${measured} controle(s) medidos; ${occurrences.length} com indício (abaixo de 3:1, não determinável ou fora do modelo simples). Medições para revisão humana; nenhuma aprova nem reprova.`,
+      occurrences.slice(0, 20),
       rows.length > 100,
+      rows.length
+        ? [
+            {
+              measurement: {
+                name: 'controles sem indício no modelo simples (≥ 3:1)',
+                value: measured - occurrences.length,
+              },
+              threshold: '3:1',
+              reproductionStep:
+                'Comparar borda e fundo de cada controle com o fundo adjacente; conferir estados e pistas alternativas.',
+            },
+          ]
+        : [],
     );
   },
 };

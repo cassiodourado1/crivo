@@ -1,6 +1,11 @@
 # M2 — entrega 3: adaptação visual e ponteiro
 
-Implementação local em 17/11/2026. O catálogo passa de 26 para 36 checkIds. Não houve push, merge nem auditoria externa nesta entrega. O aceite integral do marco continua separado desta implementação: permanecem a validação externa e o aceite pendentes do M1.
+> **Estado atual:** integrada à `main` pelo PR #6 (commit `6072a06`, merge `3bedf72`). Depois do
+> merge, quatro regras foram reclassificadas como revisão humana, as capturas antes/depois foram
+> implementadas e houve validação externa limitada (seção "Pós-merge"). As seções seguintes, até
+> "Limitações", descrevem a versão do commit `6072a06` e estão preservadas como registro.
+
+Implementação local em 17/11/2026. O catálogo passa de 26 para 36 checkIds. No momento desta implementação (commit `6072a06`) ainda não havia push, merge nem auditoria externa. O aceite integral do marco continua separado desta implementação: permanecem a validação externa e o aceite pendentes do M1.
 
 ## Alterações
 
@@ -17,7 +22,7 @@ Ambiente: Node 22.22.0 e Chromium gerenciado pelo Playwright.
 
 - `pnpm build`: aprovado.
 - `pnpm lint`: aprovado na verificação final, após os ajustes e a documentação.
-- `pnpm test`: 386 de 387 testes aprovados; único teste com falha continha contagens antigas de 26 regras. As duas expectativas foram atualizadas para 36; o arquivo da CLI foi reexecutado separadamente: 9/9 aprovados. Assim, todos os 387 testes foram verificados com sucesso entre a suíte e a reexecução direcionada, sem alterar a implementação para acomodar o teste.
+- `pnpm test` (registro do commit `6072a06`): 386 de 387 testes aprovados; único teste com falha continha contagens antigas de 26 regras. As duas expectativas foram atualizadas para 36; o arquivo da CLI foi reexecutado separadamente: 9/9 aprovados. Assim, todos os 387 testes foram verificados com sucesso entre a suíte e a reexecução direcionada, sem alterar a implementação para acomodar o teste.
 - `pnpm exec vitest run packages/checks/test/visual.test.ts`: 33 aprovados.
 - `pnpm docs:gerar`: catálogo atualizado.
 - CLI real com todas as 36 regras em seis páginas locais: 32,265 s, 396 unidades planejadas e executadas, JSON validado no contrato 0.2.0, 53 capturas. Essa medição não demonstra o orçamento de dois minutos em sites lentos nem representa toda a fixture do M2.
@@ -63,3 +68,29 @@ Regras humanas não têm casos `passed`/`failed` artificiais. A bateria cobre co
 - Até 300 blocos de texto e 20 capturas por unidade; iframes, shadow DOM, sobreposições complexas e conteúdo dinâmico não são plenamente avaliados. Detecções de corte/reflow exigem confirmação em sites reais antes de presumir ausência de falsos positivos.
 - As regras de contraste, orientação, alvo e hover têm alcance conclusivo menor que a proposta original. Isso está explicitado no catálogo e nas limitações; não se declara atendimento completo desses critérios.
 - Não foram acrescentadas dependências. Nenhuma etapa futura (M3, relatórios M4 ou publicação) foi implementada.
+
+## Pós-merge: pendências do M2 tratadas (branch `feat/m2-pendencias`)
+
+- **Reclassificação:** `layout-nontext-contrast`, `pointer-target-size`, `layout-orientation` e
+  `pointer-hover-focus` passaram a `human-review-required`: nunca `passed`/`failed`, fora da
+  cobertura conclusiva, medições preservadas como evidência. Catálogo: 36 regras (14 WCAG
+  conclusivas, 19 WCAG de revisão humana, 2 boa prática, 1 informativa).
+- **Capturas antes/depois** em reflow, espaçamento, orientação e cores forçadas, vinculadas à
+  mesma unidade (`capturas/<unitId>-antes.png` e `-depois.png`), com as condições de cada imagem.
+- **Verificação de referência antes destas mudanças (main em `3bedf72`):** `pnpm build` e
+  `pnpm lint` aprovados; `pnpm test` em execução única: 20 arquivos, 387/387 aprovados (88 s).
+  Perfil com as 36 regras em 16 páginas da fixture: 1.080 unidades em 79,0 s (Apple M1, 8 GB,
+  Node 22.22.0, sem latência simulada).
+- **Validação externa limitada:** ver [validacao-externa-m2.md](validacao-externa-m2.md).
+  joaodourado.ba.gov.br bloqueada (tempo limite no celular; tela de carregamento de SPA no
+  desktop); faifaculdade.com.br parcial (2 de 3 páginas completas), sem falso positivo
+  confirmado na amostra revisada.
+
+### O que ainda impede o aceite integral do M2
+
+1. Validação externa bloqueada em joaodourado.ba.gov.br e parcial em faifaculdade.com.br;
+   suspeitas da amostra não revisadas.
+2. SPAs com tela de carregamento após `load` podem ter aprovações falsas (motor não espera o
+   conteúdo); sem correção nesta etapa.
+3. Tempo da fixture não medido com latência de rede para as 36 regras.
+4. Aceite do supervisor. A dívida do M1 (validação externa e aceite) continua aberta.

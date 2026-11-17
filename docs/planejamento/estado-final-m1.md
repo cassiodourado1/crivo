@@ -27,6 +27,9 @@
 | joaodourado.ba.gov.br | Não executada. |
 | distribuidorafocco.com.br | Não executada. |
 
+Validação feita durante o M2 (17/11/2026, `docs/validacao-externa-m2.md`) não quita esta dívida:
+joaodourado.ba.gov.br ficou bloqueada e faifaculdade.com.br parcial.
+
 Os `findings.json` dessas execuções ficam fora do repositório (pastas `auditoria-externa-*`,
 ignoradas pelo git).
 

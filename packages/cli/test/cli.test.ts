@@ -50,7 +50,7 @@ describe('validador auditar', () => {
       `Cobertura automatizável conclusiva: ${c.numerator}/${c.denominator} unidades`,
     );
     expect(out).toContain(
-      'catálogo: 36 regras (18 WCAG conclusivas, 15 WCAG de revisão humana, 2 boa prática, 1 informativa)',
+      'catálogo: 36 regras (14 WCAG conclusivas, 19 WCAG de revisão humana, 2 boa prática, 1 informativa)',
     );
     expect(out).toMatch(
       /Não verificadas: \d+ · parciais: \d+ · reprovações em unidades parciais: \d+/,
