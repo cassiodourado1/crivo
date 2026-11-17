@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.2.0",
-  "runId": "6d18e57e-2253-4641-8cde-142b85e44d9d",
-  "createdAt": "2026-11-16T23:37:23.755Z",
+  "runId": "e1c49ad5-0b46-4500-a335-627ac6cb1976",
+  "createdAt": "2026-11-17T00:26:26.330Z",
   "target": {
     "origin": "http://127.0.0.1:4173",
     "requestedUrls": [
@@ -70,7 +70,50 @@
           "error": null
         }
       ],
-      "states": []
+      "states": [
+        {
+          "viewportId": "mobile",
+          "stateId": "menu-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "mobile",
+          "stateId": "modal-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "mobile",
+          "stateId": "form-empty-validated",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "menu-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "modal-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "form-empty-validated",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        }
+      ]
     },
     {
       "pageId": "p2",
@@ -94,7 +137,50 @@
           "error": null
         }
       ],
-      "states": []
+      "states": [
+        {
+          "viewportId": "mobile",
+          "stateId": "menu-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "mobile",
+          "stateId": "modal-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "mobile",
+          "stateId": "form-empty-validated",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "menu-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "modal-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "form-empty-validated",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        }
+      ]
     },
     {
       "pageId": "p3",
@@ -118,7 +204,50 @@
           "error": null
         }
       ],
-      "states": []
+      "states": [
+        {
+          "viewportId": "mobile",
+          "stateId": "menu-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "mobile",
+          "stateId": "modal-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "mobile",
+          "stateId": "form-empty-validated",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "menu-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "modal-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "form-empty-validated",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        }
+      ]
     },
     {
       "pageId": "p4",
@@ -142,7 +271,50 @@
           "error": null
         }
       ],
-      "states": []
+      "states": [
+        {
+          "viewportId": "mobile",
+          "stateId": "menu-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "mobile",
+          "stateId": "modal-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "mobile",
+          "stateId": "form-empty-validated",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "menu-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "modal-open",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        },
+        {
+          "viewportId": "desktop",
+          "stateId": "form-empty-validated",
+          "status": "not-detected",
+          "trigger": null,
+          "detail": "nenhum gatilho genérico detectado pelo método; estado não planejado"
+        }
+      ]
     },
     {
       "pageId": "p5",
@@ -321,6 +493,45 @@
       "aggregator": true
     },
     {
+      "id": "content-page-title",
+      "title": "Título da página presente",
+      "description": "Verifica se a página tem título (elemento title) não vazio, que tecnologias assistivas anunciam ao abrir a página e que identifica a aba.",
+      "method": "Após o evento load, lê document.title e a presença de <title>. Depois de todas as páginas, compara os títulos da mesma execução (mesmo viewport e estado).\n\n- **failed:** sem elemento title ou título vazio/só espaços.\n- **needs-review:** título idêntico (após normalizar espaços) ao de outra página da execução; pode ser intencional.\n- **passed:** título presente, não vazio e não repetido na amostra. Aprova só esta verificação: se o título descreve o tema da página é revisão manual.\n- **not-verified:** falha de leitura.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "high",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 2.4.2 Página com título (W3C)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html"
+        },
+        {
+          "title": "Técnica H25: Fornecer um título usando o elemento title",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/html/H25"
+        }
+      ],
+      "applicability": "Toda página HTML carregada, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se o título descreve o tema ou a finalidade da página.",
+        "Títulos repetidos só são comparados dentro das páginas amostradas desta execução."
+      ],
+      "exceptions": [
+        "Título repetido entre páginas pode ser intencional (ex.: páginas de um mesmo aplicativo)."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "2.4.2",
+          "level": "A"
+        }
+      ],
+      "severity": "serious",
+      "automationLevel": "conclusive-capable",
+      "aggregator": false
+    },
+    {
       "id": "content-page-language",
       "title": "Idioma primário da página declarado",
       "description": "Verifica se o elemento html declara, no atributo lang, uma etiqueta de idioma válida para que tecnologias assistivas e navegadores apliquem pronúncia, hifenização e tradução corretas.",
@@ -375,6 +586,358 @@
       "severity": "serious",
       "automationLevel": "conclusive-capable",
       "aggregator": false
+    },
+    {
+      "id": "content-link-accessible-name",
+      "title": "Links com nome acessível",
+      "description": "Verifica se cada link exposto às tecnologias assistivas tem nome acessível não vazio. Não avalia se o nome descreve o propósito (ver content-link-purpose).",
+      "method": "Lê a árvore de acessibilidade calculada pelo Chromium (CDP Accessibility.getFullAXTree) no estado loaded: nós com papel link não ignorados, com o nome calculado pelo próprio navegador.\n\n- **failed:** algum link exposto com nome calculado vazio.\n- **passed:** todos os links expostos têm nome não vazio (o propósito não é avaliado).\n- **not-applicable:** nenhum link exposto (links com aria-hidden ou fora da árvore não contam).\n- **not-verified:** falha de leitura.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "high",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 4.1.2 Nome, função, valor",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html"
+        },
+        {
+          "title": "Accessible Name and Description Computation 1.2 (W3C)",
+          "url": "https://www.w3.org/TR/accname-1.2/"
+        }
+      ],
+      "applicability": "Páginas com ao menos um link exposto à árvore de acessibilidade, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se o nome descreve o destino ou a função do link."
+      ],
+      "exceptions": [
+        "Links com aria-hidden ou fora da árvore de acessibilidade não são avaliados.",
+        "Somente o documento principal; links em iframes ficam fora."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "2.4.4",
+          "level": "A"
+        },
+        {
+          "criterion": "4.1.2",
+          "level": "A"
+        }
+      ],
+      "severity": "serious",
+      "automationLevel": "conclusive-capable",
+      "aggregator": false
+    },
+    {
+      "id": "content-link-purpose",
+      "title": "Propósito de links (revisão)",
+      "description": "Lista links com nome acessível genérico (\"clique aqui\", \"saiba mais\"…) para revisão humana. O propósito pode estar no contexto, então a regra nunca aprova nem reprova.",
+      "method": "Árvore de acessibilidade do Chromium no estado loaded: links expostos com nome não vazio cujo nome normalizado (minúsculas, sem pontuação final) está na lista de textos genéricos.\n\n- Lista: clique aqui, clique, saiba mais, leia mais, aqui, mais, detalhes, veja mais, ver mais, acesse, link, click here, read more, learn more, more, here, details.\n- **needs-review:** sempre que houver links (com cada link genérico como ocorrência e o texto do bloco vizinho como contexto). Sem genéricos, continua needs-review: a adequação do propósito depende de julgamento humano.\n- **not-applicable:** nenhum link exposto. **not-verified:** falha de leitura. Nunca passed nem failed.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "medium",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 2.4.4 Propósito do link (em contexto)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html"
+        }
+      ],
+      "applicability": "Páginas com ao menos um link exposto, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se o propósito de cada link é claro pelo texto ou pelo contexto.",
+        "Textos genéricos fora da lista não são detectados."
+      ],
+      "exceptions": [
+        "2.4.4 aceita o propósito determinado pelo contexto programático (frase, parágrafo, item de lista, célula, cabeçalho associado).",
+        "Links sem nome são tratados por content-link-accessible-name."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "2.4.4",
+          "level": "A"
+        },
+        {
+          "criterion": "4.1.2",
+          "level": "A"
+        }
+      ],
+      "severity": "moderate",
+      "automationLevel": "human-review-required",
+      "aggregator": false
+    },
+    {
+      "id": "content-heading-structure",
+      "title": "Cabeçalhos e hierarquia (revisão)",
+      "description": "Extrai o esboço de cabeçalhos calculado pelo navegador e aponta indícios (sem h1, mais de um h1, saltos de nível, cabeçalho sem nome) para revisão humana. Nenhuma contagem vira reprovação.",
+      "method": "Árvore de acessibilidade do Chromium no estado loaded: nós com papel heading e o nível efetivo (h1–h6 e role=\"heading\" com aria-level).\n\n- **needs-review:** sempre, com o esboço (até 60 cabeçalhos) como evidência e cada indício como ocorrência: nenhum cabeçalho; nenhum nível 1; mais de um nível 1; salto de nível ao descer (ex.: 2 → 4); cabeçalho sem nome.\n- Não infere not-applicable por ausência de texto ou de cabeçalhos. **not-verified:** falha de leitura. Nunca passed nem failed.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "medium",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 1.3.1 Informações e relações",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html"
+        },
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 2.4.6 Cabeçalhos e rótulos",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html"
+        }
+      ],
+      "applicability": "Toda página HTML carregada, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se os cabeçalhos descrevem o conteúdo e refletem a estrutura visual.",
+        "Texto visualmente apresentado como título mas sem marcação de cabeçalho não é detectado."
+      ],
+      "exceptions": [
+        "Múltiplos h1 e saltos de nível podem ser legítimos conforme o contexto."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "1.3.1",
+          "level": "A"
+        },
+        {
+          "criterion": "2.4.6",
+          "level": "AA"
+        }
+      ],
+      "severity": "moderate",
+      "automationLevel": "human-review-required",
+      "aggregator": false
+    },
+    {
+      "id": "content-landmarks",
+      "title": "Regiões (landmarks) e seus nomes (revisão)",
+      "description": "Mapeia as regiões expostas pelo navegador e aponta indícios (sem main, navegações sem nome quando há mais de uma, regiões duplicadas) para revisão humana.",
+      "method": "Árvore de acessibilidade do Chromium no estado loaded: nós com papéis de região (main, navigation, banner, contentinfo, complementary, region, search, form).\n\n- **needs-review:** sempre, com o mapa de regiões (papel e nome) como evidência e cada indício como ocorrência: nenhum main; mais de uma navigation e alguma sem nome; duas regiões com o mesmo papel e o mesmo nome (inclusive vazio).\n- Não infere not-applicable (nem para páginas só com mídia). **not-verified:** falha de leitura. Nunca passed nem failed.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "medium",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 2.4.1 Ignorar blocos",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/bypass-blocks.html"
+        },
+        {
+          "title": "Técnica ARIA11: Usar landmarks ARIA para identificar regiões",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA11"
+        }
+      ],
+      "applicability": "Toda página HTML carregada, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se as regiões existentes correspondem às áreas visuais da página.",
+        "Conteúdo relevante fora de qualquer região não é detectado por esta regra (ver region no axe-best-practice)."
+      ],
+      "exceptions": [
+        "A WCAG não exige landmarks: 2.4.1 pode ser atendido por cabeçalhos ou link de salto, e 1.3.1 por outras estruturas."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "1.3.1",
+          "level": "A"
+        },
+        {
+          "criterion": "2.4.1",
+          "level": "A"
+        }
+      ],
+      "severity": "moderate",
+      "automationLevel": "human-review-required",
+      "aggregator": false
+    },
+    {
+      "id": "content-image-alternative",
+      "title": "Alternativa textual de imagens",
+      "description": "Verifica, pelo papel efetivo e pelo nome calculado pelo navegador, se imagens expostas têm alternativa textual ou estão corretamente marcadas como decorativas. A qualidade do texto não é avaliada.",
+      "method": "Para cada img, input type=\"image\" e [role=\"img\"] (exceto svg e canvas) no estado loaded, cruza o DOM com a árvore de acessibilidade do Chromium (papel efetivo e nome calculado):\n\n1. Não renderizada ou com aria-hidden no caminho → excluída (não exposta).\n2. Exposta como imagem, nome calculado vazio e sem alt, aria-label ou aria-labelledby → **failed**.\n3. Nome não vazio, não genérico e que não parece nome de arquivo → aprovada.\n4. Nome genérico (imagem, foto, fotografia, figura, banner, logo, logotipo, ícone, icone, image, img, picture, photo, icon, graphic), nome de arquivo ou mais de 125 caracteres → **needs-review**.\n5. Decorativa (alt=\"\" ou papel none/presentation) fora da árvore, sem foco e sem nome → aprovada.\n6. Decorativa com foco, dentro de link ou com nome → **needs-review**.\n7. Falha de leitura → **not-verified**.\n\nUnidade: failed se alguma imagem cair no passo 2 (completude partial se houver também itens para revisão); needs-review se houver itens para revisão; passed se todas as imagens avaliadas forem aprovadas; not-applicable se nenhuma imagem for exposta. passed aprova só esta verificação: a adequação do texto alternativo é revisão manual.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "high",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 1.1.1 Conteúdo não textual",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html"
+        },
+        {
+          "title": "Técnica H37: Usar atributos alt em elementos img",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/html/H37"
+        },
+        {
+          "title": "Falha F65: ausência de alt, aria-label ou aria-labelledby em img",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/failures/F65"
+        }
+      ],
+      "applicability": "Páginas com imagens expostas à árvore de acessibilidade, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se o texto alternativo transmite o conteúdo ou a função da imagem.",
+        "Se uma imagem marcada como decorativa é de fato decorativa."
+      ],
+      "exceptions": [
+        "Imagens decorativas com alt=\"\" (ou papel none/presentation) fora da árvore e sem foco.",
+        "SVG e canvas ficam fora do M1 (avaliados pelo axe: svg-img-alt, object-alt). Imagens de fundo CSS e de iframes também.",
+        "Imagem de texto (1.4.5) não é avaliada aqui (adiada)."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "1.1.1",
+          "level": "A"
+        }
+      ],
+      "severity": "critical",
+      "automationLevel": "conclusive-capable",
+      "aggregator": false
+    },
+    {
+      "id": "content-zoom",
+      "title": "Ampliação e redimensionamento de texto (revisão)",
+      "description": "Aponta indícios de barreira ao redimensionamento de texto: restrição de zoom na meta viewport e perda de conteúdo numa simulação de texto a 200%. É uma aproximação: nunca aprova nem reprova.",
+      "method": "Em contexto descartável próprio, nos viewports 390×844 e 1366×768, no estado loaded:\n\n- **Medida A:** meta viewport com user-scalable=no (ou 0) ou maximum-scale < 2. Indício de barreira; não prova falha de 1.4.4.\n- **Medida B:** define o font-size do elemento html como 200% do valor calculado e mede: texto cortado (scrollWidth/scrollHeight acima da área em contêiner com overflow hidden/clip); rolagem horizontal da página que não existia antes; controles visíveis antes e ocultos depois. Registra a escala efetivamente obtida em amostras de texto (texto em px não escala).\n- Depois restaura o estilo; o contexto é descartado de qualquer forma.\n- **needs-review:** sempre que houver texto visível, com as medidas como evidência e os indícios como ocorrências. Completude partial quando a escala obtida não chega a 200% em parte das amostras.\n- **not-applicable:** sem texto visível. **not-verified:** não foi possível aplicar a escala. Nunca passed nem failed.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "low",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 1.4.4 Redimensionar texto",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html"
+        }
+      ],
+      "applicability": "Páginas com texto visível, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se há perda de conteúdo ou funcionalidade com texto a 200% (zoom real do navegador ou configuração de fonte).",
+        "A simulação não equivale ao zoom do navegador e pode não ampliar textos definidos em px."
+      ],
+      "exceptions": [
+        "Legendas e imagens de texto são exceções do critério e não são distinguidas aqui.",
+        "O zoom do navegador pode ser um mecanismo válido de redimensionamento, mas não é validado por este método.",
+        "Rolagem horizontal isolada não prova falha de 1.4.4."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "1.4.4",
+          "level": "AA"
+        }
+      ],
+      "severity": "serious",
+      "automationLevel": "human-review-required",
+      "aggregator": false
+    },
+    {
+      "id": "media-captions",
+      "title": "Legendas em mídia pré-gravada (revisão)",
+      "description": "Inventaria elementos video e audio nativos e as faixas de legenda declaradas, para revisão humana. Legendas abertas (embutidas) não são detectáveis pelo DOM, então a regra nunca aprova.",
+      "method": "No estado loaded, lista <video> e <audio> do documento principal e suas <track kind=\"captions|subtitles\"> (srclang, label e se a faixa carregou).\n\n- **needs-review:** há video ou audio. Destaca video sem track de legenda e legenda que não pôde ser lida. A presença de áudio no vídeo não é determinada.\n- **not-applicable:** nenhum video ou audio nativo no documento principal (players em iframe não são inspecionados).\n- **not-verified:** falha de leitura. Nunca passed nem failed.",
+      "family": "media",
+      "nbr": [],
+      "confidence": "medium",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 1.2.2 Legendas (pré-gravadas)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/captions-prerecorded.html"
+        }
+      ],
+      "applicability": "Páginas com video ou audio nativos, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Existência, sincronia e qualidade das legendas.",
+        "Se o vídeo tem áudio."
+      ],
+      "exceptions": [
+        "Mídia alternativa a texto, rotulada como tal, não precisa de legenda.",
+        "Legendas abertas e soluções fora do elemento track existem e não são detectadas.",
+        "Players embutidos por iframe (ex.: serviços de vídeo) ficam fora; o núcleo não se acopla a plataformas."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "1.2.2",
+          "level": "A"
+        }
+      ],
+      "severity": "critical",
+      "automationLevel": "human-review-required",
+      "aggregator": false
+    },
+    {
+      "id": "media-autoplay-audio",
+      "title": "Áudio que inicia automaticamente (revisão)",
+      "description": "Observa por 5 segundos, sem interação, elementos audio e video e registra indícios de reprodução potencialmente audível e os controles encontrados, para revisão humana.",
+      "method": "No estado loaded, sem interação, coleta a cada 500 ms durante 5 s: paused, currentTime, muted, volume e o atributo autoplay de cada <audio>/<video> do documento principal. A política de autoplay do navegador fica registrada em environment.autoplayPolicy.\n\n- **needs-review:** há mídia no escopo, mesmo sem reprodução observada. Destaca reprodução sem mudo com volume > 0 por mais de 3 s e autoplay declarado que o navegador bloqueou, junto dos controles (atributo controls).\n- Os dados são indícios de reprodução potencialmente audível: não comprovam trilha sonora, som efetivo nem ausência de mecanismo de pausa.\n- **not-applicable:** nenhum audio ou video no documento principal (Web Audio e iframes não são avaliados). **not-verified:** falha de leitura. Nunca passed nem failed.",
+      "family": "media",
+      "nbr": [],
+      "confidence": "low",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 1.4.2 Controle de áudio",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/audio-control.html"
+        }
+      ],
+      "applicability": "Páginas com audio ou video nativos, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se há som audível, por quanto tempo, e se existe mecanismo de pausa/parada/volume no início da página.",
+        "O navegador de teste bloqueia autoplay com som sem gesto do usuário; navegadores reais podem se comportar diferente.",
+        "Som por Web Audio API, em iframes ou iniciado após a janela de observação não é detectado."
+      ],
+      "exceptions": [
+        "Áudio de até 3 segundos.",
+        "Mecanismo de pausa, parada ou volume independente atende ao critério."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "1.4.2",
+          "level": "A"
+        }
+      ],
+      "severity": "serious",
+      "automationLevel": "human-review-required",
+      "aggregator": false
+    },
+    {
+      "id": "content-new-window",
+      "title": "Links que abrem nova janela sem aviso",
+      "description": "Informa links com target=\"_blank\" sem aviso reconhecido no nome ou na descrição acessível. É informação de boa prática: não é aprovação nem violação.",
+      "method": "Inspeciona a[target=\"_blank\"] expostos à árvore de acessibilidade no estado loaded, sem clicar, e procura aviso no nome ou na descrição acessível calculados pelo Chromium (inclui ícones nomeados).\n\n- Padrões reconhecidos: (nova|outra) (aba|janela|guia|página)|abre em (nova|outra)|new (tab|window)|opens? in (a )?new|external link|link externo.\n- **observed:** há link target=\"_blank\" sem aviso reconhecido. **not-observed:** não há candidatos ou todos têm aviso. **not-verified:** coleta incompleta.\n- Não executa nem interpreta window.open; outros targets e aberturas por script ficam fora.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "medium",
+      "references": [
+        {
+          "title": "Técnica G201: Avisar o usuário quando um link abre nova janela (W3C)",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/general/G201"
+        }
+      ],
+      "applicability": "Páginas com links target=\"_blank\", no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Avisos em outros idiomas ou com outras palavras não são reconhecidos e exigem interpretação humana.",
+        "window.open disparado por script não é detectado."
+      ],
+      "exceptions": [
+        "observed não é violação WCAG; é informação descritiva."
+      ],
+      "kind": "informational",
+      "normative": "best-practice",
+      "wcag": []
     }
   ],
   "executionPlan": {
@@ -423,8 +986,88 @@
         "executed": true
       },
       {
+        "unitId": "content-page-title::p1::loaded::mobile",
+        "checkId": "content-page-title",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
         "unitId": "content-page-language::p1::loaded::mobile",
         "checkId": "content-page-language",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-accessible-name::p1::loaded::mobile",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-purpose::p1::loaded::mobile",
+        "checkId": "content-link-purpose",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-heading-structure::p1::loaded::mobile",
+        "checkId": "content-heading-structure",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-landmarks::p1::loaded::mobile",
+        "checkId": "content-landmarks",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p1::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-zoom::p1::loaded::mobile",
+        "checkId": "content-zoom",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "media-captions::p1::loaded::mobile",
+        "checkId": "media-captions",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "media-autoplay-audio::p1::loaded::mobile",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-new-window::p1::loaded::mobile",
+        "checkId": "content-new-window",
         "pageId": "p1",
         "stateId": "loaded",
         "viewportId": "mobile",
@@ -447,8 +1090,88 @@
         "executed": true
       },
       {
+        "unitId": "content-page-title::p1::loaded::desktop",
+        "checkId": "content-page-title",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
         "unitId": "content-page-language::p1::loaded::desktop",
         "checkId": "content-page-language",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-accessible-name::p1::loaded::desktop",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-purpose::p1::loaded::desktop",
+        "checkId": "content-link-purpose",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-heading-structure::p1::loaded::desktop",
+        "checkId": "content-heading-structure",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-landmarks::p1::loaded::desktop",
+        "checkId": "content-landmarks",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p1::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-zoom::p1::loaded::desktop",
+        "checkId": "content-zoom",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "media-captions::p1::loaded::desktop",
+        "checkId": "media-captions",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "media-autoplay-audio::p1::loaded::desktop",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-new-window::p1::loaded::desktop",
+        "checkId": "content-new-window",
         "pageId": "p1",
         "stateId": "loaded",
         "viewportId": "desktop",
@@ -471,8 +1194,88 @@
         "executed": true
       },
       {
+        "unitId": "content-page-title::p2::loaded::mobile",
+        "checkId": "content-page-title",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
         "unitId": "content-page-language::p2::loaded::mobile",
         "checkId": "content-page-language",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-accessible-name::p2::loaded::mobile",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-purpose::p2::loaded::mobile",
+        "checkId": "content-link-purpose",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-heading-structure::p2::loaded::mobile",
+        "checkId": "content-heading-structure",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-landmarks::p2::loaded::mobile",
+        "checkId": "content-landmarks",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p2::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-zoom::p2::loaded::mobile",
+        "checkId": "content-zoom",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "media-captions::p2::loaded::mobile",
+        "checkId": "media-captions",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "media-autoplay-audio::p2::loaded::mobile",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-new-window::p2::loaded::mobile",
+        "checkId": "content-new-window",
         "pageId": "p2",
         "stateId": "loaded",
         "viewportId": "mobile",
@@ -495,8 +1298,88 @@
         "executed": true
       },
       {
+        "unitId": "content-page-title::p2::loaded::desktop",
+        "checkId": "content-page-title",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
         "unitId": "content-page-language::p2::loaded::desktop",
         "checkId": "content-page-language",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-accessible-name::p2::loaded::desktop",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-purpose::p2::loaded::desktop",
+        "checkId": "content-link-purpose",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-heading-structure::p2::loaded::desktop",
+        "checkId": "content-heading-structure",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-landmarks::p2::loaded::desktop",
+        "checkId": "content-landmarks",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p2::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-zoom::p2::loaded::desktop",
+        "checkId": "content-zoom",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "media-captions::p2::loaded::desktop",
+        "checkId": "media-captions",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "media-autoplay-audio::p2::loaded::desktop",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-new-window::p2::loaded::desktop",
+        "checkId": "content-new-window",
         "pageId": "p2",
         "stateId": "loaded",
         "viewportId": "desktop",
@@ -519,8 +1402,88 @@
         "executed": true
       },
       {
+        "unitId": "content-page-title::p3::loaded::mobile",
+        "checkId": "content-page-title",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
         "unitId": "content-page-language::p3::loaded::mobile",
         "checkId": "content-page-language",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-accessible-name::p3::loaded::mobile",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-purpose::p3::loaded::mobile",
+        "checkId": "content-link-purpose",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-heading-structure::p3::loaded::mobile",
+        "checkId": "content-heading-structure",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-landmarks::p3::loaded::mobile",
+        "checkId": "content-landmarks",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p3::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-zoom::p3::loaded::mobile",
+        "checkId": "content-zoom",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "media-captions::p3::loaded::mobile",
+        "checkId": "media-captions",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "media-autoplay-audio::p3::loaded::mobile",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-new-window::p3::loaded::mobile",
+        "checkId": "content-new-window",
         "pageId": "p3",
         "stateId": "loaded",
         "viewportId": "mobile",
@@ -543,8 +1506,88 @@
         "executed": true
       },
       {
+        "unitId": "content-page-title::p3::loaded::desktop",
+        "checkId": "content-page-title",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
         "unitId": "content-page-language::p3::loaded::desktop",
         "checkId": "content-page-language",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-accessible-name::p3::loaded::desktop",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-purpose::p3::loaded::desktop",
+        "checkId": "content-link-purpose",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-heading-structure::p3::loaded::desktop",
+        "checkId": "content-heading-structure",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-landmarks::p3::loaded::desktop",
+        "checkId": "content-landmarks",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p3::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-zoom::p3::loaded::desktop",
+        "checkId": "content-zoom",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "media-captions::p3::loaded::desktop",
+        "checkId": "media-captions",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "media-autoplay-audio::p3::loaded::desktop",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-new-window::p3::loaded::desktop",
+        "checkId": "content-new-window",
         "pageId": "p3",
         "stateId": "loaded",
         "viewportId": "desktop",
@@ -567,8 +1610,88 @@
         "executed": true
       },
       {
+        "unitId": "content-page-title::p4::loaded::mobile",
+        "checkId": "content-page-title",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
         "unitId": "content-page-language::p4::loaded::mobile",
         "checkId": "content-page-language",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-accessible-name::p4::loaded::mobile",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-purpose::p4::loaded::mobile",
+        "checkId": "content-link-purpose",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-heading-structure::p4::loaded::mobile",
+        "checkId": "content-heading-structure",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-landmarks::p4::loaded::mobile",
+        "checkId": "content-landmarks",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p4::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-zoom::p4::loaded::mobile",
+        "checkId": "content-zoom",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "media-captions::p4::loaded::mobile",
+        "checkId": "media-captions",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "media-autoplay-audio::p4::loaded::mobile",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-new-window::p4::loaded::mobile",
+        "checkId": "content-new-window",
         "pageId": "p4",
         "stateId": "loaded",
         "viewportId": "mobile",
@@ -591,8 +1714,88 @@
         "executed": true
       },
       {
+        "unitId": "content-page-title::p4::loaded::desktop",
+        "checkId": "content-page-title",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
         "unitId": "content-page-language::p4::loaded::desktop",
         "checkId": "content-page-language",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-accessible-name::p4::loaded::desktop",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-link-purpose::p4::loaded::desktop",
+        "checkId": "content-link-purpose",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-heading-structure::p4::loaded::desktop",
+        "checkId": "content-heading-structure",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-landmarks::p4::loaded::desktop",
+        "checkId": "content-landmarks",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p4::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-zoom::p4::loaded::desktop",
+        "checkId": "content-zoom",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "media-captions::p4::loaded::desktop",
+        "checkId": "media-captions",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "media-autoplay-audio::p4::loaded::desktop",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-new-window::p4::loaded::desktop",
+        "checkId": "content-new-window",
         "pageId": "p4",
         "stateId": "loaded",
         "viewportId": "desktop",
@@ -617,8 +1820,98 @@
         "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
       },
       {
+        "unitId": "content-page-title::p5::loaded::mobile",
+        "checkId": "content-page-title",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
         "unitId": "content-page-language::p5::loaded::mobile",
         "checkId": "content-page-language",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-link-accessible-name::p5::loaded::mobile",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-link-purpose::p5::loaded::mobile",
+        "checkId": "content-link-purpose",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-heading-structure::p5::loaded::mobile",
+        "checkId": "content-heading-structure",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-landmarks::p5::loaded::mobile",
+        "checkId": "content-landmarks",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-image-alternative::p5::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-zoom::p5::loaded::mobile",
+        "checkId": "content-zoom",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "media-captions::p5::loaded::mobile",
+        "checkId": "media-captions",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "media-autoplay-audio::p5::loaded::mobile",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-new-window::p5::loaded::mobile",
+        "checkId": "content-new-window",
         "pageId": "p5",
         "stateId": "loaded",
         "viewportId": "mobile",
@@ -644,8 +1937,98 @@
         "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
       },
       {
+        "unitId": "content-page-title::p5::loaded::desktop",
+        "checkId": "content-page-title",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
         "unitId": "content-page-language::p5::loaded::desktop",
         "checkId": "content-page-language",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-link-accessible-name::p5::loaded::desktop",
+        "checkId": "content-link-accessible-name",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-link-purpose::p5::loaded::desktop",
+        "checkId": "content-link-purpose",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-heading-structure::p5::loaded::desktop",
+        "checkId": "content-heading-structure",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-landmarks::p5::loaded::desktop",
+        "checkId": "content-landmarks",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-image-alternative::p5::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-zoom::p5::loaded::desktop",
+        "checkId": "content-zoom",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "media-captions::p5::loaded::desktop",
+        "checkId": "media-captions",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "media-autoplay-audio::p5::loaded::desktop",
+        "checkId": "media-autoplay-audio",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-new-window::p5::loaded::desktop",
+        "checkId": "content-new-window",
         "pageId": "p5",
         "stateId": "loaded",
         "viewportId": "desktop",
@@ -667,7 +2050,7 @@
       "reason": "axe-core WCAG A/AA: 0 regra(s) com violação, 0 inconclusiva(s), 0 não verificada(s), 9 aprovada(s), 55 não aplicável(is), de 64 regras.",
       "evidence": [],
       "occurrences": [],
-      "durationMs": 318,
+      "durationMs": 274,
       "subResults": [
         {
           "ruleId": "area-alt",
@@ -3128,6 +4511,36 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-title::p1::loaded::mobile",
+      "checkId": "content-page-title",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "A página tem título não vazio. Isso aprova apenas a presença do título; se ele descreve a página é revisão manual.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "title",
+          "htmlSnippet": "<title>variante repetida — Site de teste</title>",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "document.title",
+            "value": "variante repetida — Site de teste"
+          },
+          "threshold": "Elemento title presente com texto não vazio.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Ler document.title (valor observado: \"variante repetida — Site de teste\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
       "status": "failed",
       "completeness": "complete",
       "unitId": "content-page-language::p1::loaded::mobile",
@@ -3161,7 +4574,194 @@
           }
         }
       ],
-      "durationMs": 32
+      "durationMs": 26
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-link-accessible-name::p1::loaded::mobile",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Todos os 1 links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links expostos",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Contar os nós com papel link na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-link-purpose::p1::loaded::mobile",
+      "checkId": "content-link-purpose",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 link(s) sem nome genérico pela lista. Ausência de indícios não é aprovação: a adequação do propósito depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links com nome",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Contar os links expostos com nome na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-heading-structure::p1::loaded::mobile",
+      "checkId": "content-heading-structure",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 cabeçalho(s), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "esboço de cabeçalhos",
+            "value": "h1 Caso de idioma"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Listar os cabeçalhos da árvore de acessibilidade com seus níveis."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 9
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-landmarks::p1::loaded::mobile",
+      "checkId": "content-landmarks",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 região(ões), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "mapa de regiões",
+            "value": "main"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Listar as regiões (landmarks) da árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p1::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-zoom::p1::loaded::mobile",
+      "checkId": "content-zoom",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "0 indício(s); escala obtida: mediana 2.00×, mínima 2.00× em 3 amostra(s). A aproximação não prova ausência nem presença de perda de conteúdo.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "escala mínima obtida",
+            "value": 2,
+            "unit": "×"
+          },
+          "threshold": "2× (200%)",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Definir font-size do elemento html como 200% do valor calculado e medir."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-captions::p1::loaded::mobile",
+      "checkId": "media-captions",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum elemento video ou audio no documento principal (iframes não inspecionados).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-autoplay-audio::p1::loaded::mobile",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum elemento audio ou video no documento principal. Web Audio e iframes não são avaliados.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "informational",
+      "status": "not-observed",
+      "unitId": "content-new-window::p1::loaded::mobile",
+      "checkId": "content-new-window",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum link com target=\"_blank\" exposto.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 8
     },
     {
       "kind": "assertion",
@@ -3175,7 +4775,7 @@
       "reason": "axe-core WCAG A/AA: 0 regra(s) com violação, 0 inconclusiva(s), 0 não verificada(s), 9 aprovada(s), 55 não aplicável(is), de 64 regras.",
       "evidence": [],
       "occurrences": [],
-      "durationMs": 274,
+      "durationMs": 262,
       "subResults": [
         {
           "ruleId": "area-alt",
@@ -5136,7 +6736,7 @@
       "reason": "axe-core boa prática: 0 regra(s) com violação, 0 inconclusiva(s), 0 não verificada(s), 9 aprovada(s), 18 não aplicável(is), de 27 regras.",
       "evidence": [],
       "occurrences": [],
-      "durationMs": 0,
+      "durationMs": 1,
       "subResults": [
         {
           "ruleId": "accesskeys",
@@ -5636,6 +7236,36 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-title::p1::loaded::desktop",
+      "checkId": "content-page-title",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "A página tem título não vazio. Isso aprova apenas a presença do título; se ele descreve a página é revisão manual.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "title",
+          "htmlSnippet": "<title>variante repetida — Site de teste</title>",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "document.title",
+            "value": "variante repetida — Site de teste"
+          },
+          "threshold": "Elemento title presente com texto não vazio.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Ler document.title (valor observado: \"variante repetida — Site de teste\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 5
+    },
+    {
+      "kind": "assertion",
       "status": "failed",
       "completeness": "complete",
       "unitId": "content-page-language::p1::loaded::desktop",
@@ -5675,6 +7305,193 @@
       "kind": "assertion",
       "status": "passed",
       "completeness": "complete",
+      "unitId": "content-link-accessible-name::p1::loaded::desktop",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Todos os 1 links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links expostos",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Contar os nós com papel link na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-link-purpose::p1::loaded::desktop",
+      "checkId": "content-link-purpose",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 link(s) sem nome genérico pela lista. Ausência de indícios não é aprovação: a adequação do propósito depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links com nome",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Contar os links expostos com nome na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-heading-structure::p1::loaded::desktop",
+      "checkId": "content-heading-structure",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 cabeçalho(s), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "esboço de cabeçalhos",
+            "value": "h1 Caso de idioma"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Listar os cabeçalhos da árvore de acessibilidade com seus níveis."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-landmarks::p1::loaded::desktop",
+      "checkId": "content-landmarks",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 região(ões), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "mapa de regiões",
+            "value": "main"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Listar as regiões (landmarks) da árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p1::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-zoom::p1::loaded::desktop",
+      "checkId": "content-zoom",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "0 indício(s); escala obtida: mediana 2.00×, mínima 2.00× em 3 amostra(s). A aproximação não prova ausência nem presença de perda de conteúdo.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "escala mínima obtida",
+            "value": 2,
+            "unit": "×"
+          },
+          "threshold": "2× (200%)",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Definir font-size do elemento html como 200% do valor calculado e medir."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-captions::p1::loaded::desktop",
+      "checkId": "media-captions",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum elemento video ou audio no documento principal (iframes não inspecionados).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 12
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-autoplay-audio::p1::loaded::desktop",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum elemento audio ou video no documento principal. Web Audio e iframes não são avaliados.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "informational",
+      "status": "not-observed",
+      "unitId": "content-new-window::p1::loaded::desktop",
+      "checkId": "content-new-window",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum link com target=\"_blank\" exposto.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
       "unitId": "axe-wcag::p2::loaded::mobile",
       "checkId": "axe-wcag",
       "pageId": "p2",
@@ -5683,7 +7500,7 @@
       "reason": "axe-core WCAG A/AA: 0 regra(s) com violação, 0 inconclusiva(s), 0 não verificada(s), 9 aprovada(s), 55 não aplicável(is), de 64 regras.",
       "evidence": [],
       "occurrences": [],
-      "durationMs": 260,
+      "durationMs": 266,
       "subResults": [
         {
           "ruleId": "area-alt",
@@ -8144,6 +9961,36 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-title::p2::loaded::mobile",
+      "checkId": "content-page-title",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "A página tem título não vazio. Isso aprova apenas a presença do título; se ele descreve a página é revisão manual.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "title",
+          "htmlSnippet": "<title>extensão repetida — Site de teste</title>",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "document.title",
+            "value": "extensão repetida — Site de teste"
+          },
+          "threshold": "Elemento title presente com texto não vazio.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Ler document.title (valor observado: \"extensão repetida — Site de teste\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
       "status": "failed",
       "completeness": "complete",
       "unitId": "content-page-language::p2::loaded::mobile",
@@ -8177,7 +10024,194 @@
           }
         }
       ],
-      "durationMs": 23
+      "durationMs": 21
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-link-accessible-name::p2::loaded::mobile",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Todos os 1 links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links expostos",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Contar os nós com papel link na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-link-purpose::p2::loaded::mobile",
+      "checkId": "content-link-purpose",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 link(s) sem nome genérico pela lista. Ausência de indícios não é aprovação: a adequação do propósito depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links com nome",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Contar os links expostos com nome na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-heading-structure::p2::loaded::mobile",
+      "checkId": "content-heading-structure",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 cabeçalho(s), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "esboço de cabeçalhos",
+            "value": "h1 Caso de idioma"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Listar os cabeçalhos da árvore de acessibilidade com seus níveis."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-landmarks::p2::loaded::mobile",
+      "checkId": "content-landmarks",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 região(ões), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "mapa de regiões",
+            "value": "main"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Listar as regiões (landmarks) da árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p2::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-zoom::p2::loaded::mobile",
+      "checkId": "content-zoom",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "0 indício(s); escala obtida: mediana 2.00×, mínima 2.00× em 3 amostra(s). A aproximação não prova ausência nem presença de perda de conteúdo.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "escala mínima obtida",
+            "value": 2,
+            "unit": "×"
+          },
+          "threshold": "2× (200%)",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Definir font-size do elemento html como 200% do valor calculado e medir."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-captions::p2::loaded::mobile",
+      "checkId": "media-captions",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum elemento video ou audio no documento principal (iframes não inspecionados).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-autoplay-audio::p2::loaded::mobile",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum elemento audio ou video no documento principal. Web Audio e iframes não são avaliados.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "informational",
+      "status": "not-observed",
+      "unitId": "content-new-window::p2::loaded::mobile",
+      "checkId": "content-new-window",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum link com target=\"_blank\" exposto.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
     },
     {
       "kind": "assertion",
@@ -8191,7 +10225,7 @@
       "reason": "axe-core WCAG A/AA: 0 regra(s) com violação, 0 inconclusiva(s), 0 não verificada(s), 9 aprovada(s), 55 não aplicável(is), de 64 regras.",
       "evidence": [],
       "occurrences": [],
-      "durationMs": 273,
+      "durationMs": 257,
       "subResults": [
         {
           "ruleId": "area-alt",
@@ -10652,6 +12686,36 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-title::p2::loaded::desktop",
+      "checkId": "content-page-title",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "A página tem título não vazio. Isso aprova apenas a presença do título; se ele descreve a página é revisão manual.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "title",
+          "htmlSnippet": "<title>extensão repetida — Site de teste</title>",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "document.title",
+            "value": "extensão repetida — Site de teste"
+          },
+          "threshold": "Elemento title presente com texto não vazio.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Ler document.title (valor observado: \"extensão repetida — Site de teste\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
       "status": "failed",
       "completeness": "complete",
       "unitId": "content-page-language::p2::loaded::desktop",
@@ -10691,6 +12755,193 @@
       "kind": "assertion",
       "status": "passed",
       "completeness": "complete",
+      "unitId": "content-link-accessible-name::p2::loaded::desktop",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Todos os 1 links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links expostos",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Contar os nós com papel link na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-link-purpose::p2::loaded::desktop",
+      "checkId": "content-link-purpose",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 link(s) sem nome genérico pela lista. Ausência de indícios não é aprovação: a adequação do propósito depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links com nome",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Contar os links expostos com nome na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-heading-structure::p2::loaded::desktop",
+      "checkId": "content-heading-structure",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 cabeçalho(s), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "esboço de cabeçalhos",
+            "value": "h1 Caso de idioma"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Listar os cabeçalhos da árvore de acessibilidade com seus níveis."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-landmarks::p2::loaded::desktop",
+      "checkId": "content-landmarks",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 região(ões), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "mapa de regiões",
+            "value": "main"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Listar as regiões (landmarks) da árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p2::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-zoom::p2::loaded::desktop",
+      "checkId": "content-zoom",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "0 indício(s); escala obtida: mediana 2.00×, mínima 2.00× em 3 amostra(s). A aproximação não prova ausência nem presença de perda de conteúdo.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-extensao-repetida.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "escala mínima obtida",
+            "value": 2,
+            "unit": "×"
+          },
+          "threshold": "2× (200%)",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-extensao-repetida.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Definir font-size do elemento html como 200% do valor calculado e medir."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-captions::p2::loaded::desktop",
+      "checkId": "media-captions",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum elemento video ou audio no documento principal (iframes não inspecionados).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-autoplay-audio::p2::loaded::desktop",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum elemento audio ou video no documento principal. Web Audio e iframes não são avaliados.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "informational",
+      "status": "not-observed",
+      "unitId": "content-new-window::p2::loaded::desktop",
+      "checkId": "content-new-window",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum link com target=\"_blank\" exposto.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
       "unitId": "axe-wcag::p3::loaded::mobile",
       "checkId": "axe-wcag",
       "pageId": "p3",
@@ -10699,7 +12950,7 @@
       "reason": "axe-core WCAG A/AA: 0 regra(s) com violação, 0 inconclusiva(s), 0 não verificada(s), 9 aprovada(s), 55 não aplicável(is), de 64 regras.",
       "evidence": [],
       "occurrences": [],
-      "durationMs": 264,
+      "durationMs": 258,
       "subResults": [
         {
           "ruleId": "area-alt",
@@ -13160,6 +15411,36 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-title::p3::loaded::mobile",
+      "checkId": "content-page-title",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "A página tem título não vazio. Isso aprova apenas a presença do título; se ele descreve a página é revisão manual.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "title",
+          "htmlSnippet": "<title>região não registrada — Site de teste</title>",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "document.title",
+            "value": "região não registrada — Site de teste"
+          },
+          "threshold": "Elemento title presente com texto não vazio.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Ler document.title (valor observado: \"região não registrada — Site de teste\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 5
+    },
+    {
+      "kind": "assertion",
       "status": "failed",
       "completeness": "complete",
       "unitId": "content-page-language::p3::loaded::mobile",
@@ -13193,7 +15474,194 @@
           }
         }
       ],
-      "durationMs": 22
+      "durationMs": 21
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-link-accessible-name::p3::loaded::mobile",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Todos os 1 links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links expostos",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Contar os nós com papel link na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-link-purpose::p3::loaded::mobile",
+      "checkId": "content-link-purpose",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 link(s) sem nome genérico pela lista. Ausência de indícios não é aprovação: a adequação do propósito depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links com nome",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Contar os links expostos com nome na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-heading-structure::p3::loaded::mobile",
+      "checkId": "content-heading-structure",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 cabeçalho(s), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "esboço de cabeçalhos",
+            "value": "h1 Language case"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Listar os cabeçalhos da árvore de acessibilidade com seus níveis."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-landmarks::p3::loaded::mobile",
+      "checkId": "content-landmarks",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 região(ões), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "mapa de regiões",
+            "value": "main"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Listar as regiões (landmarks) da árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p3::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-zoom::p3::loaded::mobile",
+      "checkId": "content-zoom",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "0 indício(s); escala obtida: mediana 2.00×, mínima 2.00× em 3 amostra(s). A aproximação não prova ausência nem presença de perda de conteúdo.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "escala mínima obtida",
+            "value": 2,
+            "unit": "×"
+          },
+          "threshold": "2× (200%)",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Definir font-size do elemento html como 200% do valor calculado e medir."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-captions::p3::loaded::mobile",
+      "checkId": "media-captions",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum elemento video ou audio no documento principal (iframes não inspecionados).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-autoplay-audio::p3::loaded::mobile",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum elemento audio ou video no documento principal. Web Audio e iframes não são avaliados.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "informational",
+      "status": "not-observed",
+      "unitId": "content-new-window::p3::loaded::mobile",
+      "checkId": "content-new-window",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum link com target=\"_blank\" exposto.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 6
     },
     {
       "kind": "assertion",
@@ -13207,7 +15675,7 @@
       "reason": "axe-core WCAG A/AA: 0 regra(s) com violação, 0 inconclusiva(s), 0 não verificada(s), 9 aprovada(s), 55 não aplicável(is), de 64 regras.",
       "evidence": [],
       "occurrences": [],
-      "durationMs": 259,
+      "durationMs": 256,
       "subResults": [
         {
           "ruleId": "area-alt",
@@ -15668,6 +18136,36 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-title::p3::loaded::desktop",
+      "checkId": "content-page-title",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "A página tem título não vazio. Isso aprova apenas a presença do título; se ele descreve a página é revisão manual.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "title",
+          "htmlSnippet": "<title>região não registrada — Site de teste</title>",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "document.title",
+            "value": "região não registrada — Site de teste"
+          },
+          "threshold": "Elemento title presente com texto não vazio.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Ler document.title (valor observado: \"região não registrada — Site de teste\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
       "status": "failed",
       "completeness": "complete",
       "unitId": "content-page-language::p3::loaded::desktop",
@@ -15701,7 +18199,194 @@
           }
         }
       ],
-      "durationMs": 22
+      "durationMs": 21
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-link-accessible-name::p3::loaded::desktop",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Todos os 1 links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links expostos",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Contar os nós com papel link na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-link-purpose::p3::loaded::desktop",
+      "checkId": "content-link-purpose",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 link(s) sem nome genérico pela lista. Ausência de indícios não é aprovação: a adequação do propósito depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links com nome",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Contar os links expostos com nome na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-heading-structure::p3::loaded::desktop",
+      "checkId": "content-heading-structure",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 cabeçalho(s), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "esboço de cabeçalhos",
+            "value": "h1 Language case"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Listar os cabeçalhos da árvore de acessibilidade com seus níveis."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-landmarks::p3::loaded::desktop",
+      "checkId": "content-landmarks",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 região(ões), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "mapa de regiões",
+            "value": "main"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Listar as regiões (landmarks) da árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p3::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-zoom::p3::loaded::desktop",
+      "checkId": "content-zoom",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "0 indício(s); escala obtida: mediana 2.00×, mínima 2.00× em 3 amostra(s). A aproximação não prova ausência nem presença de perda de conteúdo.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "escala mínima obtida",
+            "value": 2,
+            "unit": "×"
+          },
+          "threshold": "2× (200%)",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-regiao-nao-registrada.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Definir font-size do elemento html como 200% do valor calculado e medir."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 9
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-captions::p3::loaded::desktop",
+      "checkId": "media-captions",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum elemento video ou audio no documento principal (iframes não inspecionados).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-autoplay-audio::p3::loaded::desktop",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum elemento audio ou video no documento principal. Web Audio e iframes não são avaliados.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "informational",
+      "status": "not-observed",
+      "unitId": "content-new-window::p3::loaded::desktop",
+      "checkId": "content-new-window",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum link com target=\"_blank\" exposto.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 6
     },
     {
       "kind": "assertion",
@@ -18176,6 +20861,36 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-title::p4::loaded::mobile",
+      "checkId": "content-page-title",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "A página tem título não vazio. Isso aprova apenas a presença do título; se ele descreve a página é revisão manual.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "title",
+          "htmlSnippet": "<title>variante não verificável — Site de teste</title>",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "document.title",
+            "value": "variante não verificável — Site de teste"
+          },
+          "threshold": "Elemento title presente com texto não vazio.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Ler document.title (valor observado: \"variante não verificável — Site de teste\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
       "status": "needs-review",
       "completeness": "partial",
       "unitId": "content-page-language::p4::loaded::mobile",
@@ -18209,7 +20924,194 @@
           }
         }
       ],
-      "durationMs": 22
+      "durationMs": 21
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-link-accessible-name::p4::loaded::mobile",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Todos os 1 links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links expostos",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Contar os nós com papel link na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-link-purpose::p4::loaded::mobile",
+      "checkId": "content-link-purpose",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 link(s) sem nome genérico pela lista. Ausência de indícios não é aprovação: a adequação do propósito depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links com nome",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Contar os links expostos com nome na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-heading-structure::p4::loaded::mobile",
+      "checkId": "content-heading-structure",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 cabeçalho(s), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "esboço de cabeçalhos",
+            "value": "h1 Caso de idioma"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Listar os cabeçalhos da árvore de acessibilidade com seus níveis."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-landmarks::p4::loaded::mobile",
+      "checkId": "content-landmarks",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "1 região(ões), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "mapa de regiões",
+            "value": "main"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Listar as regiões (landmarks) da árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p4::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-zoom::p4::loaded::mobile",
+      "checkId": "content-zoom",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "0 indício(s); escala obtida: mediana 2.00×, mínima 2.00× em 3 amostra(s). A aproximação não prova ausência nem presença de perda de conteúdo.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "escala mínima obtida",
+            "value": 2,
+            "unit": "×"
+          },
+          "threshold": "2× (200%)",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Definir font-size do elemento html como 200% do valor calculado e medir."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-captions::p4::loaded::mobile",
+      "checkId": "media-captions",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum elemento video ou audio no documento principal (iframes não inspecionados).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 10
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-autoplay-audio::p4::loaded::mobile",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum elemento audio ou video no documento principal. Web Audio e iframes não são avaliados.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "informational",
+      "status": "not-observed",
+      "unitId": "content-new-window::p4::loaded::mobile",
+      "checkId": "content-new-window",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhum link com target=\"_blank\" exposto.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
     },
     {
       "kind": "assertion",
@@ -18223,7 +21125,7 @@
       "reason": "axe-core WCAG A/AA: 0 regra(s) com violação, 0 inconclusiva(s), 0 não verificada(s), 9 aprovada(s), 55 não aplicável(is), de 64 regras.",
       "evidence": [],
       "occurrences": [],
-      "durationMs": 256,
+      "durationMs": 258,
       "subResults": [
         {
           "ruleId": "area-alt",
@@ -20684,6 +23586,36 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-title::p4::loaded::desktop",
+      "checkId": "content-page-title",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "A página tem título não vazio. Isso aprova apenas a presença do título; se ele descreve a página é revisão manual.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "title",
+          "htmlSnippet": "<title>variante não verificável — Site de teste</title>",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "document.title",
+            "value": "variante não verificável — Site de teste"
+          },
+          "threshold": "Elemento title presente com texto não vazio.",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Ler document.title (valor observado: \"variante não verificável — Site de teste\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
       "status": "needs-review",
       "completeness": "partial",
       "unitId": "content-page-language::p4::loaded::desktop",
@@ -20721,6 +23653,193 @@
     },
     {
       "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-link-accessible-name::p4::loaded::desktop",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Todos os 1 links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links expostos",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Contar os nós com papel link na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-link-purpose::p4::loaded::desktop",
+      "checkId": "content-link-purpose",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 link(s) sem nome genérico pela lista. Ausência de indícios não é aprovação: a adequação do propósito depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "links com nome",
+            "value": 1
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Contar os links expostos com nome na árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-heading-structure::p4::loaded::desktop",
+      "checkId": "content-heading-structure",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 cabeçalho(s), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "esboço de cabeçalhos",
+            "value": "h1 Caso de idioma"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Listar os cabeçalhos da árvore de acessibilidade com seus níveis."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-landmarks::p4::loaded::desktop",
+      "checkId": "content-landmarks",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "1 região(ões), sem indícios automáticos. Ausência de indícios não é aprovação: a adequação depende de julgamento humano.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "mapa de regiões",
+            "value": "main"
+          },
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Listar as regiões (landmarks) da árvore de acessibilidade."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p4::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 7
+    },
+    {
+      "kind": "assertion",
+      "status": "needs-review",
+      "completeness": "complete",
+      "unitId": "content-zoom::p4::loaded::desktop",
+      "checkId": "content-zoom",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "0 indício(s); escala obtida: mediana 2.00×, mínima 2.00× em 3 amostra(s). A aproximação não prova ausência nem presença de perda de conteúdo.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "finalUrl": "http://127.0.0.1:4173/idioma/lang-variante.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "measurement": {
+            "name": "escala mínima obtida",
+            "value": 2,
+            "unit": "×"
+          },
+          "threshold": "2× (200%)",
+          "reproduction": "Abrir http://127.0.0.1:4173/idioma/lang-variante.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Definir font-size do elemento html como 200% do valor calculado e medir."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 8
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-captions::p4::loaded::desktop",
+      "checkId": "media-captions",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum elemento video ou audio no documento principal (iframes não inspecionados).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 10
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "media-autoplay-audio::p4::loaded::desktop",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum elemento audio ou video no documento principal. Web Audio e iframes não são avaliados.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 11
+    },
+    {
+      "kind": "informational",
+      "status": "not-observed",
+      "unitId": "content-new-window::p4::loaded::desktop",
+      "checkId": "content-new-window",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhum link com target=\"_blank\" exposto.",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 6
+    },
+    {
+      "kind": "assertion",
       "status": "not-verified",
       "completeness": "not-executed",
       "unitId": "axe-wcag::p5::loaded::mobile",
@@ -20751,8 +23870,147 @@
       "kind": "assertion",
       "status": "not-verified",
       "completeness": "not-executed",
+      "unitId": "content-page-title::p5::loaded::mobile",
+      "checkId": "content-page-title",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
       "unitId": "content-page-language::p5::loaded::mobile",
       "checkId": "content-page-language",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-link-accessible-name::p5::loaded::mobile",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-link-purpose::p5::loaded::mobile",
+      "checkId": "content-link-purpose",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-heading-structure::p5::loaded::mobile",
+      "checkId": "content-heading-structure",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-landmarks::p5::loaded::mobile",
+      "checkId": "content-landmarks",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-image-alternative::p5::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-zoom::p5::loaded::mobile",
+      "checkId": "content-zoom",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "media-captions::p5::loaded::mobile",
+      "checkId": "media-captions",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "media-autoplay-audio::p5::loaded::mobile",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "informational",
+      "status": "not-verified",
+      "unitId": "content-new-window::p5::loaded::mobile",
+      "checkId": "content-new-window",
       "pageId": "p5",
       "stateId": "loaded",
       "viewportId": "mobile",
@@ -20793,8 +24051,147 @@
       "kind": "assertion",
       "status": "not-verified",
       "completeness": "not-executed",
+      "unitId": "content-page-title::p5::loaded::desktop",
+      "checkId": "content-page-title",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
       "unitId": "content-page-language::p5::loaded::desktop",
       "checkId": "content-page-language",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-link-accessible-name::p5::loaded::desktop",
+      "checkId": "content-link-accessible-name",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-link-purpose::p5::loaded::desktop",
+      "checkId": "content-link-purpose",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-heading-structure::p5::loaded::desktop",
+      "checkId": "content-heading-structure",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-landmarks::p5::loaded::desktop",
+      "checkId": "content-landmarks",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-image-alternative::p5::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-zoom::p5::loaded::desktop",
+      "checkId": "content-zoom",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "media-captions::p5::loaded::desktop",
+      "checkId": "media-captions",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "media-autoplay-audio::p5::loaded::desktop",
+      "checkId": "media-autoplay-audio",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "informational",
+      "status": "not-verified",
+      "unitId": "content-new-window::p5::loaded::desktop",
+      "checkId": "content-new-window",
       "pageId": "p5",
       "stateId": "loaded",
       "viewportId": "desktop",
@@ -20807,47 +24204,47 @@
   "groupedFindings": [],
   "summary": {
     "units": {
-      "planned": 30,
-      "executed": 24,
-      "notExecuted": 6
+      "planned": 130,
+      "executed": 104,
+      "notExecuted": 26
     },
     "assertion": {
-      "passed": 16,
+      "passed": 32,
       "failed": 6,
-      "needs-review": 2,
-      "not-verified": 6,
-      "not-applicable": 0
+      "needs-review": 34,
+      "not-verified": 24,
+      "not-applicable": 24
     },
     "completeness": {
-      "complete": 22,
+      "complete": 94,
       "partial": 2,
-      "not-executed": 6
+      "not-executed": 24
     },
     "informational": {
       "observed": 0,
-      "not-observed": 0,
-      "not-verified": 0
+      "not-observed": 8,
+      "not-verified": 2
     },
     "occurrences": 8,
     "groupedFindings": 0
   },
   "coverage": {
     "conclusiveAutomatable": {
-      "numerator": 14,
-      "denominator": 20,
-      "ratio": 0.7,
-      "passedComplete": 8,
+      "numerator": 30,
+      "denominator": 42,
+      "ratio": 0.7142857142857143,
+      "passedComplete": 24,
       "failedComplete": 6,
       "partialUnits": 2,
       "failedInPartialUnits": 0,
       "needsReviewUnits": 2,
-      "notVerifiedUnits": 4,
-      "notApplicableExcluded": 0
+      "notVerifiedUnits": 10,
+      "notApplicableExcluded": 8
     },
     "humanReview": {
-      "applicableUnits": 0,
-      "needsReviewUnits": 0,
-      "notVerifiedUnits": 0
+      "applicableUnits": 44,
+      "needsReviewUnits": 32,
+      "notVerifiedUnits": 12
     },
     "bestPractice": {
       "passed": 8,
@@ -20858,26 +24255,28 @@
     },
     "informational": {
       "observed": 0,
-      "not-observed": 0,
-      "not-verified": 0
+      "not-observed": 8,
+      "not-verified": 2
     },
     "catalog": {
-      "totalChecks": 3,
-      "wcagConclusiveCapable": 2,
-      "wcagHumanReviewRequired": 0,
+      "totalChecks": 13,
+      "wcagConclusiveCapable": 5,
+      "wcagHumanReviewRequired": 6,
       "bestPractice": 1,
-      "informational": 0
+      "informational": 1
     }
   },
   "limitations": [
     "Auditoria automatizada parcial: avalia somente as regras listadas em \"checks\". Não declara conformidade com a WCAG; \"passed\" aprova apenas o procedimento automatizado descrito em cada regra.",
-    "Um único estado por página nesta entrega: loaded (após o evento load, sem interação). Os estados menu-open e modal-open entram numa entrega posterior do M1; form-empty-validated está fora do M1.",
-    "As páginas auditadas são exatamente as URLs informadas; a descoberta de páginas entra numa entrega posterior do M1.",
+    "Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique) e form-empty-validated (somente form.reportValidity(), sem envio). Cada unidade de estado interativo roda em contexto descartável próprio; axe-wcag e axe-best-practice compartilham a mesma observação.",
+    "Regras próprias rodam no estado loaded; o axe-core roda em todos os estados alcançados.",
+    "As páginas auditadas são as URLs informadas ou, com descoberta, a home e as páginas selecionadas (ver target.discovery: método, fontes e páginas omitidas com motivo). A descoberta não garante representatividade de todos os modelos do site.",
     "Somente o documento principal é inspecionado pelas regras próprias; iframes ficam fora. O axe-core inspeciona os frames que conseguir alcançar.",
     "Páginas auditadas são apenas as selecionadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.",
-    "Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas. Isso pode alterar o comportamento de algumas páginas.",
+    "Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas; nos estados interativos, qualquer navegação de quadro principal (inclusive a primeira requisição de janelas novas) é abortada e janelas novas são fechadas. Requisições GET disparadas pelo JavaScript da página continuam permitidas. Isso pode alterar o comportamento de algumas páginas.",
     "Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.",
     "Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento \"context\" usam um contexto descartável próprio.",
+    "Padrão do Chromium do Playwright, sem flags: reprodução com som sem gesto do usuário é bloqueada e mídia sem som pode iniciar sozinha (verificado em protótipo).",
     "groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura."
   ]
 }
