@@ -38,27 +38,41 @@ const pages = [
   'hover.html',
   'vazio.html',
   'sem-texto.html',
+];
+/** Texto visualmente oculto: execução separada (limite de 10 URLs por execução), só reflow. */
+const hiddenPages = [
   'oculto.html',
   'oculto-ruim.html',
+  'oculto-parcial.html',
+  'clip-estatico.html',
 ];
 let server: FixtureServer;
 let run: AuditRun;
+let hiddenRun: AuditRun;
 const artifactsDir = mkdtempSync(join(tmpdir(), 'visual-'));
 beforeAll(async () => {
   server = await startFixtureServer();
-  run = await runAudit({
-    urls: pages.map((p) => `${server.url}m2/visual/${p}`),
-    checks,
-    artifactsDir,
-  });
+  [run, hiddenRun] = await Promise.all([
+    runAudit({
+      urls: pages.map((p) => `${server.url}m2/visual/${p}`),
+      checks,
+      artifactsDir,
+    }),
+    runAudit({
+      urls: hiddenPages.map((p) => `${server.url}m2/visual/${p}`),
+      checks: [reflowCheck],
+      artifactsDir,
+    }),
+  ]);
 }, 180_000);
 afterAll(async () => {
   await server.close();
   rmSync(artifactsDir, { recursive: true, force: true });
 });
 const result = (id: string, file: string, viewport = 'desktop') => {
-  const p = run.sampledPages.find((p) => p.requestedUrl.endsWith('/' + file));
-  return run.results.find(
+  const source = hiddenPages.includes(file) ? hiddenRun : run;
+  const p = source.sampledPages.find((p) => p.requestedUrl.endsWith('/' + file));
+  return source.results.find(
     (r) => r.pageId === p?.pageId && r.checkId === id && r.viewportId === viewport,
   );
 };
@@ -71,6 +85,17 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     const html = r.occurrences.map((o) => o.evidence.htmlSnippet ?? '').join(' ');
     expect(html).toContain('sem-quebra');
     expect(html).not.toContain('sr-only');
+    for (const [file, cls] of [
+      ['oculto-parcial.html', 'parcial'],
+      ['clip-estatico.html', 'estatico'],
+    ] as const) {
+      const x = result('layout-reflow', file)!;
+      const snippets = x.occurrences.map((o) => o.evidence.htmlSnippet ?? '').join(' ');
+      expect(snippets, file).toContain(`class="${cls}"`);
+    }
+    // Caso sr-only totalmente oculto preservado.
+    const ok = result('layout-reflow', 'oculto.html')!;
+    expect(ok.status).toBe('passed');
   });
 
   it('página totalmente vazia: prontidão not-ready, unidades not-verified (nunca not-applicable)', () => {
@@ -86,6 +111,7 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
 
   it('serializa execução válida e não perde unidades planejadas', () => {
     expect(() => parseAuditRun(run)).not.toThrow();
+    expect(() => parseAuditRun(hiddenRun)).not.toThrow();
     expect(run.results.length).toBe(run.executionPlan.units.length);
     expect(
       run.results.filter(
@@ -100,6 +126,9 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     // Texto só para leitor de tela (falso positivo confirmado na validação externa).
     ['layout-reflow', 'oculto.html', 'passed'],
     ['layout-reflow', 'oculto-ruim.html', 'failed'],
+    // Recortes parciais ou sem efeito continuam medidos (revisão do PR #9).
+    ['layout-reflow', 'oculto-parcial.html', 'failed'],
+    ['layout-reflow', 'clip-estatico.html', 'failed'],
     ['layout-text-resize', 'bom.html', 'needs-review'],
     ['layout-text-resize', 'ruim.html', 'needs-review'],
     ['layout-text-resize', 'sem-texto.html', 'not-applicable'],

@@ -78,18 +78,46 @@ export function visualMeta(
 export function inspectVisualPage() {
   // Texto só para leitor de tela (padrão "visually hidden": recorte nulo ou caixa de até
   // 1×1 px com overflow oculto) não é texto visual e não entra nas medições de layout.
+  // Recorte comprovadamente total. Recortes parciais continuam medidos.
+  const px = (v: string, base: number) =>
+    v.endsWith('%') ? (parseFloat(v) / 100) * base : parseFloat(v) || 0;
+  const fullyClipped = (s: CSSStyleDeclaration, r: DOMRect) => {
+    // clip só se aplica a elementos com position absolute/fixed; rect com área nula.
+    if (['absolute', 'fixed'].includes(s.position)) {
+      const m = /^rect\(([^)]*)\)$/.exec(s.clip);
+      if (m) {
+        const v = (m[1] ?? '').split(/[\s,]+/).filter(Boolean);
+        if (v.length === 4 && !v.includes('auto')) {
+          const [top, right, bottom, left] = v.map((x) => parseFloat(x));
+          if ((right ?? 0) - (left ?? 0) <= 0 || (bottom ?? 0) - (top ?? 0) <= 0) return true;
+        }
+      }
+    }
+    // clip-path: inset(t r b l) (abreviação CSS de 1 a 4 valores, sem "round").
+    const m = /^inset\(([^)]*)\)$/.exec(s.clipPath);
+    if (m) {
+      const box = ((m[1] ?? '').split(' round ')[0] ?? '').trim();
+      const v = box.split(/\s+/).filter(Boolean);
+      if (v.length >= 1 && v.length <= 4) {
+        const [t = '0', rr = t, b = t, l = rr] = v;
+        const vertical = px(t, r.height) + px(b, r.height);
+        const horizontal = px(rr, r.width) + px(l, r.width);
+        if (vertical >= r.height || horizontal >= r.width) return true;
+      }
+    }
+    return false;
+  };
+  // Texto só para leitor de tela (padrão "visually hidden": recorte total ou caixa de até
+  // 1×1 px com overflow oculto) não é texto visual e não entra nas medições de layout.
   const visuallyHidden = (el: Element) => {
     for (let cur: Element | null = el; cur && cur !== document.body; cur = cur.parentElement) {
       const s = getComputedStyle(cur);
       const r = cur.getBoundingClientRect();
-      const clipped =
-        /rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(s.clip) ||
-        /inset\((50|100)%/.test(s.clipPath);
       const tiny =
         r.width <= 1 &&
         r.height <= 1 &&
         (['hidden', 'clip'].includes(s.overflowX) || ['hidden', 'clip'].includes(s.overflowY));
-      if (clipped || tiny) return true;
+      if (fullyClipped(s, r) || tiny) return true;
     }
     return false;
   };

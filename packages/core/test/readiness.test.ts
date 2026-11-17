@@ -77,6 +77,7 @@ beforeAll(async () => {
       'continua',
       'provisoria',
       'provisoria-tardia',
+      'main-oculto',
     ].map((p) => `${server.url}prontidao/${p}.html`),
     checks: [h1Check, isolatedCheck, narrowCheck],
     artifactsDir,
@@ -184,6 +185,13 @@ describe('política de prontidão de conteúdo', () => {
     for (const r of rs.filter((x) => x.checkId === 'content-test-h1-isolated')) {
       expect(r.reason).toBe('h1: Conteudo definitivo');
     }
+  });
+
+  it('main oculto e vazio não bloqueia: o principal exibido com conteúdo é avaliado', () => {
+    for (const load of page('main-oculto').loads) {
+      expect(load.readiness).toMatchObject({ status: 'ready', signals: [] });
+    }
+    for (const r of results('main-oculto')) expect(r.reason).toBe('h1: Conteúdo principal visível');
   });
 
   it('estabilidade estrutural tolera pequenas mudanças e detecta crescimento', () => {

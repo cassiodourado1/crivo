@@ -452,8 +452,15 @@ O prazo máximo padrão é de 10 s por carregamento.
 **Texto visualmente oculto (correção motivada pela validação externa).**
 
 - O inventário visual compartilhado (reflow, espaçamento e outras medições de layout) passou a
-  excluir texto só para leitor de tela: recorte nulo (`clip: rect(0…)`, `clip-path: inset(50%)`)
-  ou caixa de até 1×1 px com overflow oculto, no elemento ou num ancestral.
+  excluir texto só para leitor de tela, no elemento ou num ancestral, em três casos:
+  - `clip: rect(...)` com área nula, apenas em elemento com `position` absoluta ou fixa (a
+    propriedade não se aplica aos demais);
+  - `clip-path: inset(...)` que recorta toda a altura ou toda a largura;
+  - caixa de até 1×1 px com overflow oculto.
+- Recortes parciais (ex.: `inset(50% 0 0 0)`) e `clip` sem efeito continuam medidos (fixtures
+  `oculto-parcial.html` e `clip-estatico.html`, revisão do PR #9). O recorte total por
+  `clip-path` não tem fixture própria: um elemento absoluto recortado ainda amplia a área rolável
+  e, sem a caixa de 1×1 px, leva a revisão.
 - O falso positivo confirmado do `layout-reflow` no joaodourado está corrigido. Overflow real de
   texto visível continua reprovando (fixture `m2/visual/oculto-ruim.html`).
 - Técnicas de ocultação diferentes dessas (ex.: `left: -9999px`) não são reconhecidas.
