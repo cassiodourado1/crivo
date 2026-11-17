@@ -1,4 +1,5 @@
 import {
+  computeAnalysis,
   computeCoverage,
   computeSummary,
   makeUnitId,
@@ -191,6 +192,7 @@ export function buildRun(
     groupedFindings: [],
     summary: computeSummary(results, executed, 0),
     coverage: computeCoverage(results, checks),
+    analysis: computeAnalysis(results, checks),
     limitations: ['Execução sintética de teste.'],
   };
 }

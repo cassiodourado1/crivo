@@ -1,7 +1,9 @@
 import type { AssertionCheckMeta, CheckMeta, WcagRef } from './check-meta.js';
 import {
   AuditRunSchema,
+  AuditRunSchemaV020,
   SCHEMA_VERSION,
+  SCHEMA_VERSION_V020,
   type AuditRun,
   type PlanUnit,
   type StateSpec,
@@ -13,6 +15,7 @@ import {
   type CheckMetaV010,
   type UnitResultV010,
 } from './legacy/v0_1_0/index.js';
+import { computeAnalysis } from './analysis.js';
 import { computeCoverage, computeSummary } from './metrics.js';
 import type { Completeness, UnitResult } from './result.js';
 import {
@@ -208,6 +211,7 @@ export function migrateFindings010To020(input: unknown): MigrationResult {
     groupedFindings: [],
     summary: computeSummary(results, executed, 0),
     coverage: computeCoverage(results, checks),
+    analysis: computeAnalysis(results, checks),
     limitations: [
       ...old.limitations,
       `Arquivo migrado de ${SCHEMA_VERSION_V010} para ${SCHEMA_VERSION}; indicadores recalculados com a fórmula ${SCHEMA_VERSION}. O original não foi alterado.`,
@@ -224,4 +228,47 @@ export function migrateFindings010To020(input: unknown): MigrationResult {
     return { run: null, report };
   }
   return { run: valid.data, report };
+}
+
+export interface MigrationResult020 {
+  run: AuditRun | null;
+  report: MigrationReport;
+}
+
+/**
+ * Migração 0.2.0 → 0.3.0: valida o arquivo no contrato 0.2.0 e acrescenta o campo
+ * derivado `analysis`. Nenhum resultado, cobertura ou evidência é alterado.
+ */
+export function migrateFindings020To030(data: unknown): MigrationResult020 {
+  const report: MigrationReport = {
+    sourceSchemaVersion: SCHEMA_VERSION_V020,
+    targetSchemaVersion: SCHEMA_VERSION,
+    wcagTable: {
+      recommendation: WCAG22_SOURCE.recommendation,
+      sha256: WCAG22_SOURCE.sha256,
+      extractedAt: WCAG22_SOURCE.extractedAt,
+    },
+    converted: [],
+    divergences: [],
+    notConverted: [],
+  };
+  const parsed = AuditRunSchemaV020.safeParse(data);
+  if (!parsed.success) {
+    report.notConverted.push(
+      ...parsed.error.issues
+        .slice(0, 50)
+        .map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`),
+    );
+    return { run: null, report };
+  }
+  const old = parsed.data;
+  const run = AuditRunSchema.parse({
+    ...old,
+    schemaVersion: SCHEMA_VERSION,
+    analysis: computeAnalysis(old.results, old.checks),
+  });
+  report.converted.push(
+    `execução ${old.runId}: analysis ${run.analysis.version} calculada (${run.analysis.issues.length} problema(s)); demais campos preservados`,
+  );
+  return { run, report };
 }

@@ -1,7 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { productionChecks } from '@validador/checks';
-import { CheckMetaSchema, renderCatalogMarkdown, renderFindingsJsonSchema } from '@validador/core';
+import {
+  CheckMetaSchema,
+  renderCatalogMarkdown,
+  renderFindingsJsonSchema,
+  renderWcagMappingMarkdown,
+} from '@validador/core';
 
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}`, import.meta.url), 'utf8');
 
@@ -119,6 +124,12 @@ describe('catálogo de produção do M1 (catálogo v3)', () => {
   it('docs/catalogo.md está atualizado (pnpm docs:gerar)', async () => {
     expect(await doc('catalogo.md')).toBe(
       renderCatalogMarkdown(productionChecks.map((c) => c.meta)),
+    );
+  });
+
+  it('docs/mapeamento-wcag.md está atualizado (pnpm docs:gerar)', async () => {
+    expect(await doc('mapeamento-wcag.md')).toBe(
+      renderWcagMappingMarkdown(productionChecks.map((c) => c.meta)),
     );
   });
 

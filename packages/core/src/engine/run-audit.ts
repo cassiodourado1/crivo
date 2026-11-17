@@ -20,6 +20,7 @@ import {
   type SampledPage,
   type ViewportSpec,
 } from '../contracts/findings.js';
+import { computeAnalysis } from '../contracts/analysis.js';
 import { computeCoverage, computeSummary } from '../contracts/metrics.js';
 import {
   UnitResultSchema,
@@ -614,6 +615,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     groupedFindings,
     summary: computeSummary(resultList, executed, groupedFindings.length),
     coverage: computeCoverage(resultList, metas),
+    analysis: computeAnalysis(resultList, metas),
     limitations,
   };
   return AuditRunSchema.parse(run);
