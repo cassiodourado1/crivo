@@ -25,7 +25,8 @@
   "dependencies": {
     "@validador/checks": "workspace:*",
     "@validador/core": "workspace:*",
-    "@validador/desempenho": "workspace:*"
+    "@validador/desempenho": "workspace:*",
+    "@validador/packs": "workspace:*"
   },
   "devDependencies": {
     "@validador/fixture-site": "workspace:*"

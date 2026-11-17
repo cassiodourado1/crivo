@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Inscrição — Vestibular (adequado)</title>
+  </head>
+  <body>
+    <main>
+      <h1>Formulário de inscrição</h1>
+      <form action="/nao-enviar" method="post">
+        <label for="cpf">CPF (somente números)</label>
+        <input id="cpf" name="cpf" />
+        <fieldset>
+          <legend>Turno</legend>
+          <label><input type="radio" name="turno" value="manha" /> Manhã</label>
+          <label><input type="radio" name="turno" value="noite" /> Noite</label>
+        </fieldset>
+      </form>
+    </main>
+  </body>
+</html>

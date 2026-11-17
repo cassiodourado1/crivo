@@ -124,6 +124,18 @@ usar os filtros, sirva a pasta por HTTP local: aberto direto do disco, o conteú
 completo, mas o navegador pode bloquear o script de filtros. Detalhes e limitações (inclusive
 dos PDFs) em `docs/entrega-m4.md`.
 
+## Pacote educacional (opcional)
+
+```sh
+node packages/cli/dist/index.js auditar <url...> --pacote educacao [--inspecionar-pdf] [--instituicao-federal]
+```
+
+Seis regras para sites de instituições de ensino: PDFs, entradas e formulários de inscrição,
+vídeos, informação de acessibilidade e tabelas, com referências ao eMAG 3.1. Só páginas públicas,
+sem login e sem envio. `--inspecionar-pdf` autoriza baixar em memória PDFs da mesma origem, e só
+os sinais estruturais são gravados. Cobertura do eMAG em `docs/mapeamento-emag.md`; detalhes em
+`docs/entrega-m6.md`.
+
 ## Desempenho (módulo opcional)
 
 Separado da acessibilidade: não altera o `findings.json` e Core Web Vitals não são requisitos

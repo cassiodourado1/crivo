@@ -2,5 +2,10 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "dist" },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../checks" }, { "path": "../desempenho" }]
+  "references": [
+    { "path": "../core" },
+    { "path": "../checks" },
+    { "path": "../desempenho" },
+    { "path": "../packs" }
+  ]
 }

@@ -229,3 +229,25 @@ describe('validador desempenho', () => {
     expect(bad.stderr[0]).toMatch(/--findings não é um findings.json válido/);
   });
 });
+
+describe('validador auditar --pacote educacao', () => {
+  it('acrescenta as regras do pacote; opções do pacote exigem o pacote', async () => {
+    const io = captureIo();
+    const saida = join(dir, 'educacao');
+    const code = await runCli(
+      ['auditar', `${server.url}m6/tabelas.html`, '--pacote', 'educacao', '--saida', saida],
+      io,
+    );
+    expect(io.stderr).toEqual([]);
+    expect(code).toBe(EXIT.ok);
+    const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.checks).toHaveLength(48);
+    expect(run.results.find((r) => r.checkId === 'edu-tabela-cabecalhos')?.status).toBe('failed');
+    const bad = captureIo();
+    expect(await runCli(['auditar', server.url, '--inspecionar-pdf'], bad)).toBe(EXIT.uso);
+    expect(bad.stderr[0]).toMatch(/exigem --pacote educacao/);
+    const unknown = captureIo();
+    expect(await runCli(['auditar', server.url, '--pacote', 'ecommerce'], unknown)).toBe(EXIT.uso);
+    expect(unknown.stderr[0]).toMatch(/pacote desconhecido "ecommerce"/);
+  }, 180_000);
+});

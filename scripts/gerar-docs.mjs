@@ -1,6 +1,7 @@
 // Gera docs/catalogo.md e docs/findings.schema.json a partir do código compilado.
 import { writeFile } from 'node:fs/promises';
 import { productionChecks } from '@validador/checks';
+import { createEducacaoChecks, renderEmagMarkdown } from '@validador/packs';
 import {
   renderCatalogMarkdown,
   renderFindingsJsonSchema,
@@ -17,4 +18,11 @@ await writeFile(
   new URL('mapeamento-wcag.md', docs),
   renderWcagMappingMarkdown(productionChecks.map((c) => c.meta)),
 );
-console.log('Gerados: docs/catalogo.md, docs/findings.schema.json, docs/mapeamento-wcag.md');
+await writeFile(
+  new URL('catalogo-educacao.md', docs),
+  renderCatalogMarkdown(createEducacaoChecks().map((c) => c.meta)),
+);
+await writeFile(new URL('mapeamento-emag.md', docs), renderEmagMarkdown());
+console.log(
+  'Gerados: docs/catalogo.md, docs/findings.schema.json, docs/mapeamento-wcag.md, docs/catalogo-educacao.md, docs/mapeamento-emag.md',
+);

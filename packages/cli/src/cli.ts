@@ -2,6 +2,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { productionChecks } from '@validador/checks';
+import { createEducacaoChecks, PACKS } from '@validador/packs';
 import {
   MAX_DISCOVERED_PAGES,
   migrateFindings010To020,
@@ -42,7 +43,7 @@ export interface CliOverrides {
 }
 
 const AJUDA = `Uso:
-  validador auditar <url...> [--saida <pasta>] [--paginas <n>]
+  validador auditar <url...> [--saida <pasta>] [--paginas <n>] [--pacote educacao [--inspecionar-pdf] [--instituicao-federal]]
   validador migrar <findings-0.1.0.json|findings-0.2.0.json|findings-0.3.0.json> [--saida <arquivo>]
   validador desempenho <url...> [--saida <pasta>] [--execucoes <n>] [--pagespeed] [--findings <arquivo>]
 
@@ -57,6 +58,12 @@ auditar
                         pelo menu (nav/header) e pelo sitemap (robots.txt e /sitemap.xml),
                         só da mesma origem, sem login/cadastro/compra e respeitando robots.txt.
                         Padrão: 1 (audita exatamente as URLs informadas). Estado: loaded.
+  --pacote educacao     Acrescenta o pacote educacional (PDFs, inscrição, vídeos, informação
+                        de acessibilidade e tabelas; referências eMAG 3.1). Só páginas públicas.
+  --inspecionar-pdf     (com o pacote) autoriza baixar em memória PDFs da mesma origem linkados
+                        (até 10 por página, 10 MB cada); só sinais estruturais são gravados.
+  --instituicao-federal (com o pacote) informa que a instituição é pública federal: inclui os
+                        sinais do padrão federal do eMAG (barra e atalhos).
 
 migrar
   Converte um findings.json dos contratos 0.1.0, 0.2.0 ou 0.3.0 para o atual (0.4.0) sem
@@ -343,6 +350,9 @@ export async function runCli(
         execucoes: { type: 'string' },
         pagespeed: { type: 'boolean' },
         findings: { type: 'string' },
+        pacote: { type: 'string' },
+        'inspecionar-pdf': { type: 'boolean' },
+        'instituicao-federal': { type: 'boolean' },
         ajuda: { type: 'boolean', short: 'h' },
       },
     });
@@ -385,6 +395,25 @@ export async function runCli(
     );
     return EXIT.uso;
   }
+  const pacote = parsed.values.pacote;
+  if (pacote !== undefined && !(PACKS as readonly string[]).includes(pacote)) {
+    io.err(`Erro: pacote desconhecido "${pacote}". Pacotes disponíveis: ${PACKS.join(', ')}.`);
+    return EXIT.uso;
+  }
+  if (
+    pacote === undefined &&
+    (parsed.values['inspecionar-pdf'] || parsed.values['instituicao-federal'])
+  ) {
+    io.err('Erro: --inspecionar-pdf e --instituicao-federal exigem --pacote educacao.');
+    return EXIT.uso;
+  }
+  const extraChecks =
+    pacote === 'educacao'
+      ? createEducacaoChecks({
+          inspecionarPdf: parsed.values['inspecionar-pdf'] === true,
+          instituicaoFederal: parsed.values['instituicao-federal'] === true,
+        })
+      : [];
   if (rest.length === 0) {
     io.err('Erro: informe ao menos uma URL. Ex.: validador auditar https://exemplo.com.br/');
     return EXIT.uso;
@@ -404,7 +433,7 @@ export async function runCli(
   try {
     const run = await runAudit({
       urls: rest,
-      checks: productionChecks,
+      checks: [...productionChecks, ...extraChecks],
       pages,
       artifactsDir: outputDir,
       ...overrides.audit,
