@@ -40,6 +40,7 @@ import {
   type AssertionCheck,
   type CheckContext,
   type CheckDefinition,
+  type ContextConditions,
   type EvidenceInput,
   type OccurrenceInput,
 } from './check-api.js';
@@ -293,7 +294,11 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     for (const target of targets) {
       const sampled = sampledPages.find((p) => p.pageId === target.pageId) as SampledPage;
       for (const viewport of VIEWPORTS) {
-        const loadedChecks = options.checks.filter((c) => checkStates(c).includes('loaded'));
+        const loadedChecks = options.checks.filter(
+          (c) =>
+            checkStates(c).includes('loaded') &&
+            (c.viewports === undefined || c.viewports.includes(viewport.viewportId)),
+        );
         const loadedUnits = loadedChecks.map((c) =>
           ensureUnit(c.meta.id, target.pageId, 'loaded', viewport.viewportId),
         );
@@ -318,8 +323,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             continue;
           }
           let triggers: Partial<Record<InteractiveState, StateTrigger>> = {};
-          const wantsInteractive = options.checks.some((c) =>
-            checkStates(c).some((st) => st !== 'loaded'),
+          const wantsInteractive = options.checks.some(
+            (c) =>
+              checkStates(c).some((st) => st !== 'loaded') &&
+              (c.viewports === undefined || c.viewports.includes(viewport.viewportId)),
           );
           // Detecção só lê o DOM; os gatilhos também servem às regras de teclado no loaded.
           try {
@@ -356,7 +363,11 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             const memo = new Map<string, Promise<unknown>>();
             let unreachable: string | null = null;
             let reached = false;
-            const stateChecks = options.checks.filter((c) => checkStates(c).includes(stateId));
+            const stateChecks = options.checks.filter(
+              (c) =>
+                checkStates(c).includes(stateId) &&
+                (c.viewports === undefined || c.viewports.includes(viewport.viewportId)),
+            );
             // Grupos de observação: regras do mesmo motor externo (axe-wcag e
             // axe-best-practice) leem a mesma observação; regras declaradas somente de
             // leitura (sem interação nem alteração da página) compartilham uma página
@@ -364,7 +375,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             const groups = new Map<string, CheckDefinition[]>();
             for (const c of stateChecks) {
               const sharesReadOnly =
-                c.readOnly === true && !c.interaction && c.isolation !== 'context';
+                c.readOnly === true && !c.interaction && c.isolation !== 'context' && !c.conditions;
               const key = c.engine
                 ? `engine:${c.engine.name}`
                 : sharesReadOnly
@@ -385,11 +396,15 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               // Estados interativos: contexto descartável próprio por unidade de observação,
               // para que cookies, localStorage e efeitos do clique não cheguem às seguintes.
               const interacts = group.some((c) => c.interaction === true);
+              const conditions = group[0]?.conditions?.(viewport) ?? null;
               const dedicated =
-                interactive || interacts || group.some((c) => c.isolation === 'context');
+                interactive ||
+                interacts ||
+                conditions !== null ||
+                group.some((c) => c.isolation === 'context');
               const tContext = Date.now();
               const runContext = dedicated
-                ? await newGuardedContext(browser, viewport, userAgent, resolved.origin)
+                ? await newGuardedContext(browser, viewport, userAgent, resolved.origin, conditions)
                 : context;
               if (dedicated) timing('context', 'contexto descartável', tContext);
               try {
@@ -452,6 +467,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                         return memo.get(key) as Promise<T>;
                       },
                       triggers,
+                      conditions,
                       capture: captureFor(page, unit.unitId),
                       timing: (label: string, ms: number) =>
                         options.onTiming?.({
@@ -702,12 +718,15 @@ async function newGuardedContext(
   viewport: ViewportSpec,
   userAgent: string | null,
   origin: string,
+  conditions: ContextConditions | null = null,
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
-    viewport: { width: viewport.width, height: viewport.height },
-    isMobile: viewport.isMobile,
-    hasTouch: viewport.hasTouch,
-    deviceScaleFactor: viewport.deviceScaleFactor,
+    viewport: conditions?.viewport ?? { width: viewport.width, height: viewport.height },
+    isMobile: conditions?.isMobile ?? viewport.isMobile,
+    hasTouch: conditions?.hasTouch ?? viewport.hasTouch,
+    deviceScaleFactor: conditions?.deviceScaleFactor ?? viewport.deviceScaleFactor,
+    ...(conditions?.forcedColors ? { forcedColors: conditions.forcedColors } : {}),
+    ...(conditions?.reducedMotion ? { reducedMotion: conditions.reducedMotion } : {}),
     ...(userAgent ? { userAgent } : {}),
     acceptDownloads: false,
     serviceWorkers: 'block',
@@ -875,7 +894,7 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
     finalUrl: ctx.finalUrl,
     viewportId: v.viewportId,
     stateId: ctx.stateId,
-    reproduction: `Abrir ${ctx.finalUrl} no Chromium com viewport ${v.width}×${v.height}${v.isMobile ? ' (modo móvel com toque)' : ''}, ${stateStep} ${input.reproductionStep}`,
+    reproduction: `Abrir ${ctx.finalUrl} no Chromium com ${ctx.conditions ? ctx.conditions.description : `viewport ${v.width}×${v.height}${v.isMobile ? ' (modo móvel com toque)' : ''}`}, ${stateStep} ${input.reproductionStep}`,
   };
   if (input.selector) evidence.selector = input.selector;
   if (input.html !== undefined) {
@@ -891,7 +910,8 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   return evidence;
 }
 
-type EvidenceContext = Pick<CheckContext, 'viewport' | 'finalUrl' | 'requestedUrl' | 'stateId'>;
+type EvidenceContext = Pick<CheckContext, 'viewport' | 'finalUrl' | 'requestedUrl' | 'stateId'> &
+  Partial<Pick<CheckContext, 'conditions'>>;
 
 function toOccurrence(
   input: OccurrenceInput,

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture visual ruim.html</title>
+    <style>
+      body {
+        font: 16px/1.25 sans-serif;
+        margin: 16px;
+        background: white;
+        color: black;
+      }
+      button,
+      a.alvo {
+        display: inline-block;
+        min-width: 32px;
+        min-height: 32px;
+        margin: 8px;
+      }
+      input {
+        background: white;
+        border: 2px solid black;
+        outline: none;
+        box-shadow: none;
+      }
+      p {
+        max-width: 100%;
+      }
+      #longo {
+        white-space: nowrap;
+      }
+      body {
+        min-height: 900px;
+      }
+      #corte {
+        width: 200px;
+        height: 60px;
+        overflow: hidden;
+      }
+      #pequeno1,
+      #pequeno2 {
+        width: 10px;
+        height: 10px;
+        min-width: 0;
+        min-height: 0;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        font-size: 8px;
+      }
+      #fraco {
+        border-color: #eee;
+      }
+      #arrastavel {
+        cursor: grab;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Conteúdo com barreiras</h1>
+      <p id="longo">
+        Texto sem quebra para exigir rolagem em duas dimensões. Texto sem quebra para exigir rolagem
+        em duas dimensões. Texto sem quebra para exigir rolagem em duas dimensões. Texto sem quebra
+        para exigir rolagem em duas dimensões. Texto sem quebra para exigir rolagem em duas
+        dimensões. Texto sem quebra para exigir rolagem em duas dimensões. Texto sem quebra para
+        exigir rolagem em duas dimensões. Texto sem quebra para exigir rolagem em duas dimensões.
+        Texto sem quebra para exigir rolagem em duas dimensões. Texto sem quebra para exigir rolagem
+        em duas dimensões. Texto sem quebra para exigir rolagem em duas dimensões. Texto sem quebra
+        para exigir rolagem em duas dimensões. Texto sem quebra para exigir rolagem em duas
+        dimensões. Texto sem quebra para exigir rolagem em duas dimensões. Texto sem quebra para
+        exigir rolagem em duas dimensões.
+      </p>
+      <p id="corte">Texto que cabe antes mas será cortado ao aumentar as linhas.</p>
+      <div>
+        <button id="pequeno1" type="button">A</button><button id="pequeno2" type="button">B</button>
+      </div>
+      <label for="fraco">Nome</label><input id="fraco" />
+      <div draggable="true" id="arrastavel">Mover item</div>
+    </main>
+  </body>
+</html>

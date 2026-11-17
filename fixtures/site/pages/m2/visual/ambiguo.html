@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture visual ambiguo.html</title>
+    <style>
+      body {
+        font: 16px/1.25 sans-serif;
+        margin: 16px;
+        background: white;
+        color: black;
+      }
+      button,
+      a.alvo {
+        display: inline-block;
+        min-width: 32px;
+        min-height: 32px;
+        margin: 8px;
+      }
+      input {
+        background: white;
+        border: 2px solid black;
+        outline: none;
+        box-shadow: none;
+      }
+      p {
+        max-width: 100%;
+      }
+      #tabela {
+        white-space: nowrap;
+      }
+      #elipse {
+        width: 140px;
+        height: 20px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      .animacao {
+        animation: move 1s infinite;
+      }
+      @keyframes move {
+        to {
+          transform: translateX(10px);
+        }
+      }
+      #mover {
+        width: 50px;
+        height: 20px;
+        background: #ccc;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Casos que exigem julgamento</h1>
+      <table>
+        <tr>
+          <td>
+            <p id="tabela">
+              Dados bidimensionais Dados bidimensionais Dados bidimensionais Dados bidimensionais
+              Dados bidimensionais Dados bidimensionais Dados bidimensionais Dados bidimensionais
+              Dados bidimensionais Dados bidimensionais Dados bidimensionais Dados bidimensionais
+              Dados bidimensionais Dados bidimensionais Dados bidimensionais Dados bidimensionais
+              Dados bidimensionais Dados bidimensionais Dados bidimensionais Dados bidimensionais
+              Dados bidimensionais Dados bidimensionais Dados bidimensionais Dados bidimensionais
+              Dados bidimensionais
+            </p>
+          </td>
+        </tr>
+      </table>
+      <p id="elipse">Texto truncado deliberadamente com alternativa em outra visualização.</p>
+      <button type="button">Controle nativo</button>
+      <div id="mover" role="slider" aria-label="Volume" tabindex="0"></div>
+      <div class="animacao">Animação automática</div>
+    </main>
+  </body>
+</html>

@@ -357,3 +357,15 @@ paisagem 844×390.
 
 Cada entrega: fixtures com casos aprovados, reprovados e ambíguos por regra, testes
 relevantes, CLI contra a fixture e o tempo medido de execução (com hardware e ambiente).
+
+
+## Registro de implementação — entrega 3
+
+Os métodos efetivamente implementados e suas limitações estão no catálogo gerado
+`docs/catalogo.md` e em `docs/limitacoes-e-riscos.md` (M2 entrega 3). Onde esta proposta
+previa reprovação a partir de contraste baixo, alvo pequeno ou hover, a implementação
+mantém `needs-review` se as exceções não puderem ser demonstradas. Não se interpreta
+`conclusive-capable` como obrigação de reprovar sem evidência: pode aprovar apenas o
+procedimento limitado descrito. Hover ainda não produz conclusão automática.
+D4: viewport reduzido + DPR 2 continua sendo somente aproximação de layout, conforme
+seção 0; o nome da regra não constitui evidência de zoom real.

@@ -4,7 +4,7 @@
 
 Contrato do findings.json: versão `0.2.0` (esquema em [findings.schema.json](findings.schema.json)).
 
-Total de regras no catálogo de produção: **26**.
+Total de regras no catálogo de produção: **36**.
 
 Resultados de regras informativas são descritivos: `observed` não é aprovação e
 `not-observed` não é violação. Eles não entram em cobertura nem em nota.
@@ -38,8 +38,18 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `keyboard-modal` | Diálogo operável por teclado | assertion | conclusive-capable | wcag | 2.1.2 (A), 2.4.3 (A), 4.1.2 (A) | 1.0.0 |
 | `keyboard-skip-link` | Link para pular blocos funciona por teclado | assertion | conclusive-capable | wcag | 2.4.1 (A) | 1.0.0 |
 | `keyboard-traversal` | Navegação por Tab e indícios de armadilha | assertion | conclusive-capable | wcag | 2.1.1 (A), 2.1.2 (A) | 1.0.0 |
+| `layout-forced-colors` | Cores forçadas (revisão) | assertion | human-review-required | best-practice | — | 1.0.0 |
+| `layout-nontext-contrast` | Contraste dos limites de campos | assertion | conclusive-capable | wcag | 1.4.11 (AA) | 1.0.0 |
+| `layout-orientation` | Apresentação em retrato e paisagem | assertion | conclusive-capable | wcag | 1.3.4 (AA) | 1.0.0 |
+| `layout-reduced-motion` | Redução de movimento (revisão) | assertion | human-review-required | wcag | 2.3.3 (AAA) | 1.0.0 |
+| `layout-reflow` | Reflow a 320 CSS px | assertion | conclusive-capable | wcag | 1.4.10 (AA) | 1.0.0 |
+| `layout-text-resize` | Redimensionamento: aproximação de layout (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.0.0 |
+| `layout-text-spacing` | Espaçamento de texto | assertion | conclusive-capable | wcag | 1.4.12 (AA) | 1.0.0 |
 | `media-autoplay-audio` | Áudio que inicia automaticamente (revisão) | assertion | human-review-required | wcag | 1.4.2 (A) | 1.0.0 |
 | `media-captions` | Legendas em mídia pré-gravada (revisão) | assertion | human-review-required | wcag | 1.2.2 (A) | 1.0.0 |
+| `pointer-drag-alternative` | Alternativas ao arrastar (revisão) | assertion | human-review-required | wcag | 2.5.7 (AA) | 1.0.0 |
+| `pointer-hover-focus` | Conteúdo adicional em hover ou foco | assertion | conclusive-capable | wcag | 1.4.13 (AA) | 1.0.0 |
+| `pointer-target-size` | Tamanho e espaçamento de alvos | assertion | conclusive-capable | wcag | 2.5.8 (AA) | 1.0.0 |
 
 ## `axe-best-practice` — Regras axe-core de boa prática
 
@@ -1031,6 +1041,251 @@ Toda página HTML carregada, no estado loaded.
 - [WCAG 2.2 — Compreendendo o critério 2.1.1 Teclado](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html)
 - [WCAG 2.2 — Compreendendo o critério 2.1.2 Sem bloqueio do teclado](https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html)
 
+## `layout-forced-colors` — Cores forçadas (revisão)
+
+Cores forçadas (revisão)
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** Boa prática (sem critério WCAG; fora da cobertura WCAG)
+- **Critérios WCAG 2.2 (nível oficial):** —
+- **Família:** layout
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Inventaria controles e ícones em forced-colors: active. Não julga WCAG nem legibilidade automaticamente; sempre revisão se houver candidatos.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+
+## `layout-nontext-contrast` — Contraste dos limites de campos
+
+Contraste dos limites de campos
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.4.11 (AA)
+- **Família:** layout
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Mede borda/fundo de campos e fundo adjacente com cores sólidas opacas. Só conclui contraste suficiente no modelo simples; contraste baixo exige revisão de pistas alternativas e aparência do navegador. Gradientes, transparência, sombra, imagens e botões são revisão. Até 100 controles.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+
+## `layout-orientation` — Apresentação em retrato e paisagem
+
+Apresentação em retrato e paisagem
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.3.4 (AA)
+- **Família:** layout
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Compara visibilidade de main (ou body) e transformação em duas proporções. Bloqueio candidato é needs-review, pois essencialidade exige julgamento. Não prova suporte a sensores ou rotação física.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 1.3.4](https://www.w3.org/WAI/WCAG22/Understanding/orientation.html)
+
+## `layout-reduced-motion` — Redução de movimento (revisão)
+
+Redução de movimento (revisão)
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.3.3 (AAA)
+- **Família:** layout
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Inventaria animações ativas com preferência reduce. Não dispara interações e não demonstra 2.3.3: sempre revisão, inclusive sem animação observada. Fora da cobertura conclusiva.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)
+
+## `layout-reflow` — Reflow a 320 CSS px
+
+Reflow a 320 CSS px
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.4.10 (AA)
+- **Família:** layout
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Mede texto e rolagem a 320×256. Reprova texto comum sem quebra que exige rolagem nos dois eixos, fora de tabelas/código. Corte, outras causas e exceções são revisão. Amostra máxima 300 blocos; fluxo vertical apenas.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+
+## `layout-text-resize` — Redimensionamento: aproximação de layout (revisão)
+
+Redimensionamento: aproximação de layout (revisão)
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.4.4 (AA)
+- **Família:** layout
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Observa corte em viewport reduzido com DPR 2. Não altera nem comprova escala real do texto; nunca aprova/reprova. Requer conferência manual com zoom real a 200%.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)
+
+## `layout-text-spacing` — Espaçamento de texto
+
+Espaçamento de texto
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.4.12 (AA)
+- **Família:** layout
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Aplica line-height 1.5, margem após parágrafos 2em, letter-spacing .12em e word-spacing .16em. Compara cortes de texto antes/depois e verifica aplicação real. Corte novo em texto comum sem alternativa é falha; truncamento deliberado, scripts e aplicação incompleta são revisão. Até 300 blocos.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html)
+
 ## `media-autoplay-audio` — Áudio que inicia automaticamente (revisão)
 
 Observa por 5 segundos, sem interação, elementos audio e video e registra indícios de reprodução potencialmente audível e os controles encontrados, para revisão humana.
@@ -1114,3 +1369,108 @@ Páginas com video ou audio nativos, no estado loaded.
 ### Referências
 
 - [WCAG 2.2 — Compreendendo o critério 1.2.2 Legendas (pré-gravadas)](https://www.w3.org/WAI/WCAG22/Understanding/captions-prerecorded.html)
+
+## `pointer-drag-alternative` — Alternativas ao arrastar (revisão)
+
+Alternativas ao arrastar (revisão)
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.5.7 (AA)
+- **Família:** pointer
+- **Confiança:** Baixa
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
+
+### Método
+
+Procura draggable, papéis slider/scrollbar, cursor grab/move e listeners drag/dragstart/dragend via CDP. Candidatos exigem revisão da alternativa de ponteiro único; ausência não demonstra inaplicabilidade, retorna not-verified. Não executa arraste.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
+
+## `pointer-hover-focus` — Conteúdo adicional em hover ou foco
+
+Conteúdo adicional em hover ou foco
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 1.4.13 (AA)
+- **Família:** pointer
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Até 20 gatilhos com aria-describedby/aria-controls. Observa conteúdo antes/depois de hover e foco, Escape, deslocamento ao conteúdo e permanência por 1s. Falta de Escape não prova ausência de outro mecanismo; desaparecimento exige revisar atraso, trajeto e validade da informação. Resultados incompletos são needs-review, ausência de candidato é not-verified. Nunca ativa por clique.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)
+
+## `pointer-target-size` — Tamanho e espaçamento de alvos
+
+Tamanho e espaçamento de alvos
+
+- **Tipo:** Avaliativa (assertion)
+- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Severidade:** Grave
+- **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
+- **Critérios WCAG 2.2 (nível oficial):** 2.5.8 (AA)
+- **Família:** pointer
+- **Confiança:** Média
+- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **Versão da regra:** 1.0.0
+- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+
+### Método
+
+Mede caixas de links/botões/controles. Calcula círculos de 24px para pequenos e distância a caixas dos demais. Texto em linha e links equivalentes são candidatos a exceção. Alvo pequeno sem espaçamento é needs-review quando essencialidade, função equivalente ou aparência nativa não puderem ser excluídas. Não presume exceções ausentes. Até 300 alvos; abaixo de 44px é só medida.
+
+### Aplicabilidade
+
+Documento principal no estado loaded; condições efetivas registradas na reprodução.
+
+### Exceções consideradas
+
+- Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.
+
+### Exige revisão manual
+
+- Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.
+
+### Referências
+
+- [WCAG 2.2 — 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)

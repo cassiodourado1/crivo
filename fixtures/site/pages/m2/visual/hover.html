@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture visual hover.html</title>
+    <style>
+      body {
+        font: 16px/1.25 sans-serif;
+        margin: 16px;
+        background: white;
+        color: black;
+      }
+      button,
+      a.alvo {
+        display: inline-block;
+        min-width: 32px;
+        min-height: 32px;
+        margin: 8px;
+      }
+      input {
+        background: white;
+        border: 2px solid black;
+        outline: none;
+        box-shadow: none;
+      }
+      p {
+        max-width: 100%;
+      }
+      #dica {
+        display: none;
+        position: absolute;
+        top: 150px;
+        left: 40px;
+        background: white;
+        border: 1px solid black;
+        padding: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Conteúdo adicional</h1>
+      <button id="gatilho" type="button" aria-describedby="dica">Ajuda</button
+      ><span id="dica" role="tooltip">Informação adicional</span>
+      <script>
+        const b = document.getElementById('gatilho'),
+          t = document.getElementById('dica');
+        b.addEventListener('mouseenter', () => (t.style.display = 'block'));
+        b.addEventListener('focus', () => (t.style.display = 'block'));
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') t.style.display = 'none';
+        });
+      </script>
+    </main>
+  </body>
+</html>

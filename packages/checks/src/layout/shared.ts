@@ -1,0 +1,186 @@
+import type {
+  AssertionCheckMeta,
+  AssertionOutcome,
+  CheckContext,
+  OccurrenceInput,
+} from '@validador/core';
+
+export function visualMeta(
+  id: string,
+  title: string,
+  criterion: string,
+  level: 'A' | 'AA' | 'AAA',
+  slug: string,
+  method: string,
+  human = false,
+): AssertionCheckMeta {
+  return {
+    id,
+    title,
+    description: title,
+    kind: 'assertion',
+    family: id.startsWith('pointer') ? 'pointer' : 'layout',
+    normative: 'wcag',
+    wcag: [{ criterion, level }],
+    nbr: [],
+    severity: 'serious',
+    confidence: human ? 'low' : 'medium',
+    automationLevel: human ? 'human-review-required' : 'conclusive-capable',
+    aggregator: false,
+    version: '1.0.0',
+    method,
+    applicability:
+      'Documento principal no estado loaded; condições efetivas registradas na reprodução.',
+    references: [
+      {
+        title: `WCAG 2.2 — ${criterion}`,
+        url: `https://www.w3.org/WAI/WCAG22/Understanding/${slug}.html`,
+      },
+    ],
+    exceptions: [
+      'Frames e shadow DOM não são inspecionados por este método. Casos ambíguos exigem revisão.',
+    ],
+    manualReview: [
+      'Aprovação limitada ao procedimento e à amostra observados; não declara conformidade integral.',
+    ],
+  };
+}
+
+/** Função serializável: apenas inventário geométrico no documento principal. */
+export function inspectVisualPage() {
+  const visible = (el: Element) => {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return (
+      r.width > 0 &&
+      r.height > 0 &&
+      s.display !== 'none' &&
+      s.visibility === 'visible' &&
+      Number(s.opacity) > 0
+    );
+  };
+  const selector = (el: Element): string => {
+    if (el.id && document.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1)
+      return `#${CSS.escape(el.id)}`;
+    const parts: string[] = [];
+    let cur: Element | null = el;
+    while (cur && cur !== document.documentElement) {
+      const parent: Element | null = cur.parentElement;
+      if (!parent) break;
+      parts.unshift(`${cur.localName}:nth-child(${Array.from(parent.children).indexOf(cur) + 1})`);
+      cur = parent;
+    }
+    return parts.join(' > ') || 'html';
+  };
+  const all = Array.from(document.querySelectorAll('*'));
+  const texts = all.filter(
+    (el) =>
+      visible(el) &&
+      Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()),
+  );
+  const rows = texts.slice(0, 300).map((el) => {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    let clipped = false;
+    let clipper = '';
+    let uncertain = false;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = Array.from(range.getClientRects());
+    for (
+      let parent: Element | null = el;
+      parent && parent !== document.documentElement;
+      parent = parent.parentElement
+    ) {
+      const ps = getComputedStyle(parent);
+      const pr = parent.getBoundingClientRect();
+      if (
+        parent.matches('button,input,select,textarea') ||
+        ps.textOverflow === 'ellipsis' ||
+        ps.transform !== 'none'
+      )
+        uncertain = true;
+      const x = ['hidden', 'clip'].includes(ps.overflowX);
+      const y = ['hidden', 'clip'].includes(ps.overflowY);
+      if (
+        rects.some(
+          (rr) =>
+            (x && (rr.right > pr.right + 2 || rr.left < pr.left - 2)) ||
+            (y && (rr.bottom > pr.bottom + 2 || rr.top < pr.top - 2)),
+        )
+      ) {
+        clipped = true;
+        clipper = selector(parent);
+      }
+    }
+    const exceptional = !!el.closest('table,pre,code,svg,canvas,[role="grid"],[role="toolbar"]');
+    return {
+      selector: selector(el),
+      html: el.outerHTML.slice(0, 300),
+      text: (el.textContent ?? '').trim().slice(0, 120),
+      font: parseFloat(s.fontSize),
+      width: r.width,
+      height: r.height,
+      x: r.x,
+      y: r.y,
+      clipped,
+      clipper,
+      uncertain,
+      exceptional,
+      overflow: rects.some((rr) => rr.right > innerWidth + 2 || rr.left < -2),
+      nowrap: s.whiteSpace === 'nowrap' || s.whiteSpace === 'pre',
+      writingMode: s.writingMode,
+    };
+  });
+  return {
+    rows,
+    total: texts.length,
+    width: innerWidth,
+    height: innerHeight,
+    scrollWidth: document.documentElement.scrollWidth,
+    scrollHeight: document.documentElement.scrollHeight,
+    unsupported:
+      all.some((el) => el.shadowRoot !== null) || document.querySelector('iframe,frame') !== null,
+  };
+}
+export type VisualRow = ReturnType<typeof inspectVisualPage>['rows'][number];
+export function occurrence(
+  row: Pick<VisualRow, 'selector' | 'html'>,
+  cause: string,
+  message: string,
+  step: string,
+): OccurrenceInput {
+  return {
+    cause,
+    message,
+    evidence: { selector: row.selector, html: row.html, reproductionStep: step },
+  };
+}
+export async function visualResult(
+  ctx: CheckContext,
+  status: AssertionOutcome['status'],
+  reason: string,
+  occurrences: OccurrenceInput[] = [],
+  partial = false,
+): Promise<AssertionOutcome> {
+  if (status === 'failed' || status === 'needs-review') {
+    for (const o of occurrences.slice(0, 20)) {
+      const el = ctx.page.locator(o.evidence.selector ?? 'html').first();
+      const box = await el.boundingBox().catch(() => null);
+      const shot = await ctx.capture(box ? { highlight: box } : undefined);
+      if (shot) o.evidence.screenshot = shot;
+    }
+  }
+  return {
+    status,
+    reason,
+    occurrences,
+    ...(partial ? { completeness: 'partial' as const } : {}),
+    evidence: [
+      {
+        reproductionStep: 'Repetir a medição no documento principal nas condições indicadas.',
+        measurement: { name: 'ocorrências observadas', value: occurrences.length },
+      },
+    ],
+  };
+}

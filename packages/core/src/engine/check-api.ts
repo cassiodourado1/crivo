@@ -53,6 +53,23 @@ export interface CheckContext {
   } | null>;
   /** Registra o custo de uma etapa da regra (medição de desempenho). */
   timing(label: string, ms: number): void;
+  /** Condições efetivas da medição quando a regra pediu um contexto próprio (D2). */
+  readonly conditions: ContextConditions | null;
+}
+
+/**
+ * Condições de contexto pedidas por uma regra (catálogo M2, D2). A descrição é gravada na
+ * reprodução de cada evidência, para que a medição não seja atribuída ao viewport da unidade.
+ */
+export interface ContextConditions {
+  viewport?: { width: number; height: number };
+  deviceScaleFactor?: number;
+  isMobile?: boolean;
+  hasTouch?: boolean;
+  forcedColors?: 'active';
+  reducedMotion?: 'reduce';
+  /** Ex.: "viewport 320×256 CSS px (emulação para reflow, unidade do viewport desktop)". */
+  description: string;
 }
 
 /**
@@ -138,6 +155,10 @@ interface CheckDefinitionBase {
    * estado; se uma delas estourar o tempo, as seguintes recebem uma página nova.
    */
   readonly readOnly?: boolean;
+  /** Viewports em que a regra é planejada (padrão: todos). */
+  readonly viewports?: readonly string[];
+  /** Contexto descartável próprio com estas condições (implica isolamento por contexto). */
+  readonly conditions?: (viewport: ViewportSpec) => ContextConditions;
   /** Motor externo usado pela regra, registrado no ambiente para reprodução. */
   readonly engine?: { readonly name: 'axe-core'; readonly version: string };
 }

@@ -253,3 +253,45 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
 - **Validação externa** nos sites públicos indicados e tabela de falsos positivos/suspeitas.
 - **Aceite do supervisor.**
 - `content-image-of-text`: adiada por decisão do catálogo v3 (sem método confiável sem OCR).
+
+## M2 — entrega 3: adaptação visual e ponteiro
+
+As dez regras completam o catálogo local de 36 checkIds. Todas executam em `loaded`.
+Reflow, aproximação de redimensionamento e hover são planejados somente no desktop;
+orientação somente no mobile. A restrição é aplicada no planejamento e na execução,
+inclusive em falhas de navegador. Cada medição com condições especiais tem contexto
+próprio e descreve viewport, DPR ou preferência efetivos nas evidências.
+
+- **Reflow:** inspeção de fluxo vertical a 320×256; texto sem quebra que exige ambos
+  os eixos pode reprovar. Tabelas/código, cortes, fluxo não horizontal e outras causas
+  ficam em revisão. Não mede o caso de texto vertical a 256px de altura.
+- **Espaçamento:** compara corte geométrico antes/depois dos quatro valores WCAG e
+  verifica aplicação. Truncamento deliberado/transformação/controles e aplicação
+  incompleta exigem revisão. Sobreposição arbitrária e alternativas de conteúdo não
+  são demonstradas automaticamente.
+- **Texto a 200%:** viewport 683×384 com DPR 2 é aproximação de layout; NÃO comprova
+  zoom real nem ampliação de texto. Sempre revisão quando há texto.
+- **Orientação:** compara main/body em 390×844 e 844×390; não simula sensores nem
+  demonstra essencialidade. Conteúdo oculto/transformado é revisão, nunca falha automática.
+- **Contraste não textual:** mede cores sólidas opacas em um modelo simples. Limite
+  abaixo de 3:1, transparência, gradiente, sombra ou aparência ambígua exigem revisão.
+  Não presume que borda/fundo sejam a única pista; não emite failed nesta versão.
+- **Cores forçadas:** inventário visual para revisão, sem critério WCAG próprio.
+- **Movimento reduzido:** inventário com reduce, sem disparar animações por interação;
+  não conclui 2.3.3 e não entra na cobertura conclusiva.
+- **Alvos:** mede tamanho e círculos de espaçamento. Alvos pequenos sem espaçamento
+  exigem revisão de essencialidade, área clicável e equivalência; não emite failed
+  nesta versão. A medida de 44px é apenas descritiva.
+- **Arraste:** usa atributos/cursor/papéis e listeners drag via CDP. Listeners genéricos
+  de pointer/mouse não são usados porque também são instalados pela automação e não
+  demonstram arraste. Nenhum candidato resulta em not-verified, não inaplicabilidade.
+- **Hover/foco:** inspeciona até 20 relações aria-describedby/aria-controls; observa
+  Escape, acesso por ponteiro e 1 segundo de permanência. Janela curta, outros meios
+  de dispensa e candidatos não relacionados por ARIA impedem conclusão integral;
+  observado é needs-review e ausência é not-verified, nunca aprovação por ausência.
+
+Limites: documento principal, no máximo 300 blocos/alvos, 100 controles e 20 gatilhos.
+Amostras incompletas conhecidas são parciais; o método não cobre frames, shadow DOM
+fechado, todos os padrões de tooltip nem toda funcionalidade. Capturas limitadas a
+20 por unidade; dados do site permanecem texto não confiável. Estes limites não são
+promessa de conformidade. Nenhuma auditoria externa nem funcionalidade M3 foi executada.
