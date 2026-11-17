@@ -93,8 +93,11 @@ const i = props.issue;
         <div v-if="i.screenshot">
           <dt>Captura</dt>
           <dd>
-            <a :href="`./${i.screenshot.src}`"
+            <a class="link-captura" :href="`./${i.screenshot.src}`"
               >Abrir captura original ({{ i.screenshot.width }} × {{ i.screenshot.height }} px)</a
+            >
+            <span class="so-pdf"
+              >Captura original: {{ i.screenshot.src }} (na pasta do relatório)</span
             >
           </dd>
         </div>

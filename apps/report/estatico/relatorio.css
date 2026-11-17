@@ -151,6 +151,23 @@ h4 {
     radial-gradient(40rem 22rem at 100% 0%, rgba(92, 224, 184, 0.1), transparent 70%), var(--fundo);
   border-bottom: 1px solid var(--borda);
 }
+.execucao-parcial {
+  max-width: 54rem;
+  margin: 0 0 1.25rem;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid #ffd28a;
+  background: var(--superficie);
+  color: var(--texto);
+}
+.so-pdf {
+  display: none;
+}
+.anexo {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 0.75rem 1rem;
+  max-width: 60rem;
+}
 .capa-marca {
   /* Na tela a marca está na barra superior; na capa do PDF (sem barra) ela aparece aqui. */
   display: none;
@@ -693,8 +710,8 @@ thead th {
     -webkit-print-color-adjust: exact;
   }
   .capa h1 {
-    font-size: 36pt;
-    margin-bottom: 3mm;
+    font-size: 32pt;
+    margin-bottom: 2mm;
   }
   .capa .capa-marca {
     display: block;
@@ -704,7 +721,13 @@ thead th {
     margin-bottom: 4mm;
   }
   .capa .impactos li strong {
-    font-size: 11pt;
+    font-size: 10pt;
+  }
+  .capa .impactos ul {
+    gap: 1.5mm;
+  }
+  .capa .sobretitulo {
+    margin-bottom: 2mm;
   }
   .capa .impactos li span {
     font-size: 9pt;
@@ -713,17 +736,18 @@ thead th {
     margin-bottom: 4mm;
   }
   .capa .conclusao {
-    font-size: 14pt;
+    font-size: 13pt;
   }
+  /* O método também está em Metodologia e limites: na capa impressa, o espaço vai para os
+     limites essenciais (execução parcial, cobertura) e o próximo passo. */
   .capa .metodo {
-    font-size: 10pt;
-    margin-bottom: 6mm;
+    display: none;
   }
   .capa .indicadores {
     margin-bottom: 5mm;
   }
   .capa .valor {
-    font-size: 26pt;
+    font-size: 22pt;
   }
   .capa .indicadores li {
     padding: 3mm 4mm;
@@ -823,5 +847,30 @@ thead th {
   }
   a {
     color: var(--cor-primaria);
+  }
+}
+
+/* PDF executivo (padrão): capa, barreiras, evidências, plano e limites essenciais. O anexo por
+   elemento fica no HTML e no PDF técnico, e o texto .anexo diz onde. */
+@media print {
+  html[data-pdf='executivo'] #detalhes,
+  html[data-pdf='executivo'] .metodologia-completa,
+  html[data-pdf='executivo'] .dados-captura {
+    display: none !important;
+  }
+  .capa .execucao-parcial {
+    font-size: 10pt;
+    margin-bottom: 4mm;
+    border-left-color: #ffd28a;
+  }
+}
+/* No PDF, links relativos apontariam para o servidor temporário da geração: o caminho do
+   arquivo na pasta do relatório substitui o link. */
+@media print {
+  .link-captura {
+    display: none !important;
+  }
+  .so-pdf {
+    display: inline;
   }
 }

@@ -26,12 +26,16 @@ export interface GenerateOptions {
   outDir: string;
   /** JSON local de marca: { nome, subtitulo, corPrimaria }. */
   brandingPath?: string;
+  /** PDF executivo (padrão: sim). */
   pdf?: boolean;
+  /** PDF técnico completo, com o anexo por elemento (padrão: não). */
+  pdfTecnico?: boolean;
 }
 
 export interface GenerateResult {
   html: string;
   pdf: string | null;
+  pdfTecnico: string | null;
   view: ReportView;
   warnings: string[];
   capturesCopied: number;
@@ -77,6 +81,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   const view = buildReportView(runData, { branding, imageSize: sizeOf });
   await mkdir(join(outDir, 'capturas'), { recursive: true });
   let pdf: string | null = null;
+  let pdfTecnico: string | null = null;
   let capturesCopied = 0;
   const browser = await chromium.launch();
   try {
@@ -114,25 +119,17 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       capturesCopied += 1;
     }
 
-    if (options.pdf !== false) {
-      pdf = join(outDir, 'relatorio.pdf');
+    if (options.pdf !== false || options.pdfTecnico) {
       const server = await serveDirectory(outDir);
       try {
-        const page = await browser.newPage();
-        await page.goto(server.url, { waitUntil: 'load' });
-        // Documento próprio: abre os detalhes para que os dados técnicos entrem no PDF.
-        await page.evaluate(() => {
-          for (const d of Array.from(document.querySelectorAll('details'))) d.open = true;
-        });
-        await page.emulateMedia({ media: 'print' });
-        // Tamanho e margens vêm do @page do CSS (A4 paisagem; capa de página inteira).
-        await page.pdf({
-          path: pdf,
-          preferCSSPageSize: true,
-          printBackground: true,
-          tagged: true,
-          outline: true,
-        });
+        if (options.pdf !== false) {
+          pdf = join(outDir, PDF_EXECUTIVO);
+          await printPdf(browser, server.url, 'executivo', pdf);
+        }
+        if (options.pdfTecnico) {
+          pdfTecnico = join(outDir, PDF_TECNICO);
+          await printPdf(browser, server.url, 'tecnico', pdfTecnico);
+        }
       } finally {
         await server.close();
       }
@@ -140,7 +137,44 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   } finally {
     await browser.close();
   }
-  return { html: join(outDir, 'index.html'), pdf, view, warnings, capturesCopied };
+  return { html: join(outDir, 'index.html'), pdf, pdfTecnico, view, warnings, capturesCopied };
+}
+
+export const PDF_EXECUTIVO = 'relatorio-executivo.pdf';
+export const PDF_TECNICO = 'relatorio-tecnico.pdf';
+
+/**
+ * Imprime o relatório. Executivo: capa, barreiras, evidências, plano e limites essenciais (o
+ * anexo por elemento é omitido e o texto .anexo diz onde ele está). Técnico: tudo, com os
+ * detalhes abertos. Tamanho e margens vêm do @page do CSS (A4 paisagem).
+ */
+async function printPdf(
+  browser: Browser,
+  url: string,
+  mode: 'executivo' | 'tecnico',
+  path: string,
+): Promise<void> {
+  const page = await browser.newPage();
+  try {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.evaluate((m) => {
+      document.documentElement.dataset.pdf = m;
+      if (m === 'tecnico') {
+        for (const d of Array.from(document.querySelectorAll('details'))) d.open = true;
+      }
+      document.title = `${document.title} (${m === 'tecnico' ? 'anexo técnico' : 'resumo executivo'})`;
+    }, mode);
+    await page.emulateMedia({ media: 'print' });
+    await page.pdf({
+      path,
+      preferCSSPageSize: true,
+      printBackground: true,
+      tagged: true,
+      outline: true,
+    });
+  } finally {
+    await page.close();
+  }
 }
 
 /** Tamanho mínimo do recorte (proporção 16:9) e margem em torno do elemento destacado. */

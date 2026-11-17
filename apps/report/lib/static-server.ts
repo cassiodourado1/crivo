@@ -17,8 +17,15 @@ export async function serveDirectory(
 ): Promise<{ url: string; close(): Promise<void> }> {
   const root = resolve(dir);
   const server = createServer((req, res) => {
-    void (async () => {
-      const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    (async () => {
+      let path: string;
+      try {
+        path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+      } catch {
+        // URL malformada (ex.: %E0%A4%A): 400, sem derrubar o servidor.
+        res.writeHead(400).end();
+        return;
+      }
       const file = normalize(join(root, path === '/' ? 'index.html' : path));
       if (!file.startsWith(root + sep) || (req.method !== 'GET' && req.method !== 'HEAD')) {
         res.writeHead(403).end();
@@ -34,7 +41,11 @@ export async function serveDirectory(
       } catch {
         res.writeHead(404).end();
       }
-    })();
+    })().catch(() => {
+      // Qualquer falha inesperada vira 500 sem derrubar o servidor.
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   const { port } = server.address() as AddressInfo;

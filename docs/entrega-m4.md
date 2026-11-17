@@ -21,7 +21,12 @@ para avançar não representa aceite retroativo do M1 ao M3: as pendências cont
   3. Gera os recortes das evidências.
   4. Renderiza com o Nuxt em geração estática.
   5. Remove todo o JavaScript do framework e aplica a CSP.
-  6. Copia só as capturas referenciadas e imprime o PDF.
+  6. Copia só as capturas referenciadas e imprime os PDFs:
+     - `relatorio-executivo.pdf` (padrão), para o cliente: capa, principais barreiras,
+       evidências selecionadas, plano e limites essenciais, com aviso de onde está o anexo;
+     - `relatorio-tecnico.pdf` (opcional, `--pdf-tecnico`): anexo completo por elemento.
+
+     O HTML (`index.html`) é sempre completo.
 
 - **Marca local configurável:** a identidade padrão é CRIVO. `marca.json` aceita `nome`,
   `subtitulo`, `corPrimaria` e `corDestaque`. Uma cor fora de `#rrggbb` ou com contraste menor
@@ -97,7 +102,8 @@ O PDF tem composição própria em A4 paisagem:
 - **Demonstração de teste** (fixture local, identificada na capa), em `docs/m4/`: auditoria da
   fixture com 7 páginas, 37 problemas e 16 capturas.
   - tela: `tela-{desktop,celular}-{inicio,capa,barreiras,evidencias,plano,problema}.png`;
-  - PDF: `pdf-pagina-{1,2,4,8}.png` (capa, barreiras, evidências e plano; 66 páginas).
+  - PDF executivo: `pdf-executivo-pagina-{1,2,4,7,11}.png` (capa, barreiras, evidências, plano e
+    limites; 11 páginas).
 - **Demonstração com dados reais** (faifaculdade.com.br), fora do repositório, em
   `relatorio-demo-fai/` (relatório) e `relatorio-demo-fai-capturas/` (prints), ignorados pelo
   git.
@@ -107,7 +113,8 @@ O PDF tem composição própria em A4 paisagem:
     revisão, cobertura de execução de 32,9% (execução parcial, com navegações acima de 30 s
     registradas como não verificadas) e uma evidência visual. As demais barreiras não têm
     captura registrada, e o relatório diz isso.
-  - O PDF tem 421 páginas, quase todas de anexo técnico por elemento.
+  - PDF executivo de 8 páginas (`pdf-executivo-pagina-{1,2,4,5,8}.png`: capa, barreiras,
+    evidências, plano e limites) e técnico de 421 páginas.
   - Não usei o `findings.json` do joaodourado.ba.gov.br: ele é anterior à correção do texto
     visualmente oculto e contém o falso positivo de reflow confirmado na revisão manual. Exibi-lo
     como barreira confirmada seria enganoso.
@@ -153,7 +160,35 @@ O PDF tem composição própria em A4 paisagem:
   - Enter no `summary` abre os dados técnicos;
   - os filtros atualizam o status anunciado (`role=status`) com contagem consistente.
 
-## 5. PDF
+## 5. PDFs (executivo e técnico)
+
+**PDF executivo** (padrão), para entregar ao cliente:
+
+- capa, principais barreiras, evidências selecionadas, plano e "Metodologia e limites" com os
+  limites essenciais;
+- o anexo por elemento e a metodologia completa são omitidos;
+- um quadro "Anexo completo" diz quantos itens e ocorrências existem e onde estão (seção
+  Detalhes técnicos do HTML e `relatorio-tecnico.pdf`); nenhum achado é descartado, o resumo
+  só os agrupa em barreiras;
+- links de captura viram o caminho do arquivo na pasta do relatório, porque o servidor
+  temporário da impressão não existe depois dela.
+
+**Execução parcial explícita:** quando há verificações planejadas que não rodaram, a capa e o
+primeiro limite essencial dizem quantas rodaram e o motivo mais frequente. O indicador de
+páginas mostra "verificações executadas". No FAI: "162 de 248 verificações planejadas foram
+executadas; 86 não chegaram a rodar (orçamento de tempo esgotado)", e cobertura de 32,9%.
+
+**Páginas de cada PDF:**
+
+| Demonstração      | Executivo  | Técnico     |
+| ----------------- | ---------- | ----------- |
+| FAI (dados reais) | 8 páginas  | 421 páginas |
+| Fixture (teste)   | 11 páginas | 66 páginas  |
+
+**Servidor local** (`lib/static-server.ts`): uma URL malformada (`%E0%A4%A`, `%`) responde 400 e
+o servidor continua atendendo. Falhas inesperadas viram 500 sem rejeição não tratada. Há teste.
+
+### Detalhes do PDF
 
 Gerado pelo Chromium do Playwright com `tagged: true`, `outline: true` e o tamanho de página do
 CSS.

@@ -6,6 +6,11 @@ import { contrastRatio, pngSize, safeCapturePath, safeHref } from '../lib/safe.t
 import { buildReportView, resolveBranding } from '../lib/view-model.ts';
 import { plainFor, verifyTitle } from '../lib/linguagem.ts';
 import { cssString } from '../lib/generate.ts';
+import { serveDirectory } from '../lib/static-server.ts';
+import { request } from 'node:http';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 describe('saneamento', () => {
   it('safeHref: só http(s) vira link; javascript:, data:, credenciais e lixo viram texto', () => {
@@ -166,5 +171,85 @@ describe('modelo de visualização (findings.json real migrado)', () => {
     for (const i of view.issues.filter((x) => x.group === 'revisao')) {
       expect(i.title, i.id).toMatch(/^(Verificar|Completar)/);
     }
+  });
+});
+
+describe('servidor estático local', () => {
+  const get = (url: string, path: string) =>
+    new Promise<number>((ok, fail) => {
+      const u = new URL(url);
+      const req = request({ host: u.hostname, port: u.port, path, method: 'GET' }, (res) => {
+        res.resume();
+        ok(res.statusCode ?? 0);
+      });
+      req.on('error', fail);
+      req.end();
+    });
+
+  it('URL malformada responde 400 sem derrubar o servidor; travessia é recusada', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'servidor-'));
+    writeFileSync(join(dir, 'index.html'), '<p>ok</p>');
+    const server = await serveDirectory(dir);
+    try {
+      expect(await get(server.url, '/%E0%A4%A')).toBe(400);
+      expect(await get(server.url, '/%')).toBe(400);
+      expect(await get(server.url, '/..%2F..%2Fetc%2Fpasswd')).toBe(403);
+      expect(await get(server.url, '/')).toBe(200);
+      expect(await get(server.url, '/nao-existe.png')).toBe(404);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe('execução parcial', () => {
+  it('unidades não executadas tornam a execução parcial explícita na capa e nos limites', async () => {
+    const data = JSON.parse(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as unknown;
+    const original = migrateFindingsLegacy(data).run!;
+    // Linha de base completa: todas as unidades executadas.
+    const run = {
+      ...original,
+      executionPlan: {
+        ...original.executionPlan,
+        units: original.executionPlan.units.map(({ notExecutedReason: _r, ...u }) => ({
+          ...u,
+          executed: true,
+        })),
+      },
+      summary: {
+        ...original.summary,
+        units: {
+          ...original.summary.units,
+          executed: original.summary.units.planned,
+          notExecuted: 0,
+        },
+      },
+    } as typeof original;
+    expect(buildReportView(run).summary.execution.partial).toBe(false);
+    const units = run.executionPlan.units.map((u, i) =>
+      i < 2
+        ? { ...u, executed: false, notExecutedReason: 'Página não carregada: tempo esgotado.' }
+        : u,
+    );
+    const partial = {
+      ...run,
+      executionPlan: { ...run.executionPlan, units },
+      summary: {
+        ...run.summary,
+        units: { ...run.summary.units, executed: run.summary.units.planned - 2, notExecuted: 2 },
+      },
+    };
+    const view = buildReportView(partial as typeof run);
+    expect(view.summary.execution.partial).toBe(true);
+    expect(view.summary.execution.text).toMatch(
+      /^Execução parcial: \d+ de \d+ verificações planejadas foram executadas; 2 não chegaram a rodar \(motivo mais frequente: Página não carregada: tempo esgotado\.\)/,
+    );
+    expect(view.keyLimits[0]).toBe(view.summary.execution.text);
+    expect(view.summary.indicators[2]!.detail).toMatch(/verificações executadas/);
   });
 });

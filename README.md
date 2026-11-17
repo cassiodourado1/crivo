@@ -112,10 +112,17 @@ pnpm build
 pnpm --filter @validador/report gerar --findings auditoria-fixture/findings.json --saida relatorio-fixture
 ```
 
-Opções: `--marca marca.json` (`{ "nome", "subtitulo", "corPrimaria": "#rrggbb" }`, cor com
-contraste mínimo de 4,5:1 com branco) e `--sem-pdf`. Para usar os filtros, sirva a pasta por HTTP
-local; aberto direto do disco, o conteúdo aparece completo, mas o navegador pode bloquear o
-script de filtros. Detalhes e limitações (inclusive do PDF) em `docs/entrega-m4.md`.
+Opções:
+
+- `--marca marca.json`: `{ "nome", "subtitulo", "corPrimaria", "corDestaque" }`, com cores
+  `#rrggbb` e contraste mínimo de 4,5:1 com o fundo azul-noite `#0b1026`;
+- `--sem-pdf`: não gera o PDF executivo;
+- `--pdf-tecnico`: gera também `relatorio-tecnico.pdf`, o anexo completo por elemento.
+
+O `index.html` é sempre completo, e o `relatorio-executivo.pdf` é o resumo para o cliente. Para
+usar os filtros, sirva a pasta por HTTP local: aberto direto do disco, o conteúdo aparece
+completo, mas o navegador pode bloquear o script de filtros. Detalhes e limitações (inclusive
+dos PDFs) em `docs/entrega-m4.md`.
 
 ## Desenvolvimento
 

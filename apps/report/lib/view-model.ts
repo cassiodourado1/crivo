@@ -171,6 +171,8 @@ export interface ReportView {
   summary: {
     /** Aviso de demonstração (dados do site de teste local), quando aplicável. */
     notice: string | null;
+    /** Execução parcial (unidades planejadas não executadas), explícita na capa e nos limites. */
+    execution: { partial: boolean; text: string };
     impactIntro: string;
     impacts: { title: string; task: string; affected: string }[];
     domain: string;
@@ -636,6 +638,27 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
   const cat = run.coverage.catalog;
   const env = run.environment;
 
+  // Execução parcial: unidades planejadas que não chegaram a executar, com o motivo principal.
+  const units = run.summary.units;
+  const notExecReasons = new Map<string, number>();
+  for (const u of run.executionPlan.units) {
+    if (u.executed) continue;
+    const reason = (u.notExecutedReason ?? 'motivo não registrado').replace(/\s+/g, ' ');
+    const key = reason.length > 110 ? `${reason.slice(0, 109)}…` : reason;
+    notExecReasons.set(key, (notExecReasons.get(key) ?? 0) + 1);
+  }
+  const mainReason = [...notExecReasons].sort((a, b) => b[1] - a[1])[0];
+  const execution =
+    units.notExecuted > 0
+      ? {
+          partial: true,
+          text: `Execução parcial: ${units.executed} de ${units.planned} verificações planejadas foram executadas; ${units.notExecuted} não chegaram a rodar${mainReason ? ` (motivo mais frequente: ${mainReason[0]})` : ''}. Elas não são aprovações.`,
+        }
+      : {
+          partial: false,
+          text: `Execução completa: as ${units.planned} verificações planejadas foram executadas.`,
+        };
+
   // Síntese: só números da execução.
   const pagesTotal = run.sampledPages.length;
   const readyPages = run.sampledPages.filter((p) =>
@@ -665,6 +688,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       notice: /^(127\.|localhost$|\[?::1\]?$)/.test(new URL(run.target.origin).hostname)
         ? 'Demonstração de teste: dados do site de teste local do validador, não de um cliente real.'
         : null,
+      execution,
       impactIntro:
         confirmed.length > 0
           ? 'O que as barreiras confirmadas dificultam'
@@ -691,7 +715,9 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         {
           value: String(pagesTotal),
           label: pagesTotal === 1 ? 'página analisada' : 'páginas analisadas',
-          detail: `${readyPages} de ${pagesTotal} com conteúdo carregado e pronto`,
+          detail: execution.partial
+            ? `${readyPages} de ${pagesTotal} carregadas; ${units.executed} de ${units.planned} verificações executadas`
+            : `${readyPages} de ${pagesTotal} com conteúdo carregado e pronto`,
         },
       ],
       nextStep:
@@ -790,8 +816,9 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     },
     limitations: run.limitations,
     keyLimits: [
+      ...(execution.partial ? [execution.text] : []),
       'Auditoria automatizada parcial: não é certificação, laudo nem declaração de conformidade com a WCAG, a NBR 17225 ou qualquer norma.',
-      `Cobertura de execução dos testes conclusivos: ${c.numerator} de ${c.denominator} verificações concluídas (${c.denominator === 0 ? 'não calculável' : `${Math.round((c.numerator / c.denominator) * 1000) / 10}%`}). Mede execução de testes, não é nota de acessibilidade.`,
+      `Cobertura de execução dos testes conclusivos: ${c.numerator} de ${c.denominator} verificações concluídas (${c.denominator === 0 ? 'não calculável' : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format((c.numerator / c.denominator) * 100)}%`}). Mede execução de testes, não é nota de acessibilidade.`,
       `${plural(run.coverage.humanReview.applicableUnits, 'verificação exige', 'verificações exigem')} julgamento humano e ${plural(nvTotal, 'não foi concluída', 'não foram concluídas')}; ausência de achado nelas não é aprovação.`,
       `Amostra de ${plural(pagesTotal, 'página', 'páginas')}, sem login, sem envio de formulários e sem interação além da descrita em cada regra; outras páginas e fluxos não foram avaliados.`,
       'NBR 17225: correspondências não verificadas na fonte oficial.',

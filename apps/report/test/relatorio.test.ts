@@ -43,7 +43,7 @@ beforeAll(async () => {
     artifactsDir: join(work, 'auditoria'),
   });
   const findings = await writeAuditOutput(run, join(work, 'auditoria'));
-  generated = await generateReport({ findingsPath: findings, outDir });
+  generated = await generateReport({ findingsPath: findings, outDir, pdfTecnico: true });
   html = await readFile(generated.html, 'utf8');
   report = await serveDirectory(outDir);
   browser = await chromium.launch();
@@ -59,14 +59,40 @@ afterAll(async () => {
 });
 
 describe('relatório M4: geração, segurança e acessibilidade', () => {
-  it('gera HTML e PDF a partir do findings.json validado, com capturas referenciadas', async () => {
+  it('gera HTML, PDF executivo e PDF técnico separado, a partir do findings.json validado', async () => {
     expect(generated.view.totals.issues).toBeGreaterThan(0);
     expect(generated.capturesCopied).toBeGreaterThan(0);
-    const pdf = await readFile(generated.pdf!);
-    expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
-    const raw = pdf.toString('latin1');
-    expect(raw).toContain('/StructTreeRoot'); // PDF com marcação (tagged)
-    expect(raw).toContain('/Outlines'); // sumário a partir dos títulos
+    expect(generated.pdf).toMatch(/relatorio-executivo\.pdf$/);
+    expect(generated.pdfTecnico).toMatch(/relatorio-tecnico\.pdf$/);
+    const pages = (raw: string) => (raw.match(/\/Type\s*\/Page\b/g) ?? []).length;
+    const exec = (await readFile(generated.pdf!)).toString('latin1');
+    const tech = (await readFile(generated.pdfTecnico!)).toString('latin1');
+    for (const raw of [exec, tech]) {
+      expect(raw.startsWith('%PDF-')).toBe(true);
+      expect(raw).toContain('/StructTreeRoot'); // PDF com marcação (tagged)
+      expect(raw).toContain('/Outlines'); // sumário a partir dos títulos
+    }
+    expect(pages(exec)).toBeLessThan(pages(tech));
+    // Nenhum link para o servidor temporário usado na impressão.
+    // (links de páginas do site auditado são legítimos; links de captura viram caminho em texto).
+    for (const raw of [exec, tech]) expect(raw).not.toMatch(/\/URI\s*\([^)]*\/capturas\//);
+  });
+
+  it('PDF executivo: omite o anexo por elemento e diz onde ele está; o HTML continua completo', async () => {
+    const page = await browser.newPage();
+    await page.goto(report.url);
+    expect(await page.locator('article.problema').count()).toBe(generated.view.totals.issues);
+    await page.evaluate(() => (document.documentElement.dataset.pdf = 'executivo'));
+    await page.emulateMedia({ media: 'print' });
+    expect(await page.locator('#detalhes').isVisible()).toBe(false);
+    expect(await page.locator('.metodologia-completa').isVisible()).toBe(false);
+    for (const sel of ['#resumo', '#barreiras', '#evidencias', '#plano', '.limites', '.anexo']) {
+      expect(await page.locator(sel).first().isVisible(), sel).toBe(true);
+    }
+    expect(await page.locator('.anexo').textContent()).toMatch(
+      /Anexo completo: os \d+ itens .*relatorio-tecnico\.pdf/s,
+    );
+    await page.close();
   });
 
   it('dados hostis do site aparecem só como texto: sem script, evento ou URL javascript: ativos', () => {

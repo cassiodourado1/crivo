@@ -77,6 +77,9 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             /></template>
           </h1>
           <p class="conclusao">{{ view.summary.conclusion }}</p>
+          <p v-if="view.summary.execution.partial" class="execucao-parcial">
+            {{ view.summary.execution.text }}
+          </p>
           <div v-if="view.summary.impacts.length" class="impactos">
             <h2 class="impactos-titulo">{{ view.summary.impactIntro }}</h2>
             <ul>
@@ -201,8 +204,14 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                 <span class="meta"
                   >{{ e.issue.screenshot?.pageShort }} · {{ e.issue.screenshot?.condition }}</span
                 >
-                <a v-if="e.issue.screenshot" :href="`./${e.issue.screenshot.src}`"
+                <a
+                  v-if="e.issue.screenshot"
+                  class="link-captura"
+                  :href="`./${e.issue.screenshot.src}`"
                   >Abrir captura original</a
+                >
+                <span v-if="e.issue.screenshot" class="so-pdf"
+                  >Captura original: {{ e.issue.screenshot.src }} (na pasta do relatório)</span
                 >
                 <details v-if="e.issue.screenshot" class="dados-captura">
                   <summary>Dados da captura de “{{ e.barrier.title }}”</summary>
@@ -251,8 +260,8 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                 </li>
               </ul>
               <p v-if="f.items.length > PLAN_LIMIT" class="escopo">
-                E mais {{ f.items.length - PLAN_LIMIT }} item(ns) desta fase nos
-                <a href="#detalhes">detalhes técnicos</a>.
+                E mais {{ f.items.length - PLAN_LIMIT }} item(ns) desta fase no anexo técnico (seção
+                Detalhes técnicos do relatório HTML e PDF técnico).
               </p>
             </section>
           </div>
@@ -346,93 +355,106 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
           <ul class="limites">
             <li v-for="l in view.keyLimits" :key="l">{{ l }}</li>
           </ul>
-
-          <h3>Como a análise foi feita</h3>
-          <p>{{ view.summary.method }} Estados: {{ view.site.states.join(' ') }}</p>
-          <p>{{ view.coverage.catalog }}</p>
-          <p>
-            Pendências humanas fora da cobertura: {{ view.coverage.humanPending }} de
-            {{ view.coverage.humanApplicable }} verificações aplicáveis. Não verificadas:
-            {{ view.notVerified.total }}.
+          <p class="anexo">
+            Anexo completo: os {{ view.totals.issues }} itens por elemento ({{
+              view.totals.occurrences
+            }}
+            ocorrências), com critério WCAG, seletor, trecho de HTML e dados de reprodução, estão na
+            seção Detalhes técnicos do relatório HTML (index.html) e no PDF técnico
+            (relatorio-tecnico.pdf), quando gerado. Nenhum achado foi descartado do resumo: ele
+            apenas reúne os itens em barreiras.
           </p>
 
-          <h3>Páginas analisadas</h3>
-          <table>
-            <caption class="vh">
-              Páginas da amostra e situação do carregamento por viewport
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Página</th>
-                <th scope="col">Endereço</th>
-                <th scope="col">Situação</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="p in view.site.pages" :key="p.pageId">
-                <th scope="row">{{ p.pageId }}</th>
-                <td>
-                  <a v-if="p.link.href" :href="p.link.href">{{ p.link.text }}</a>
-                  <span v-else>{{ p.link.text }}</span>
-                </td>
-                <td>
-                  <ul class="lista-simples">
-                    <li v-for="l in p.loads" :key="l.viewport">{{ l.viewport }}: {{ l.status }}</li>
-                  </ul>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="metodologia-completa">
+            <h3>Como a análise foi feita</h3>
+            <p>{{ view.summary.method }} Estados: {{ view.site.states.join(' ') }}</p>
+            <p>{{ view.coverage.catalog }}</p>
+            <p>
+              Pendências humanas fora da cobertura: {{ view.coverage.humanPending }} de
+              {{ view.coverage.humanApplicable }} verificações aplicáveis. Não verificadas:
+              {{ view.notVerified.total }}.
+            </p>
 
-          <template v-if="view.notVerified.reasons.length">
-            <h3>O que não foi verificado</h3>
+            <h3>Páginas analisadas</h3>
             <table>
               <caption class="vh">
-                Motivos de verificações não concluídas
+                Páginas da amostra e situação do carregamento por viewport
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Motivo</th>
-                  <th scope="col">Verificações</th>
+                  <th scope="col">Página</th>
+                  <th scope="col">Endereço</th>
+                  <th scope="col">Situação</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="r in view.notVerified.reasons" :key="r.reason">
-                  <td>{{ r.reason }}</td>
-                  <td>{{ r.units }}</td>
+                <tr v-for="p in view.site.pages" :key="p.pageId">
+                  <th scope="row">{{ p.pageId }}</th>
+                  <td>
+                    <a v-if="p.link.href" :href="p.link.href">{{ p.link.text }}</a>
+                    <span v-else>{{ p.link.text }}</span>
+                  </td>
+                  <td>
+                    <ul class="lista-simples">
+                      <li v-for="l in p.loads" :key="l.viewport">
+                        {{ l.viewport }}: {{ l.status }}
+                      </li>
+                    </ul>
+                  </td>
                 </tr>
               </tbody>
             </table>
-          </template>
 
-          <template v-if="view.informational.length">
-            <h3>Informações observadas</h3>
-            <p>Informação descritiva: não é aprovação nem violação e não entra na cobertura.</p>
-            <ul class="lista-simples">
-              <li v-for="i in view.informational" :key="i.title">
-                <strong>{{ i.title }}</strong> ({{ i.units }} verificação(ões); páginas:
-                {{ i.pages.join(', ') }})
-              </li>
-            </ul>
-          </template>
+            <template v-if="view.notVerified.reasons.length">
+              <h3>O que não foi verificado</h3>
+              <table>
+                <caption class="vh">
+                  Motivos de verificações não concluídas
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Motivo</th>
+                    <th scope="col">Verificações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in view.notVerified.reasons" :key="r.reason">
+                    <td>{{ r.reason }}</td>
+                    <td>{{ r.units }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
 
-          <details class="todas-limitacoes">
-            <summary>
-              Todas as limitações registradas na execução ({{ view.limitations.length }})
-            </summary>
-            <ul>
-              <li v-for="d in view.disclaimers" :key="d">{{ d }}</li>
-              <li v-for="l in view.limitations" :key="l">{{ l }}</li>
-            </ul>
-          </details>
+            <template v-if="view.informational.length">
+              <h3>Informações observadas</h3>
+              <p>Informação descritiva: não é aprovação nem violação e não entra na cobertura.</p>
+              <ul class="lista-simples">
+                <li v-for="i in view.informational" :key="i.title">
+                  <strong>{{ i.title }}</strong> ({{ i.units }} verificação(ões); páginas:
+                  {{ i.pages.join(', ') }})
+                </li>
+              </ul>
+            </template>
 
-          <h3>Dados da execução</h3>
-          <dl class="tecnico">
-            <div v-for="t in view.technical" :key="t.label">
-              <dt>{{ t.label }}</dt>
-              <dd>{{ t.value }}</dd>
-            </div>
-          </dl>
+            <details class="todas-limitacoes">
+              <summary>
+                Todas as limitações registradas na execução ({{ view.limitations.length }})
+              </summary>
+              <ul>
+                <li v-for="d in view.disclaimers" :key="d">{{ d }}</li>
+                <li v-for="l in view.limitations" :key="l">{{ l }}</li>
+              </ul>
+            </details>
+
+            <h3>Dados da execução</h3>
+            <dl class="tecnico">
+              <div v-for="t in view.technical" :key="t.label">
+                <dt>{{ t.label }}</dt>
+                <dd>{{ t.value }}</dd>
+              </div>
+            </dl>
+          </div>
         </div>
       </section>
     </main>
