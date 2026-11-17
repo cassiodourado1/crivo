@@ -6,7 +6,8 @@ const CLICK_SAFETY =
 
 /**
  * Especificação dos estados aceitos pelo contrato 0.2.0. O M1 executa loaded,
- * menu-open e modal-open; form-empty-validated está fora do M1.
+ * menu-open e modal-open; form-empty-validated está previsto no catálogo v3 e
+ * PENDENTE: aceito pelo contrato, mas não planejado nem executado nesta versão.
  */
 export const STATE_SPECS: Record<StateId, StateSpec> = {
   loaded: {
@@ -30,6 +31,6 @@ export const STATE_SPECS: Record<StateId, StateSpec> = {
     stateId: 'form-empty-validated',
     description: 'Validação nativa de formulário vazio, sem submissão.',
     safety:
-      'Fora do M1: não executado. Nunca submit(), requestSubmit() ou clique em envio; sem execução segura, not-verified.',
+      'Pendente no M1: não executado nesta versão. Quando implementado: só inspeção e validação nativa, nunca submit(), requestSubmit() ou clique em envio, em contexto descartável com bloqueio de mutações testado; sem execução segura, not-verified.',
   },
 };

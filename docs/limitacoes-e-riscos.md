@@ -181,3 +181,32 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
   depois da janela de 5 s não são observados. A presença de áudio em vídeos não é determinada.
 - **Imagens:** decorativas com `alt=""` saem da árvore de acessibilidade e são reconhecidas
   pelo atributo do DOM; SVG e canvas ficam com o axe.
+
+## 7. Pendências do M1 (o M1 não está completo)
+
+1. **Estado `form-empty-validated` — não implementado.** Previsto no catálogo v3 (decisão 5
+   e seção 2, item 7): só inspeção e validação nativa, sem `submit()`, `requestSubmit()` ou
+   clique em envio; antes de implementar, exige contexto descartável com bloqueio de
+   mutações testado e o registro de que `checkValidity`/`reportValidity` podem disparar
+   código do site. Hoje o contrato aceita o `stateId`, mas o estado não é planejado nem
+   executado; nenhuma unidade dele aparece no plano.
+2. **Proteções dos cliques de `menu-open`/`modal-open` sem teste próprio.** Estão no código:
+   - requisições diferentes de GET/HEAD abortadas (`guardContext`, em todo contexto);
+   - navegação do quadro principal abortada após o carregamento e janelas novas fechadas
+     (`lockNavigation`, na página do clique);
+   - downloads desativados e service workers bloqueados (opções do contexto);
+   - gatilho filtrado: nunca link, botão de envio/reset ou botão de formulário sem
+     `type="button"`.
+     Só o **estado não alcançado** tem teste (`states.test.ts`, fixture `estado-quebrado`).
+     Faltam testes de: POST disparado pelo clique, navegação disparada pelo clique,
+     `window.open` disparado pelo clique e recusa de gatilhos inseguros.
+3. **Contexto descartável nos cliques — lacuna.** O clique acontece numa página nova, mas
+   dentro do contexto compartilhado do par página × viewport, que só é descartado no fim.
+   Cookies e `localStorage` alterados pelo JavaScript do clique podem chegar às unidades
+   seguintes do mesmo par (ex.: `modal-open` depois de `menu-open`). O AGENTS.md pede
+   contexto descartável para interação; a correção proposta é um contexto próprio por
+   unidade de estado interativo.
+4. **Validação externa** nos sites públicos indicados e tabela de falsos positivos/suspeitas:
+   não executada.
+5. **Aceite do supervisor:** pendente.
+6. `content-image-of-text`: adiada por decisão do catálogo v3 (sem método confiável sem OCR).

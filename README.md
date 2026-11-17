@@ -4,7 +4,8 @@ Validador open source de acessibilidade para sites de qualquer tecnologia. Execu
 verificações determinísticas em navegador (Chromium, via Playwright) e registra
 evidências reproduzíveis em `findings.json`.
 
-> **Estado: M1 (catálogo v3) implementado, aguardando validação externa e aceite.**
+> **Estado: M1 (catálogo v3) em andamento — não está completo.** Pendentes: estado
+> `form-empty-validated`, testes das proteções dos cliques, validação externa e aceite.
 > Contrato `findings.json` 0.2.0 e migração do 0.1.0; axe-core 4.14.1 (`axe-wcag` e
 > `axe-best-practice`); 10 regras próprias (título, idioma, nome e propósito de links,
 > cabeçalhos, landmarks, imagens, zoom, legendas, autoplay de áudio) e uma informativa

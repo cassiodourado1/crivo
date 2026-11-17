@@ -107,7 +107,7 @@ export const AUTOPLAY_POLICY =
 
 const BASE_LIMITATIONS = [
   'Auditoria automatizada parcial: avalia somente as regras listadas em "checks". Não declara conformidade com a WCAG; "passed" aprova apenas o procedimento automatizado descrito em cada regra.',
-  'Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique em página descartável). O estado form-empty-validated está fora do M1.',
+  'Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique em página descartável). O estado form-empty-validated, previsto no catálogo v3, está pendente: não é planejado nem executado nesta versão.',
   'Regras próprias rodam no estado loaded; o axe-core roda em todos os estados alcançados.',
   'As páginas auditadas são as URLs informadas ou, com descoberta, a home e as páginas selecionadas (ver target.discovery: método, fontes e páginas omitidas com motivo). A descoberta não garante representatividade de todos os modelos do site.',
   'Somente o documento principal é inspecionado pelas regras próprias; iframes ficam fora. O axe-core inspeciona os frames que conseguir alcançar.',
