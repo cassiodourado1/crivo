@@ -9,7 +9,8 @@
     "paths": {
       "@validador/core": ["./packages/core/src/index.ts"],
       "@validador/checks": ["./packages/checks/src/index.ts"],
-      "@validador/fixture-site": ["./fixtures/site/src/index.ts"]
+      "@validador/fixture-site": ["./fixtures/site/src/index.ts"],
+      "@validador/desempenho": ["./packages/desempenho/src/index.ts"]
     },
     "allowImportingTsExtensions": true
   },

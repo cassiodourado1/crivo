@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture M5: deslocamento de layout</title>
+    <style>
+      body {
+        margin: 0;
+        font: 18px/1.5 sans-serif;
+      }
+      #faixa {
+        height: 300px;
+        background: #ddd;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Uma faixa inserida 500 ms depois do load empurra o conteúdo para baixo (CLS alto). -->
+    <div id="pagina">
+      <main id="conteudo">
+        <h1>Conteúdo que será deslocado</h1>
+        <p>
+          Parágrafo longo o bastante para ocupar boa parte da tela e gerar um deslocamento visível
+          quando a faixa for inserida acima dele.
+        </p>
+        <p>Mais texto para aumentar a área deslocada na janela de visualização.</p>
+      </main>
+    </div>
+    <script>
+      window.addEventListener('load', () => {
+        setTimeout(() => {
+          const faixa = document.createElement('div');
+          faixa.id = 'faixa';
+          const pagina = document.getElementById('pagina');
+          pagina.insertBefore(faixa, pagina.firstChild);
+        }, 500);
+      });
+    </script>
+  </body>
+</html>

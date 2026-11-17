@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture M5: LCP tardio</title>
+    <style>
+      body {
+        margin: 0;
+        font: 16px/1.5 sans-serif;
+      }
+      #destaque {
+        font-size: 56px;
+        line-height: 1.2;
+        padding: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Pequeno.</p>
+    <!-- O maior bloco de texto chega 1,2 s depois do load: o LCP é tardio. -->
+    <script>
+      window.addEventListener('load', () => {
+        setTimeout(() => {
+          const d = document.createElement('div');
+          d.id = 'destaque';
+          d.textContent =
+            'Bloco principal que aparece tarde e define o maior conteúdo visível da página.';
+          document.body.appendChild(d);
+        }, 1200);
+      });
+    </script>
+  </body>
+</html>

@@ -479,3 +479,14 @@ Ver `docs/entrega-m4.md`, seções 2, 4 e 6.
   critério.
 - **Aprovação:** o relatório não aprova nada além do procedimento automatizado e não declara
   conformidade.
+
+## M5: desempenho (módulo opcional)
+
+Ver `docs/entrega-m5.md`, seção 4.
+
+- **Separação:** módulo separado; não altera a avaliação de acessibilidade, e Core Web Vitals
+  não são requisitos WCAG.
+- **Laboratório local:** varia com o ambiente; INP não é medido.
+- **PageSpeed Insights:** só com autorização explícita, porque envia as URLs ao Google; as cotas
+  não foram conferidas.
+- **Relação com acessibilidade:** só coocorrência por `id`, nunca causalidade presumida.

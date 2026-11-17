@@ -8,6 +8,7 @@ export default defineConfig({
     alias: {
       '@validador/core': src('./packages/core/src/index.ts'),
       '@validador/checks': src('./packages/checks/src/index.ts'),
+      '@validador/desempenho': src('./packages/desempenho/src/index.ts'),
       '@validador/fixture-site': src('./fixtures/site/src/index.ts'),
     },
   },

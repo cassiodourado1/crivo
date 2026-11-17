@@ -124,6 +124,20 @@ usar os filtros, sirva a pasta por HTTP local: aberto direto do disco, o conteú
 completo, mas o navegador pode bloquear o script de filtros. Detalhes e limitações (inclusive
 dos PDFs) em `docs/entrega-m4.md`.
 
+## Desempenho (módulo opcional)
+
+Separado da acessibilidade: não altera o `findings.json` e Core Web Vitals não são requisitos
+WCAG.
+
+```sh
+node packages/cli/dist/index.js desempenho <url...> [--saida <pasta>] [--execucoes 3] [--pagespeed] [--findings <findings.json>]
+```
+
+Mede em laboratório local LCP, CLS, FCP, TTFB e bytes, com mediana de n medições por perfil, e
+grava `desempenho.json`. `--pagespeed` autoriza enviar as URLs ao PageSpeed Insights (Google)
+para obter dados de campo (CrUX); sem chave, e `PAGESPEED_API_KEY` é opcional. Detalhes em
+`docs/entrega-m5.md`.
+
 ## Desenvolvimento
 
 | Comando               | O que faz                                                                    |

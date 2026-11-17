@@ -6,6 +6,7 @@ import {
   MAX_DISCOVERED_PAGES,
   migrateFindings010To020,
   migrateFindingsLegacy,
+  parseFindingsJson,
   SCHEMA_VERSION,
   SCHEMA_VERSION_V020,
   SCHEMA_VERSION_V030,
@@ -16,6 +17,13 @@ import {
   type AuditOptions,
   type AuditRun,
 } from '@validador/core';
+import {
+  parseDesempenho,
+  runDesempenho,
+  writeDesempenho,
+  type DesempenhoOptions,
+  type DesempenhoRun,
+} from '@validador/desempenho';
 
 /** Códigos de saída da CLI. */
 export const EXIT = { ok: 0, erro: 1, uso: 2 } as const;
@@ -28,12 +36,15 @@ export interface CliIo {
 export interface CliOverrides {
   /** Substitui opções do motor (usado em testes). */
   audit?: Partial<Pick<AuditOptions, 'checks' | 'limits' | 'launchBrowser'>>;
+  desempenho?: Partial<Pick<DesempenhoOptions, 'profiles' | 'fetch' | 'launchBrowser'>>;
+  env?: Readonly<Record<string, string | undefined>>;
   now?: () => Date;
 }
 
 const AJUDA = `Uso:
   validador auditar <url...> [--saida <pasta>] [--paginas <n>]
   validador migrar <findings-0.1.0.json|findings-0.2.0.json|findings-0.3.0.json> [--saida <arquivo>]
+  validador desempenho <url...> [--saida <pasta>] [--execucoes <n>] [--pagespeed] [--findings <arquivo>]
 
 auditar
   Audita, em Chromium, nos viewports celular (390×844) e desktop (1366×768), e grava
@@ -55,6 +66,20 @@ migrar
   ser convertido com segurança, nada é convertido e o relatório explica o motivo.
 
   -o, --saida <arquivo> Arquivo convertido (padrão: <entrada>.v<versão atual>.json)
+
+desempenho
+  Módulo opcional, separado da acessibilidade (não altera findings.json, cobertura nem
+  achados; Core Web Vitals não são requisitos WCAG). Mede em laboratório local LCP, CLS,
+  FCP, TTFB e bytes transferidos, com mediana de n medições por perfil (celular limitado e
+  desktop). Grava desempenho.json. No máximo 5 URLs da mesma origem.
+
+  -o, --saida <pasta>     Pasta de saída (padrão: ./desempenho-<data-hora>)
+  --execucoes <n>         Medições por perfil, de 1 a 5 (padrão: 3)
+  --pagespeed             Autoriza enviar as URLs ao PageSpeed Insights (Google) para o
+                          laboratório do Google e os dados de campo (CrUX). Sem chave;
+                          a variável de ambiente PAGESPEED_API_KEY é opcional.
+  --findings <arquivo>    findings.json da mesma origem, para observações de coocorrência
+                          (mesmo elemento nas duas evidências; nunca causalidade presumida)
 
   -h, --ajuda           Mostra esta ajuda
 
@@ -198,6 +223,109 @@ async function migrate(args: string[], saida: string | undefined, io: CliIo): Pr
   return EXIT.ok;
 }
 
+const fmt = (v: number | null | undefined, unit: string, digits = 0) =>
+  v === null || v === undefined
+    ? 'não medido'
+    : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: digits }).format(v)}${unit}`;
+
+function printDesempenho(run: DesempenhoRun, file: string, io: CliIo): void {
+  io.out(`Desempenho medido: ${run.runId}`);
+  io.out(`Arquivo: ${file}`);
+  io.out(
+    `Medições por perfil: ${run.environment.runsPerViewport} (mediana; mínimo e máximo no arquivo)`,
+  );
+  for (const page of run.pages) {
+    io.out(`${page.pageId} ${page.url}`);
+    for (const vp of page.lab) {
+      const s = vp.summary;
+      io.out(
+        s
+          ? `  laboratório ${vp.viewportId}: LCP ${fmt(s.lcpMs?.median, ' ms')} · CLS ${fmt(s.cls.median, '', 3)} · FCP ${fmt(s.fcpMs?.median, ' ms')} · TTFB ${fmt(s.ttfbMs?.median, ' ms')} (${s.measuredRuns}/${vp.runs.length} medições)`
+          : `  laboratório ${vp.viewportId}: não verificado (${vp.runs.map((r) => (r.status === 'not-verified' ? r.reason : '')).filter(Boolean)[0] ?? 'sem medição'})`,
+      );
+    }
+    for (const psi of page.pagespeed) {
+      io.out(
+        psi.status === 'measured'
+          ? `  PageSpeed ${psi.strategy}: LCP ${fmt(psi.lcpMs?.median, ' ms')} · CLS ${fmt(psi.cls?.median, '', 3)} · TBT ${fmt(psi.tbtMs?.median, ' ms')} (Lighthouse ${psi.lighthouseVersion}, ${psi.runs} medições)`
+          : `  PageSpeed: ${psi.status === 'not-requested' ? 'não solicitado' : 'não verificado'} — ${psi.reason}`,
+      );
+    }
+    const f = page.field;
+    io.out(
+      f.status === 'observed'
+        ? `  Campo (CrUX, ${f.scope === 'url' ? 'esta URL' : 'origem inteira'}, p75): LCP ${fmt(f.metrics.lcp?.p75, ' ms')} · INP ${fmt(f.metrics.inp?.p75, ' ms')} · CLS ${fmt(f.metrics.cls?.p75, '', 2)}`
+        : `  Campo (CrUX): ${f.status === 'not-requested' ? 'não solicitado' : 'não verificado'} — ${f.reason}`,
+    );
+  }
+  if (run.observations.length) {
+    io.out('Observações (coocorrência, não causa):');
+    for (const o of run.observations) io.out(`  - ${o.text}`);
+  }
+  io.out(
+    'Desempenho é um módulo separado: Core Web Vitals não são requisitos da WCAG e não alteram a avaliação de acessibilidade.',
+  );
+}
+
+async function desempenho(
+  urls: string[],
+  values: {
+    saida?: string | undefined;
+    execucoes?: string | undefined;
+    pagespeed?: boolean | undefined;
+    findings?: string | undefined;
+  },
+  io: CliIo,
+  overrides: CliOverrides,
+): Promise<number> {
+  if (urls.length === 0) {
+    io.err('Erro: informe ao menos uma URL. Ex.: validador desempenho https://exemplo.com.br/');
+    return EXIT.uso;
+  }
+  let runs = 3;
+  if (values.execucoes !== undefined) {
+    runs = Number(values.execucoes);
+    if (!/^\d+$/.test(values.execucoes) || runs < 1 || runs > 5) {
+      io.err('Erro: --execucoes deve ser um inteiro entre 1 e 5.');
+      return EXIT.uso;
+    }
+  }
+  let findings: AuditRun | undefined;
+  if (values.findings) {
+    try {
+      findings = parseFindingsJson(await readFile(resolve(values.findings), 'utf8'));
+    } catch (error) {
+      io.err(
+        `Erro: --findings não é um findings.json válido (${error instanceof Error ? error.message.split('\n')[0] : String(error)}).`,
+      );
+      return EXIT.uso;
+    }
+  }
+  const outputDir =
+    values.saida ?? `desempenho-${timestamp((overrides.now ?? (() => new Date()))())}`;
+  try {
+    const run = await runDesempenho({
+      urls,
+      runs,
+      pagespeed: values.pagespeed === true,
+      pagespeedApiKey: (overrides.env ?? process.env).PAGESPEED_API_KEY,
+      ...(findings ? { findings } : {}),
+      ...overrides.desempenho,
+    });
+    const file = await writeDesempenho(parseDesempenho(run), outputDir);
+    printDesempenho(run, file, io);
+    return EXIT.ok;
+  } catch (error) {
+    if (error instanceof TargetValidationError) {
+      io.err('Erro: URLs recusadas.');
+      for (const problem of error.problems) io.err(`- ${problem}`);
+      return EXIT.uso;
+    }
+    io.err(`Erro inesperado: ${error instanceof Error ? error.message : String(error)}`);
+    return EXIT.erro;
+  }
+}
+
 export async function runCli(
   argv: readonly string[],
   io: CliIo = defaultIo,
@@ -212,6 +340,9 @@ export async function runCli(
       options: {
         saida: { type: 'string', short: 'o' },
         paginas: { type: 'string', short: 'p' },
+        execucoes: { type: 'string' },
+        pagespeed: { type: 'boolean' },
+        findings: { type: 'string' },
         ajuda: { type: 'boolean', short: 'h' },
       },
     });
@@ -233,8 +364,25 @@ export async function runCli(
     }
     return migrate(rest, parsed.values.saida, io);
   }
+  if (command === 'desempenho') {
+    if (parsed.values.paginas !== undefined) {
+      io.err('Erro: --paginas não se aplica ao comando desempenho.');
+      return EXIT.uso;
+    }
+    return desempenho(rest, parsed.values, io, overrides);
+  }
+  if (
+    parsed.values.execucoes !== undefined ||
+    parsed.values.pagespeed !== undefined ||
+    parsed.values.findings !== undefined
+  ) {
+    io.err('Erro: --execucoes, --pagespeed e --findings só se aplicam ao comando desempenho.');
+    return EXIT.uso;
+  }
   if (command !== 'auditar') {
-    io.err(`Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, migrar.`);
+    io.err(
+      `Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, migrar, desempenho.`,
+    );
     return EXIT.uso;
   }
   if (rest.length === 0) {
