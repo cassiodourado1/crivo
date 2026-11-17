@@ -39,8 +39,8 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `keyboard-skip-link` | Link para pular blocos funciona por teclado | assertion | conclusive-capable | wcag | 2.4.1 (A) | 1.0.0 |
 | `keyboard-traversal` | Navegação por Tab e indícios de armadilha | assertion | conclusive-capable | wcag | 2.1.1 (A), 2.1.2 (A) | 1.0.0 |
 | `layout-forced-colors` | Cores forçadas (revisão) | assertion | human-review-required | best-practice | — | 1.0.0 |
-| `layout-nontext-contrast` | Contraste dos limites de campos | assertion | conclusive-capable | wcag | 1.4.11 (AA) | 1.0.0 |
-| `layout-orientation` | Apresentação em retrato e paisagem | assertion | conclusive-capable | wcag | 1.3.4 (AA) | 1.0.0 |
+| `layout-nontext-contrast` | Contraste dos limites de campos | assertion | human-review-required | wcag | 1.4.11 (AA) | 1.0.0 |
+| `layout-orientation` | Apresentação em retrato e paisagem | assertion | human-review-required | wcag | 1.3.4 (AA) | 1.0.0 |
 | `layout-reduced-motion` | Redução de movimento (revisão) | assertion | human-review-required | wcag | 2.3.3 (AAA) | 1.0.0 |
 | `layout-reflow` | Reflow a 320 CSS px | assertion | conclusive-capable | wcag | 1.4.10 (AA) | 1.0.0 |
 | `layout-text-resize` | Redimensionamento: aproximação de layout (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.0.0 |
@@ -48,8 +48,8 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `media-autoplay-audio` | Áudio que inicia automaticamente (revisão) | assertion | human-review-required | wcag | 1.4.2 (A) | 1.0.0 |
 | `media-captions` | Legendas em mídia pré-gravada (revisão) | assertion | human-review-required | wcag | 1.2.2 (A) | 1.0.0 |
 | `pointer-drag-alternative` | Alternativas ao arrastar (revisão) | assertion | human-review-required | wcag | 2.5.7 (AA) | 1.0.0 |
-| `pointer-hover-focus` | Conteúdo adicional em hover ou foco | assertion | conclusive-capable | wcag | 1.4.13 (AA) | 1.0.0 |
-| `pointer-target-size` | Tamanho e espaçamento de alvos | assertion | conclusive-capable | wcag | 2.5.8 (AA) | 1.0.0 |
+| `pointer-hover-focus` | Conteúdo adicional em hover ou foco | assertion | human-review-required | wcag | 1.4.13 (AA) | 1.0.0 |
+| `pointer-target-size` | Tamanho e espaçamento de alvos | assertion | human-review-required | wcag | 2.5.8 (AA) | 1.0.0 |
 
 ## `axe-best-practice` — Regras axe-core de boa prática
 
@@ -1081,19 +1081,19 @@ Documento principal no estado loaded; condições efetivas registradas na reprod
 Contraste dos limites de campos
 
 - **Tipo:** Avaliativa (assertion)
-- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
 - **Severidade:** Grave
 - **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.11 (AA)
 - **Família:** layout
-- **Confiança:** Média
+- **Confiança:** Baixa
 - **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
 - **Versão da regra:** 1.0.0
-- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
 
-Mede borda/fundo de campos e fundo adjacente com cores sólidas opacas. Só conclui contraste suficiente no modelo simples; contraste baixo exige revisão de pistas alternativas e aparência do navegador. Gradientes, transparência, sombra, imagens e botões são revisão. Até 100 controles.
+Mede borda/fundo de campos e fundo adjacente com cores sólidas opacas (até 100 controles). Revisão humana nesta versão: sempre needs-review quando há controles, com as razões medidas como evidência; contraste baixo, gradientes, transparência, sombra, imagens, botões e aparência do navegador são apontados como indícios. Razão ≥ 3:1 no modelo simples não é aprovação.
 
 ### Aplicabilidade
 
@@ -1116,19 +1116,19 @@ Documento principal no estado loaded; condições efetivas registradas na reprod
 Apresentação em retrato e paisagem
 
 - **Tipo:** Avaliativa (assertion)
-- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
 - **Severidade:** Grave
 - **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
 - **Critérios WCAG 2.2 (nível oficial):** 1.3.4 (AA)
 - **Família:** layout
-- **Confiança:** Média
+- **Confiança:** Baixa
 - **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
 - **Versão da regra:** 1.0.0
-- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
 
-Compara visibilidade de main (ou body) e transformação em duas proporções. Bloqueio candidato é needs-review, pois essencialidade exige julgamento. Não prova suporte a sensores ou rotação física.
+Compara visibilidade de main (ou body) e transformação em duas proporções, com captura de cada uma. Revisão humana nesta versão: sempre needs-review, com as medições e indícios de bloqueio como evidência; a essencialidade e o suporte real à rotação exigem julgamento. Não prova suporte a sensores ou rotação física.
 
 ### Aplicabilidade
 
@@ -1410,19 +1410,19 @@ Documento principal no estado loaded; condições efetivas registradas na reprod
 Conteúdo adicional em hover ou foco
 
 - **Tipo:** Avaliativa (assertion)
-- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
 - **Severidade:** Grave
 - **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.13 (AA)
 - **Família:** pointer
-- **Confiança:** Média
+- **Confiança:** Baixa
 - **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
 - **Versão da regra:** 1.0.0
-- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
 
-Até 20 gatilhos com aria-describedby/aria-controls. Observa conteúdo antes/depois de hover e foco, Escape, deslocamento ao conteúdo e permanência por 1s. Falta de Escape não prova ausência de outro mecanismo; desaparecimento exige revisar atraso, trajeto e validade da informação. Resultados incompletos são needs-review, ausência de candidato é not-verified. Nunca ativa por clique.
+Até 20 gatilhos com aria-describedby/aria-controls. Observa conteúdo antes/depois de hover e foco, Escape, deslocamento ao conteúdo e permanência por 1s. Falta de Escape não prova ausência de outro mecanismo; desaparecimento exige revisar atraso, trajeto e validade da informação. Revisão humana nesta versão: conteúdo observado é needs-review, ausência de candidato é not-verified. Nunca ativa por clique.
 
 ### Aplicabilidade
 
@@ -1445,19 +1445,19 @@ Documento principal no estado loaded; condições efetivas registradas na reprod
 Tamanho e espaçamento de alvos
 
 - **Tipo:** Avaliativa (assertion)
-- **Nível de automação:** Pode concluir sozinha (conclusive-capable)
+- **Nível de automação:** Exige julgamento humano (human-review-required)
 - **Severidade:** Grave
 - **Classificação normativa:** WCAG (entra na cobertura se conclusive-capable)
 - **Critérios WCAG 2.2 (nível oficial):** 2.5.8 (AA)
 - **Família:** pointer
-- **Confiança:** Média
+- **Confiança:** Baixa
 - **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
 - **Versão da regra:** 1.0.0
-- **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
+- **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
 
-Mede caixas de links/botões/controles. Calcula círculos de 24px para pequenos e distância a caixas dos demais. Texto em linha e links equivalentes são candidatos a exceção. Alvo pequeno sem espaçamento é needs-review quando essencialidade, função equivalente ou aparência nativa não puderem ser excluídas. Não presume exceções ausentes. Até 300 alvos; abaixo de 44px é só medida.
+Mede caixas de links/botões/controles (até 300). Calcula círculos de 24px para pequenos e distância a caixas dos demais; texto em linha e links equivalentes são tratados como candidatos a exceção. Revisão humana nesta versão: sempre needs-review quando há alvos, com as medidas como evidência; alvos pequenos sem espaçamento são indícios (área clicável real, essencialidade e aparência nativa exigem julgamento). Abaixo de 44px é só medida.
 
 ### Aplicabilidade
 

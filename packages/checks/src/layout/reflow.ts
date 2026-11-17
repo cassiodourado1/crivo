@@ -1,5 +1,12 @@
 import type { AssertionCheck } from '@validador/core';
-import { inspectVisualPage, occurrence, visualMeta, visualResult } from './shared.js';
+import {
+  inspectVisualPage,
+  occurrence,
+  pairShot,
+  settle,
+  visualMeta,
+  visualResult,
+} from './shared.js';
 export const reflowCheck: AssertionCheck = {
   viewports: ['desktop'],
   isolation: 'context',
@@ -36,6 +43,17 @@ export const reflowCheck: AssertionCheck = {
       candidates.length > 0 ||
       m.scrollWidth > 322;
     const rows = failed ? bad : candidates;
+    // Par de capturas: a medição (320×256) e, depois dela, a referência no viewport da unidade.
+    const after = await pairShot(ctx, 'depois', 'viewport 320×256 CSS px (condição medida)');
+    const { width, height } = ctx.viewport;
+    await ctx.page.setViewportSize({ width, height });
+    await settle(ctx);
+    const before = await pairShot(
+      ctx,
+      'antes',
+      `viewport de referência ${width}×${height} CSS px, redimensionado após a medição (não medido)`,
+    );
+    await ctx.page.setViewportSize({ width: 320, height: 256 });
     return visualResult(
       ctx,
       failed ? 'failed' : uncertain ? 'needs-review' : m.rows.length ? 'passed' : 'not-applicable',
@@ -53,6 +71,7 @@ export const reflowCheck: AssertionCheck = {
           ),
         ),
       m.unsupported || m.total > 300,
+      [before, after],
     );
   },
 };

@@ -210,7 +210,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
       if (n > MAX_CAPTURES_PER_UNIT) return null;
       captureCount.set(unitId, n);
       const t0 = Date.now();
-      const name = `${unitId.replace(/[^a-z0-9-]+/gi, '_')}-${n}.png`;
+      const suffix = opts.name ? opts.name.replace(/[^a-z0-9-]+/gi, '_').slice(0, 40) : String(n);
+      const name = `${unitId.replace(/[^a-z0-9-]+/gi, '_')}-${suffix}.png`;
       const dir = join(options.artifactsDir, 'capturas');
       await mkdir(dir, { recursive: true });
       await page.screenshot({ path: join(dir, name), ...(opts.clip ? { clip: opts.clip } : {}) });

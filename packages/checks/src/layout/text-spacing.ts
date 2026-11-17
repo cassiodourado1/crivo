@@ -1,5 +1,12 @@
 import type { AssertionCheck } from '@validador/core';
-import { inspectVisualPage, occurrence, visualMeta, visualResult } from './shared.js';
+import {
+  inspectVisualPage,
+  occurrence,
+  pairShot,
+  settle,
+  visualMeta,
+  visualResult,
+} from './shared.js';
 export const textSpacingCheck: AssertionCheck = {
   isolation: 'context',
   meta: visualMeta(
@@ -12,11 +19,18 @@ export const textSpacingCheck: AssertionCheck = {
   ),
   async run(ctx) {
     const before = await ctx.page.evaluate(inspectVisualPage);
+    const shotBefore = await pairShot(ctx, 'antes', 'estilos do autor, sem a folha de espaçamento');
     await ctx.page.addStyleTag({
       content:
         '* { line-height:1.5 !important; letter-spacing:.12em !important; word-spacing:.16em !important } p { margin-bottom:2em !important }',
     });
+    await settle(ctx);
     const after = await ctx.page.evaluate(inspectVisualPage);
+    const shotAfter = await pairShot(
+      ctx,
+      'depois',
+      'folha de espaçamento 1.4.12 aplicada (line-height 1,5; letter-spacing 0,12em; word-spacing 0,16em; parágrafos 2em)',
+    );
     const applied = await ctx.page.evaluate(() =>
       Array.from(document.querySelectorAll('p,h1,h2,h3,li')).every((el) => {
         const s = getComputedStyle(el);
@@ -59,6 +73,7 @@ export const textSpacingCheck: AssertionCheck = {
           ),
         ),
       partial,
+      [shotBefore, shotAfter],
     );
   },
 };

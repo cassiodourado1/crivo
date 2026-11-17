@@ -1,7 +1,10 @@
 # Catálogo do M2 — versão 2
 
-> **Status: entrega 1 aprovada para implementação** (17/11/2026), com os ajustes do supervisor
-> incorporados nesta versão (seção 0). Entregas 2 e 3: proposta, ainda sem implementação.
+> **Status (atualizado após o PR #6):** as três entregas estão implementadas e integradas à
+> `main` (entregas 1 e 2 pelo PR #5; entrega 3 pelo commit `6072a06`, merge `3bedf72`, PR #6).
+> A reclassificação de quatro regras da entrega 3 está registrada no fim deste documento. O
+> aceite integral do M2 ainda não foi dado. Texto histórico desta versão 2: "entrega 1 aprovada
+> para implementação (17/11/2026), com os ajustes do supervisor incorporados (seção 0)".
 > O início do M2 não equivale ao aceite retroativo do M1 (dívida em `estado-final-m1.md`).
 > Data: 17/11/2026. Base: seção M2 de `prompts-do-agente.md` (catálogo candidato, linhas M2) e
 > AGENTS.md. Níveis WCAG conferidos na tabela gerada do texto oficial da WCAG 2.2
@@ -89,13 +92,13 @@ Legenda: **Conclusiva** = `conclusive-capable`; **Revisão** = `human-review-req
 | `layout-reflow` | Reflow a 320 CSS px | assertion | Conclusiva | 1.4.10 (AA) | 3 | — |
 | `layout-text-resize` | Zoom do navegador a 200% | assertion | Revisão | 1.4.4 (AA) | 3 | `meta-viewport` (1.4.4) |
 | `layout-text-spacing` | Espaçamento de texto | assertion | Conclusiva | 1.4.12 (AA) | 3 | `avoid-inline-spacing` (1.4.12) |
-| `layout-orientation` | Restrição de orientação | assertion | Conclusiva | 1.3.4 (AA) | 3 | `css-orientation-lock` (excluída no M1: experimental) |
-| `layout-nontext-contrast` | Contraste de controles | assertion | Conclusiva | 1.4.11 (AA) | 3 | — |
+| `layout-orientation` | Restrição de orientação | assertion | Revisão (proposta: Conclusiva) | 1.3.4 (AA) | 3 | `css-orientation-lock` (excluída no M1: experimental) |
+| `layout-nontext-contrast` | Contraste de controles | assertion | Revisão (proposta: Conclusiva) | 1.4.11 (AA) | 3 | — |
 | `layout-forced-colors` | Visibilidade em cores forçadas | assertion | Revisão | — (boa prática) | 3 | — |
 | `layout-reduced-motion` | Movimento com redução solicitada | assertion | Revisão | 2.3.3 (AAA) | 3 | — |
-| `pointer-target-size` | Tamanho de alvo | assertion | Conclusiva | 2.5.8 (AA) | 3 | `target-size` (2.5.8) |
+| `pointer-target-size` | Tamanho de alvo | assertion | Revisão (proposta: Conclusiva) | 2.5.8 (AA) | 3 | `target-size` (2.5.8) |
 | `pointer-drag-alternative` | Alternativa a arrastar | assertion | Revisão | 2.5.7 (AA) | 3 | — |
-| `pointer-hover-focus` | Conteúdo em hover ou foco | assertion | Conclusiva | 1.4.13 (AA) | 3 | — |
+| `pointer-hover-focus` | Conteúdo em hover ou foco | assertion | Revisão (proposta: Conclusiva) | 1.4.13 (AA) | 3 | — |
 
 Com o M1, o catálogo de produção passaria de 13 para 36 checkIds. Nenhuma regra é desligada
 no axe; sobreposição é tratada só por agrupamento (D9).
@@ -369,3 +372,22 @@ mantém `needs-review` se as exceções não puderem ser demonstradas. Não se i
 procedimento limitado descrito. Hover ainda não produz conclusão automática.
 D4: viewport reduzido + DPR 2 continua sendo somente aproximação de layout, conforme
 seção 0; o nome da regra não constitui evidência de zoom real.
+
+## Reclassificação após o PR #6 (decisão do supervisor, 17/11/2026)
+
+`layout-nontext-contrast`, `pointer-target-size`, `layout-orientation` e `pointer-hover-focus`
+passam a `human-review-required` nesta versão. Na versão integrada pelo PR #6 eram
+`conclusive-capable`, mas nunca emitiam `failed` (contraste, alvo, orientação) e hover também
+nunca emitia `passed`; entravam no denominador da cobertura conclusiva sem poder concluir. Agora
+não produzem `passed` nem `failed` e ficam fora da cobertura conclusiva; as medições (razões de
+contraste, dimensões e contagens de alvos, visibilidade/transformação nas duas orientações,
+comportamento observado em hover/foco) permanecem como evidência para revisão. Contagem do
+catálogo: 36 regras (14 WCAG conclusivas, 19 WCAG de revisão humana, 2 boa prática,
+1 informativa); antes da reclassificação: 18 / 15 / 2 / 1.
+
+Capturas antes/depois (aceite de Adaptação) em `layout-reflow`, `layout-text-spacing`,
+`layout-orientation` e `layout-forced-colors`: duas evidências da própria unidade, com medida
+`captura antes`/`captura depois` descrevendo as condições efetivas de cada imagem, e arquivos
+`capturas/<unitId>-antes.png` e `-depois.png`. Contam no limite de 20 capturas por unidade.
+No reflow, a imagem "antes" é a referência no viewport da unidade, tirada após a medição a
+320×256 (não é medida).

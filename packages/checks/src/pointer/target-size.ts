@@ -25,7 +25,8 @@ export const targetSizeCheck: AssertionCheck = {
     '2.5.8',
     'AA',
     'target-size-minimum',
-    'Mede caixas de links/botões/controles. Calcula círculos de 24px para pequenos e distância a caixas dos demais. Texto em linha e links equivalentes são candidatos a exceção. Alvo pequeno sem espaçamento é needs-review quando essencialidade, função equivalente ou aparência nativa não puderem ser excluídas. Não presume exceções ausentes. Até 300 alvos; abaixo de 44px é só medida.',
+    'Mede caixas de links/botões/controles (até 300). Calcula círculos de 24px para pequenos e distância a caixas dos demais; texto em linha e links equivalentes são tratados como candidatos a exceção. Revisão humana nesta versão: sempre needs-review quando há alvos, com as medidas como evidência; alvos pequenos sem espaçamento são indícios (área clicável real, essencialidade e aparência nativa exigem julgamento). Abaixo de 44px é só medida.',
+    true,
   ),
   async run(ctx) {
     const rows = await ctx.page
@@ -106,16 +107,28 @@ export const targetSizeCheck: AssertionCheck = {
         },
       });
     }
+    const measured = rows.slice(0, 300);
+    const under24 = measured.filter((r) => r.width < 24 || r.height < 24).length;
+    const under44 = measured.filter((r) => r.width < 44 || r.height < 44).length;
     return visualResult(
       ctx,
-      !rows.length
-        ? 'not-applicable'
-        : occurrences.length || rows.length > 300
-          ? 'needs-review'
-          : 'passed',
-      `${Math.min(rows.length, 300)} alvos; ${rows.filter((r) => r.width < 44 || r.height < 44).length} abaixo de 44×44 (informativo). Amostra do documento principal, sem ativar alvos.`,
+      rows.length ? 'needs-review' : 'not-applicable',
+      `${measured.length} alvos; ${under24} abaixo de 24×24, ${occurrences.length} sem exceção candidata; ${under44} abaixo de 44×44 (informativo). Medições para revisão humana, sem ativar alvos.`,
       occurrences.slice(0, 20),
       rows.length > 300,
+      rows.length
+        ? [
+            {
+              measurement: { name: 'alvos abaixo de 24×24 CSS px', value: under24 },
+              threshold: '24×24 CSS px ou exceção',
+              reproductionStep: 'Medir as caixas dos alvos no documento principal.',
+            },
+            {
+              measurement: { name: 'alvos abaixo de 44×44 CSS px (informativo)', value: under44 },
+              reproductionStep: 'Medida de usabilidade, sem status.',
+            },
+          ]
+        : [],
     );
   },
 };

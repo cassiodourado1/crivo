@@ -1,5 +1,5 @@
 import type { AssertionCheck } from '@validador/core';
-import { visualMeta, visualResult } from './shared.js';
+import { pairShot, settle, visualMeta, visualResult } from './shared.js';
 export const forcedColorsCheck: AssertionCheck = {
   isolation: 'context',
   conditions: () => ({
@@ -23,6 +23,15 @@ export const forcedColorsCheck: AssertionCheck = {
     const count = await ctx.page
       .locator('button,input:not([type=hidden]),select,textarea,a[href],svg,[role=img]')
       .count();
+    const pair = [];
+    if (count) {
+      await ctx.page.emulateMedia({ forcedColors: 'none' });
+      await settle(ctx);
+      pair.push(await pairShot(ctx, 'antes', 'cores forçadas desativadas (forced-colors: none)'));
+      await ctx.page.emulateMedia({ forcedColors: 'active' });
+      await settle(ctx);
+      pair.push(await pairShot(ctx, 'depois', 'cores forçadas ativas (forced-colors: active)'));
+    }
     return visualResult(
       ctx,
       count ? 'needs-review' : 'not-applicable',
@@ -40,6 +49,8 @@ export const forcedColorsCheck: AssertionCheck = {
             },
           ]
         : [],
+      false,
+      pair,
     );
   },
 };

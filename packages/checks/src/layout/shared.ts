@@ -2,8 +2,36 @@ import type {
   AssertionCheckMeta,
   AssertionOutcome,
   CheckContext,
+  EvidenceInput,
   OccurrenceInput,
 } from '@validador/core';
+
+/**
+ * Captura de um par antes/depois da mesma unidade (arquivos `<unitId>-antes.png` e
+ * `<unitId>-depois.png`). Cada imagem registra as condições efetivas em que foi tirada.
+ * Sem pasta de saída ou com o limite de capturas atingido, devolve a evidência sem imagem.
+ */
+export async function pairShot(
+  ctx: CheckContext,
+  label: 'antes' | 'depois',
+  conditions: string,
+): Promise<EvidenceInput> {
+  const shot = await ctx.capture({ name: label });
+  return {
+    measurement: { name: `captura ${label}`, value: conditions },
+    reproductionStep: `Captura "${label}" do viewport: ${conditions}.`,
+    ...(shot ? { screenshot: shot } : {}),
+  };
+}
+
+/** Aguarda dois quadros para o layout refletir uma mudança de viewport ou estilo. */
+export const settle = (ctx: CheckContext) =>
+  ctx.page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
 
 export function visualMeta(
   id: string,
@@ -162,6 +190,7 @@ export async function visualResult(
   reason: string,
   occurrences: OccurrenceInput[] = [],
   partial = false,
+  extraEvidence: EvidenceInput[] = [],
 ): Promise<AssertionOutcome> {
   if (status === 'failed' || status === 'needs-review') {
     for (const o of occurrences.slice(0, 20)) {
@@ -181,6 +210,7 @@ export async function visualResult(
         reproductionStep: 'Repetir a medição no documento principal nas condições indicadas.',
         measurement: { name: 'ocorrências observadas', value: occurrences.length },
       },
+      ...extraEvidence,
     ],
   };
 }
