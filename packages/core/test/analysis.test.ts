@@ -3,10 +3,12 @@ import {
   computeAnalysis,
   issueIdFor,
   migrateFindings020To030,
+  migrateFindingsLegacy,
   parseAuditRun,
   priorityFor,
   SCHEMA_VERSION,
   SCHEMA_VERSION_V020,
+  SCHEMA_VERSION_V030,
   type UnitResult,
 } from '@validador/core';
 import {
@@ -133,7 +135,7 @@ describe('análise M3: problemas agregados', () => {
   });
 });
 
-describe('contrato 0.3.0 e migração', () => {
+describe('contrato atual e migração', () => {
   it('rejeita analysis divergente dos resultados', () => {
     const run = buildRun([assertionMeta], [failed('mobile', 'p1')]);
     expect(() => parseAuditRun(run)).not.toThrow();
@@ -141,7 +143,7 @@ describe('contrato 0.3.0 e migração', () => {
     expect(() => parseAuditRun(tampered)).toThrow(/analysis diverge/);
   });
 
-  it('migra 0.2.0 → 0.3.0 só acrescentando a análise', () => {
+  it('migra 0.2.0 → atual acrescentando análise e prontidão não avaliada', () => {
     const run = buildRun([assertionMeta], [failed('mobile', 'p1'), failed('desktop', 'p1')]);
     const { analysis: _a, ...rest } = run;
     const old = { ...rest, schemaVersion: SCHEMA_VERSION_V020 };
@@ -152,6 +154,39 @@ describe('contrato 0.3.0 e migração', () => {
     expect(migrated?.coverage).toEqual(run.coverage);
     expect(migrated?.analysis.issues).toHaveLength(1);
     expect(report.notConverted).toEqual([]);
+  });
+
+  it('migra 0.3.0 → 0.4.0: readiness null em cada carregamento e limitação explícita', () => {
+    const run = buildRun([assertionMeta], [failed('mobile', 'p1')]);
+    const load = {
+      viewportId: 'mobile',
+      status: 'loaded' as const,
+      finalUrl: 'https://exemplo.com.br/',
+      httpStatus: 200,
+      contentType: 'text/html',
+      error: null,
+    };
+    const old = {
+      ...run,
+      schemaVersion: SCHEMA_VERSION_V030,
+      sampledPages: run.sampledPages.map((p) => ({ ...p, loads: [load] })),
+    };
+    expect(() => parseAuditRun(old)).toThrow();
+    const { run: migrated, report } = migrateFindingsLegacy(old);
+    expect(report.sourceSchemaVersion).toBe('0.3.0');
+    expect(migrated?.schemaVersion).toBe('0.4.0');
+    expect(migrated?.sampledPages[0]!.loads[0]).toEqual({ ...load, readiness: null });
+    expect(migrated?.results).toEqual(run.results);
+    expect(migrated?.limitations.at(-1)).toMatch(
+      /Prontidão de conteúdo não avaliada \(arquivo 0\.3\.0/,
+    );
+    // Carregamento 0.4.0 sem o campo readiness é rejeitado.
+    expect(() =>
+      parseAuditRun({
+        ...run,
+        sampledPages: run.sampledPages.map((p) => ({ ...p, loads: [load] })),
+      }),
+    ).toThrow();
   });
 
   it('não migra arquivo 0.2.0 inválido', () => {

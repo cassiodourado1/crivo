@@ -2,8 +2,10 @@ import type { AssertionCheckMeta, CheckMeta, WcagRef } from './check-meta.js';
 import {
   AuditRunSchema,
   AuditRunSchemaV020,
+  AuditRunSchemaV030,
   SCHEMA_VERSION,
   SCHEMA_VERSION_V020,
+  SCHEMA_VERSION_V030,
   type AuditRun,
   type PlanUnit,
   type StateSpec,
@@ -200,7 +202,11 @@ export function migrateFindings010To020(input: unknown): MigrationResult {
       wcagTable: { recommendation: WCAG22_SOURCE.recommendation, sha256: WCAG22_SOURCE.sha256 },
       autoplayPolicy: 'não registrada (execução 0.1.0)',
     },
-    sampledPages: old.sampledPages.map((p) => ({ ...p, states: [] })),
+    sampledPages: old.sampledPages.map((p) => ({
+      ...p,
+      loads: p.loads.map((l) => ({ ...l, readiness: null })),
+      states: [],
+    })),
     checks,
     executionPlan: {
       states: [LOADED_STATE],
@@ -214,6 +220,7 @@ export function migrateFindings010To020(input: unknown): MigrationResult {
     analysis: computeAnalysis(results, checks),
     limitations: [
       ...old.limitations,
+      READINESS_NOT_EVALUATED(SCHEMA_VERSION_V010),
       `Arquivo migrado de ${SCHEMA_VERSION_V010} para ${SCHEMA_VERSION}; indicadores recalculados com a fórmula ${SCHEMA_VERSION}. O original não foi alterado.`,
     ],
   };
@@ -235,13 +242,23 @@ export interface MigrationResult020 {
   report: MigrationReport;
 }
 
+/** Limitação acrescentada a todo arquivo migrado de versão sem política de prontidão. */
+export const READINESS_NOT_EVALUATED = (from: string) =>
+  `Prontidão de conteúdo não avaliada (arquivo ${from}, anterior à política de prontidão): resultados podem refletir uma tela de carregamento; readiness = null nos carregamentos.`;
+
 /**
- * Migração 0.2.0 → 0.3.0: valida o arquivo no contrato 0.2.0 e acrescenta o campo
- * derivado `analysis`. Nenhum resultado, cobertura ou evidência é alterado.
+ * Migração 0.2.0 ou 0.3.0 → atual (0.4.0): valida o arquivo no contrato de origem, marca a
+ * prontidão como não avaliada (null) e calcula `analysis`. Nenhum resultado, cobertura ou
+ * evidência é alterado.
  */
-export function migrateFindings020To030(data: unknown): MigrationResult020 {
+export function migrateFindingsLegacy(data: unknown): MigrationResult020 {
+  const version =
+    typeof data === 'object' && data !== null && 'schemaVersion' in data
+      ? String((data as { schemaVersion: unknown }).schemaVersion)
+      : '';
+  const from = version === SCHEMA_VERSION_V030 ? SCHEMA_VERSION_V030 : SCHEMA_VERSION_V020;
   const report: MigrationReport = {
-    sourceSchemaVersion: SCHEMA_VERSION_V020,
+    sourceSchemaVersion: from,
     targetSchemaVersion: SCHEMA_VERSION,
     wcagTable: {
       recommendation: WCAG22_SOURCE.recommendation,
@@ -252,7 +269,10 @@ export function migrateFindings020To030(data: unknown): MigrationResult020 {
     divergences: [],
     notConverted: [],
   };
-  const parsed = AuditRunSchemaV020.safeParse(data);
+  const parsed =
+    from === SCHEMA_VERSION_V030
+      ? AuditRunSchemaV030.safeParse(data)
+      : AuditRunSchemaV020.safeParse(data);
   if (!parsed.success) {
     report.notConverted.push(
       ...parsed.error.issues
@@ -265,10 +285,18 @@ export function migrateFindings020To030(data: unknown): MigrationResult020 {
   const run = AuditRunSchema.parse({
     ...old,
     schemaVersion: SCHEMA_VERSION,
+    sampledPages: old.sampledPages.map((p) => ({
+      ...p,
+      loads: p.loads.map((l) => ({ ...l, readiness: null })),
+    })),
     analysis: computeAnalysis(old.results, old.checks),
+    limitations: [...old.limitations, READINESS_NOT_EVALUATED(from)],
   });
   report.converted.push(
-    `execução ${old.runId}: analysis ${run.analysis.version} calculada (${run.analysis.issues.length} problema(s)); demais campos preservados`,
+    `execução ${old.runId}: readiness = null (não avaliada); analysis ${run.analysis.version} calculada (${run.analysis.issues.length} problema(s)); demais campos preservados`,
   );
   return { run, report };
 }
+
+/** Nome histórico: mantido por compatibilidade, aceita 0.2.0 e 0.3.0. */
+export const migrateFindings020To030 = migrateFindingsLegacy;

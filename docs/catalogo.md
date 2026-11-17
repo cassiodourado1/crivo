@@ -2,7 +2,7 @@
 
 <!-- Arquivo gerado por `pnpm docs:gerar`. Não editar manualmente. -->
 
-Contrato do findings.json: versão `0.3.0` (esquema em [findings.schema.json](findings.schema.json)).
+Contrato do findings.json: versão `0.4.0` (esquema em [findings.schema.json](findings.schema.json)).
 
 Total de regras no catálogo de produção: **42**.
 

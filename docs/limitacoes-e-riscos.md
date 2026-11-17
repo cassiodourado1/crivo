@@ -371,12 +371,98 @@ páginas, a CLI passou de cerca de 27 s para 100 s. Ainda não há paralelismo e
 - O mesmo componente com atributos diferentes entre páginas fica dividido em mais de um
   problema. É uma divisão conservadora, que preserva toda a trilha de origem.
 
-**SPA e conteúdo ainda não carregado.** Continua sem tratamento no motor (risco confirmado na
-validação externa do M2). As regras dinâmicas podem observar só a tela de carregamento e ficar
-`not-verified`, ou as informativas podem dar `not-observed`, sem que o conteúdo real tenha sido
-avaliado.
+**SPA e conteúdo ainda não carregado.** Registro histórico do M3: na época não havia
+tratamento no motor. Tratado na etapa de confiabilidade pré-M4 com a política de prontidão
+(seção seguinte), que reduz o risco mas não o elimina.
 
 **Sem nota numérica.** A prioridade (alta, média ou baixa) é heurística documentada.
 
 **NBR 17225.** O mapeamento continua pendente até conferir uma fonte oficial. Nenhuma
 correspondência foi inventada.
+
+## Etapa de confiabilidade pré-M4: prontidão de conteúdo
+
+Detalhes, testes e resultados em `docs/confiabilidade-prontidao.md`.
+
+**Contrato 0.4.0.** `sampledPages.loads[].readiness` registra cada sondagem:
+
+- status;
+- tempo;
+- leituras;
+- sinais;
+- tamanho do texto;
+- trecho do texto;
+- captura, quando a página não fica pronta.
+
+Arquivos 0.1.0, 0.2.0 e 0.3.0 migram com `readiness = null` e a limitação "Prontidão de conteúdo
+não avaliada".
+
+**Política 1.0.0.** Nenhum sinal isolado prova prontidão: `load`, `networkidle`, silêncio do DOM
+ou espera fixa não bastam. A página é tratada como pronta quando três condições valem juntas:
+
+- nenhum sinal de carregamento domina a página;
+- há conteúdo;
+- duas leituras com 500 ms de intervalo têm estrutura estável.
+
+O prazo máximo padrão é de 10 s por carregamento.
+
+- **Sinais de carregamento:**
+  - `aria-busy`;
+  - `progressbar`/`progress`;
+  - texto curto de carregamento ("carregando", "aguarde", "preparando", "loading" etc.);
+  - `main` vazio.
+
+  Cada um só conta quando domina a página: proporção do texto, área do viewport ou landmark
+  principal. Na regra de página mínima (até 80 caracteres), só o texto de carregamento conta.
+
+- **`not-ready`:** todas as unidades da página × viewport ficam `not-verified`. O motivo diz que
+  a tela de carregamento não foi avaliada como conteúdo, e a evidência traz sinais, trecho de
+  texto e captura.
+- **`continuous-updates`:** página sem sinal e com conteúdo que nunca estabiliza. A auditoria
+  segue, a limitação fica registrada e as recargas não exigem estabilidade, para não esperar o
+  prazo inteiro a cada grupo de regras.
+- **Recargas** (uma por grupo de regras): a primeira leitura só é aceita sem segunda leitura
+  quando a impressão digital é idêntica à do estado aceito na sondagem. A impressão digital é o
+  hash do texto visível renderizado mais o hash do `innerHTML`.
+  - Isso não prova prontidão; indica apenas que é o mesmo DOM já aceito pela política.
+  - Contagens e tamanhos iguais não bastam. Há caso adversarial com teste
+    (`prontidao/provisoria.html`), e o atalho antigo por contagem falhou nesse teste.
+  - Qualquer diferença, inclusive por outro viewport ou condição de contexto, usa o caminho
+    conservador.
+
+**Limites (não existe detector universal de página pronta).**
+
+- Conteúdo provisório sem nenhum sinal e estável por mais de 500 ms é aceito como pronto, também
+  pelo caminho conservador. Exemplo: placeholder trocado aos 2,5 s (teste "limite conhecido",
+  `prontidao/provisoria-tardia.html`).
+- Tela só com logotipo e animação, sem texto de carregamento nem ARIA no contêiner, pode passar
+  como pronta.
+- Um `progressbar` pequeno e vazio, ao lado de outro conteúdo, não bloqueia a página.
+- Uma página legitimamente vazia, ou com `main` vazio, é indistinguível de uma casca não
+  renderizada e fica `not-verified`. Por isso a fixture `m2/visual/vazio.html` deixou de dar
+  `not-applicable`.
+  - Os casos `not-applicable` das regras visuais passaram para `m2/visual/sem-texto.html`, só
+    com uma imagem.
+  - `vazio.html` foi mantida, com teste de `not-verified`.
+- Palavras de carregamento são genéricas (pt, en, es). Texto como "Aguarde novidades" numa página
+  mínima pode marcar a página como não pronta.
+- Mudanças após a prontidão (lazy-load por rolagem, conteúdo que só chega com interação) não são
+  cobertas.
+
+**Texto visualmente oculto (correção motivada pela validação externa).**
+
+- O inventário visual compartilhado (reflow, espaçamento e outras medições de layout) passou a
+  excluir texto só para leitor de tela, no elemento ou num ancestral, em três casos:
+  - `clip: rect(...)` com área nula, apenas em elemento com `position` absoluta ou fixa (a
+    propriedade não se aplica aos demais);
+  - `clip-path: inset(...)` que recorta toda a altura ou toda a largura;
+  - caixa de até 1×1 px com overflow oculto.
+- Recortes parciais (ex.: `inset(50% 0 0 0)`) e `clip` sem efeito continuam medidos (fixtures
+  `oculto-parcial.html` e `clip-estatico.html`, revisão do PR #9). O recorte total por
+  `clip-path` não tem fixture própria: um elemento absoluto recortado ainda amplia a área rolável
+  e, sem a caixa de 1×1 px, leva a revisão.
+- O falso positivo confirmado do `layout-reflow` no joaodourado está corrigido. Overflow real de
+  texto visível continua reprovando (fixture `m2/visual/oculto-ruim.html`).
+- Técnicas de ocultação diferentes dessas (ex.: `left: -9999px`) não são reconhecidas.
+- Tempo de navegação: o limite de 30 s continua insuficiente para o faifaculdade no Chromium
+  (38 unidades `not-verified` na validação desta etapa). Não foi alterado.

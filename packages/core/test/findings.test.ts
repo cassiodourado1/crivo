@@ -21,7 +21,7 @@ const messages = (run: unknown): string[] => {
   return parsed.success ? [] : parsed.error.issues.map((i) => i.message);
 };
 
-describe('contrato do findings.json 0.3.0', () => {
+describe('contrato do findings.json 0.4.0', () => {
   it('aceita uma execução coerente', () => {
     expect(messages(validRun())).toEqual([]);
   });
@@ -183,16 +183,16 @@ describe('serialização e schemaVersion', () => {
     expect(serializeAuditRun(back)).toBe(text);
   });
 
-  it('a versão atual do contrato é 0.3.0 e vem no topo do arquivo', () => {
-    expect(SCHEMA_VERSION).toBe('0.3.0');
+  it('a versão atual do contrato é 0.4.0 e vem no topo do arquivo', () => {
+    expect(SCHEMA_VERSION).toBe('0.4.0');
     const parsed = JSON.parse(serializeAuditRun(validRun())) as Record<string, unknown>;
     expect(Object.keys(parsed)[0]).toBe('schemaVersion');
   });
 
-  it('rejeita schemaVersion ausente, diferente 0.1.0 ou 0.2.0', () => {
+  it('rejeita schemaVersion ausente, diferente ou antiga (0.1.0, 0.2.0, 0.3.0)', () => {
     const { schemaVersion: _omit, ...without } = validRun();
     expect(AuditRunSchema.safeParse(without).success).toBe(false);
-    for (const v of ['0.1.0', '0.2.0', '0.4.0', 2]) {
+    for (const v of ['0.1.0', '0.2.0', '0.3.0', '0.5.0', 2]) {
       expect(AuditRunSchema.safeParse({ ...validRun(), schemaVersion: v }).success).toBe(false);
     }
   });

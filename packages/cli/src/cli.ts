@@ -5,9 +5,10 @@ import { productionChecks } from '@validador/checks';
 import {
   MAX_DISCOVERED_PAGES,
   migrateFindings010To020,
-  migrateFindings020To030,
+  migrateFindingsLegacy,
   SCHEMA_VERSION,
   SCHEMA_VERSION_V020,
+  SCHEMA_VERSION_V030,
   runAudit,
   serializeAuditRun,
   TargetValidationError,
@@ -32,7 +33,7 @@ export interface CliOverrides {
 
 const AJUDA = `Uso:
   validador auditar <url...> [--saida <pasta>] [--paginas <n>]
-  validador migrar <findings-0.1.0.json|findings-0.2.0.json> [--saida <arquivo>]
+  validador migrar <findings-0.1.0.json|findings-0.2.0.json|findings-0.3.0.json> [--saida <arquivo>]
 
 auditar
   Audita, em Chromium, nos viewports celular (390×844) e desktop (1366×768), e grava
@@ -47,12 +48,13 @@ auditar
                         Padrão: 1 (audita exatamente as URLs informadas). Estado: loaded.
 
 migrar
-  Converte um findings.json dos contratos 0.1.0 ou 0.2.0 para o atual (0.3.0) sem
-  alterar o original. De 0.2.0, só acrescenta a análise derivada (problemas agregados).
+  Converte um findings.json dos contratos 0.1.0, 0.2.0 ou 0.3.0 para o atual (0.4.0) sem
+  alterar o original. De 0.2.0/0.3.0, marca a prontidão de conteúdo como não avaliada
+  (readiness = null) e calcula a análise derivada (problemas agregados).
   Grava o arquivo convertido e um relatório de migração. Se algum item não puder
   ser convertido com segurança, nada é convertido e o relatório explica o motivo.
 
-  -o, --saida <arquivo> Arquivo convertido (padrão: <entrada>.v0.2.0.json)
+  -o, --saida <arquivo> Arquivo convertido (padrão: <entrada>.v<versão atual>.json)
 
   -h, --ajuda           Mostra esta ajuda
 
@@ -176,8 +178,8 @@ async function migrate(args: string[], saida: string | undefined, io: CliIo): Pr
       ? (data as { schemaVersion: unknown }).schemaVersion
       : undefined;
   const { run, report } =
-    sourceVersion === SCHEMA_VERSION_V020
-      ? migrateFindings020To030(data)
+    sourceVersion === SCHEMA_VERSION_V020 || sourceVersion === SCHEMA_VERSION_V030
+      ? migrateFindingsLegacy(data)
       : migrateFindings010To020(data);
   const reportFile = join(
     dirname(target),

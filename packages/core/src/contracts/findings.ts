@@ -5,7 +5,9 @@ import { AnalysisSchema, computeAnalysis } from './analysis.js';
 import { computeCoverage, computeSummary, CoverageSchema, SummarySchema } from './metrics.js';
 import {
   GroupedFindingSchema,
+  HTML_SNIPPET_MAX,
   PageIdSchema,
+  ScreenshotSchema,
   StateIdSchema,
   UnitResultSchema,
   ViewportIdSchema,
@@ -15,8 +17,9 @@ import {
  * Versão do contrato do findings.json. Toda mudança incompatível aumenta esta
  * versão e exige testes e migração declarada (ver migrate.ts).
  */
-export const SCHEMA_VERSION = '0.3.0';
-/** Versão anterior, aceita apenas pela migração 0.2.0 → 0.3.0. */
+export const SCHEMA_VERSION = '0.4.0';
+/** Versões anteriores, aceitas apenas pela migração para a versão atual. */
+export const SCHEMA_VERSION_V030 = '0.3.0';
 export const SCHEMA_VERSION_V020 = '0.2.0';
 
 /** ID estável da unidade de execução dentro de uma execução. */
@@ -85,7 +88,28 @@ export const ExecutionPlanSchema = z.strictObject({
 });
 export type ExecutionPlan = z.infer<typeof ExecutionPlanSchema>;
 
-export const PageLoadSchema = z.strictObject({
+/**
+ * Prontidão de conteúdo observada na sondagem (contrato 0.4.0). Dados do site (trecho de
+ * texto, sinais) são não confiáveis e guardados só como texto.
+ */
+export const ReadinessSchema = z.strictObject({
+  policy: z.string().min(1),
+  status: z.enum(['ready', 'continuous-updates', 'not-ready']),
+  elapsedMs: z.number().int().nonnegative(),
+  timeoutMs: z.number().int().positive(),
+  samples: z.number().int().positive(),
+  /** Sinais de conteúdo não pronto na última leitura. */
+  signals: z.array(z.string().min(1)).max(10),
+  textLength: z.number().int().nonnegative(),
+  elements: z.number().int().nonnegative(),
+  /** Início do texto visível na última leitura (texto, não HTML). */
+  excerpt: z.string().max(HTML_SNIPPET_MAX),
+  /** Captura da página no fim da espera, quando não pronta e há pasta de saída. */
+  screenshot: ScreenshotSchema.nullable(),
+});
+export type Readiness = z.infer<typeof ReadinessSchema>;
+
+const PageLoadBaseShape = {
   viewportId: ViewportIdSchema,
   status: z.enum(['loaded', 'failed', 'skipped']),
   finalUrl: z.url().nullable(),
@@ -93,7 +117,15 @@ export const PageLoadSchema = z.strictObject({
   contentType: z.string().nullable(),
   /** Motivo quando `failed` ou `skipped`. */
   error: z.string().min(1).nullable(),
+};
+
+export const PageLoadSchema = z.strictObject({
+  ...PageLoadBaseShape,
+  /** null quando a página não carregou ou o arquivo foi migrado de versão sem prontidão. */
+  readiness: ReadinessSchema.nullable(),
 });
+/** Carregamento nos contratos 0.2.0 e 0.3.0 (sem prontidão). */
+const PageLoadLegacySchema = z.strictObject(PageLoadBaseShape);
 
 /** Resultado da detecção/transição de um estado além de `loaded`. */
 export const PageStateSchema = z.strictObject({
@@ -105,13 +137,18 @@ export const PageStateSchema = z.strictObject({
   detail: z.string().min(1),
 });
 
-export const SampledPageSchema = z.strictObject({
+const SampledPageShape = {
   pageId: PageIdSchema,
   requestedUrl: z.url(),
   /** Como a página entrou na amostra. */
   selection: z.enum(['user-provided', 'home', 'menu', 'sitemap']),
   loads: z.array(PageLoadSchema),
   states: z.array(PageStateSchema),
+};
+export const SampledPageSchema = z.strictObject(SampledPageShape);
+const SampledPageLegacySchema = z.strictObject({
+  ...SampledPageShape,
+  loads: z.array(PageLoadLegacySchema),
 });
 export type SampledPage = z.infer<typeof SampledPageSchema>;
 
@@ -177,9 +214,20 @@ const AuditRunObjectSchema = z.strictObject({
   analysis: AnalysisSchema,
 });
 
+const LegacyBaseShape = {
+  ...AuditRunBaseShape,
+  sampledPages: z.array(SampledPageLegacySchema).min(1),
+};
+
 const AuditRunV020ObjectSchema = z.strictObject({
   schemaVersion: z.literal(SCHEMA_VERSION_V020),
-  ...AuditRunBaseShape,
+  ...LegacyBaseShape,
+});
+
+const AuditRunV030ObjectSchema = z.strictObject({
+  schemaVersion: z.literal(SCHEMA_VERSION_V030),
+  ...LegacyBaseShape,
+  analysis: AnalysisSchema,
 });
 
 function duplicates(values: readonly string[]): string[] {
@@ -194,7 +242,10 @@ function duplicates(values: readonly string[]): string[] {
  * plano, resultados, ocorrências, agrupamentos e indicadores.
  */
 function refineRun(
-  run: z.infer<typeof AuditRunV020ObjectSchema> | z.infer<typeof AuditRunObjectSchema>,
+  run:
+    | z.infer<typeof AuditRunV020ObjectSchema>
+    | z.infer<typeof AuditRunV030ObjectSchema>
+    | z.infer<typeof AuditRunObjectSchema>,
   ctx: z.RefinementCtx,
 ): void {
   const issue = (path: (string | number)[], message: string) =>
@@ -355,6 +406,9 @@ export const AuditRunSchema = AuditRunObjectSchema.superRefine(refineRun);
  */
 export const AuditRunSchemaV020 = AuditRunV020ObjectSchema.superRefine(refineRun);
 export type AuditRunV020 = z.infer<typeof AuditRunSchemaV020>;
+/** Contrato 0.3.0 (sem prontidão nos carregamentos), usado só na migração. */
+export const AuditRunSchemaV030 = AuditRunV030ObjectSchema.superRefine(refineRun);
+export type AuditRunV030 = z.infer<typeof AuditRunSchemaV030>;
 
 export type AuditRun = z.infer<typeof AuditRunSchema>;
 

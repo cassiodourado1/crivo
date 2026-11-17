@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Prontidão: casca vazia</title>
+  </head>
+  <body>
+    <!-- Casca sem texto e sem indicador; o conteúdo chega 1,5 s após o load. -->
+    <div id="app"></div>
+    <script>
+      window.addEventListener('load', () => {
+        setTimeout(() => {
+          document.getElementById('app').innerHTML =
+            '<main><h1>Conteúdo real carregado</h1><p>Chegou sem indicador.</p></main>';
+        }, 1500);
+      });
+    </script>
+  </body>
+</html>

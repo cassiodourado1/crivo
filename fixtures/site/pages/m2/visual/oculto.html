@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture visual oculto.html</title>
+    <style>
+      body {
+        font: 16px/1.25 sans-serif;
+        margin: 16px;
+        background: white;
+        color: black;
+      }
+      button,
+      a.alvo {
+        display: inline-block;
+        min-width: 32px;
+        min-height: 32px;
+        margin: 8px;
+      }
+      input {
+        background: white;
+        border: 2px solid black;
+        outline: none;
+        box-shadow: none;
+      }
+      p {
+        max-width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Conteúdo que refaz o fluxo, com texto só para leitor de tela (padrão "visually hidden"
+      com white-space: nowrap), como na validação externa. O texto oculto não é texto visual
+      e não pode reprovar o reflow.
+    -->
+    <style>
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+    </style>
+    <main>
+      <h1>Conteúdo adaptável</h1>
+      <p>
+        Texto comum que quebra em linhas
+        <a href="/"
+          >Diário oficial<span class="sr-only">
+            (abre em nova aba) com uma descrição longa sem quebra</span
+          ></a
+        >
+        e preserva sua leitura.
+      </p>
+    </main>
+  </body>
+</html>
