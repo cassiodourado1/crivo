@@ -10,13 +10,17 @@
       "@validador/core": ["./packages/core/src/index.ts"],
       "@validador/checks": ["./packages/checks/src/index.ts"],
       "@validador/fixture-site": ["./fixtures/site/src/index.ts"]
-    }
+    },
+    "allowImportingTsExtensions": true
   },
   "include": [
     "packages/*/src",
     "packages/*/test",
     "fixtures/site/src",
     "fixtures/site/test",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "apps/report/lib",
+    "apps/report/test",
+    "apps/report/scripts"
   ]
 }

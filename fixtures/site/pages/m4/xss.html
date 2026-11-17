@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture M4: dados hostis</title>
+  </head>
+  <body>
+    <!--
+      Dados hostis que entram nas evidências pelo caminho normal das regras. O relatório deve
+      exibi-los só como texto: nenhum script, atributo de evento ou URL javascript: ativo.
+    -->
+    <main>
+      <h1>Página com dados hostis</h1>
+      <p>Conteúdo para o teste de escaping do relatório.</p>
+      <a href="javascript:alert('xss-link')" data-x="<script>alert('xss-atributo')</script>"></a>
+      <img
+        src="/m4/nao-existe.png"
+        onerror="this.dataset.falhou = '1'"
+        data-y="<svg onload=alert('xss-svg')>"
+      />
+      <label>Busca</label>
+      <input type="text" placeholder="<img src=x onerror=alert('xss-placeholder')>" />
+    </main>
+  </body>
+</html>

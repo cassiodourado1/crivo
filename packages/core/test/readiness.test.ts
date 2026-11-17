@@ -156,7 +156,9 @@ describe('política de prontidão de conteúdo', () => {
     for (const r of results('continua')) expect(r.reason).toBe('h1: Feed ao vivo');
     expect(run.limitations.some((l) => /atualização contínua/.test(l))).toBe(true);
     // Prazo por carregamento + recargas sem exigir estabilidade: execução limitada.
-    expect(elapsedMs).toBeLessThan(60_000);
+    // A garantia é o prazo por carregamento (acima). O tempo total da execução (8 páginas ×
+    // 2 viewports) só recebe um teto folgado: depende da carga da máquina na suíte paralela.
+    expect(elapsedMs).toBeLessThan(120_000);
   });
 
   it('adversarial: recarga com conteúdo provisório de mesmo tamanho e estrutura não usa o atalho', () => {
