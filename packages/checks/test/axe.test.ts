@@ -189,3 +189,30 @@ describe('axe-core no fixture (estado loaded)', () => {
     expect(run.coverage.conclusiveAutomatable.denominator).toBe(8);
   });
 });
+
+describe('axe-core nos estados interativos (regressão)', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  beforeAll(async () => {
+    server = await startFixtureServer();
+    run = await runAudit({
+      urls: [`${server.url}menu.html`, `${server.url}modal.html`, `${server.url}formulario.html`],
+      checks: [axeWcagCheck, axeBestPracticeCheck],
+    });
+  }, 240_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('roda em menu-open, modal-open e form-empty-validated, no contexto descartável com a trava armada', () => {
+    // O @axe-core/playwright abre uma página em branco no contexto para concluir a execução;
+    // a trava não pode fechá-la (falha encontrada: todas as unidades viravam not-verified).
+    for (const stateId of ['menu-open', 'modal-open', 'form-empty-validated']) {
+      const units = run.results.filter((r) => r.stateId === stateId);
+      expect(units.length, stateId).toBe(4); // 2 regras × 2 viewports
+      for (const u of units) {
+        expect(u.status, `${stateId} ${u.unitId}: ${u.reason}`).not.toBe('not-verified');
+      }
+    }
+  });
+});

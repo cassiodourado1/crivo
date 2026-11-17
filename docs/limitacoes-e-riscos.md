@@ -198,7 +198,7 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
    observação: compartilham contexto, página e a mesma execução do axe.
 3. **Trava de navegação no contexto.** Antes da interação, o contexto aborta qualquer
    navegação de quadro principal em qualquer página, inclusive a primeira requisição de uma
-   janela nova, e fecha janelas novas. Requisições diferentes de GET/HEAD são abortadas em
+   janela nova, e fecha as janelas abertas pela página (com `opener`). Requisições diferentes de GET/HEAD são abortadas em
    todo contexto.
 
 ### Testes (servidor fixture registra as requisições recebidas)
@@ -228,6 +228,13 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
 - **Navegação bloqueada destruía o estado.** O Chromium troca a página por uma página de
   erro quando a navegação é abortada; a regra avaliaria essa página. Agora a tentativa é
   detectada e o estado vira `not-reached`/`not-verified`, sem avaliar a página de erro.
+
+- **A trava fechava a página do axe.** O `@axe-core/playwright` abre uma página em branco no
+  contexto (`context.newPage()`) para concluir a execução; a trava fechava toda página nova e
+  o axe virava `not-verified` em todos os estados interativos. Agora só são fechadas janelas
+  com `opener` (abertas pela página); a primeira requisição delas continua bloqueada pelo
+  roteamento. Teste de regressão com o axe real em `packages/checks/test/axe.test.ts`
+  (verificado por mutação).
 
 ### Limites restantes (não há segurança absoluta)
 

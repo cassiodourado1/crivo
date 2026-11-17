@@ -627,11 +627,19 @@ const NAVIGATION_LOCKED = new WeakSet<BrowserContext>();
 /**
  * Arma a trava do contexto descartável antes de uma interação: a partir daqui,
  * qualquer navegação de quadro principal (inclusive a primeira requisição de uma
- * janela nova) é abortada, e janelas novas são fechadas.
+ * janela nova) é abortada, e janelas abertas pela página são fechadas.
  */
 function armNavigationLock(context: BrowserContext): void {
   NAVIGATION_LOCKED.add(context);
-  context.on('page', (opened) => void opened.close().catch(() => undefined));
+  // Fecha só janelas abertas pela página (com opener). Páginas criadas pelo próprio
+  // motor no contexto (ex.: a página em branco que o @axe-core/playwright abre para
+  // concluir a execução) não têm opener e não fazem requisição de rede.
+  context.on('page', (opened) => {
+    void opened
+      .opener()
+      .then((opener) => (opener ? opened.close() : undefined))
+      .catch(() => undefined);
+  });
 }
 
 /**
