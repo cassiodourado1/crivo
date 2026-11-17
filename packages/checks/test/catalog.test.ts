@@ -27,7 +27,10 @@ describe('catálogo de produção do M1 (catálogo v3)', () => {
   it('metadados válidos, IDs únicos; axe em todos os estados e regras próprias só em loaded', () => {
     for (const c of productionChecks) {
       expect(() => CheckMetaSchema.parse(c.meta)).not.toThrow();
-      const expected = c.meta.family === 'axe' ? ['loaded', 'menu-open', 'modal-open'] : ['loaded'];
+      const expected =
+        c.meta.family === 'axe'
+          ? ['loaded', 'menu-open', 'modal-open', 'form-empty-validated']
+          : ['loaded'];
       expect(c.states ?? ['loaded'], c.meta.id).toEqual(expected);
     }
     const ids = productionChecks.map((c) => c.meta.id);

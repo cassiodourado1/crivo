@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gatilhos inseguros — Site de teste</title>
+    <link rel="stylesheet" href="/estilo.css" />
+  </head>
+  <body>
+    <header>
+      <a
+        href="/m1/interacao/destino-link.html"
+        role="button"
+        aria-expanded="false"
+        aria-controls="menu"
+      >
+        Menu em link
+      </a>
+      <form action="/m1/interacao/destino-form.html">
+        <button aria-expanded="false" aria-controls="menu">Menu em formulário</button>
+      </form>
+      <button type="submit" aria-expanded="false" aria-controls="menu">Menu de envio</button>
+      <input type="button" value="Menu em input" aria-expanded="false" aria-controls="menu" />
+      <nav id="menu" aria-label="Principal" hidden>
+        <a href="/">Início</a>
+        <a href="/conteudo.html">Conteúdo</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Gatilhos inseguros</h1>
+      <p><a href="/">Voltar ao início</a></p>
+    </main>
+  </body>
+</html>

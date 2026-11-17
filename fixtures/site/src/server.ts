@@ -44,9 +44,16 @@ export function toneWav(seconds: number): Buffer {
 /** Arquivos com o marcador {{ORIGIN}} substituído pela origem do servidor (robots, sitemap). */
 const TEMPLATED = new Set(['.xml', '.txt']);
 
+export interface ReceivedRequest {
+  method: string;
+  path: string;
+}
+
 export interface FixtureServer {
   /** URL base, terminando em "/". */
   readonly url: string;
+  /** Requisições efetivamente recebidas pelo servidor, na ordem de chegada. */
+  readonly requests: readonly ReceivedRequest[];
   close(): Promise<void>;
 }
 
@@ -76,7 +83,9 @@ async function resolveFile(root: string, pathname: string): Promise<string | nul
  */
 export async function startFixtureServer(port = 0): Promise<FixtureServer> {
   const root = resolve(PAGES_DIR);
+  const requests: ReceivedRequest[] = [];
   const server: Server = createServer((req, res) => {
+    requests.push({ method: req.method ?? '', path: req.url ?? '' });
     void (async () => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { allow: 'GET, HEAD' }).end();
@@ -120,6 +129,7 @@ export async function startFixtureServer(port = 0): Promise<FixtureServer> {
   const { port: actual } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${actual}/`,
+    requests,
     close: () =>
       new Promise<void>((done, fail) => {
         server.closeAllConnections();

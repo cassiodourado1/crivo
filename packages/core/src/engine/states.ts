@@ -1,7 +1,7 @@
 import type { Page } from 'playwright';
 
 /** Estados que o M1 tenta alcançar, nesta ordem. */
-export const INTERACTIVE_STATES = ['menu-open', 'modal-open'] as const;
+export const INTERACTIVE_STATES = ['menu-open', 'modal-open', 'form-empty-validated'] as const;
 export type InteractiveState = (typeof INTERACTIVE_STATES)[number];
 
 export interface StateTrigger {
@@ -70,8 +70,12 @@ export async function detectTriggers(
     const candidates = Array.from(document.querySelectorAll('button, [role="button"]')).filter(
       (el) => visible(el) && safe(el),
     );
-    const out: Partial<Record<'menu-open' | 'modal-open', { selector: string; label: string }>> =
-      {};
+    const out: Partial<
+      Record<
+        'menu-open' | 'modal-open' | 'form-empty-validated',
+        { selector: string; label: string }
+      >
+    > = {};
     for (const el of candidates) {
       const targets = controlled(el);
       if (
@@ -93,41 +97,63 @@ export async function detectTriggers(
         }
       }
     }
+    // Formulário: primeiro form visível com algum campo sujeito à validação nativa.
+    for (const form of Array.from(document.forms)) {
+      if (!visible(form)) continue;
+      // Só campos de dados (botões também têm willValidate, mas não são campos).
+      const validatable = Array.from(
+        form.querySelectorAll(
+          'input:not([type="hidden" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):not([type="image" i]), select, textarea',
+        ),
+      ).some((e) => (e as HTMLInputElement).willValidate === true);
+      if (!validatable) continue;
+      out['form-empty-validated'] = {
+        selector: pathOf(form),
+        label: (
+          form.getAttribute('aria-label') ??
+          form.getAttribute('name') ??
+          form.id ??
+          ''
+        ).slice(0, 80),
+      };
+      break;
+    }
     return out;
   });
 }
 
 /**
- * Bloqueia, nesta página, qualquer navegação do quadro principal após o
- * carregamento (inclusive de mesma origem) e fecha janelas novas. As demais
- * requisições seguem para as regras do contexto.
+ * Aciona o gatilho e confirma que o estado foi alcançado. O chamador deve ter
+ * armado o bloqueio de navegação do contexto descartável antes desta chamada.
  */
-export async function lockNavigation(page: Page): Promise<void> {
-  await page.route('**/*', (route) => {
-    const request = route.request();
-    let mainFrameNavigation: boolean;
-    try {
-      mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
-    } catch {
-      // Requisições sem quadro associado (ex.: workers) não são navegações.
-      mainFrameNavigation = false;
-    }
-    return mainFrameNavigation ? route.abort('blockedbyclient') : route.fallback();
-  });
-  page.on('popup', (popup) => void popup.close().catch(() => undefined));
-}
-
-/** Aciona o gatilho e confirma que o estado foi alcançado. */
 export async function enterState(
   page: Page,
   state: InteractiveState,
   trigger: StateTrigger,
 ): Promise<{ reached: boolean; detail: string }> {
-  await lockNavigation(page);
   const target = page.locator(trigger.selector).first();
   if ((await target.count()) === 0) return { reached: false, detail: 'gatilho não encontrado' };
-  await target.click({ timeout: 5_000 });
+  // Uma navegação bloqueada substitui a página por uma página de erro: o estado
+  // deixa de ser observável. Registra a tentativa e não avalia a página de erro.
+  const navigations: string[] = [];
+  page.on('request', (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navigations.push(r.url());
+  });
+  const blockedNavigation = () =>
+    navigations.length > 0
+      ? {
+          reached: false,
+          detail: `a interação tentou navegar para ${(navigations[0] ?? '').slice(0, 200)} (navegação bloqueada); o estado não pode ser observado`,
+        }
+      : null;
+  if (state === 'form-empty-validated') {
+    const result = await validateEmptyForm(page, trigger);
+    return blockedNavigation() ?? result;
+  }
+  await target.click({ timeout: 5_000, noWaitAfter: true });
   await page.waitForTimeout(300);
+  const navigated = blockedNavigation();
+  if (navigated) return navigated;
   const reached = await target.evaluate((el, which) => {
     const visible = (e: Element) =>
       e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -149,5 +175,38 @@ export async function enterState(
     detail: reached
       ? `estado alcançado após clique em ${trigger.selector}`
       : `clique em ${trigger.selector} não produziu o estado esperado`,
+  };
+}
+
+/**
+ * Validação nativa do formulário no estado em que foi carregado, sem envio:
+ * somente `form.reportValidity()`. Nunca submit(), requestSubmit() nem clique em
+ * botão de envio. Os eventos `invalid` disparados podem executar JavaScript da
+ * página; as proteções do contexto (bloqueio de mutações, navegações e janelas)
+ * continuam ativas.
+ */
+async function validateEmptyForm(
+  page: Page,
+  trigger: StateTrigger,
+): Promise<{ reached: boolean; detail: string }> {
+  const invalid = await page
+    .locator(trigger.selector)
+    .first()
+    .evaluate((form) => {
+      if (!(form instanceof HTMLFormElement)) return -1;
+      form.reportValidity();
+      return form.querySelectorAll(':invalid').length;
+    });
+  await page.waitForTimeout(300);
+  if (invalid < 0) return { reached: false, detail: `${trigger.selector} não é um formulário` };
+  if (invalid === 0) {
+    return {
+      reached: false,
+      detail: `reportValidity() em ${trigger.selector} não produziu campo inválido (sem restrição nativa violada no estado carregado); validação não observável sem preencher ou enviar`,
+    };
+  }
+  return {
+    reached: true,
+    detail: `reportValidity() em ${trigger.selector}: ${invalid} campo(s) inválido(s), sem envio`,
   };
 }

@@ -11,7 +11,7 @@ import {
 
 export const axeWcagCheck: AssertionCheck = {
   engine: AXE_ENGINE,
-  states: ['loaded', 'menu-open', 'modal-open'],
+  states: ['loaded', 'menu-open', 'modal-open', 'form-empty-validated'],
   meta: {
     id: 'axe-wcag',
     kind: 'assertion',

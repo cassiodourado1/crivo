@@ -2,12 +2,12 @@ import type { StateSpec } from '../contracts/findings.js';
 import type { StateId } from '../contracts/result.js';
 
 const CLICK_SAFETY =
-  'Um clique num botão (nunca link, nunca botão de envio, nunca dentro de formulário sem type="button"), em página descartável, com navegações do quadro principal, novas janelas, downloads e requisições diferentes de GET/HEAD bloqueados. JavaScript da página ainda pode produzir efeitos locais.';
+  'Um clique num botão (nunca link, nunca botão de envio, nunca dentro de formulário sem type="button"), em contexto descartável próprio por unidade, com navegações do quadro principal (inclusive de janelas novas), downloads e requisições diferentes de GET/HEAD bloqueados. JavaScript da página ainda pode produzir efeitos locais e requisições GET.';
 
 /**
  * Especificação dos estados aceitos pelo contrato 0.2.0. O M1 executa loaded,
- * menu-open e modal-open; form-empty-validated está previsto no catálogo v3 e
- * PENDENTE: aceito pelo contrato, mas não planejado nem executado nesta versão.
+ * menu-open, modal-open e form-empty-validated; cada unidade de estado interativo
+ * roda em contexto descartável próprio.
  */
 export const STATE_SPECS: Record<StateId, StateSpec> = {
   loaded: {
@@ -29,8 +29,9 @@ export const STATE_SPECS: Record<StateId, StateSpec> = {
   },
   'form-empty-validated': {
     stateId: 'form-empty-validated',
-    description: 'Validação nativa de formulário vazio, sem submissão.',
+    description:
+      'Primeiro formulário visível com campos sujeitos à validação nativa, no estado carregado (sem preencher nada), após form.reportValidity(); alcançado quando ao menos um campo fica inválido.',
     safety:
-      'Pendente no M1: não executado nesta versão. Quando implementado: só inspeção e validação nativa, nunca submit(), requestSubmit() ou clique em envio, em contexto descartável com bloqueio de mutações testado; sem execução segura, not-verified.',
+      'Somente form.reportValidity(): nunca submit(), requestSubmit() nem clique em botão de envio. Contexto descartável próprio, com navegações do quadro principal, janelas novas, downloads e requisições diferentes de GET/HEAD bloqueados. Os eventos invalid podem executar JavaScript da página, inclusive requisições GET. Se a validação não produzir campo inválido, as unidades ficam not-verified com motivo.',
   },
 };

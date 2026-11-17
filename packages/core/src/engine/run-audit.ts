@@ -107,12 +107,12 @@ export const AUTOPLAY_POLICY =
 
 const BASE_LIMITATIONS = [
   'Auditoria automatizada parcial: avalia somente as regras listadas em "checks". Não declara conformidade com a WCAG; "passed" aprova apenas o procedimento automatizado descrito em cada regra.',
-  'Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique em página descartável). O estado form-empty-validated, previsto no catálogo v3, está pendente: não é planejado nem executado nesta versão.',
+  'Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique) e form-empty-validated (somente form.reportValidity(), sem envio). Cada unidade de estado interativo roda em contexto descartável próprio; axe-wcag e axe-best-practice compartilham a mesma observação.',
   'Regras próprias rodam no estado loaded; o axe-core roda em todos os estados alcançados.',
   'As páginas auditadas são as URLs informadas ou, com descoberta, a home e as páginas selecionadas (ver target.discovery: método, fontes e páginas omitidas com motivo). A descoberta não garante representatividade de todos os modelos do site.',
   'Somente o documento principal é inspecionado pelas regras próprias; iframes ficam fora. O axe-core inspeciona os frames que conseguir alcançar.',
   'Páginas auditadas são apenas as selecionadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.',
-  'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas; nos estados interativos, qualquer navegação do quadro principal e janelas novas são bloqueadas. Isso pode alterar o comportamento de algumas páginas.',
+  'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas; nos estados interativos, qualquer navegação de quadro principal (inclusive a primeira requisição de janelas novas) é abortada e janelas novas são fechadas. Requisições GET disparadas pelo JavaScript da página continuam permitidas. Isso pode alterar o comportamento de algumas páginas.',
   'Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.',
   'Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento "context" usam um contexto descartável próprio.',
   AUTOPLAY_POLICY,
@@ -320,14 +320,27 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             const memo = new Map<string, Promise<unknown>>();
             let unreachable: string | null = null;
             let reached = false;
-            for (const check of options.checks.filter((c) => checkStates(c).includes(stateId))) {
-              const unit = ensureUnit(check.meta.id, target.pageId, stateId, viewport.viewportId);
+            const stateChecks = options.checks.filter((c) => checkStates(c).includes(stateId));
+            // Grupos de observação: regras do mesmo motor externo (axe-wcag e
+            // axe-best-practice) leem a mesma observação; as demais, uma cada.
+            const groups = new Map<string, CheckDefinition[]>();
+            for (const c of stateChecks) {
+              const key = c.engine ? `engine:${c.engine.name}` : `check:${c.meta.id}`;
+              groups.set(key, [...(groups.get(key) ?? []), c]);
+            }
+            const interactive = stateId !== 'loaded';
+            for (const group of interactive ? [...groups.values()] : stateChecks.map((c) => [c])) {
+              const units = group.map((c) =>
+                ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
+              );
               const late = deadlineReason();
               if (late || unreachable) {
-                notExecuted(unit, late ?? (unreachable as string));
+                units.forEach((u) => notExecuted(u, late ?? (unreachable as string)));
                 continue;
               }
-              const dedicated = check.isolation === 'context';
+              // Estados interativos: contexto descartável próprio por unidade de observação,
+              // para que cookies, localStorage e efeitos do clique não cheguem às seguintes.
+              const dedicated = interactive || group.some((c) => c.isolation === 'context');
               const runContext = dedicated
                 ? await newGuardedContext(browser, viewport, userAgent, resolved.origin)
                 : context;
@@ -342,33 +355,36 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   trigger,
                 );
                 if (!prepared.page) {
-                  notExecuted(unit, prepared.reason);
+                  units.forEach((u) => notExecuted(u, prepared.reason));
                   if (prepared.stateFailure) unreachable = prepared.reason;
                   continue;
                 }
                 reached = true;
                 try {
-                  const ctx: CheckContext = {
-                    page: prepared.page,
-                    unitId: unit.unitId,
-                    pageId: unit.pageId,
-                    stateId,
-                    viewport,
-                    requestedUrl: target.url,
-                    finalUrl: prepared.finalUrl,
-                    memo: <T>(key: string, compute: () => Promise<T>) => {
-                      if (!memo.has(key)) memo.set(key, compute());
-                      return memo.get(key) as Promise<T>;
-                    },
-                  };
-                  const result = await executeCheck(
-                    check,
-                    metaById.get(check.meta.id) as CheckMeta,
-                    ctx,
-                    limits.checkTimeoutMs,
-                  );
-                  plan.set(unit.unitId, { ...stripReason(unit), executed: true });
-                  results.set(unit.unitId, result);
+                  for (const [i, check] of group.entries()) {
+                    const unit = units[i] as PlanUnit;
+                    const ctx: CheckContext = {
+                      page: prepared.page,
+                      unitId: unit.unitId,
+                      pageId: unit.pageId,
+                      stateId,
+                      viewport,
+                      requestedUrl: target.url,
+                      finalUrl: prepared.finalUrl,
+                      memo: <T>(key: string, compute: () => Promise<T>) => {
+                        if (!memo.has(key)) memo.set(key, compute());
+                        return memo.get(key) as Promise<T>;
+                      },
+                    };
+                    const result = await executeCheck(
+                      check,
+                      metaById.get(check.meta.id) as CheckMeta,
+                      ctx,
+                      limits.checkTimeoutMs,
+                    );
+                    plan.set(unit.unitId, { ...stripReason(unit), executed: true });
+                    results.set(unit.unitId, result);
+                  }
                 } finally {
                   await prepared.page.close().catch(() => undefined);
                 }
@@ -605,6 +621,19 @@ async function newGuardedContext(
   return context;
 }
 
+/** Contextos com a trava de navegação armada (depois do carregamento da página). */
+const NAVIGATION_LOCKED = new WeakSet<BrowserContext>();
+
+/**
+ * Arma a trava do contexto descartável antes de uma interação: a partir daqui,
+ * qualquer navegação de quadro principal (inclusive a primeira requisição de uma
+ * janela nova) é abortada, e janelas novas são fechadas.
+ */
+function armNavigationLock(context: BrowserContext): void {
+  NAVIGATION_LOCKED.add(context);
+  context.on('page', (opened) => void opened.close().catch(() => undefined));
+}
+
 /**
  * Regras de rede do contexto: uma única vez por contexto, para que os handlers não
  * se acumulem quando a mesma página é aberta várias vezes.
@@ -619,10 +648,15 @@ async function guardContext(context: BrowserContext, origin: string): Promise<vo
       // Navegação do quadro principal: o quadro não tem pai.
       mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
     } catch {
-      // Requisições sem quadro associado (ex.: workers) não são navegações.
-      mainFrameNavigation = false;
+      // Sem quadro associado: workers ou a primeira requisição de uma janela nova
+      // (o quadro ainda não existe). Navegação sem quadro conhecido é tratada como
+      // navegação de quadro principal, para não deixar passar a abertura de pop-ups.
+      mainFrameNavigation = request.isNavigationRequest();
     }
-    if (mainFrameNavigation && new URL(request.url()).origin !== origin) {
+    if (
+      mainFrameNavigation &&
+      (NAVIGATION_LOCKED.has(context) || new URL(request.url()).origin !== origin)
+    ) {
       return route.abort('blockedbyclient');
     }
     return route.continue();
@@ -708,6 +742,7 @@ async function preparePage(
     return { reason: `Estado ${stateId} não suportado nesta versão.`, stateFailure: true };
   }
   try {
+    armNavigationLock(context);
     const entered = await enterState(page, stateId as InteractiveState, trigger);
     if (entered.reached) return { page, finalUrl };
     await page.close().catch(() => undefined);

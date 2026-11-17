@@ -182,31 +182,67 @@ Constatações dos protótipos (para as próximas entregas, sem mudar o catálog
 - **Imagens:** decorativas com `alt=""` saem da árvore de acessibilidade e são reconhecidas
   pelo atributo do DOM; SVG e canvas ficam com o axe.
 
-## 7. Pendências do M1 (o M1 não está completo)
+## 7. Fechamento técnico do M1 (estados interativos)
 
-1. **Estado `form-empty-validated` — não implementado.** Previsto no catálogo v3 (decisão 5
-   e seção 2, item 7): só inspeção e validação nativa, sem `submit()`, `requestSubmit()` ou
-   clique em envio; antes de implementar, exige contexto descartável com bloqueio de
-   mutações testado e o registro de que `checkValidity`/`reportValidity` podem disparar
-   código do site. Hoje o contrato aceita o `stateId`, mas o estado não é planejado nem
-   executado; nenhuma unidade dele aparece no plano.
-2. **Proteções dos cliques de `menu-open`/`modal-open` sem teste próprio.** Estão no código:
-   - requisições diferentes de GET/HEAD abortadas (`guardContext`, em todo contexto);
-   - navegação do quadro principal abortada após o carregamento e janelas novas fechadas
-     (`lockNavigation`, na página do clique);
-   - downloads desativados e service workers bloqueados (opções do contexto);
-   - gatilho filtrado: nunca link, botão de envio/reset ou botão de formulário sem
-     `type="button"`.
-     Só o **estado não alcançado** tem teste (`states.test.ts`, fixture `estado-quebrado`).
-     Faltam testes de: POST disparado pelo clique, navegação disparada pelo clique,
-     `window.open` disparado pelo clique e recusa de gatilhos inseguros.
-3. **Contexto descartável nos cliques — lacuna.** O clique acontece numa página nova, mas
-   dentro do contexto compartilhado do par página × viewport, que só é descartado no fim.
-   Cookies e `localStorage` alterados pelo JavaScript do clique podem chegar às unidades
-   seguintes do mesmo par (ex.: `modal-open` depois de `menu-open`). O AGENTS.md pede
-   contexto descartável para interação; a correção proposta é um contexto próprio por
-   unidade de estado interativo.
-4. **Validação externa** nos sites públicos indicados e tabela de falsos positivos/suspeitas:
-   não executada.
-5. **Aceite do supervisor:** pendente.
-6. `content-image-of-text`: adiada por decisão do catálogo v3 (sem método confiável sem OCR).
+### Implementado
+
+1. **`form-empty-validated`.** Detectado no primeiro formulário visível com campos de dados
+   sujeitos à validação nativa (botões não contam). A transição chama só
+   `form.reportValidity()`; nunca `submit()`, `requestSubmit()` nem clique em envio. Se não
+   houver campo inválido no estado carregado, ou se a página tentar navegar, as unidades
+   ficam `not-verified` com motivo e o estado fica `not-reached`. Página sem formulário:
+   `not-detected` (registrado, não planejado). O axe roda nesse estado.
+2. **Contexto descartável por unidade interativa.** Cada unidade de `menu-open`,
+   `modal-open` e `form-empty-validated` abre um contexto próprio, carrega a página, aplica a
+   interação e descarta o contexto. `axe-wcag` e `axe-best-practice` formam uma única
+   observação: compartilham contexto, página e a mesma execução do axe.
+3. **Trava de navegação no contexto.** Antes da interação, o contexto aborta qualquer
+   navegação de quadro principal em qualquer página, inclusive a primeira requisição de uma
+   janela nova, e fecha janelas novas. Requisições diferentes de GET/HEAD são abortadas em
+   todo contexto.
+
+### Testes (servidor fixture registra as requisições recebidas)
+
+`packages/core/test/interaction.test.ts`:
+
+- `localStorage` e cookie gravados pelo clique do menu não aparecem na unidade de
+  `modal-open` seguinte nem em `loaded` (falha se o contexto for compartilhado: verificado
+  por mutação).
+- `fetch` POST e `sendBeacon` disparados pelo clique não chegam ao servidor (o GET de sinal
+  do mesmo handler chega, provando que o handler rodou).
+- Navegação disparada pelo clique não chega ao servidor; o estado vira `not-verified`.
+- A requisição inicial de `window.open` não chega ao servidor (falha sem a correção abaixo:
+  verificado por mutação).
+- Gatilhos inseguros (link com `role="button"`, botão dentro de formulário sem
+  `type="button"`, botão de envio, `input type="button"`) não são usados.
+- Eventos `invalid` com POST, beacon, pop-up, navegação e handler de `submit`: nada disso
+  chega ao servidor; nenhum envio do formulário.
+- Formulário observável: `aria-invalid` e mensagem de erro visíveis para as regras.
+- Formulário sem restrição violada: unidades `not-verified` com motivo.
+
+### Falhas encontradas e corrigidas nesta etapa
+
+- **Pop-up escapava do bloqueio.** Na primeira requisição de uma janela nova o quadro ainda
+  não existe e `request.frame()` lança erro; o guarda tratava isso como "não é navegação" e
+  deixava passar. Agora navegação sem quadro conhecido é tratada como de quadro principal.
+- **Navegação bloqueada destruía o estado.** O Chromium troca a página por uma página de
+  erro quando a navegação é abortada; a regra avaliaria essa página. Agora a tentativa é
+  detectada e o estado vira `not-reached`/`not-verified`, sem avaliar a página de erro.
+
+### Limites restantes (não há segurança absoluta)
+
+- Requisições **GET** disparadas pelo JavaScript da página continuam permitidas (o handler
+  pode, por exemplo, chamar um endpoint que altere estado no servidor via GET).
+- **WebSocket** não passa pelo roteamento de requisições usado aqui; mensagens enviadas por
+  WebSocket durante a interação não são bloqueadas.
+- Efeitos locais do JavaScript (DOM, armazenamento) acontecem dentro da unidade; o
+  descarte do contexto só impede que cheguem às unidades seguintes.
+- Sites cujo menu ou validação navegam ao interagir terão esses estados `not-verified`.
+- A detecção de gatilhos depende de ARIA/HTML; menus, diálogos e formulários sem essa
+  semântica não são detectados.
+
+### Pendências do M1
+
+- **Validação externa** nos sites públicos indicados e tabela de falsos positivos/suspeitas.
+- **Aceite do supervisor.**
+- `content-image-of-text`: adiada por decisão do catálogo v3 (sem método confiável sem OCR).
