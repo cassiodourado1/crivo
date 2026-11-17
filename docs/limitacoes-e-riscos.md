@@ -490,3 +490,14 @@ Ver `docs/entrega-m5.md`, seção 4.
 - **PageSpeed Insights:** só com autorização explícita, porque envia as URLs ao Google; as cotas
   não foram conferidas.
 - **Relação com acessibilidade:** só coocorrência por `id`, nunca causalidade presumida.
+
+## M6: pacote educacional e eixo eMAG/LBI
+
+Ver `docs/entrega-m6.md`, seções 2 e 4.
+
+- **Status:** implementado com decisões provisórias e conservadoras, que aguardam o supervisor.
+- **PDF:** inspeção só com autorização explícita, por leitura estrutural heurística e sem
+  gravar texto do documento.
+- **eMAG:** cobertura como painel derivado, sem nota nem conformidade.
+- **LBI:** só como contexto legal, sem verificação de cumprimento.
+- **Contrato:** continua 0.4.0 (D3 pendente).

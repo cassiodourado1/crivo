@@ -17,3 +17,5 @@ apps/report/.nuxt
 apps/report/.output
 apps/report/.gerado
 relatorio-*
+docs/catalogo-educacao.md
+docs/mapeamento-emag.md

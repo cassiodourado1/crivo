@@ -355,6 +355,12 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
           <ul class="limites">
             <li v-for="l in view.keyLimits" :key="l">{{ l }}</li>
           </ul>
+          <p class="contexto-legal">
+            {{ view.legalContext.text }}
+            <a v-if="view.legalContext.source.href" :href="view.legalContext.source.href"
+              >Texto oficial da lei (planalto.gov.br)</a
+            >
+          </p>
           <p class="anexo">
             Anexo completo: os {{ view.totals.issues }} itens por elemento ({{
               view.totals.occurrences

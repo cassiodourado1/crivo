@@ -166,6 +166,10 @@ describe('modelo de visualização (findings.json real migrado)', () => {
     expect(view.disclaimers.join(' ')).toMatch(/Não é certificação/);
     expect(view.limitations.some((l) => /Prontidão de conteúdo não avaliada/.test(l))).toBe(true);
     expect(view.site.pages[0]!.loads[0]!.status).toBe('carregada (prontidão não avaliada)');
+    // LBI só como contexto legal, nunca como verificação de cumprimento.
+    expect(view.legalContext.text).toMatch(/art\. 63/);
+    expect(view.legalContext.text).toMatch(/não verifica o cumprimento da lei/);
+    expect(view.legalContext.source.href).toMatch(/^https:\/\/www\.planalto\.gov\.br\//);
     // Fixture local: identificada como demonstração de teste, não cliente real.
     expect(view.summary.notice).toMatch(/Demonstração de teste/);
     for (const i of view.issues.filter((x) => x.group === 'revisao')) {

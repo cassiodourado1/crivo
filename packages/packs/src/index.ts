@@ -1,5 +1,19 @@
 /**
- * Módulos opcionais (pacotes por segmento) entram em marcos futuros.
- * No M0 este pacote existe apenas para fixar a estrutura do monorepo.
+ * Módulos opcionais por segmento. M6 (primeira parte): pacote educacional, ativado por
+ * --pacote educacao na CLI. Nenhum pacote altera as regras de produção.
  */
-export const packs: readonly never[] = [];
+export {
+  createEducacaoChecks,
+  INSCRICAO,
+  LOGIN,
+  PDF_LIMITS,
+  VIDEO_HOSTS,
+  VIDEO_HOSTS_VERSION,
+} from './educacao/regras.js';
+export { readPdfSignals, type PdfSignals } from './educacao/pdf.js';
+export { EMAG_31, EMAG_FONTE, type CoberturaEmag, type RecomendacaoEmag } from './educacao/emag.js';
+export type { EducacaoOptions } from './educacao/shared.js';
+export { renderEmagMarkdown } from './educacao/docs.js';
+
+export const PACKS = ['educacao'] as const;
+export type PackId = (typeof PACKS)[number];

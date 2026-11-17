@@ -23,6 +23,9 @@ importers:
       '@validador/core':
         specifier: workspace:*
         version: link:packages/core
+      '@validador/packs':
+        specifier: workspace:*
+        version: link:packages/packs
       eslint:
         specifier: 10.15.0
         version: 10.15.0(jiti@2.7.0)
@@ -92,6 +95,9 @@ importers:
       '@validador/desempenho':
         specifier: workspace:*
         version: link:../desempenho
+      '@validador/packs':
+        specifier: workspace:*
+        version: link:../packs
     devDependencies:
       '@validador/fixture-site':
         specifier: workspace:*
@@ -126,7 +132,18 @@ importers:
         specifier: workspace:*
         version: link:../../fixtures/site
 
-  packages/packs: {}
+  packages/packs:
+    dependencies:
+      '@validador/core':
+        specifier: workspace:*
+        version: link:../core
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+    devDependencies:
+      '@validador/fixture-site':
+        specifier: workspace:*
+        version: link:../../fixtures/site
 
 packages:
 

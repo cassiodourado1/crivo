@@ -1,7 +1,8 @@
 # Catálogo do M6 — versão 1 (gate): pacote educacional e eixo brasileiro
 
-> **Status: proposta, aguardando aprovação explícita do supervisor** (17/11/2026). Nenhuma regra
-> deste catálogo foi codificada.
+> **Status: implementado com decisões provisórias** (17/11/2026), por orientação de Cassio de
+> seguir sem aguardar as decisões D1 a D7. As opções conservadoras adotadas e o que continua
+> pendente de aprovação do supervisor estão em `docs/entrega-m6.md`, seção 2.
 >
 > **Base:**
 > - seção M6 de `prompts-do-agente.md`;
