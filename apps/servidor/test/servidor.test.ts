@@ -7,7 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createUser, login, verifyPassword, hashPassword } from '../lib/auth.ts';
 import { loadConfig, type Config } from '../lib/config.ts';
-import { openDb } from '../lib/db.ts';
+import { openDb, parseOpcoes } from '../lib/db.ts';
 import { childRunner, Fila, type Runner } from '../lib/fila.ts';
 import { createApp, esc, REPORT_CSP } from '../lib/http.ts';
 import { applyRetention, auditDir, createShare, resolveShare } from '../lib/servico.ts';
@@ -20,6 +20,7 @@ let base: string;
 let server: ReturnType<typeof createApp>;
 let fila: Fila;
 const calls: string[] = [];
+const jobOpcoes: unknown[] = [];
 const logs: string[] = [];
 const origWrite = process.stdout.write.bind(process.stdout);
 
@@ -31,6 +32,7 @@ const policy: NetworkPolicy = {
 /** Runner simulado: grava um relatório mínimo, sem navegador. */
 const fakeRunner: Runner = async (job) => {
   calls.push(job.id);
+  jobOpcoes.push(job.opcoes);
   const rel = join(job.dir, 'relatorio');
   await mkdir(rel, { recursive: true });
   await writeFile(
@@ -180,6 +182,14 @@ describe('solicitação, fila e relatório', () => {
       const r = await post('/auditorias', { url, csrf: ana.csrf, declaracao: '1' }, ana);
       expect(r.status, url).toBe(400);
     }
+    for (const extra of [{ inspecionarPdf: '1' }, { instituicaoFederal: '1' }]) {
+      const r = await post(
+        '/auditorias',
+        { url: 'https://site.exemplo/', csrf: ana.csrf, declaracao: '1', ...extra },
+        ana,
+      );
+      expect(await r.text()).toMatch(/exigem o pacote educacional/);
+    }
     expect(auditIds()).toHaveLength(0);
     const ok = await post(
       '/auditorias',
@@ -188,10 +198,44 @@ describe('solicitação, fila e relatório', () => {
     );
     expect(ok.headers.get('location')).toBe('/painel?msg=solicitada');
     expect(auditIds()[0]).toMatchObject({ status: 'fila', versao: 1 });
+    // Sem opções marcadas: tudo desligado (catálogo de produção).
+    const row = db.prepare('SELECT opcoes FROM auditorias').get() as { opcoes: string };
+    expect(parseOpcoes(row.opcoes)).toEqual({
+      pacoteEducacao: false,
+      inspecionarPdf: false,
+      instituicaoFederal: false,
+      desempenho: false,
+    });
+  });
+
+  it('opções: leitura defensiva do banco (legado, inválido, PDF sem pacote)', () => {
+    const off = {
+      pacoteEducacao: false,
+      inspecionarPdf: false,
+      instituicaoFederal: false,
+      desempenho: false,
+    };
+    expect(parseOpcoes('{}')).toEqual(off);
+    expect(parseOpcoes('não é json')).toEqual(off);
+    expect(parseOpcoes(null)).toEqual(off);
+    expect(parseOpcoes('{"inspecionarPdf":true,"instituicaoFederal":true}')).toEqual(off);
+    expect(parseOpcoes('{"pacoteEducacao":true,"inspecionarPdf":true,"desempenho":"sim"}')).toEqual(
+      {
+        ...off,
+        pacoteEducacao: true,
+        inspecionarPdf: true,
+      },
+    );
   });
 
   it('fila executa e versiona; limite por domínio; dado do site escapado no painel', async () => {
     await fila.tick();
+    expect(jobOpcoes[0]).toEqual({
+      pacoteEducacao: false,
+      inspecionarPdf: false,
+      instituicaoFederal: false,
+      desempenho: false,
+    });
     await post(
       '/auditorias',
       { url: 'https://site.exemplo/', csrf: ana.csrf, declaracao: '1' },
@@ -310,6 +354,12 @@ describe('worker real', () => {
       url: 'https://site.exemplo/',
       paginas: 1,
       dir: out,
+      opcoes: {
+        pacoteEducacao: false,
+        inspecionarPdf: false,
+        instituicaoFederal: false,
+        desempenho: false,
+      },
     });
     expect(r).toEqual({ ok: false, erro: 'Proxy de saída ausente: auditoria recusada.' });
     rmSync(out, { recursive: true, force: true });

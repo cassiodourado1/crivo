@@ -47,6 +47,20 @@ node scripts/servidor.ts
   - expira em 7, 30 ou 90 dias, ou não expira;
   - pode ser revogado a qualquer momento.
 - **Remoção:** apaga a auditoria, o relatório, as capturas e os links.
+- **Opções da auditoria** (todas desligadas por padrão, gravadas com a auditoria e exibidas no
+  detalhe):
+  - **Pacote educacional:** acrescenta as regras do M6 com referências eMAG 3.1. É indício
+    técnico, sem selo de conformidade com o eMAG; a classificação segue sujeita a revisão
+    técnica.
+  - **Inspecionar PDFs:** exige o pacote. Limites: até 10 PDFs únicos por auditoria, 10 MB cada,
+    em memória, com limite imposto durante a transferência e descompressão limitada. Cada
+    redirecionamento é validado antes de ser seguido, e o download passa pelo proxy de saída.
+  - **Instituição pública federal:** exige o pacote; inclui o padrão federal do eMAG.
+  - **Desempenho:** mede em laboratório as páginas carregadas, com o Chromium lançado pelo
+    proxy de saída. O resultado aparece numa seção separada do relatório (HTML e PDF) e não
+    altera cobertura, barreiras nem plano. O PageSpeed Insights nunca é chamado pelo servidor:
+    não há chave nem custo.
+  - Pedir PDF ou padrão federal sem o pacote é recusado na solicitação.
 
 ## 4. Rede isolada (obrigatório em produção)
 
