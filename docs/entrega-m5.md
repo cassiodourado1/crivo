@@ -95,8 +95,9 @@ autorização para avançar não representa aceite retroativo do M1 ao M3. O M6 
   coocorrência por `id` então não encontra o elemento, o que é conservador.
 - **Coocorrência:** depende de `id`. Elementos sem `id` nunca são relacionados.
 - **Quantidade:** no máximo 5 URLs da mesma origem por execução.
-- **Relatório do M4:** não foi alterado para exibir desempenho. A integração visual fica para
-  quando for pedida.
+- **Relatório do M4:** exibe o desempenho em seção independente (revisão consolidada), via
+  `--desempenho <desempenho.json>` no gerador, no HTML e nos PDFs. A seção não altera cobertura,
+  barreiras nem plano, e um `desempenho.json` de outra origem é recusado com aviso.
 
 ## 5. Pendências preservadas
 
