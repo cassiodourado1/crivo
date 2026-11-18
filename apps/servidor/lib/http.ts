@@ -135,6 +135,8 @@ function panel(
           <label class="inline" for="federal">Instituição pública federal (exige o pacote; inclui o padrão federal do eMAG)</label></p>
           <p><input id="desempenho" name="desempenho" type="checkbox" value="1">
           <label class="inline" for="desempenho">Medir desempenho em laboratório (seção separada; não altera a avaliação de acessibilidade; sem PageSpeed)</label></p>
+          <p><input id="diagnostico" name="diagnostico" type="checkbox" value="1">
+          <label class="inline" for="diagnostico">Diagnóstico ampliado: segurança, privacidade, SEO, tracking e e-commerce (seção separada; sem nota; DNS e certificado não são consultados no servidor)</label></p>
         </fieldset>
         <p><input id="declaracao" name="declaracao" type="checkbox" value="1" required>
         <label class="inline" for="declaracao">Declaro que tenho autorização do responsável pelo site para auditá-lo e para tratar o relatório. A auditoria acessa só páginas públicas, sem login nem envio de formulários.</label></p>
@@ -154,6 +156,7 @@ function opcoesTexto(raw: string): string {
     o.inspecionarPdf ? 'inspeção de PDF' : '',
     o.instituicaoFederal ? 'padrão federal' : '',
     o.desempenho ? 'desempenho' : '',
+    o.diagnostico ? 'diagnóstico ampliado' : '',
   ].filter(Boolean);
   return on.length ? on.join(', ') : 'nenhuma (catálogo de produção)';
 }
@@ -328,6 +331,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
               inspecionarPdf: f.inspecionarPdf === '1',
               instituicaoFederal: f.instituicaoFederal === '1',
               desempenho: f.desempenho === '1',
+              diagnostico: f.diagnostico === '1',
             },
           });
           if (!r.ok)

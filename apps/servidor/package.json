@@ -18,6 +18,7 @@
     "@validador/report": "workspace:*",
     "playwright": "1.65.1",
     "@validador/desempenho": "workspace:*",
+    "@validador/diagnostico": "workspace:*",
     "@validador/packs": "workspace:*"
   },
   "devDependencies": {

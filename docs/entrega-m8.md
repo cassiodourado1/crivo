@@ -8,7 +8,7 @@ herdar os problemas encontrados nele.
 
 - **Pacote `@validador/diagnostico`:** contrato próprio (`diagnostico-0.1.0`), com
   `diagnostico.json` separado do `findings.json`. Não altera a cobertura WCAG.
-- **47 verificações em 6 módulos**, listadas em [catalogo-diagnostico.md](catalogo-diagnostico.md):
+- **50 verificações em 6 módulos**, listadas em [catalogo-diagnostico.md](catalogo-diagnostico.md):
   - segurança;
   - e-mail;
   - privacidade e consentimento;
@@ -48,7 +48,8 @@ herdar os problemas encontrados nele.
 
 - **Requisições:** só GET e HEAD. Envios POST de analytics são registrados e bloqueados.
 - **Sem interação:** banners e formulários não são acionados.
-- **GTM:** o contêiner não é lido; só se vê o que dispara no carregamento.
+- **GTM:** o contêiner é lido do `gtm.js` que a página já baixa (versão, tags por tipo, pausadas,
+  tamanho), sem pedido extra. Gatilhos e configurações de consentimento das tags não são lidos.
 - **DNS:**
   - o domínio de e-mail é o host sem "www.", sem lista pública de sufixos;
   - DNSSEC não é verificado;
@@ -60,7 +61,9 @@ herdar os problemas encontrados nele.
 - **Fora do escopo:**
   - concorrentes, Web Archive, Wikidata e consultas a IAs;
   - dados de vendas, GA4 e Search Console.
-- **Servidor (M7):** o diagnóstico ainda não é oferecido. O DNS e o TLS precisariam passar pela
-  mesma política de rede do proxy de saída.
+- **Servidor (M7):** o diagnóstico é uma opção da auditoria, com o navegador e as requisições
+  (robots, sitemap, canonical) passando pelo proxy de saída. DNS e certificado não são
+  consultados no servidor, porque não passariam pelo proxy, e aparecem como não verificados.
+  Testado com um proxy que recusa tudo: o site não recebe nenhum pedido.
 - **Validação externa:** não foi feita. Os critérios ainda precisam de calibragem em pilotos
   ([protocolo-pilotos.md](protocolo-pilotos.md)).

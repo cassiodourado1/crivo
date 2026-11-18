@@ -115,7 +115,7 @@ pnpm diagnostico https://www.exemplo.com.br/ https://www.exemplo.com.br/produto/
 
 - **O que verifica:** cabeçalhos de segurança, https e certificado; SPF, DMARC e MTA-STS do
   e-mail; cookies e rastreadores antes do consentimento; título, canonical, sitemap e dados
-  estruturados; ferramentas de medição (GTM, GA4, pixels) e duplicidades; preço, botão de
+  estruturados; ferramentas de medição (GTM, com leitura do contêiner publicado, GA4 e pixels) e duplicidades; preço, botão de
   comprar, frete, parcelamento e Pix.
 - **Critérios brasileiros** (CEP, Pix, parcelamento, CNPJ, LGPD) só são cobrados de sites
   brasileiros. O resumo do Terminal mostra como o site foi classificado.

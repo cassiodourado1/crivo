@@ -45,6 +45,7 @@ describe('worker real com proxy de saída', () => {
         inspecionarPdf: false,
         instituicaoFederal: false,
         desempenho: false,
+        diagnostico: false,
       },
     });
     expect(r).toEqual({ ok: true });
@@ -76,6 +77,7 @@ describe('worker com pacote educacional, PDF e desempenho pelo proxy', () => {
           inspecionarPdf: true,
           instituicaoFederal: false,
           desempenho: true,
+          diagnostico: true,
         },
       });
       expect(r).toEqual({ ok: true });
@@ -88,6 +90,8 @@ describe('worker com pacote educacional, PDF e desempenho pelo proxy', () => {
       expect(existsSync(join(dir, 'desempenho', 'desempenho.json'))).toBe(true);
       const html = readFileSync(join(dir, 'relatorio', 'index.html'), 'utf8');
       expect(html).toContain('id="desempenho"');
+      expect(existsSync(join(dir, 'diagnostico', 'diagnostico.json'))).toBe(true);
+      expect(html).toContain('id="diagnostico"');
       expect(proxy.stats.allowed).toBeGreaterThan(before);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -95,8 +99,8 @@ describe('worker com pacote educacional, PDF e desempenho pelo proxy', () => {
   }, 300_000);
 });
 
-describe('PDF e desempenho com proxy recusando tudo: o site não recebe pedidos', () => {
-  it('download de PDF e Chromium do desempenho obedecem ao proxy', async () => {
+describe('PDF, desempenho e diagnóstico com proxy recusando tudo: o site não recebe pedidos', () => {
+  it('download de PDF, Chromium do desempenho e diagnóstico (inclusive robots, sitemap e canonical) obedecem ao proxy', async () => {
     const site = await startFixtureServer();
     const blockAll = await startEgressProxy({
       ...DEFAULT_POLICY,
@@ -124,6 +128,15 @@ describe('PDF e desempenho com proxy recusando tudo: o site não recebe pedidos'
         launchBrowser: () =>
           chromium.launch({ headless: true, ...egressLaunchOptions(blockAll.url) }),
       });
+      const { runDiagnostico } = await import('@validador/diagnostico');
+      const diag = await runDiagnostico({
+        urls: [`${site.url}m8/produto-ok.html`],
+        dns: false,
+        certificado: false,
+        launchBrowser: () =>
+          chromium.launch({ headless: true, ...egressLaunchOptions(blockAll.url) }),
+      });
+      expect(diag.paginas[0]!.status).toBe('falhou');
       expect(perf.pages[0]!.lab.every((vp) => vp.summary === null)).toBe(true);
       expect(site.requests).toEqual([]);
       expect(blockAll.stats.blocked).toBeGreaterThan(0);

@@ -61,6 +61,8 @@ node scripts/servidor.ts
     altera cobertura, barreiras nem plano. O PageSpeed Insights nunca é chamado pelo servidor:
     não há chave nem custo.
   - Pedir PDF ou padrão federal sem o pacote é recusado na solicitação.
+  - **Diagnóstico ampliado:** segurança, privacidade, SEO, tracking e e-commerce, pelo proxy de
+    saída. No servidor, DNS e certificado não são consultados.
 
 ## 4. Rede isolada (obrigatório em produção)
 
