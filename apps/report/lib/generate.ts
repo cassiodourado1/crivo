@@ -276,10 +276,13 @@ async function cropEvidence(
       const s = issue.screenshot;
       const h = s?.highlight;
       if (!s || !h) continue;
-      const w = Math.min(s.width, Math.max(CROP_MIN.width, h.width + 2 * CROP_PADDING));
-      const ht = Math.min(
-        s.height,
-        Math.max(CROP_MIN.height, Math.round((w * 9) / 16), h.height + 2 * CROP_PADDING),
+      // Inteiros: o navegador recusa viewport fracionário (destaques vêm em px com fração).
+      const w = Math.round(Math.min(s.width, Math.max(CROP_MIN.width, h.width + 2 * CROP_PADDING)));
+      const ht = Math.round(
+        Math.min(
+          s.height,
+          Math.max(CROP_MIN.height, Math.round((w * 9) / 16), h.height + 2 * CROP_PADDING),
+        ),
       );
       const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
       const x = Math.round(clamp(h.x + h.width / 2 - w / 2, s.width - w));

@@ -120,6 +120,12 @@ describe('diagnóstico ampliado nas fixtures', () => {
     });
   }
 
+  it('preço do produto, não o do banner de frete (JSON-LD e texto perto do botão)', () => {
+    expect(status(br, 'com-preco', 'produto-ok.html')?.mensagem).toBe(
+      'Preço visível (R$ 2.899,00).',
+    );
+  });
+
   it('evidências concretas: IDs de rastreamento, cookies e campos faltantes', () => {
     expect(status(br, 'trk-inventario', 'produto-ruim.html')?.evidencia).toEqual(
       expect.arrayContaining(['GTM GTM-AAAA1', 'GTM GTM-BBBB2', 'GA4 G-TESTE1']),

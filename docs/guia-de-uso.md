@@ -1,7 +1,17 @@
 # Guia de uso
 
-Passo a passo para rodar o validador no Mac, gerar o relatório e preparar uma conversa com
-cliente. Os comandos foram conferidos em 18/11/2026 com o site de teste do projeto.
+Passo a passo para rodar o validador no Mac, gerar a apresentação para o cliente e preparar a
+conversa. Os comandos foram conferidos em 18/11/2026 em sites reais (gov.br, handtalk.me,
+tramontina.com.br).
+
+**Resumo para o dia a dia** (depois da preparação da seção 2):
+
+```sh
+cd ~/projects/crivo
+echo "https://www.exemplo.com.br/" > sites/exemplo.txt
+pnpm lote sites/exemplo.txt --paginas 3
+open relatorios/
+```
 
 > **O validador faz uma auditoria automatizada parcial.** Ele não dá nota, não declara
 > conformidade com a WCAG, o eMAG, a NBR 17225 ou a LBI, e não calcula horas nem custo. As
@@ -55,9 +65,38 @@ pnpm build
   validador usa.
 - **`pnpm build`:** compila. Repita sempre que atualizar o código.
 
-## 3. Rodar uma auditoria
+## 3. Rodar (jeito recomendado: um comando faz tudo)
 
-Uma pasta nova para cada execução. Use o nome do site e a data, por exemplo:
+O `pnpm lote` faz auditoria de acessibilidade, diagnóstico ampliado e relatório (com a
+apresentação para o cliente) de um ou de vários sites. Crie, na pasta `sites/` do projeto (fora
+do Git), um arquivo de texto com um site por linha, por exemplo `sites/clientes-novembro.txt`:
+
+```text
+https://www.exemplo.com.br/
+https://www.loja.com.br/ https://www.loja.com.br/produto/panela-123.html
+```
+
+- **Primeira URL da linha:** a home. A auditoria parte dela e escolhe as outras páginas.
+- **Demais URLs da linha (opcional):** entram só no diagnóstico. Numa loja, coloque uma página de
+  produto para avaliar preço, frete, parcelamento e Pix.
+
+```sh
+pnpm lote sites/exemplo.txt --paginas 3
+```
+
+- **`--paginas 3`:** páginas por site (1 a 8; padrão 3).
+- **`--paralelo 4`:** quantos sites ao mesmo tempo (padrão: metade dos núcleos, até 4).
+- **`--saida pasta`:** onde gravar. Padrão: `relatorios/AAAA-MM-DD_HHhMM/`, uma pasta por rodada, com uma subpasta por site.
+- **`--sem-diagnostico`** e **`--sem-pdf`:** pulam o diagnóstico ou os PDFs.
+- **Tempo:** de 2 a 15 minutos por site, conforme o peso do site. O Terminal mostra cada etapa.
+- **Resultado:** uma pasta por site (veja a seção 6) e um `resumo.csv` com todos.
+- **Site que bloqueia robôs** (HTTP 403 no firewall) aparece como "sem acesso" e não gera
+  relatório. Peça ao cliente para liberar a ferramenta; ela não se disfarça de navegador comum.
+
+## 3.1 Rodar cada etapa separada (opcional)
+
+Use quando quiser controlar cada passo. Uma pasta nova para cada execução, com o nome do site e
+a data, por exemplo:
 
 ```sh
 pnpm auditar https://www.exemplo.com.br/ --paginas 3 --saida auditoria-exemplo-2026-11-20
@@ -125,7 +164,7 @@ pnpm diagnostico https://www.exemplo.com.br/ https://www.exemplo.com.br/produto/
   confirmar (por exemplo, no Tag Assistant ou no próprio site).
 - Lista completa das verificações: [catalogo-diagnostico.md](catalogo-diagnostico.md).
 
-## 4. Gerar o relatório (HTML e PDF executivo)
+## 4. Gerar o relatório (só nas etapas separadas; o lote já faz)
 
 ```sh
 pnpm relatorio --findings auditoria-exemplo-2026-11-20/findings.json --saida auditoria-exemplo-2026-11-20/relatorio
@@ -151,28 +190,17 @@ conferir, o que já funciona, um slide de outros riscos (segurança, e-mail, SEO
 legal no Brasil, plano, método e próximos passos. Sem nota, sem horas e sem painel por categoria.
 O `index.html` e os PDFs de relatório são o anexo técnico.
 
-### Vários sites de uma vez (lote)
-
-Crie um arquivo `sites.txt` com uma URL por linha (a home). Para incluir uma página de produto
-no diagnóstico, coloque-a na mesma linha, separada por espaço. Depois:
-
-```sh
-pnpm lote sites.txt --paginas 1 --paralelo 4
-```
-
-Cada site ganha uma pasta em `lote-AAAA-MM-DD/` com auditoria, diagnóstico e relatório, e no fim
-sai um `resumo.csv`. Site que bloqueia robôs (HTTP 403 no firewall) aparece como "sem acesso":
-nenhum relatório é gerado e é preciso pedir ao cliente que libere a ferramenta. Ela não se disfarça
-de navegador comum.
-
 ## 5. Abrir
 
 ```sh
-open auditoria-exemplo-2026-11-20/relatorio/relatorio-executivo.pdf
-open auditoria-exemplo-2026-11-20/relatorio/index.html
+open relatorios/2026-11-20_14h30/exemplo.com.br/relatorio/apresentacao.pdf
+open relatorios/2026-11-20_14h30/exemplo.com.br/relatorio/index.html
 ```
 
-- **PDF executivo:** é o resumo para o cliente.
+(Com as etapas separadas, troque `relatorios/2026-11-20_14h30/exemplo.com.br` pela pasta que você usou.)
+
+- **`apresentacao.pdf`:** é o que vai para o cliente.
+- **PDF executivo** (`relatorio-executivo.pdf`): resumo em formato de relatório.
 - **`index.html`:** é o relatório completo. Aberto direto do disco, o conteúdo aparece inteiro,
   mas os filtros podem não funcionar.
 - **Para usar os filtros:** sirva a pasta só para o seu computador e acesse
@@ -186,18 +214,23 @@ open auditoria-exemplo-2026-11-20/relatorio/index.html
 ## 6. O que fica em cada pasta
 
 ```text
-auditoria-exemplo-2026-11-20/
-  findings.json            dados completos da execução (fonte de tudo)
-  capturas/                imagens das evidências
-  desempenho/desempenho.json   (opcional) medições de desempenho
-  relatorio/
-    index.html             relatório completo
-    relatorio-executivo.pdf
-    relatorio-tecnico.pdf  (com --pdf-tecnico)
-    capturas/, *.css, filtros.js
+relatorios/2026-11-20_14h30/      uma pasta por rodada (data e hora)
+  resumo.csv                   uma linha por site (tempo, falhas, revisão, bloqueio, caminho)
+  exemplo.com.br/
+    execucao.log               tudo o que o Terminal mostrou para este site
+    findings.json              dados completos da auditoria (fonte de tudo)
+    capturas/                  imagens das evidências
+    diagnostico/diagnostico.json   diagnóstico ampliado
+    desempenho/desempenho.json     (opcional, etapa separada) medições de desempenho
+    relatorio/
+      apresentacao.pdf         slides para o cliente
+      index.html               relatório completo
+      relatorio-executivo.pdf
+      relatorio-tecnico.pdf    (com --pdf-tecnico)
+      capturas/, *.css, filtros.js
 ```
 
-As pastas `auditoria-*` e `relatorio-*` ficam fora do Git. Guarde-as onde o cliente autorizar e
+A pasta `relatorios/` e as pastas `lote-*`, `auditoria-*` e `relatorio-*` ficam fora do Git. Guarde-as onde o cliente autorizar e
 não circule evidências que mostrem dado pessoal.
 
 ## 7. Como ler o resultado
