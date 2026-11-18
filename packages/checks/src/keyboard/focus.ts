@@ -16,6 +16,11 @@ export interface FocusStop {
   visible: boolean;
   /** Retângulo dentro do viewport atual. */
   inViewport: boolean;
+  /**
+   * Por que o elemento focado não aparece, mesmo com área: ancestral com opacity 0, recortado
+   * por ancestral com overflow, ou coberto por outro elemento no centro. null se aparece.
+   */
+  concealed: string | null;
   /** O foco está num iframe (conteúdo do frame não é inspecionado). */
   inFrame: boolean;
   isBody: boolean;
@@ -60,6 +65,29 @@ export function describeActiveInPage(): FocusStop {
   };
   const r = node.getBoundingClientRect();
   const style = getComputedStyle(node);
+  const concealedBy = (): string | null => {
+    if (!(r.width > 0 && r.height > 0)) return 'elemento sem área';
+    if (style.visibility === 'hidden') return 'visibility: hidden';
+    for (let a: Element | null = node; a; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (Number(s.opacity) === 0) return 'transparente (opacity 0, ex.: submenu fechado)';
+      if (a !== node && s.overflow !== 'visible' && s.overflow !== '') {
+        const b = a.getBoundingClientRect();
+        const dentro =
+          Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) *
+          Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top));
+        if (dentro < 1) return 'recortado por um contêiner (overflow), ex.: submenu fechado';
+      }
+    }
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    if (cx >= 0 && cy >= 0 && cx < window.innerWidth && cy < window.innerHeight) {
+      const topEl = document.elementFromPoint(cx, cy);
+      if (topEl && topEl !== node && !node.contains(topEl) && !topEl.contains(node))
+        return 'coberto por outro elemento';
+    }
+    return null;
+  };
   const tabindexAttr = node.getAttribute('tabindex');
   return {
     selector: pathOf(node),
@@ -71,6 +99,7 @@ export function describeActiveInPage(): FocusStop {
     visible: r.width > 0 && r.height > 0 && style.visibility !== 'hidden',
     inViewport:
       r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth,
+    concealed: node === document.body || node === document.documentElement ? null : concealedBy(),
     inFrame: node.localName === 'iframe' || node.localName === 'frame',
     isBody: node === document.body || node === document.documentElement,
     editable:

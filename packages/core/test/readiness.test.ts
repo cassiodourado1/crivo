@@ -78,6 +78,7 @@ beforeAll(async () => {
       'provisoria',
       'provisoria-tardia',
       'main-oculto',
+      'main-extra-vazio',
     ].map((p) => `${server.url}prontidao/${p}.html`),
     checks: [h1Check, isolatedCheck, narrowCheck],
     artifactsDir,
@@ -194,6 +195,14 @@ describe('política de prontidão de conteúdo', () => {
       expect(load.readiness).toMatchObject({ status: 'ready', signals: [] });
     }
     for (const r of results('main-oculto')) expect(r.reason).toBe('h1: Conteúdo principal visível');
+  });
+
+  it('role=main extra vazio (embed) não bloqueia quando o main tem conteúdo', () => {
+    for (const load of page('main-extra-vazio').loads) {
+      expect(load.readiness).toMatchObject({ status: 'ready', signals: [] });
+    }
+    for (const r of results('main-extra-vazio'))
+      expect(r.reason).toBe('h1: Conteúdo principal visível');
   });
 
   it('estabilidade estrutural tolera pequenas mudanças e detecta crescimento', () => {

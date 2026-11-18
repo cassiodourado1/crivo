@@ -71,6 +71,13 @@ const CASES: [string, string, string, string[]][] = [
   ['keyboard-focus-visible', 'foco-visivel-ok.html', 'passed', []],
   ['keyboard-focus-visible', 'foco-visivel-sombra.html', 'passed', []],
   ['keyboard-focus-visible', 'foco-visivel-nenhum.html', 'failed', ['focus-visible-none']],
+  // Link de submenu fechado (opacity 0) na ordem do Tab: o foco vai para algo que não aparece.
+  [
+    'keyboard-focus-visible',
+    'foco-visivel-submenu-fechado.html',
+    'failed',
+    ['focus-visible-hidden'],
+  ],
   // Rolagem suave (validação externa M6): o indicador padrão abaixo da dobra não é reprovado.
   ['keyboard-focus-visible', 'foco-visivel-rolagem-suave.html', 'passed', []],
   [
