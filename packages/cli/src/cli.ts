@@ -61,7 +61,7 @@ auditar
   --pacote educacao     Acrescenta o pacote educacional (PDFs, inscrição, vídeos, informação
                         de acessibilidade e tabelas; referências eMAG 3.1). Só páginas públicas.
   --inspecionar-pdf     (com o pacote) autoriza baixar em memória PDFs da mesma origem linkados
-                        (até 10 por página, 10 MB cada); só sinais estruturais são gravados.
+                        (até 10 PDFs únicos por execução, 10 MB cada); só sinais estruturais são gravados.
   --instituicao-federal (com o pacote) informa que a instituição é pública federal: inclui os
                         sinais do padrão federal do eMAG (barra e atalhos).
 
