@@ -22,7 +22,7 @@ servidor sem JavaScript.
 | Remoção e painel                   | Painel com situação, versão e erro; detalhe da auditoria com links ativos, revogados e expirados; remoção de auditoria, arquivos e links.                                                                                                                                                                                                                |
 | SSRF                               | Validação na solicitação (esquema, credenciais, portas 80 e 443, nomes internos, todos os registros DNS públicos). **Proxy de saída** obrigatório para todo o tráfego do Chromium e da descoberta, com verificação a cada conexão e conexão ao IP verificado; inclui loopback (`<-loopback>`) e WebRTC restrito. Faixas IPv4 e IPv6 com mapeado e NAT64. |
 | Rede isolada                       | Documentada, com exemplo de contêiner (`docs/operacao-m7.md`). Não testada aqui: o Docker não estava ativo.                                                                                                                                                                                                                                              |
-| Chromium sem root                  | Servidor e worker recusam root. Exemplo com `pwuser`, `cap_drop`, `no-new-privileges`, `read_only` e limites.                                                                                                                                                                                                                                            |
+| Chromium sem root                  | Servidor e worker recusam root. Exemplo com `pwuser`, `cap_drop`, `no-new-privileges` e limites (sem `read_only`, porque o relatório faz build do Nuxt em disco).                                                                                                                                                                                        |
 | Logs mínimos                       | Só evento e IDs internos, com lista de campos permitidos. Teste confirma que URL, e-mail, senha e token não aparecem.                                                                                                                                                                                                                                    |
 | CSP e XSS                          | Painel com `default-src 'none'`, sem script, com `frame-ancestors 'none'`. Relatório com CSP própria no cabeçalho, além da meta do M4. Todo dado escapado. Mensagens por código fixo. `nosniff`, `no-referrer` (o token não vaza por Referer), `X-Frame-Options`, `no-store`.                                                                            |
 | Retenção                           | 90 dias, configurável; remove auditorias, arquivos, sessões e links expirados.                                                                                                                                                                                                                                                                           |
@@ -66,6 +66,12 @@ função `egressLaunchOptions`. Sem a opção, nada muda na CLI.
   corrigidos: um construtor com _parameter properties_ e a pasta de dados inexistente no script
   de administração.
 - **Servidor real:** usuário criado pelo administrador, login, painel com CSP e log mínimo.
+
+**Autorrevisão (após o merge):** teste novo mostra que, com o proxy recusando tudo, uma
+auditoria com descoberta de 3 páginas não faz **nenhum** pedido ao site (navegador,
+`robots.txt` e sitemap passam todos pelo proxy). O exemplo de contêiner foi corrigido: tinha
+`read_only`, incompatível com o build do relatório. Acrescentei a verificação de `Origin` em todo POST (403 quando
+outra origem), que fecha o _login CSRF_, o único formulário sem token CSRF; há teste.
 
 ## 3. Limitações e riscos
 

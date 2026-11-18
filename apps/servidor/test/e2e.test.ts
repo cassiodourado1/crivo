@@ -50,3 +50,33 @@ describe('worker real com proxy de saída', () => {
     expect(proxy.stats.allowed).toBeGreaterThan(0);
   }, 300_000);
 });
+
+describe('todo o tráfego da auditoria passa pelo proxy (inclusive a descoberta)', () => {
+  it('com o proxy recusando tudo, o site não recebe nenhum pedido (navegador, robots.txt e sitemap)', async () => {
+    const site = await startFixtureServer();
+    const blockAll = await startEgressProxy({
+      ...DEFAULT_POLICY,
+      ports: [Number(new URL(site.url).port)],
+      resolve: async () => ['127.0.0.1'],
+      isBlocked: () => true,
+    });
+    try {
+      const { runAudit } = await import('@validador/core');
+      const { pageTitleCheck } = await import('@validador/checks');
+      const run = await runAudit({
+        urls: [site.url],
+        pages: 3,
+        checks: [pageTitleCheck],
+        egressProxy: blockAll.url,
+        limits: { navigationTimeoutMs: 10_000, readinessTimeoutMs: 1_000 },
+      });
+      expect(site.requests).toEqual([]);
+      expect(blockAll.stats.blocked).toBeGreaterThan(0);
+      expect(run.sampledPages[0]!.loads.every((l) => l.status === 'failed')).toBe(true);
+      expect(run.target.discovery.sources.every((s) => s.status !== 'ok')).toBe(true);
+    } finally {
+      await blockAll.close();
+      await site.close();
+    }
+  }, 120_000);
+});
