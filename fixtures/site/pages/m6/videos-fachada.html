@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture M6: vídeos por fachada</title>
+  </head>
+  <body>
+    <main>
+      <h1>Vídeos carregados por clique</h1>
+      <!-- Widget no estilo de construtores de página: o iframe só nasce com o clique; a URL do
+           player fica num atributo JSON com barras escapadas. O teste não acessa o player. -->
+      <section>
+        <h2>Apresentação</h2>
+        <div
+          class="widget widget-video"
+          data-settings='{"youtube_url":"https:\/\/www.youtube.com\/watch?v=fixture1","show_image_overlay":"yes"}'
+        >
+          <div class="video-wrapper">
+            <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Assistir à apresentação" />
+          </div>
+        </div>
+      </section>
+      <section>
+        <h2>Aula aberta</h2>
+        <lite-youtube videoid="fixture2" playlabel="Assistir à aula aberta"></lite-youtube>
+        <p>Legenda e transcrição disponíveis abaixo.</p>
+      </section>
+      <!-- Ambíguo esperado como não-vídeo: link comum para o canal (rede social). -->
+      <footer>
+        <a class="social" href="https://www.youtube.com/@instituicao">Nosso canal</a>
+        <div class="banner" data-href="https://www.youtube.com/@instituicao">Siga</div>
+      </footer>
+    </main>
+  </body>
+</html>

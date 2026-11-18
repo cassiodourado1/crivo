@@ -14,12 +14,12 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 
 | ID | Título | Tipo | Automação | Normativa | WCAG (nível) | Versão |
 |---|---|---|---|---|---|---|
-| `edu-documento-pdf` | Documentos PDF da amostra (revisão) | assertion | human-review-required | wcag | 1.1.1 (A), 1.3.1 (A), 2.4.2 (A), 3.1.1 (A) | 1.0.0 |
+| `edu-documento-pdf` | Documentos PDF da amostra (revisão) | assertion | human-review-required | wcag | 1.1.1 (A), 1.3.1 (A), 2.4.2 (A), 3.1.1 (A) | 1.1.0 |
 | `edu-informacao-acessibilidade` | Informação de acessibilidade do sítio | informational | — | best-practice | — | 1.0.0 |
 | `edu-inscricao-entrada` | Entradas de matrícula e inscrição | informational | — | best-practice | — | 1.0.0 |
 | `edu-inscricao-formulario` | Formulário público de inscrição (revisão) | assertion | human-review-required | wcag | 1.3.1 (A), 3.3.2 (A) | 1.0.0 |
 | `edu-tabela-cabecalhos` | Tabelas de dados com cabeçalhos | assertion | conclusive-capable | wcag | 1.3.1 (A) | 1.0.0 |
-| `edu-video-incorporado` | Videoaulas e vídeos incorporados (revisão) | assertion | human-review-required | wcag | 1.2.2 (A), 1.2.5 (AA) | 1.0.0 |
+| `edu-video-incorporado` | Videoaulas e vídeos incorporados (revisão) | assertion | human-review-required | wcag | 1.2.2 (A), 1.2.5 (AA) | 1.1.0 |
 
 ## `edu-documento-pdf` — Documentos PDF da amostra (revisão)
 
@@ -33,7 +33,7 @@ Registra sinais estruturais dos PDFs da mesma origem linkados na página (marca�
 - **Família:** content
 - **Confiança:** Baixa
 - **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
@@ -50,7 +50,7 @@ Páginas com links para documentos PDF, no estado loaded (desktop).
 
 ### Exceções consideradas
 
-- PDFs de outra origem não são baixados.
+- PDFs de outra origem não são baixados. Exceção única: link http do mesmo host numa página https é lido pelo endereço https (mesma origem auditada), nunca pelo http.
 
 ### Exige revisão manual
 
@@ -232,13 +232,14 @@ Registra vídeos incorporados (players conhecidos e <video>) e sinais próximos 
 - **Família:** media
 - **Confiança:** Baixa
 - **ABNT NBR 17225 (itens relacionados):** 5.14.2, 5.14.4
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
 
 Iframes cujo src ou data-src é de player conhecido (lista 1.0.0: youtube.com, youtube-nocookie.com, youtu.be, vimeo.com, dailymotion.com, pandavideo.com.br) e elementos <video>. Legendas dentro de iframe de outra origem não são inspecionáveis.
 
+- Fachada (player carregado só depois do clique, como widgets com imagem de capa): elemento `lite-youtube`/`lite-vimeo`, ou elemento cuja classe ou nome de atributo contém "video" e cujos atributos trazem endereço de player conhecido. Sem clicar. Links comuns para o player (ex.: redes sociais) não contam.
 - Procura, no bloco ao redor, textos de transcrição, legenda, audiodescrição ou Libras.
 - **needs-review:** vídeo encontrado. **not-verified:** nenhum vídeo reconhecido (players fora da lista não são detectados).
 Pacote educacional (opcional, ativado por --pacote educacao). Somente páginas públicas: sem login, sem cadastro e sem envio de formulários.

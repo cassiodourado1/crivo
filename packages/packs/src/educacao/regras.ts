@@ -44,6 +44,38 @@ export const VIDEO_HOSTS = [
 ] as const;
 export const VIDEO_HOSTS_VERSION = '1.0.0';
 
+/**
+ * Endereço a baixar para um link de PDF, ou null se for de outra origem. Único ajuste: link
+ * `http://` do mesmo host (porta padrão) numa página `https://` é lido pelo endereço `https`, que
+ * é a origem auditada; o endereço `http` nunca é requisitado. O inverso (rebaixar para http)
+ * nunca acontece.
+ */
+export function pdfTarget(href: string, origin: string): { url: string; upgraded: boolean } | null {
+  let u: URL;
+  let o: URL;
+  try {
+    u = new URL(href);
+    o = new URL(origin);
+  } catch {
+    return null;
+  }
+  u.hash = '';
+  if (u.origin === o.origin) return { url: u.href, upgraded: false };
+  if (
+    u.protocol === 'http:' &&
+    o.protocol === 'https:' &&
+    u.hostname === o.hostname &&
+    u.port === '' &&
+    o.port === '' &&
+    !u.username &&
+    !u.password
+  ) {
+    u.protocol = 'https:';
+    return { url: u.href, upgraded: true };
+  }
+  return null;
+}
+
 /** Seletor e tag de abertura (o auxiliar é repetido dentro de cada função de página: sem eval). */
 interface Described {
   selector: string;
@@ -75,6 +107,7 @@ function documentoPdf(options: EducacaoOptions): AssertionCheck {
     meta: eduAssertion({
       id: 'edu-documento-pdf',
       family: 'content',
+      version: '1.1.0',
       title: 'Documentos PDF da amostra (revisão)',
       description:
         'Registra sinais estruturais dos PDFs da mesma origem linkados na página (marcação, idioma, título, texto extraível), para revisão humana. Só com autorização explícita de download.',
@@ -102,7 +135,9 @@ function documentoPdf(options: EducacaoOptions): AssertionCheck {
         },
       ],
       applicability: 'Páginas com links para documentos PDF, no estado loaded (desktop).',
-      exceptions: ['PDFs de outra origem não são baixados.'],
+      exceptions: [
+        'PDFs de outra origem não são baixados. Exceção única: link http do mesmo host numa página https é lido pelo endereço https (mesma origem auditada), nunca pelo http.',
+      ],
       manualReview: [
         'Ordem de leitura, alternativas de imagens, tabelas e formulários dentro do PDF exigem verificação com leitor de tela.',
         'A leitura estrutural é heurística: PDFs com estrutura incomum podem não ser lidos.',
@@ -128,8 +163,12 @@ function documentoPdf(options: EducacaoOptions): AssertionCheck {
       const unique = [...new Map(links.map((l) => [l.href.split('#')[0] as string, l])).values()];
       if (unique.length === 0)
         return { status: 'not-applicable', reason: 'Nenhum link para PDF na página.' };
-      const same = unique.filter((l) => new URL(l.href).origin === origin);
+      const same = unique.flatMap((l) => {
+        const t = pdfTarget(l.href, origin);
+        return t ? [{ ...l, key: t.url, upgraded: t.upgraded }] : [];
+      });
       const other = unique.length - same.length;
+      const upgraded = same.filter((l) => l.upgraded).length;
       if (!options.inspecionarPdf) {
         return {
           status: 'not-verified',
@@ -140,7 +179,7 @@ function documentoPdf(options: EducacaoOptions): AssertionCheck {
       const skipped: string[] = [];
       let semOrcamento = 0;
       for (const link of same) {
-        const key = link.href.split('#')[0] as string;
+        const key = link.key;
         let pending = cache.get(key);
         if (!pending) {
           if (cache.size >= limits.maxPorExecucao) {
@@ -189,13 +228,18 @@ function documentoPdf(options: EducacaoOptions): AssertionCheck {
               name: 'sinais do PDF',
               value: `versão ${s.version}; marcado ${s.tagged && s.structTree ? 'sim' : 'não'}; idioma ${s.lang ?? 'ausente'}; título ${s.hasTitle ? 'sim' : 'não'}; fontes ${s.hasFonts ? 'sim' : 'não'}; imagens ${s.hasImages ? 'sim' : 'não'}; ${a.bytes} bytes${s.limitReached ? `; limite: ${s.limitReached}` : ''}`,
             },
-            reproductionStep: `Baixar ${link.href} (GET, mesma origem, limite de ${limits.maxBytes} bytes) e ler a estrutura do arquivo; nenhum texto do documento é registrado.`,
+            reproductionStep: link.upgraded
+              ? `O link aponta para ${link.href} (http, mesmo host). Baixar ${key} (GET, mesma origem auditada em https, limite de ${limits.maxBytes} bytes; o endereço http não é requisitado) e ler a estrutura do arquivo; nenhum texto do documento é registrado.`
+              : `Baixar ${key} (GET, mesma origem, limite de ${limits.maxBytes} bytes) e ler a estrutura do arquivo; nenhum texto do documento é registrado.`,
             suggestion:
               'Publicar o documento marcado (PDF com tags), com idioma, título e texto real, ou oferecer versão em HTML.',
           },
         });
       }
       const note = [
+        upgraded
+          ? `${upgraded} link(s) em http do mesmo host lido(s) pelo endereço https (mesma origem auditada).`
+          : '',
         other ? `${other} PDF(s) de outra origem não baixado(s).` : '',
         semOrcamento
           ? `${semOrcamento} não baixado(s): orçamento de ${limits.maxPorExecucao} PDFs únicos por execução esgotado.`
@@ -485,12 +529,14 @@ const videoIncorporado: AssertionCheck = {
   meta: eduAssertion({
     id: 'edu-video-incorporado',
     family: 'media',
+    version: '1.1.0',
     title: 'Videoaulas e vídeos incorporados (revisão)',
     description:
       'Registra vídeos incorporados (players conhecidos e <video>) e sinais próximos de transcrição, legenda, audiodescrição ou Libras, para revisão humana.',
     method: [
       `Iframes cujo src ou data-src é de player conhecido (lista ${VIDEO_HOSTS_VERSION}: ${VIDEO_HOSTS.join(', ')}) e elementos <video>. Legendas dentro de iframe de outra origem não são inspecionáveis.`,
       '',
+      '- Fachada (player carregado só depois do clique, como widgets com imagem de capa): elemento `lite-youtube`/`lite-vimeo`, ou elemento cuja classe ou nome de atributo contém "video" e cujos atributos trazem endereço de player conhecido. Sem clicar. Links comuns para o player (ex.: redes sociais) não contam.',
       '- Procura, no bloco ao redor, textos de transcrição, legenda, audiodescrição ou Libras.',
       '- **needs-review:** vídeo encontrado. **not-verified:** nenhum vídeo reconhecido (players fora da lista não são detectados).',
       PACK_NOTE,
@@ -572,6 +618,47 @@ const videoIncorporado: AssertionCheck = {
               near: near(f),
             });
         }
+        // Fachadas: o iframe só nasce com o clique. Detecção declarativa, sem interação.
+        const hostOf = (raw: string): string => {
+          for (const m of raw.replace(/\\\//g, '/').matchAll(/https?:\/\/[^\s"'<>,]+/g)) {
+            try {
+              const h = new URL(m[0]).hostname;
+              if (hosts.some((x) => h === x || h.endsWith(`.${x}`))) return h;
+            } catch {
+              /* endereço inválido */
+            }
+          }
+          return '';
+        };
+        const facades: Element[] = [];
+        for (const el of Array.from(document.querySelectorAll('body *')).slice(0, 5000)) {
+          if (facades.length >= 20) break;
+          if (el.localName === 'iframe' || el.localName === 'a' || el.localName === 'video')
+            continue;
+          if (facades.some((f) => f.contains(el))) continue;
+          const tag = el.localName === 'lite-youtube' || el.localName === 'lite-vimeo';
+          const videoish =
+            tag ||
+            /video/i.test(el.getAttribute('class') ?? '') ||
+            Array.from(el.attributes).some((a) => /video/i.test(a.name));
+          if (!videoish) continue;
+          let host = '';
+          for (const a of Array.from(el.attributes)) {
+            if (a.name === 'class' || a.name === 'style') continue;
+            host = hostOf(a.value) || host;
+            if (host) break;
+          }
+          if (!host && tag) host = el.localName === 'lite-youtube' ? 'youtube.com' : 'vimeo.com';
+          if (!host) continue;
+          // Já contado por iframe de player dentro dele.
+          if (
+            el.querySelector('iframe') &&
+            out.some((o) => el.contains(document.querySelector(o.selector)))
+          )
+            continue;
+          facades.push(el);
+          out.push({ ...describe(el), provider: `${host} (fachada)`, src: '', near: near(el) });
+        }
         for (const v of Array.from(document.querySelectorAll('video')).slice(0, 20)) {
           out.push({
             ...describe(v),
@@ -588,7 +675,7 @@ const videoIncorporado: AssertionCheck = {
       return {
         status: 'not-verified',
         reason:
-          'Nenhum vídeo reconhecido. Players fora da lista e vídeos carregados por interação não são detectados.',
+          'Nenhum vídeo reconhecido. Players fora da lista e fachadas sem endereço de player nos atributos não são detectados.',
       };
     }
     return {
@@ -602,7 +689,7 @@ const videoIncorporado: AssertionCheck = {
           html: v.startTag,
           measurement: { name: 'player', value: `${v.provider} ${v.src}`.trim() },
           reproductionStep:
-            'Localizar iframes de players conhecidos e elementos video, sem reproduzir.',
+            'Localizar iframes de players conhecidos, fachadas de player (carregadas por clique) e elementos video, sem reproduzir nem clicar.',
         },
       })),
     };
