@@ -15,6 +15,7 @@ import {
   productionChecks,
   reflowCheck,
 } from '@validador/checks';
+import { profilesFor, runDesempenho, writeDesempenho } from '@validador/desempenho';
 import { generateReport, type GenerateResult } from '../lib/generate.ts';
 import { REPORT_CSP, securityProblems } from '../lib/postprocess.ts';
 import { serveDirectory } from '../lib/static-server.ts';
@@ -23,6 +24,7 @@ let fixture: FixtureServer;
 let report: { url: string; close(): Promise<void> };
 let browser: Browser;
 let generated: GenerateResult;
+let semDesempenho: GenerateResult;
 let html: string;
 let selfAudit: AuditRun;
 const work = mkdtempSync(join(tmpdir(), 'relatorio-'));
@@ -43,7 +45,23 @@ beforeAll(async () => {
     artifactsDir: join(work, 'auditoria'),
   });
   const findings = await writeAuditOutput(run, join(work, 'auditoria'));
-  generated = await generateReport({ findingsPath: findings, outDir, pdfTecnico: true });
+  const perf = await runDesempenho({
+    urls: [`${fixture.url}m4/xss.html`, `${fixture.url}m2/visual/ruim.html`],
+    runs: 1,
+    profiles: profilesFor(['desktop']),
+  });
+  const perfFile = await writeDesempenho(perf, join(work, 'desempenho'));
+  semDesempenho = await generateReport({
+    findingsPath: findings,
+    outDir: join(work, 'sem-desempenho'),
+    pdf: false,
+  });
+  generated = await generateReport({
+    findingsPath: findings,
+    outDir,
+    pdfTecnico: true,
+    desempenhoPath: perfFile,
+  });
   html = await readFile(generated.html, 'utf8');
   report = await serveDirectory(outDir);
   browser = await chromium.launch();
@@ -59,6 +77,16 @@ afterAll(async () => {
 });
 
 describe('relatório M4: geração, segurança e acessibilidade', () => {
+  it('seção de desempenho independente: aparece no HTML e não altera cobertura, barreiras nem plano', () => {
+    expect(generated.view.desempenho?.paginas).toHaveLength(2);
+    expect(html).toContain('id="desempenho"');
+    expect(html).toContain('Core Web Vitals não são requisitos da WCAG');
+    expect(generated.view.coverage).toEqual(semDesempenho.view.coverage);
+    expect(generated.view.barriers).toEqual(semDesempenho.view.barriers);
+    expect(generated.view.plan).toEqual(semDesempenho.view.plan);
+    expect(semDesempenho.view.desempenho).toBeNull();
+  });
+
   it('gera HTML, PDF executivo e PDF técnico separado, a partir do findings.json validado', async () => {
     expect(generated.view.totals.issues).toBeGreaterThan(0);
     expect(generated.capturesCopied).toBeGreaterThan(0);

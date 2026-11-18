@@ -5,9 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, type Browser } from 'playwright';
 import { parseFindingsJson } from '@validador/core';
+import { parseDesempenho } from '@validador/desempenho';
+import { buildDesempenhoView } from './desempenho-view.ts';
 import { pngSize } from './safe.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
+import { withLock } from './trava.ts';
 import { buildReportView, resolveBranding, type ReportView } from './view-model.ts';
 
 const run = promisify(execFile);
@@ -30,6 +33,8 @@ export interface GenerateOptions {
   pdf?: boolean;
   /** PDF técnico completo, com o anexo por elemento (padrão: não). */
   pdfTecnico?: boolean;
+  /** desempenho.json (M5) da mesma origem: seção independente no HTML e nos PDFs. */
+  desempenhoPath?: string;
 }
 
 export interface GenerateResult {
@@ -45,7 +50,8 @@ export interface GenerateResult {
  * Gera o relatório local: valida o findings.json, monta o modelo de visualização, renderiza
  * com o Nuxt (geração estática), remove o JavaScript do framework, aplica a CSP, copia só as
  * capturas referenciadas e, opcionalmente, imprime o PDF com marcação (tagged) e sumário.
- * Execuções concorrentes no mesmo checkout não são suportadas (pasta .gerado do app).
+ * Execuções concorrentes no mesmo checkout são serializadas pela trava de lib/trava.ts (pastas
+ * .gerado e .output do app).
  */
 export async function generateReport(options: GenerateOptions): Promise<GenerateResult> {
   const findingsPath = resolve(options.findingsPath);
@@ -79,6 +85,18 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
     }
   }
   const view = buildReportView(runData, { branding, imageSize: sizeOf });
+  if (options.desempenhoPath) {
+    const perf = parseDesempenho(
+      JSON.parse(await readFile(resolve(options.desempenhoPath), 'utf8')),
+    );
+    if (perf.target.origin !== runData.target.origin) {
+      warnings.push(
+        `desempenho.json de outra origem (${perf.target.origin}); seção de desempenho omitida.`,
+      );
+    } else {
+      view.desempenho = buildDesempenhoView(perf);
+    }
+  }
   await mkdir(join(outDir, 'capturas'), { recursive: true });
   let pdf: string | null = null;
   let pdfTecnico: string | null = null;
@@ -87,17 +105,22 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   try {
     await cropEvidence(view, sourceDir, outDir, browser);
 
-    const gen = join(APP_DIR, '.gerado');
-    await rm(gen, { recursive: true, force: true });
-    await mkdir(gen, { recursive: true });
-    await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
-    await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
-    await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
-      cwd: APP_DIR,
-      env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
-      maxBuffer: 32 * 1024 * 1024,
+    // .gerado e .output são pastas compartilhadas do app Nuxt: a geração é serializada entre
+    // processos (CLI, servidor, testes em paralelo) para um relatório nunca receber os dados de
+    // outro.
+    const built = await withLock(join(APP_DIR, '.gerando'), async () => {
+      const gen = join(APP_DIR, '.gerado');
+      await rm(gen, { recursive: true, force: true });
+      await mkdir(gen, { recursive: true });
+      await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
+      await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
+      await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
+        cwd: APP_DIR,
+        env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
+        maxBuffer: 32 * 1024 * 1024,
+      });
+      return readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
     });
-    const built = await readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
     const html = postprocessHtml(built);
     const problems = securityProblems(html);
     if (problems.length > 0) throw new Error(`HTML do relatório recusado: ${problems.join('; ')}`);

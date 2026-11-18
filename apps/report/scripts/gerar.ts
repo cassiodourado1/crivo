@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { generateReport } from '../lib/generate.ts';
 
-const USAGE = `Uso: pnpm --filter @validador/report gerar --findings <findings.json> --saida <pasta> [--marca <marca.json>] [--sem-pdf] [--pdf-tecnico]
+const USAGE = `Uso: pnpm --filter @validador/report gerar --findings <findings.json> --saida <pasta> [--marca <marca.json>] [--sem-pdf] [--pdf-tecnico] [--desempenho <desempenho.json>]
 
 Gera o relatório local a partir de um findings.json validado: index.html completo,
 relatorio-executivo.pdf (resumo para o cliente) e, com --pdf-tecnico, relatorio-tecnico.pdf
@@ -17,6 +17,7 @@ async function main(): Promise<number> {
         marca: { type: 'string' },
         'sem-pdf': { type: 'boolean' },
         'pdf-tecnico': { type: 'boolean' },
+        desempenho: { type: 'string' },
         ajuda: { type: 'boolean' },
       },
     }));
@@ -36,6 +37,7 @@ async function main(): Promise<number> {
       ...(values.marca ? { brandingPath: values.marca } : {}),
       pdf: !values['sem-pdf'],
       pdfTecnico: values['pdf-tecnico'] === true,
+      ...(values.desempenho ? { desempenhoPath: values.desempenho } : {}),
     });
     for (const w of r.warnings) console.log(`Aviso: ${w}`);
     console.log(`Relatório: ${r.html}`);

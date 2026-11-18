@@ -2,7 +2,7 @@
   "name": "@validador/servidor",
   "version": "0.1.0",
   "private": true,
-  "description": "Publicação segura de relatórios (M7): solicitação autenticada de auditoria, fila, relatórios privados e links compartilháveis revogáveis.",
+  "description": "Publica\u00e7\u00e3o segura de relat\u00f3rios (M7): solicita\u00e7\u00e3o autenticada de auditoria, fila, relat\u00f3rios privados e links compartilh\u00e1veis revog\u00e1veis.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -16,7 +16,9 @@
     "@validador/checks": "workspace:*",
     "@validador/core": "workspace:*",
     "@validador/report": "workspace:*",
-    "playwright": "1.65.1"
+    "playwright": "1.65.1",
+    "@validador/desempenho": "workspace:*",
+    "@validador/packs": "workspace:*"
   },
   "devDependencies": {
     "@validador/fixture-site": "workspace:*"

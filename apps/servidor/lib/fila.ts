@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import type { Config } from './config.ts';
-import type { AuditRow } from './db.ts';
+import { parseOpcoes, type AuditOpcoes, type AuditRow } from './db.ts';
 import { log } from './log.ts';
 import { applyRetention, auditDir } from './servico.ts';
 
@@ -12,6 +12,7 @@ export interface Job {
   url: string;
   paginas: number;
   dir: string;
+  opcoes: AuditOpcoes;
 }
 export type Runner = (job: Job) => Promise<{ ok: true } | { ok: false; erro: string }>;
 
@@ -116,7 +117,13 @@ export class Fila {
     try {
       const dir = auditDir(this.cfg, next.id);
       await mkdir(dir, { recursive: true, mode: 0o700 });
-      const r = await this.runner({ id: next.id, url: next.url, paginas: next.paginas, dir });
+      const r = await this.runner({
+        id: next.id,
+        url: next.url,
+        paginas: next.paginas,
+        dir,
+        opcoes: parseOpcoes(next.opcoes),
+      });
       this.db
         .prepare('UPDATE auditorias SET status = ?, concluida_em = ?, erro = ? WHERE id = ?')
         .run(

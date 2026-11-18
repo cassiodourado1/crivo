@@ -306,24 +306,48 @@ describe('isolamento entre regras', () => {
 
 describe('isolamento após tempo esgotado e memo por unidade', () => {
   it('regra que estoura o tempo não consegue agir depois sobre as seguintes', async () => {
+    // Sincronização explícita, sem depender de relógio: a regra atrasada só tenta escrever
+    // quando a seguinte já começou (portanto depois do estouro e do fechamento da página), e a
+    // seguinte só lê depois que essa tentativa terminou. O limite de tempo só precisa ser maior
+    // que o trabalho real da leitora, e por isso tem folga contra carga da máquina.
+    interface Tentativa {
+      liberar: () => void;
+      concluida: Promise<'escreveu' | 'falhou'>;
+    }
+    const pendentes: Tentativa[] = [];
+    const tentativas: ('escreveu' | 'falhou')[] = [];
     const atrasada: AssertionCheck = {
       meta: { ...assertionMeta, id: 'teste-atrasada' },
-      async run(ctx) {
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        // Após 300 ms o motor fecha a página: esta escrita não deve acontecer.
-        await ctx.page.evaluate(() => localStorage.setItem('marca-atrasada', 'vazou'));
-        return {
-          status: 'passed',
+      // Somente leitura declarada: compartilha a página com a seguinte, e só o fechamento no
+      // estouro do tempo a protege (o cenário mais exigente).
+      readOnly: true,
+      run(ctx) {
+        let liberar!: () => void;
+        const portao = new Promise<void>((resolve) => (liberar = resolve));
+        const concluida = portao.then(() =>
+          ctx.page
+            .evaluate(() => localStorage.setItem('marca-atrasada', 'vazou'))
+            .then(
+              () => 'escreveu' as const,
+              () => 'falhou' as const,
+            ),
+        );
+        pendentes.push({ liberar, concluida });
+        // Nunca resolve antes do estouro: o portão só abre quando a regra seguinte começa.
+        return concluida.then(() => ({
+          status: 'passed' as const,
           reason: 'não deveria chegar aqui',
           evidence: [{ reproductionStep: 'x' }],
-        };
+        }));
       },
     };
     const leitora: AssertionCheck = {
       meta: { ...assertionMeta, id: 'teste-leitora' },
+      readOnly: true,
       async run(ctx) {
-        // Começa logo após o estouro da anterior e lê depois do instante em que ela escreveria.
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        const agora = pendentes.splice(0);
+        for (const t of agora) t.liberar();
+        for (const t of agora) tentativas.push(await t.concluida);
         const value = await ctx.page.evaluate(() => localStorage.getItem('marca-atrasada'));
         return {
           status: 'passed',
@@ -337,7 +361,7 @@ describe('isolamento após tempo esgotado e memo por unidade', () => {
     const r = await runAudit({
       urls: [server.url],
       checks: [atrasada, leitora],
-      limits: { checkTimeoutMs: 300 },
+      limits: { checkTimeoutMs: 2_000 },
     });
     for (const x of r.results.filter((u) => u.checkId === 'teste-atrasada')) {
       expect(x).toMatchObject({ status: 'not-verified', completeness: 'partial' });
@@ -348,6 +372,8 @@ describe('isolamento após tempo esgotado e memo por unidade', () => {
       expect(x.status).toBe('passed');
       expect(x.evidence[0]?.measurement?.value).toBeNull();
     }
+    // Cada regra atrasada tentou agir depois do estouro, e a tentativa falhou (página fechada).
+    expect(tentativas).toEqual(['falhou', 'falhou']);
   });
 
   it('memo compartilha um cálculo entre regras da mesma página × viewport × estado', async () => {

@@ -40,6 +40,12 @@ describe('worker real com proxy de saída', () => {
       url: `${fixture.url}m6/tabelas.html`,
       paginas: 1,
       dir: out,
+      opcoes: {
+        pacoteEducacao: false,
+        inspecionarPdf: false,
+        instituicaoFederal: false,
+        desempenho: false,
+      },
     });
     expect(r).toEqual({ ok: true });
     const run = parseFindingsJson(readFileSync(join(out, 'findings.json'), 'utf8'));
@@ -49,6 +55,83 @@ describe('worker real com proxy de saída', () => {
     // O tráfego passou pelo proxy.
     expect(proxy.stats.allowed).toBeGreaterThan(0);
   }, 300_000);
+});
+
+describe('worker com pacote educacional, PDF e desempenho pelo proxy', () => {
+  it('inspeciona PDFs e mede desempenho pelo proxy; relatório ganha a seção separada', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'e2e-opcoes-'));
+    const cfg = { ...loadConfig({}), timeoutAuditoriaMs: 280_000 };
+    const before = proxy.stats.allowed;
+    try {
+      const r = await childRunner(
+        cfg,
+        proxy.url,
+      )({
+        id: 'e2e-opcoes',
+        url: `${fixture.url}m6/documentos.html`,
+        paginas: 1,
+        dir,
+        opcoes: {
+          pacoteEducacao: true,
+          inspecionarPdf: true,
+          instituicaoFederal: false,
+          desempenho: true,
+        },
+      });
+      expect(r).toEqual({ ok: true });
+      const run = parseFindingsJson(readFileSync(join(dir, 'findings.json'), 'utf8'));
+      const pdf = run.results.find((u) => u.checkId === 'edu-documento-pdf')!;
+      expect(pdf.status).not.toBe('not-verified');
+      expect(pdf.occurrences.length).toBeGreaterThan(0);
+      // Pacote ativo não altera a fórmula: só regras de produção + pacote, sem desempenho.
+      expect(run.results.some((u) => u.checkId.startsWith('desempenho'))).toBe(false);
+      expect(existsSync(join(dir, 'desempenho', 'desempenho.json'))).toBe(true);
+      const html = readFileSync(join(dir, 'relatorio', 'index.html'), 'utf8');
+      expect(html).toContain('id="desempenho"');
+      expect(proxy.stats.allowed).toBeGreaterThan(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 300_000);
+});
+
+describe('PDF e desempenho com proxy recusando tudo: o site não recebe pedidos', () => {
+  it('download de PDF e Chromium do desempenho obedecem ao proxy', async () => {
+    const site = await startFixtureServer();
+    const blockAll = await startEgressProxy({
+      ...DEFAULT_POLICY,
+      ports: [Number(new URL(site.url).port)],
+      resolve: async () => ['127.0.0.1'],
+      isBlocked: () => true,
+    });
+    try {
+      const { downloadLimited } = await import('@validador/packs');
+      const { runDesempenho } = await import('@validador/desempenho');
+      const { egressLaunchOptions } = await import('@validador/core');
+      const { chromium } = await import('playwright');
+      const d = await downloadLimited(`${site.url}m6/edital-marcado.pdf`, {
+        origin: new URL(site.url).origin,
+        maxBytes: 1024 * 1024,
+        timeoutMs: 10_000,
+        maxRedirects: 3,
+        egressProxy: blockAll.url,
+      });
+      expect(d.ok).toBe(false);
+      const perf = await runDesempenho({
+        urls: [`${site.url}m6/simples.html`],
+        runs: 1,
+        pagespeed: false,
+        launchBrowser: () =>
+          chromium.launch({ headless: true, ...egressLaunchOptions(blockAll.url) }),
+      });
+      expect(perf.pages[0]!.lab.every((vp) => vp.summary === null)).toBe(true);
+      expect(site.requests).toEqual([]);
+      expect(blockAll.stats.blocked).toBeGreaterThan(0);
+    } finally {
+      await blockAll.close();
+      await site.close();
+    }
+  }, 180_000);
 });
 
 describe('todo o tráfego da auditoria passa pelo proxy (inclusive a descoberta)', () => {

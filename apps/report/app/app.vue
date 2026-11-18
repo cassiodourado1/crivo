@@ -58,6 +58,7 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             <li><a href="#barreiras">Barreiras</a></li>
             <li><a href="#evidencias">Evidências</a></li>
             <li><a href="#plano">Plano</a></li>
+            <li v-if="view.desempenho"><a href="#desempenho">Desempenho</a></li>
             <li><a href="#detalhes">Detalhes técnicos</a></li>
             <li><a href="#metodologia">Metodologia e limites</a></li>
           </ul>
@@ -275,6 +276,66 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
               <li v-for="a in view.approved" :key="a.title">{{ a.title }} · {{ a.wcag }}</li>
             </ul>
           </template>
+        </div>
+      </section>
+
+      <section v-if="view.desempenho" id="desempenho" class="bloco" aria-labelledby="t-desempenho">
+        <div class="faixa">
+          <h2 id="t-desempenho">Desempenho (módulo separado)</h2>
+          <p class="lead">{{ view.desempenho.aviso }} Medido em {{ view.desempenho.medidoEm }}.</p>
+          <section
+            v-for="(p, n) in view.desempenho.paginas"
+            :key="p.url"
+            class="desempenho-pagina"
+            :aria-labelledby="`t-desemp-${n}`"
+          >
+            <h3 :id="`t-desemp-${n}`" class="quebra">{{ p.url }}</h3>
+            <table>
+              <caption class="vh">
+                Medições de laboratório por perfil (mediana; variação entre parênteses)
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Perfil</th>
+                  <th scope="col">LCP</th>
+                  <th scope="col">CLS</th>
+                  <th scope="col">FCP</th>
+                  <th scope="col">TTFB</th>
+                  <th scope="col">Medições</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="perf in p.perfis" :key="perf.perfil">
+                  <th scope="row">{{ perf.perfil }}</th>
+                  <td>{{ perf.lcp }}</td>
+                  <td>{{ perf.cls }}</td>
+                  <td>{{ perf.fcp }}</td>
+                  <td>{{ perf.ttfb }}</td>
+                  <td>{{ perf.medicoes }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <ul class="lista-simples nota-desempenho">
+              <li v-for="perf in p.perfis" :key="`c-${perf.perfil}`">
+                {{ perf.perfil }}: {{ perf.condicoes }}
+              </li>
+              <li>{{ p.inp }}</li>
+              <li v-for="ps in p.pagespeed" :key="ps">{{ ps }}</li>
+              <li>{{ p.campo }}</li>
+            </ul>
+          </section>
+          <template v-if="view.desempenho.observacoes.length">
+            <h3>Relação com acessibilidade (coocorrência, não causa)</h3>
+            <ul>
+              <li v-for="o in view.desempenho.observacoes" :key="o">{{ o }}</li>
+            </ul>
+          </template>
+          <details>
+            <summary>Limitações das medições de desempenho</summary>
+            <ul>
+              <li v-for="l in view.desempenho.limitacoes" :key="l">{{ l }}</li>
+            </ul>
+          </details>
         </div>
       </section>
 

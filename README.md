@@ -4,17 +4,10 @@ Validador open source de acessibilidade para sites de qualquer tecnologia. Execu
 verificações determinísticas em navegador (Chromium, via Playwright) e registra
 evidências reproduzíveis em `findings.json`.
 
-> **Estado: M2, três entregas locais implementadas (36 checkIds).**
-> Validação externa e aceite do M1 continuam pendentes; o fechamento local do M2
-> não elimina essa dívida. Métodos visuais conservadores e seus limites estão em
-> `docs/entrega-m2-e3.md`.
->
-> Contrato `findings.json` 0.2.0 e migração do 0.1.0; axe-core 4.14.1 (`axe-wcag` e
-> `axe-best-practice`); 10 regras próprias avaliativas (título, idioma, nome e propósito de
-> links, cabeçalhos, landmarks, imagens, zoom, legendas, autoplay de áudio) e uma
-> informativa (nova janela) — 13 checkIds; descoberta de páginas (`--paginas`); estados
-> `loaded`, `menu-open`, `modal-open` e `form-empty-validated`. `content-image-of-text`
-> está adiada pelo catálogo. Não há pontuação nem relatório HTML/PDF (M3/M4).
+> **Estado:** marcos M0 a M7 implementados localmente, com 42 regras de produção, contrato
+> `findings.json` 0.4.0 e axe-core 4.14.1. Os aceites, a validação externa e o mapeamento da
+> NBR 17225 continuam pendentes. O resumo do que está implementado, testado e pendente fica em
+> [`docs/estado.md`](docs/estado.md).
 >
 > Esta é uma **auditoria automatizada parcial**. Nenhum resultado equivale a declarar
 > conformidade com a WCAG.
@@ -156,6 +149,17 @@ para obter dados de campo (CrUX); sem chave, e `PAGESPEED_API_KEY` é opcional. 
 links de compartilhamento revogáveis com expiração. Todo o tráfego de auditoria passa por um
 proxy de saída que recusa endereços não públicos (SSRF). Guia de operação, rede isolada e
 variáveis em `docs/operacao-m7.md`.
+
+Opções por auditoria, todas desligadas por padrão:
+
+- pacote educacional;
+- inspeção de PDF (exige o pacote);
+- padrão federal (exige o pacote);
+- desempenho em seção separada do relatório.
+
+Todo acesso dessas opções também passa pelo proxy, e o servidor não chama o PageSpeed. Para
+validar o fluxo completo num contêiner isolado (login, auditoria, relatório, link e revogação),
+siga [`docs/estado.md`](docs/estado.md#validação-do-fluxo-completo-item-4).
 
 ## Desenvolvimento
 

@@ -9,6 +9,7 @@ import {
   type WcagRef,
 } from '@validador/core';
 import { axeRuleCriteria } from '@validador/checks';
+import type { DesempenhoView } from './desempenho-view.ts';
 import { plainFor, verifyTitle } from './linguagem.ts';
 import { contrastRatio, safeCapturePath, safeHexColor, safeHref } from './safe.ts';
 
@@ -226,6 +227,8 @@ export interface ReportView {
   };
   limitations: string[];
   keyLimits: string[];
+  /** Seção independente de desempenho (M5), quando um desempenho.json é informado. */
+  desempenho: DesempenhoView | null;
   /** Contexto legal (LBI, art. 63), nunca verificação de cumprimento. */
   legalContext: { text: string; source: ViewLink };
   technical: { label: string; value: string }[];
@@ -821,6 +824,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       text: 'Contexto legal: a Lei Brasileira de Inclusão (Lei 13.146/2015), art. 63, torna obrigatória a acessibilidade nos sítios da internet mantidos por empresas com sede ou representação comercial no País ou por órgãos de governo, conforme as melhores práticas e diretrizes de acessibilidade adotadas internacionalmente, e o § 1º pede símbolo de acessibilidade em destaque. Este relatório não verifica o cumprimento da lei: apresenta resultados de testes técnicos (base WCAG 2.2) na amostra analisada.',
       source: link('https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm'),
     },
+    desempenho: null,
     keyLimits: [
       ...(execution.partial ? [execution.text] : []),
       'Auditoria automatizada parcial: não é certificação, laudo nem declaração de conformidade com a WCAG, a NBR 17225 ou qualquer norma.',

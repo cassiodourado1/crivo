@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { hashToken, newToken } from './auth.ts';
 import type { Config } from './config.ts';
-import type { AuditRow, ShareRow } from './db.ts';
+import type { AuditOpcoes, AuditRow, ShareRow } from './db.ts';
 import { validateTargetUrl, type NetworkPolicy } from './ssrf.ts';
 
 /** Pasta da auditoria (findings e relatório). IDs são UUID gerados aqui, nunca vindos do site. */
@@ -19,7 +19,12 @@ export async function requestAudit(
   cfg: Config,
   policy: NetworkPolicy,
   userId: number,
-  input: { url: string; paginas: string | undefined; declaracao: boolean },
+  input: {
+    url: string;
+    paginas: string | undefined;
+    declaracao: boolean;
+    opcoes?: Partial<AuditOpcoes>;
+  },
   now = new Date(),
 ): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   if (!input.declaracao) {
@@ -32,6 +37,19 @@ export async function requestAudit(
   if (!Number.isInteger(paginas) || paginas < 1 || paginas > cfg.maxPaginas) {
     return { ok: false, reason: `Número de páginas deve ser de 1 a ${cfg.maxPaginas}.` };
   }
+  const o = input.opcoes ?? {};
+  if ((o.inspecionarPdf || o.instituicaoFederal) && !o.pacoteEducacao) {
+    return {
+      ok: false,
+      reason: 'Inspeção de PDF e padrão federal exigem o pacote educacional.',
+    };
+  }
+  const opcoes: AuditOpcoes = {
+    pacoteEducacao: o.pacoteEducacao === true,
+    inspecionarPdf: o.inspecionarPdf === true,
+    instituicaoFederal: o.instituicaoFederal === true,
+    desempenho: o.desempenho === true,
+  };
   const valid = await validateTargetUrl(input.url, policy);
   if (!valid.ok) return valid;
   const url = valid.url.href;
@@ -64,9 +82,9 @@ export async function requestAudit(
     .get(userId, url) as { v: number };
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO auditorias (id, user_id, url, origem, paginas, declaracao, status, versao, criada)
-     VALUES (?, ?, ?, ?, ?, 1, 'fila', ?, ?)`,
-  ).run(id, userId, url, origem, paginas, prev.v + 1, now.toISOString());
+    `INSERT INTO auditorias (id, user_id, url, origem, paginas, declaracao, status, versao, criada, opcoes)
+     VALUES (?, ?, ?, ?, ?, 1, 'fila', ?, ?, ?)`,
+  ).run(id, userId, url, origem, paginas, prev.v + 1, now.toISOString(), JSON.stringify(opcoes));
   return { ok: true, id };
 }
 

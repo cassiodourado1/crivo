@@ -147,3 +147,12 @@ td {
 .quebra {
   overflow-wrap: anywhere;
 }
+fieldset.opcoes {
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0.5rem 1rem;
+}
+fieldset.opcoes legend {
+  font-weight: 700;
+}
