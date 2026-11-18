@@ -5,7 +5,12 @@ import type { DiagnosticoRun, Modulo } from '@validador/diagnostico';
  * cobertura, barreiras nem plano. Sem nota e sem horas. Só texto já validado pelo contrato.
  */
 export interface DiagnosticoItem {
+  checkId: string;
   titulo: string;
+  /** Por que importa (texto do catálogo, para leigos). */
+  impacto: string;
+  /** Como foi verificado (texto do catálogo). */
+  metodo: string;
   status: string;
   severidade: string;
   pagina: string;
@@ -52,9 +57,14 @@ const SEV: Record<string, string> = {
 
 export function buildDiagnosticoView(run: DiagnosticoRun): DiagnosticoView {
   const titulo = new Map(run.verificacoes.map((v) => [v.id, v.titulo]));
+  const impacto = new Map(run.verificacoes.map((v) => [v.id, v.impacto]));
+  const metodo = new Map(run.verificacoes.map((v) => [v.id, v.metodo]));
   const url = new Map(run.paginas.map((p) => [p.pageId, p.url]));
   const item = (r: DiagnosticoRun['resultados'][number]): DiagnosticoItem => ({
+    checkId: r.checkId,
     titulo: titulo.get(r.checkId) ?? r.checkId,
+    impacto: impacto.get(r.checkId) ?? '',
+    metodo: metodo.get(r.checkId) ?? '',
     status: `${STATUS[r.status] ?? r.status}${r.confianca === 'provavel' && (r.status === 'revisar' || r.status === 'reprovado') ? ' (provável: conferir)' : ''}`,
     severidade: SEV[r.severidade] ?? r.severidade,
     pagina: r.pageId ? (url.get(r.pageId) ?? r.pageId) : 'site inteiro',

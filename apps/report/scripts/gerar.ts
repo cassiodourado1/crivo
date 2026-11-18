@@ -4,7 +4,8 @@ import { generateReport } from '../lib/generate.ts';
 
 const USAGE = `Uso: pnpm relatorio --findings <findings.json> --saida <pasta> [--marca <marca.json>] [--sem-pdf] [--pdf-tecnico] [--desempenho <desempenho.json>] [--diagnostico <diagnostico.json>]
 
-Gera o relatório local a partir de um findings.json validado: index.html completo,
+Gera o relatório local a partir de um findings.json validado: apresentacao.pdf (slides para o
+cliente), index.html completo,
 relatorio-executivo.pdf (resumo para o cliente) e, com --pdf-tecnico, relatorio-tecnico.pdf
 (anexo completo por elemento). Não acessa o site auditado. Caminhos relativos partem da pasta
 onde o comando foi chamado. marca.json: { "nome", "subtitulo", "corPrimaria": "#rrggbb" }.`;
@@ -45,6 +46,7 @@ async function main(): Promise<number> {
     });
     for (const w of r.warnings) console.log(`Aviso: ${w}`);
     console.log(`Relatório: ${r.html}`);
+    if (r.apresentacao) console.log(`Apresentação para o cliente: ${r.apresentacao}`);
     if (r.pdf) console.log(`PDF executivo: ${r.pdf}`);
     if (r.pdfTecnico) console.log(`PDF técnico (anexo completo): ${r.pdfTecnico}`);
     console.log(

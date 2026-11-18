@@ -18,3 +18,5 @@ apps/report/.gerando*
 relatorio-*/
 apps/report/dist
 dados-servidor/
+lote-*/
+teste-*/

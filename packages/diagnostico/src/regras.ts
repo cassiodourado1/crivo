@@ -23,7 +23,7 @@ const G_CONSENT = ref(
   'https://developers.google.com/tag-platform/security/guides/consent',
 );
 
-type Def = Omit<Verificacao, 'versao' | 'referencias'> & {
+type Def = Omit<Verificacao, 'versao' | 'referencias' | 'impacto'> & {
   referencias?: Verificacao['referencias'];
 };
 
@@ -428,10 +428,109 @@ const DEFS: Def[] = [
   },
 ];
 
+/** "Por que importa" de cada verificação, para leigos (sem números inventados). */
+export const IMPACTO: Readonly<Record<string, string>> = {
+  'seg-https-redirecionamento':
+    'Quem digita o endereço sem https pode navegar sem criptografia, e o navegador marca o site como não seguro.',
+  'seg-hsts':
+    'Sem HSTS, o primeiro acesso pode ser rebaixado para http numa rede insegura (Wi-Fi público, por exemplo).',
+  'seg-clickjacking':
+    'Outro site pode exibir a loja dentro de um frame invisível e induzir o visitante a clicar onde não queria.',
+  'seg-nosniff':
+    'Sem nosniff, o navegador pode interpretar um arquivo enviado ao site como script, abrindo brecha para código malicioso.',
+  'seg-csp':
+    'A CSP limita quais scripts rodam na página; sem ela, um script injetado (por app ou invasão) roda sem barreira.',
+  'seg-referrer-policy':
+    'Sem política definida, endereços internos com parâmetros podem vazar para sites de terceiros.',
+  'seg-cookies-proprios':
+    'Cookie sem Secure pode trafegar sem criptografia; em cookies de sessão, isso facilita o sequestro da sessão.',
+  'seg-certificado':
+    'Certificado vencido faz o navegador bloquear o site com alerta de segurança: o visitante não entra.',
+  'seg-security-txt':
+    'Quem encontra uma falha no site não sabe a quem avisar; o aviso acaba em rede social ou não chega.',
+  'seg-caa':
+    'O CAA diz quais autoridades podem emitir certificado para o domínio, reduzindo o risco de certificado indevido.',
+  'email-spf':
+    'Sem SPF correto, golpistas conseguem enviar e-mails em nome do domínio e e-mails legítimos caem no spam.',
+  'email-dmarc':
+    'O DMARC diz aos provedores o que fazer com e-mails falsificados; sem ele, golpes de boleto e Pix em nome da marca passam.',
+  'email-mta-sts':
+    'Sem MTA-STS, e-mails recebidos (pedidos, notas, trocas) podem ser entregues sem criptografia se a conexão for interceptada.',
+  'email-tls-rpt':
+    'Os relatórios de TLS avisam quando a entrega de e-mail para o domínio falha ou é rebaixada.',
+  'priv-cookies-sem-consentimento':
+    'Cookies de marketing gravados antes de qualquer escolha do visitante podem contrariar a exigência de consentimento prévio.',
+  'priv-terceiros-sem-interacao':
+    'Mostra quem recebe dados do visitante logo no primeiro acesso, antes de qualquer clique.',
+  'priv-consent-mode':
+    'Com o consentimento marcado como concedido desde o início, o Google recebe dados como se o visitante tivesse aceitado.',
+  'priv-banner':
+    'Sem opção de recusar com o mesmo destaque de aceitar, o consentimento pode não ser considerado livre.',
+  'priv-politica':
+    'O visitante precisa encontrar como seus dados são usados; a ausência da política expõe a empresa em reclamações.',
+  'seo-titulo':
+    'O título é o texto azul do resultado no Google; ausente, curto ou repetido, a página perde cliques.',
+  'seo-descricao':
+    'A descrição costuma aparecer abaixo do título no Google; sem ela, o buscador escolhe um trecho qualquer.',
+  'seo-canonical':
+    'O canonical diz ao Google qual é o endereço oficial; apontando para erro ou redirecionamento, ele é ignorado.',
+  'seo-noindex': 'Página com noindex não aparece no Google, mesmo que tenha bom conteúdo.',
+  'seo-h1': 'O H1 diz do que a página trata para buscadores e leitores de tela.',
+  'seo-conteudo-sem-js':
+    'Robôs de IA e alguns buscadores não executam JavaScript: o que só aparece depois dele, para eles, não existe.',
+  'seo-robots': 'Um bloqueio errado no robots.txt pode tirar o site inteiro dos buscadores.',
+  'seo-sitemap':
+    'O sitemap ajuda o Google a achar e atualizar as páginas; datas falsas de alteração fazem o Google ignorá-las.',
+  'seo-open-graph':
+    'É o que aparece quando alguém compartilha o link no WhatsApp ou nas redes; incompleto, sai sem foto ou sem título.',
+  'seo-dados-estruturados':
+    'Os dados estruturados alimentam preço, estrelas e disponibilidade no Google e nos agentes de IA.',
+  'seo-llms-txt':
+    'Arquivo proposto para orientar agentes de IA; ainda não é padrão, por isso entra só como observação.',
+  'trk-inventario':
+    'Mostra quais ferramentas medem o site e quais IDs aparecem; ID desconhecido pode ser de agência antiga ou de terceiro.',
+  'trk-containers-multiplos':
+    'Dois contêineres ou contas de anúncio podem duplicar conversões ou mandar dados para quem não deveria.',
+  'trk-pageview-duplicado':
+    'Visualização contada duas vezes distorce sessões, taxa de rejeição e públicos de remarketing.',
+  'trk-view-item':
+    'Sem view_item, os relatórios de produto e o funil do GA4 ficam vazios e as campanhas otimizam com menos dados.',
+  'trk-gtm-conteudo':
+    'Mostra o que está publicado no GTM; contêiner grande e sem dono definido vira risco de dados errados.',
+  'trk-gtm-pausadas':
+    'Tag pausada publicada ninguém sabe se foi pausada de propósito ou esquecida.',
+  'trk-gtm-tamanho': 'Contêiner muito grande pesa no carregamento e fica difícil de manter.',
+  'trk-scripts-duplicados':
+    'Script carregado duas vezes pesa na página e, se for de medição, pode contar a mesma visita ou compra duas vezes.',
+  'com-plataforma':
+    'A plataforma define o que é configurável no painel e o que exige desenvolvimento.',
+  'com-imagens-quebradas':
+    'Imagem quebrada na loja passa descuido e derruba a confiança na hora da compra.',
+  'com-erros-js':
+    'Um erro de JavaScript pode travar botão, frete ou medição, e só alguns clientes percebem (depende do aparelho).',
+  'com-preco': 'Sem preço visível em texto, o cliente desiste ou vai comparar no concorrente.',
+  'com-botao-comprar':
+    'Quem chega pelo anúncio no celular precisa ver preço e botão sem rolar muito.',
+  'com-confianca-botao': 'É no clique de comprar que a dúvida sobre segurança e troca pesa mais.',
+  'com-busca-celular':
+    'Quem já sabe o que quer procura pela busca; escondida no celular, a venda se perde.',
+  'com-sobreposicoes':
+    'Várias janelas por cima da loja no primeiro acesso escondem o produto, principalmente no celular.',
+  'com-frete':
+    'Frete é a primeira dúvida do comprador brasileiro; sem saber o custo, ele abandona ou pesquisa em outro lugar.',
+  'com-parcelamento':
+    'No Brasil, a parcela faz parte do preço percebido: sem ela, o produto parece mais caro que o do concorrente.',
+  'com-pix':
+    'Pix é um dos meios de pagamento mais usados no Brasil; mostrá-lo (e o desconto, se houver) reduz o abandono.',
+  'com-dados-empresa':
+    'CNPJ e contato visíveis aumentam a confiança e são pedidos pelo Decreto 7.962/2013 (conferir com o jurídico).',
+};
+
 export const VERSAO_REGRAS = '0.1.0';
 export const VERIFICACOES: Verificacao[] = DEFS.map((d) => ({
   ...d,
   versao: VERSAO_REGRAS,
+  impacto: IMPACTO[d.id] ?? '',
   referencias: d.referencias ?? [],
 }));
 const MODULO = new Map<string, Modulo>(DEFS.map((d) => [d.id, d.modulo]));

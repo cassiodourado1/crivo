@@ -84,6 +84,8 @@ async function resolveFile(root: string, pathname: string): Promise<string | nul
 export interface FixtureServerOptions {
   /** Atraso artificial antes de responder páginas HTML (simula latência de site real). */
   htmlLatencyMs?: number;
+  /** Atraso artificial em scripts, CSS e imagens (simula terceiros e CDN lentos). */
+  assetLatencyMs?: number;
 }
 
 export async function startFixtureServer(
@@ -116,6 +118,12 @@ export async function startFixtureServer(
       }
       if (options.htmlLatencyMs && extname(file) === '.html') {
         await new Promise((done) => setTimeout(done, options.htmlLatencyMs));
+      }
+      if (
+        options.assetLatencyMs &&
+        ['.js', '.css', '.png', '.jpg', '.svg', '.woff2'].includes(extname(file))
+      ) {
+        await new Promise((done) => setTimeout(done, options.assetLatencyMs));
       }
       let body: Buffer | string = await readFile(file);
       if (TEMPLATED.has(extname(file))) {
