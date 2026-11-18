@@ -1,4 +1,5 @@
 import {
+  INVENTORY_CAUSES,
   lookupWcagCriterion,
   wcagAnchor,
   WCAG22_SOURCE,
@@ -158,6 +159,8 @@ export interface ViewBarrier {
   issueIds: string[];
   /** Problema com evidência visual (para a seção de evidências). */
   evidenceIssueId: string | null;
+  /** Só inventário (existe na página, sem suspeita): checklist de revisão, não indício. */
+  inventario: boolean;
 }
 
 export interface PlanPhase {
@@ -486,6 +489,9 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       a.id.localeCompare(b.id),
   );
 
+  const inventarioDe = new Map(
+    run.analysis.issues.map((x) => [x.issueId, INVENTORY_CAUSES.has(x.cause)]),
+  );
   // Barreiras: mesmo grupo e mesmo título simples.
   const barrierMap = new Map<string, ViewBarrier>();
   for (const i of issues) {
@@ -508,6 +514,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         wcag: [],
         issueIds: [],
         evidenceIssueId: null,
+        inventario: true,
       };
       barrierMap.set(key, b);
     }
@@ -519,6 +526,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       if (!b.wcag.includes(label)) b.wcag.push(label);
     }
     b.issueIds.push(i.id);
+    if (!inventarioDe.get(i.id)) b.inventario = false;
     if (!b.evidenceIssueId && i.screenshot) b.evidenceIssueId = i.id;
     if (PRIORITY_ORDER[i.priority] < PRIORITY_ORDER[b.priority]) {
       b.priority = i.priority;

@@ -32,6 +32,19 @@ export const ANALYSIS_METHOD = [
 
 const count = z.number().int().nonnegative();
 export const PrioritySchema = z.enum(['alta', 'media', 'baixa']);
+
+/**
+ * Causas de inventário: a regra registra que algo existe na página (campo de senha, animações,
+ * controles em cores forçadas, candidatos a arrastar) para a revisão humana, sem apontar suspeita.
+ * Continuam como needs-review no findings.json; na apresentação entram como checklist, não como
+ * indício encontrado.
+ */
+export const INVENTORY_CAUSES: ReadonlySet<string> = new Set([
+  'reduced-motion-inventory',
+  'forced-colors-inventory',
+  'form-password-field',
+  'drag-candidate',
+]);
 export type Priority = z.infer<typeof PrioritySchema>;
 
 export const IssueSchema = z.strictObject({

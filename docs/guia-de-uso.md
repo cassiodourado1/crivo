@@ -85,7 +85,7 @@ pnpm lote sites/exemplo.txt --paginas 3
 ```
 
 - **`--paginas 3`:** páginas por site (1 a 8; padrão 3).
-- **`--paralelo 4`:** quantos sites ao mesmo tempo (padrão: metade dos núcleos, até 4).
+- **`--paralelo 2`:** quantos sites ao mesmo tempo. O padrão depende da máquina (cerca de 3 GB de memória por site; 2 num Mac de 8 GB). Mais que isso faz os sites pesados estourarem o tempo.
 - **`--saida pasta`:** onde gravar. Padrão: `relatorios/AAAA-MM-DD_HHhMM/`, uma pasta por rodada, com uma subpasta por site.
 - **`--sem-diagnostico`** e **`--sem-pdf`:** pulam o diagnóstico ou os PDFs.
 - **Tempo:** de 2 a 15 minutos por site, conforme o peso do site. O Terminal mostra cada etapa.

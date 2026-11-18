@@ -38,6 +38,8 @@ const pages = [
   'hover.html',
   'vazio.html',
   'sem-texto.html',
+  'arraste-herdado.html',
+  'espacamento-quase-total.html',
 ];
 /** Texto visualmente oculto: execução separada (limite de 10 URLs por execução), só reflow. */
 const hiddenPages = [
@@ -45,6 +47,8 @@ const hiddenPages = [
   'oculto-ruim.html',
   'oculto-parcial.html',
   'clip-estatico.html',
+  'iframe-oculto.html',
+  'iframe-visivel.html',
 ];
 let server: FixtureServer;
 let run: AuditRun;
@@ -135,6 +139,8 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     ['layout-text-spacing', 'bom.html', 'passed'],
     ['layout-text-spacing', 'ruim.html', 'failed'],
     ['layout-text-spacing', 'ambiguo.html', 'needs-review'],
+    // Um bloco em 41 com estilo do site de maior prioridade (até 5%): medição válida.
+    ['layout-text-spacing', 'espacamento-quase-total.html', 'passed'],
     ['layout-orientation', 'bom.html', 'needs-review', 'mobile'],
     ['layout-orientation', 'orientacao.html', 'needs-review', 'mobile'],
     ['layout-nontext-contrast', 'bom.html', 'needs-review'],
@@ -170,6 +176,23 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     expect(
       run.results.some((r) => r.checkId === 'layout-reflow' && r.viewportId === 'mobile'),
     ).toBe(false);
+  });
+  it('iframe 0×0 de tag não manda a página para revisão; iframe visível manda', () => {
+    const r = (file: string) =>
+      hiddenRun.results.find(
+        (x) =>
+          x.checkId === 'layout-reflow' &&
+          hiddenRun.sampledPages.find((p) => p.pageId === x.pageId)?.requestedUrl.endsWith(file),
+      );
+    expect(r('/iframe-oculto.html')?.status, r('/iframe-oculto.html')?.reason).toBe('passed');
+    expect(r('/iframe-visivel.html')?.status, r('/iframe-visivel.html')?.reason).toBe(
+      'needs-review',
+    );
+  });
+  it('cursor de arrastar herdado: um candidato pelo carrossel, não um por item', () => {
+    const r = result('pointer-drag-alternative', 'arraste-herdado.html')!;
+    expect(r.status).toBe('needs-review');
+    expect(r.occurrences.map((o) => o.evidence.selector)).toEqual(['#carrossel']);
   });
   it('evidência registra 320×256 e distingue aproximação de zoom', () => {
     expect(result('layout-reflow', 'ruim.html')?.occurrences[0]?.evidence.reproduction).toContain(

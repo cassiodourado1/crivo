@@ -112,7 +112,9 @@ export function buildApresentacaoHtml(view: ReportView): string {
   const qtd = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
   const confirmadas = view.barriers.filter((x) => x.group === 'falha');
-  const revisao = view.barriers.filter((x) => x.group === 'revisao');
+  // Indícios de verdade (com suspeita); inventários (só "existe na página") viram checklist.
+  const revisao = view.barriers.filter((x) => x.group === 'revisao' && !x.inventario);
+  const checklist = view.barriers.filter((x) => x.group === 'revisao' && x.inventario);
   const agora = confirmadas.filter((x) => x.priority === 'alta');
   const depois = confirmadas.filter((x) => x.priority !== 'alta');
 
@@ -232,7 +234,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
           )
           .join(
             '',
-          )}</ul>${revisao.length > 4 ? `<p class="aviso">E mais ${revisao.length - 4} no relatório técnico.</p>` : ''}`,
+          )}</ul>${revisao.length > 4 ? `<p class="aviso">E mais ${revisao.length - 4} no relatório técnico.</p>` : ''}${checklist.length > 0 ? `<p class="aviso">Checklist da revisão humana (itens que existem na página, sem suspeita apontada): ${esc(checklist.map((c) => semPonto(c.task).toLowerCase()).join('; '))}.</p>` : ''}`,
       ),
     );
   }

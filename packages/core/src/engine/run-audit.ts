@@ -918,7 +918,10 @@ async function guardContext(
         return route.fulfill({ status: hit.status, headers: hit.headers, body: hit.body });
       }
       try {
-        const resp = await route.fetch();
+        // Sem seguir redirecionamento aqui: o cliente HTTP do Playwright lê os cookies do contexto
+        // a cada salto e, com o contexto já fechado, a falha escapa sem tratamento e derruba o
+        // processo. O 3xx vai para o navegador, que o segue (e a nova requisição passa por aqui).
+        const resp = await route.fetch({ maxRedirects: 0 });
         const body = await resp.body();
         if (
           resp.status() === 200 &&

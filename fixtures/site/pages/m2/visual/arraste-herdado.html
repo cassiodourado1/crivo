@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Carrossel com cursor de arrastar herdado — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 1rem;
+      }
+      .carrossel {
+        cursor: grab;
+        display: flex;
+        gap: 8px;
+      }
+      .carrossel a {
+        display: block;
+        padding: 8px;
+        border: 1px solid #555;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Carrossel</h1>
+      <!-- Um único carrossel com cursor grab: os itens herdam o cursor e não são candidatos novos. -->
+      <div class="carrossel" id="carrossel">
+        <a href="/">Item 1</a><a href="/">Item 2</a><a href="/">Item 3</a><a href="/">Item 4</a>
+        <a href="/">Item 5</a><a href="/">Item 6</a><a href="/">Item 7</a><a href="/">Item 8</a>
+      </div>
+      <p>Texto de apoio da página.</p>
+    </main>
+  </body>
+</html>

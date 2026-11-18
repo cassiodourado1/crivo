@@ -147,8 +147,17 @@ export async function enterState(
         }
       : null;
   if (state === 'form-empty-validated') {
-    const result = await validateEmptyForm(page, trigger);
-    return blockedNavigation() ?? result;
+    // A navegação disparada pelo JavaScript da página pode destruir o contexto de execução no
+    // meio da validação ("Execution context was destroyed"): quando houve tentativa de navegar,
+    // o motivo registrado é a navegação, não o erro do avaliador.
+    try {
+      const result = await validateEmptyForm(page, trigger);
+      return blockedNavigation() ?? result;
+    } catch (error) {
+      const navegou = blockedNavigation();
+      if (navegou) return navegou;
+      throw error;
+    }
   }
   await target.click({ timeout: 5_000, noWaitAfter: true });
   await page.waitForTimeout(300);

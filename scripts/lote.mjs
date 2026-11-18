@@ -5,9 +5,10 @@
 // URLs da linha (ex.: uma página de produto) entram no diagnóstico. Linhas com # são ignoradas.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
-import { cpus } from 'node:os';
+import { cpus, totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { INVENTORY_CAUSES } from '../packages/core/dist/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const BASE = process.env.INIT_CWD ?? process.cwd();
@@ -38,9 +39,13 @@ const agora = new Date();
 const dois = (n) => String(n).padStart(2, '0');
 const rodada = `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}_${dois(agora.getHours())}h${dois(agora.getMinutes())}`;
 const saida = values.saida ? resolve(BASE, values.saida) : join(ROOT, 'relatorios', rodada);
+// Padrão pela máquina: cada site pesado usa cerca de 3 GB e 2 núcleos com o Chromium. Em 8 GB,
+// 4 sites ao mesmo tempo esgotaram o orçamento de 20 min por site (unidades não verificadas).
+const porMemoria = Math.floor(totalmem() / (3 * 1024 ** 3));
+const porNucleo = Math.floor(cpus().length / 4);
 const paralelo = Math.max(
   1,
-  Math.min(8, Number(values.paralelo ?? Math.max(1, Math.min(4, Math.floor(cpus().length / 2))))),
+  Math.min(8, Number(values.paralelo ?? Math.max(1, Math.min(4, porMemoria, porNucleo)))),
 );
 const paginas = values.paginas ?? '3';
 mkdirSync(saida, { recursive: true });
@@ -77,16 +82,53 @@ function motivoDeBloqueio(file) {
   return http.length ? `HTTP ${http.join('/')}` : 'nenhuma página carregou';
 }
 
-function resumoFindings(file) {
-  if (!existsSync(file)) return { falhas: '', revisao: '', naoVerificadas: '', cobertura: '' };
+/**
+ * Contagem por ponto distinto (regra), não por unidade: uma regra em 3 páginas × 2 telas é um
+ * ponto, não seis. Separa barreiras confirmadas, indícios encontrados (com ocorrência) e o
+ * checklist de revisão humana (regras que sempre dependem de uma pessoa e não acharam indício).
+ */
+/** Unidades que ficaram sem verificar porque o orçamento de tempo da auditoria acabou. */
+function unidadesSemTempo(file) {
+  if (!existsSync(file)) return 0;
   const r = JSON.parse(readFileSync(file, 'utf8'));
-  const cont = (s) => r.results.filter((u) => u.status === s).length;
-  const c = r.coverage?.automatableConclusive ?? r.coverage;
+  return r.results.filter((u) => u.status === 'not-verified' && /Orçamento de tempo/.test(u.reason))
+    .length;
+}
+
+function resumoFindings(file) {
+  if (!existsSync(file))
+    return { confirmadas: '', indicios: '', checklist: '', naoVerificadas: '' };
+  const r = JSON.parse(readFileSync(file, 'utf8'));
+  const issues = r.analysis?.issues ?? [];
+  const confirmadas = new Set(
+    issues.filter((i) => i.sourceStatus === 'failed').map((i) => i.checkId),
+  );
+  const indicios = new Set(
+    issues
+      .filter(
+        (i) =>
+          i.sourceStatus === 'needs-review' &&
+          !confirmadas.has(i.checkId) &&
+          !INVENTORY_CAUSES.has(i.cause),
+      )
+      .map((i) => i.checkId),
+  );
+  const checklist = new Set(
+    r.results
+      .filter(
+        (u) =>
+          u.status === 'needs-review' && !confirmadas.has(u.checkId) && !indicios.has(u.checkId),
+      )
+      .map((u) => u.checkId),
+  );
+  const naoVerificadas = new Set(
+    r.results.filter((u) => u.status === 'not-verified').map((u) => u.checkId),
+  );
   return {
-    falhas: cont('failed'),
-    revisao: cont('needs-review'),
-    naoVerificadas: cont('not-verified'),
-    cobertura: c?.ratio != null ? `${Math.round(c.ratio * 1000) / 10}%` : '',
+    confirmadas: confirmadas.size,
+    indicios: indicios.size,
+    checklist: checklist.size,
+    naoVerificadas: naoVerificadas.size,
   };
 }
 function resumoDiagnostico(file) {
@@ -121,6 +163,11 @@ async function trabalhador() {
       log,
     );
     const bloqueio = motivoDeBloqueio(join(dir, 'findings.json'));
+    const semTempo = unidadesSemTempo(join(dir, 'findings.json'));
+    if (semTempo > 0)
+      console.log(
+        `${relogio()} ${nome}: atenção, ${semTempo} unidade(s) não verificada(s) porque o tempo da auditoria acabou. Rode de novo com --paralelo menor ou --paginas menor.`,
+      );
     console.log(
       `${relogio()} ${nome}: auditoria ${bloqueio ? `sem acesso (${bloqueio}): peça ao cliente para liberar a ferramenta no firewall/WAF` : a === 0 ? 'concluída' : `falhou (código ${a})`}`,
     );
@@ -162,6 +209,7 @@ async function trabalhador() {
       relatorio: rel,
       bloqueio,
       min,
+      semTempo,
       ...resumoFindings(join(dir, 'findings.json')),
       ...resumoDiagnostico(join(dir, 'diagnostico', 'diagnostico.json')),
     });
@@ -178,10 +226,11 @@ const cab = [
   'minutos',
   'auditoria_ok',
   'bloqueio',
-  'acess_falhas',
-  'acess_revisao',
-  'acess_nao_verificadas',
-  'cobertura_conclusiva',
+  'acess_barreiras_confirmadas',
+  'acess_indicios_para_conferir',
+  'acess_checklist_revisao_humana',
+  'acess_regras_nao_verificadas',
+  'unidades_sem_tempo',
   'diagnostico_ok',
   'pais',
   'diag_reprovados',
@@ -198,10 +247,11 @@ const csv = [
       r.min,
       r.auditoria === 0 && !r.bloqueio ? 'sim' : 'não',
       r.bloqueio ?? '',
-      r.falhas,
-      r.revisao,
+      r.confirmadas,
+      r.indicios,
+      r.checklist,
       r.naoVerificadas,
-      r.cobertura,
+      r.semTempo,
       r.diagnostico === null ? '' : r.diagnostico === 0 ? 'sim' : 'não',
       r.pais,
       r.reprovados,

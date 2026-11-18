@@ -1,6 +1,7 @@
 import type { AssertionCheck } from '@validador/core';
 import {
   inspectVisualPage,
+  MAX_BLOCOS,
   occurrence,
   pairShot,
   settle,
@@ -16,14 +17,18 @@ export const reflowCheck: AssertionCheck = {
     hasTouch: false,
     description: 'viewport 320×256 CSS px, fluxo vertical; não é emulação de zoom',
   }),
-  meta: visualMeta(
-    'layout-reflow',
-    'Reflow a 320 CSS px',
-    '1.4.10',
-    'AA',
-    'reflow',
-    'Mede texto e rolagem a 320×256. Reprova texto comum sem quebra que exige rolagem nos dois eixos, fora de tabelas/código. Corte, outras causas e exceções são revisão. Amostra máxima 300 blocos; fluxo vertical apenas.',
-  ),
+  // 1.1.0: até 1500 blocos.
+  meta: {
+    ...visualMeta(
+      'layout-reflow',
+      'Reflow a 320 CSS px',
+      '1.4.10',
+      'AA',
+      'reflow',
+      'Mede texto e rolagem a 320×256. Reprova texto comum sem quebra que exige rolagem nos dois eixos, fora de tabelas/código. Corte, outras causas e exceções são revisão. Amostra máxima 1500 blocos; fluxo vertical apenas.',
+    ),
+    version: '1.1.0',
+  },
   async run(ctx) {
     const m = await ctx.page.evaluate(inspectVisualPage);
     const bad = m.rows.filter(
@@ -38,7 +43,7 @@ export const reflowCheck: AssertionCheck = {
     const candidates = m.rows.filter((r) => r.overflow || r.clipped);
     const uncertain =
       m.unsupported ||
-      m.total > 300 ||
+      m.total > MAX_BLOCOS ||
       m.rows.some((r) => r.writingMode !== 'horizontal-tb') ||
       candidates.length > 0 ||
       m.scrollWidth > 322;
@@ -70,7 +75,7 @@ export const reflowCheck: AssertionCheck = {
             'Ler o texto a 320 CSS px e verificar rolagem e alternativas.',
           ),
         ),
-      m.unsupported || m.total > 300,
+      m.unsupported || m.total > MAX_BLOCOS,
       [before, after],
     );
   },

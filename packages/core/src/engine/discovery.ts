@@ -10,7 +10,7 @@ const IDIOMA = /^[a-z]{2}(-[a-z]{2})?$/i;
 
 /** Caminhos que indicam fluxos de risco (login, cadastro, compra): nunca entram na amostra. */
 const RISKY_PATH =
-  /(^|[/_-])(login|logout|signin|sign-in|signup|sign-up|entrar|sair|cadastr\w*|registr\w*|conta|minha-conta|account|carrinho|cart|checkout|pagamento|payment|admin|wp-admin|wp-login)([/_.-]|$)/i;
+  /(^|[/_-])(login|logout|signin|sign-in|signup|sign-up|entrar|sair|cadastr\w*|registr\w*|conta|minha-conta|account|carrinho|cart|checkout|pagamento|payment|admin|wp-admin|wp-login|salvos|favoritos|lista-de-desejos|wishlist|meus-pedidos|pedidos)([/_.-]|$)/i;
 /** Extensões que não são páginas HTML. */
 const NON_HTML =
   /\.(pdf|jpe?g|png|gif|webp|svg|avif|zip|rar|7z|gz|docx?|xlsx?|pptx?|odt|ods|mp3|mp4|webm|wav|avi|mov|csv|xml|json|txt|exe|dmg|apk)$/i;
@@ -188,7 +188,7 @@ export async function discoverPages(options: {
     if (url.username || url.password) return omit(url.href, 'credenciais na URL');
     if (NON_HTML.test(url.pathname)) return omit(url.href, 'arquivo não HTML');
     if (RISKY_PATH.test(url.pathname))
-      return omit(url.href, 'fluxo de risco (login, cadastro, compra)');
+      return omit(url.href, 'fluxo de risco ou área de conta (login, cadastro, compra, salvos)');
     if (disallow.some((rule) => url.pathname.startsWith(rule))) {
       return omit(url.href, 'bloqueado por robots.txt');
     }
