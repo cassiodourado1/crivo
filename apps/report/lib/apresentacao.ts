@@ -1,11 +1,10 @@
-import type { DiagnosticoItem } from './diagnostico-view.ts';
 import { safeCapturePath } from './safe.ts';
 import type { ReportView, ViewBarrier } from './view-model.ts';
 
 /**
- * Apresentação para o cliente (slides 1280×720, impressos em PDF). Usa os mesmos dados do
- * relatório, já validados: acessibilidade, diagnóstico ampliado e desempenho. Sem nota, sem
- * horas. Todo texto vindo do site é escapado; não há script. Imagens só pelo formato fixo
+ * Apresentação para o cliente (slides 1280×720, impressos em PDF), centrada nas pessoas: quem é
+ * impedido de quê no site, com evidência. Acessibilidade é o eixo; o diagnóstico ampliado entra
+ * só como um slide de "outros riscos". Sem nota, sem horas e sem painel de categorias. Todo texto vindo do site é escapado; não há script. Imagens só pelo formato fixo
  * de captura (capturas/*.png).
  */
 
@@ -38,6 +37,8 @@ interface Ponto {
 }
 
 const MAX_PONTOS = 16;
+const PARCIAL =
+  'Algumas verificações não puderam rodar nesta análise (por exemplo, por tempo de carregamento). Elas não contam como aprovação e aparecem no relatório técnico.';
 
 function pontoDeBarreira(view: ReportView, b: ViewBarrier): Ponto {
   const issue = view.issues.find((i) => i.id === (b.evidenceIssueId ?? b.issueIds[0])) ?? null;
@@ -65,25 +66,6 @@ function pontoDeBarreira(view: ReportView, b: ViewBarrier): Ponto {
         : 'Indício automatizado; confirmar com revisão humana.',
     imagem: img,
     alt: shot?.alt ?? '',
-  };
-}
-
-function pontoDeDiagnostico(area: string, i: DiagnosticoItem): Ponto {
-  const importante = i.severidade === 'Importante';
-  return {
-    area,
-    titulo: i.titulo,
-    tom: i.status.startsWith('Reprovado') ? (importante ? 'critico' : 'atencao') : 'neutro',
-    gravidade: `${i.status} · ${i.severidade.toLowerCase()}`,
-    onde: i.pagina === 'site inteiro' ? 'Site inteiro' : i.pagina,
-    oQueE: i.mensagem,
-    porQue: i.impacto,
-    comoResolver: i.sugestao ?? 'Avaliar com a equipe responsável.',
-    evidencia: i.evidencia,
-    codigo: '',
-    comoVerificamos: i.metodo,
-    imagem: null,
-    alt: '',
   };
 }
 
@@ -168,6 +150,17 @@ h3.col{font-size:16px;text-transform:uppercase;letter-spacing:.14em;color:#6b6b8
 .passos span{font-size:18px;line-height:1.4;color:#d4d4ea;margin-top:4px}
 .fim .lead{color:#dcdcf0}
 .fim .rodape{color:#a9a9c4}
+.pessoas{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.pessoa{border-radius:16px;padding:20px 24px;background:#f6f5fb;border-left:6px solid var(--marca-escura)}
+.pessoa h3{font-size:20px;line-height:1.3;margin:0 0 10px}
+.pessoa ul{margin:0;padding-left:20px}
+.pessoa li{font-size:17px;line-height:1.4;color:#33334a;margin-bottom:4px}
+.quem{font-size:19px;line-height:1.4;color:#3b2fa8;font-weight:600;margin:0 0 14px;max-width:700px}
+.riscos{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.riscos li{padding:14px 18px;border-radius:12px;background:#f6f5fb}
+.riscos strong{display:block;font-size:19px;margin-bottom:4px}
+.riscos span{font-size:16px;line-height:1.4;color:#3d3d55}
+.lei{font-size:24px;line-height:1.5;color:#25253b;max-width:1060px;border-left:6px solid var(--marca-escura);padding-left:28px}
 `;
 
 export function buildApresentacaoHtml(view: ReportView): string {
@@ -176,19 +169,27 @@ export function buildApresentacaoHtml(view: ReportView): string {
   const rodape = `<div class="rodape"><span>${esc(b.nome)} · ${esc(dominio)}</span></div>`;
   const slide = (cls: string, corpo: string) =>
     `<section class="slide ${cls}">${corpo}${rodape}</section>`;
-  const diag = view.diagnostico;
+  const semPonto = (t: string) => t.replace(/\.\s*$/, '');
+  const qtd = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
   const confirmadas = view.barriers.filter((x) => x.group === 'falha');
   const revisao = view.barriers.filter((x) => x.group === 'revisao');
-  const diagItens = diag?.modulos.flatMap((m) => m.problemas.map((i) => ({ m, i }))) ?? [];
-  const diagImportantes = diagItens.filter(
-    ({ i }) => i.severidade === 'Importante' && i.status.startsWith('Reprovado'),
-  );
-  const diagRevisar = diagItens.filter(({ i }) => i.status.startsWith('Revisar'));
-  const diagAprovados =
-    diag?.modulos.flatMap((m) =>
-      m.demais.filter((i) => i.status === 'Aprovado').map((i) => ({ m, i })),
-    ) ?? [];
+  const agora = confirmadas.filter((x) => x.priority === 'alta');
+  const depois = confirmadas.filter((x) => x.priority !== 'alta');
+
+  // Quem é impedido de quê: barreiras confirmadas agrupadas pelo público afetado.
+  const porPublico = new Map<string, string[]>();
+  for (const x of confirmadas) {
+    const l = porPublico.get(x.affected) ?? [];
+    if (!l.includes(x.task)) l.push(x.task);
+    porPublico.set(x.affected, l);
+  }
+
+  // Outros riscos (diagnóstico ampliado): só os reprovados, importantes primeiro. Sem placar.
+  const peso = (s: string) => (s === 'Importante' ? 0 : s === 'A melhorar' ? 1 : 2);
+  const riscos = (view.diagnostico?.modulos ?? [])
+    .flatMap((m) => m.problemas.filter((i) => i.status.startsWith('Reprovado')))
+    .sort((a, c) => peso(a.severidade) - peso(c.severidade));
 
   const out: string[] = [];
 
@@ -196,31 +197,23 @@ export function buildApresentacaoHtml(view: ReportView): string {
   out.push(
     slide(
       'capa',
-      `<div class="marca">${esc(b.nome)}</div><h1>Raio-X do site</h1><div class="dominio">${esc(dominio)}</div><div class="data">Análise de ${esc(view.site.createdAt)} · ${esc(b.subtitulo)}</div>`,
+      `<div class="marca">${esc(b.nome)}</div><h1>Quem consegue usar este site?</h1><div class="dominio">${esc(dominio)}</div><div class="data">${esc(b.subtitulo)} · análise de ${esc(view.site.createdAt)}</div>`,
     ),
   );
 
-  // 2. Resumo para decisão
+  // 2. Resumo
   const numeros = [
     {
       v: confirmadas.length,
-      t: 'barreiras de acessibilidade confirmadas',
+      t: 'barreiras confirmadas que impedem ou dificultam o uso',
       tom: confirmadas.length ? 'critico' : 'ok',
     },
-    ...(diag
-      ? [
-          {
-            v: diagImportantes.length,
-            t: 'pontos importantes em segurança, privacidade, SEO, medição e vendas',
-            tom: diagImportantes.length ? 'critico' : 'ok',
-          },
-        ]
-      : []),
     {
-      v: revisao.length + diagRevisar.length,
-      t: 'pontos que precisam de conferência humana',
-      tom: 'atencao',
+      v: porPublico.size,
+      t: porPublico.size === 1 ? 'grupo de pessoas afetado' : 'grupos de pessoas afetados',
+      tom: porPublico.size ? 'critico' : 'ok',
     },
+    { v: revisao.length, t: 'pontos para um especialista conferir', tom: 'atencao' },
     {
       v: view.site.pages.length,
       t: view.site.pages.length === 1 ? 'página analisada' : 'páginas analisadas',
@@ -234,185 +227,122 @@ export function buildApresentacaoHtml(view: ReportView): string {
         .map((n) => `<div class="numero ${n.tom}"><b>${n.v}</b><span>${esc(n.t)}</span></div>`)
         .join(
           '',
-        )}</div>${view.summary.execution.partial ? `<p class="aviso">${esc(corta(view.summary.execution.text, 260))}</p>` : ''}<p class="aviso">Sem nota automática: cada ponto vem com evidência e pode ser conferido.</p>`,
+        )}</div>${view.summary.execution.partial ? `<p class="aviso">${esc(corta(PARCIAL, 260))}</p>` : ''}`,
     ),
   );
 
-  // 3. Visão por área
-  const cards: string[] = [];
-  const acessTom: Tom = confirmadas.some((x) => x.priority === 'alta')
-    ? 'critico'
-    : confirmadas.length || revisao.length
-      ? 'atencao'
-      : 'ok';
-  cards.push(
-    `<div class="area ${acessTom}"><h3>Acessibilidade</h3><span class="selo">${acessTom === 'critico' ? 'Atenção' : acessTom === 'atencao' ? 'A melhorar' : 'Nada encontrado'}</span><p>${confirmadas.length} barreira(s) confirmada(s), ${revisao.length} para revisar, ${view.approved.length} verificação(ões) aprovada(s). Cobertura automatizável conclusiva: ${esc(view.coverage.percent)}.</p></div>`,
-  );
-  for (const m of diag?.modulos ?? []) {
-    const reprov = m.problemas.filter((i) => i.status.startsWith('Reprovado'));
-    const rev = m.problemas.length - reprov.length;
-    const aprov = m.demais.filter((i) => i.status === 'Aprovado').length;
-    const tom: Tom = reprov.some((i) => i.severidade === 'Importante')
-      ? 'critico'
-      : m.problemas.length
-        ? 'atencao'
-        : aprov
-          ? 'ok'
-          : 'neutro';
-    const selo = {
-      critico: 'Atenção',
-      atencao: 'A melhorar',
-      ok: 'Nada encontrado',
-      neutro: 'Não se aplica',
-    }[tom];
-    cards.push(
-      `<div class="area ${tom}"><h3>${esc(m.nome)}</h3><span class="selo">${selo}</span><p>${reprov.length} problema(s), ${rev} para revisar, ${aprov} aprovado(s).</p></div>`,
-    );
-  }
-  if (view.desempenho) {
-    cards.push(
-      `<div class="area neutro"><h3>Velocidade</h3><span class="selo">Medido</span><p>Tempos de carregamento medidos em laboratório; detalhes no slide de velocidade.</p></div>`,
-    );
-  }
-  out.push(
-    slide(
-      '',
-      `<p class="rotulo">Panorama</p><h2>Como o site está, área por área</h2><div class="areas">${cards.join('')}</div>`,
-    ),
-  );
-
-  // Pontos: acessibilidade confirmada + diagnóstico (importante primeiro), depois revisão.
-  const pontosAcess = confirmadas.map((x) => pontoDeBarreira(view, x));
-  const pontosDiag = diagItens
-    .filter(({ i }) => i.status.startsWith('Reprovado'))
-    .map(({ m, i }) => pontoDeDiagnostico(m.nome, i));
-  const criticos = [
-    ...pontosAcess.filter((p) => p.tom === 'critico'),
-    ...pontosDiag.filter((p) => p.tom === 'critico'),
-  ];
-  const demais = [
-    ...pontosAcess.filter((p) => p.tom !== 'critico'),
-    ...pontosDiag.filter((p) => p.tom !== 'critico'),
-  ];
-  const paraRevisar = [
-    ...revisao.map((x) => pontoDeBarreira(view, x)),
-    ...diagRevisar.map(({ m, i }) => pontoDeDiagnostico(m.nome, i)),
-  ];
-  // Intercala as áreas no topo para o cliente ver a amplitude.
-  const intercala = (a: Ponto[]) => {
-    const porArea = new Map<string, Ponto[]>();
-    for (const p of a) porArea.set(p.area, [...(porArea.get(p.area) ?? []), p]);
-    const r: Ponto[] = [];
-    while (r.length < a.length)
-      for (const l of porArea.values()) {
-        const p = l.shift();
-        if (p) r.push(p);
-      }
-    return r;
-  };
-  const ordenados = [...intercala(criticos), ...intercala(demais), ...paraRevisar];
-  const detalhados = ordenados.slice(0, MAX_PONTOS);
-  const restantes = ordenados.slice(MAX_PONTOS);
-
-  // 4. Por onde começar
-  if (ordenados.length > 0) {
+  // 3. Quem é impedido de quê
+  if (porPublico.size > 0) {
+    const grupos = [...porPublico.entries()].slice(0, 6);
     out.push(
       slide(
         '',
-        `<p class="rotulo">Prioridades</p><h2>Por onde começar</h2><ol class="lista">${ordenados
-          .slice(0, 5)
+        `<p class="rotulo">Pessoas</p><h2>Quem encontra barreiras hoje</h2><div class="pessoas">${grupos
           .map(
-            (p) =>
-              `<li><div><em>${esc(p.area)}</em><strong>${esc(corta(p.titulo, 90))}</strong><span>${esc(corta(p.porQue || p.oQueE, 170))}</span></div></li>`,
+            ([quem, tarefas]) =>
+              `<div class="pessoa"><h3>${esc(semPonto(quem))}</h3><ul>${tarefas
+                .slice(0, 3)
+                .map((t) => `<li>Dificuldade para: ${esc(semPonto(t).toLowerCase())}</li>`)
+                .join('')}</ul></div>`,
           )
-          .join('')}</ol>`,
+          .join('')}</div>`,
       ),
     );
   }
 
-  // 5. O que já está bom
-  const bomAcess = view.approved.slice(0, 8).map((a) => a.title);
-  const bomDiag = diagAprovados.slice(0, 8).map(({ i }) => i.titulo);
-  if (bomAcess.length + bomDiag.length > 0) {
-    out.push(
-      slide(
-        '',
-        `<p class="rotulo">Pontos fortes</p><h2>O que já está bom</h2><div class="duas"><div><h3 class="col">Acessibilidade</h3><ul class="bom">${bomAcess.map((t) => `<li>${esc(corta(t, 80))}</li>`).join('') || '<li>Nenhuma verificação aprovada na amostra.</li>'}</ul></div><div><h3 class="col">Segurança, SEO, medição e vendas</h3><ul class="bom">${bomDiag.map((t) => `<li>${esc(corta(t, 80))}</li>`).join('') || '<li>Diagnóstico ampliado não executado.</li>'}</ul></div></div>`,
-      ),
-    );
-  }
-
-  // 6. Um slide por ponto
-  for (const p of detalhados) {
+  // 4. Uma barreira por slide, contada pela pessoa e pela tarefa.
+  for (const x of confirmadas.slice(0, MAX_PONTOS)) {
+    const p = pontoDeBarreira(view, x);
     const partes = [
       p.imagem ? `<img src="${esc(p.imagem)}" alt="${esc(corta(p.alt, 200))}">` : '',
       p.codigo
         ? `<h5>Encontrado no site</h5><pre>${esc(corta(p.codigo.replace(/\s+/g, ' '), 360))}</pre>`
         : '',
-      p.evidencia ? `<h5>Detalhe</h5><p>${esc(corta(p.evidencia, 360))}</p>` : '',
       `<h5>Onde</h5><p class="onde">${esc(corta(p.onde, 140))}</p>`,
-      p.comoVerificamos && !p.imagem
-        ? `<h5>Como verificamos</h5><p class="onde">${esc(corta(p.comoVerificamos, 220))}</p>`
+      p.evidencia
+        ? `<h5>Referência técnica</h5><p class="onde">${esc(corta(p.evidencia, 200))}</p>`
         : '',
     ];
-    const evid = `<div class="evid"><h4>Evidência</h4>${partes.join('')}</div>`;
     out.push(
       slide(
         '',
-        `<div class="ponto${p.imagem ? '' : ' sem-imagem'}"><div><p class="rotulo">${esc(p.area)}</p><h2>${esc(corta(p.titulo, 110))}</h2><div class="meta"><span class="selo ${p.tom}">${esc(p.gravidade)}</span></div><div class="bloco"><h4>O que é</h4><p>${esc(corta(p.oQueE, 300))}</p></div><div class="bloco"><h4>Por que importa</h4><p>${esc(corta(p.porQue, 300))}</p></div><div class="bloco"><h4>Como resolver</h4><p>${esc(corta(p.comoResolver, 300))}</p></div></div>${evid}</div>`,
+        `<div class="ponto${p.imagem ? '' : ' sem-imagem'}"><div><p class="rotulo">${esc(x.priority === 'alta' ? 'Barreira confirmada · corrigir agora' : 'Barreira confirmada')}</p><h2>${esc(corta(semPonto(x.task), 110))}</h2><p class="quem">Quem é afetado: ${esc(corta(semPonto(x.affected).replace(/^Pessoas/, 'pessoas'), 160))}</p><div class="bloco"><h4>O que encontramos</h4><p>${esc(corta(x.title, 200))}</p></div><div class="bloco"><h4>O que muda quando corrigir</h4><p>${esc(corta(x.benefit, 300))}</p></div><div class="bloco"><h4>Como resolver</h4><p>${esc(corta(x.deliverable, 300))}</p></div></div><div class="evid"><h4>Evidência</h4>${partes.join('')}</div></div>`,
       ),
     );
   }
 
-  // 7. Demais pontos (lista)
-  if (restantes.length > 0) {
-    const linhas = restantes.slice(0, 9);
+  // 5. Para conferir com especialista (uma lista, não um slide por indício).
+  if (revisao.length > 0) {
     out.push(
       slide(
         '',
-        `<p class="rotulo">Outros pontos</p><h2>Também vale tratar</h2><table class="tabela"><thead><tr><th>Área</th><th>Ponto</th><th>Situação</th></tr></thead><tbody>${linhas
+        `<p class="rotulo">Em aberto</p><h2>O que um especialista precisa conferir</h2><p class="lead" style="margin-bottom:22px">O teste encontrou indícios, não certezas. Antes de virar tarefa, uma pessoa confere.</p><ul class="riscos">${revisao
+          .slice(0, 4)
           .map(
-            (p) =>
-              `<tr><td>${esc(p.area)}</td><td>${esc(corta(p.titulo, 90))}</td><td><span class="selo ${p.tom}">${esc(corta(p.gravidade, 60))}</span></td></tr>`,
+            (r) =>
+              `<li><strong>${esc(corta(semPonto(r.task), 90))}</strong><span>${esc(corta(r.affected, 140))}</span></li>`,
           )
           .join(
             '',
-          )}</tbody></table>${restantes.length > linhas.length ? `<p class="aviso">E mais ${restantes.length - linhas.length} ponto(s) no relatório técnico.</p>` : ''}`,
+          )}</ul>${revisao.length > 4 ? `<p class="aviso">E mais ${revisao.length - 4} no relatório técnico.</p>` : ''}`,
       ),
     );
   }
 
-  // 8. Velocidade
-  const perf = view.desempenho?.paginas[0];
-  if (perf) {
+  // 6. O que já funciona
+  if (view.approved.length > 0) {
     out.push(
       slide(
         '',
-        `<p class="rotulo">Velocidade</p><h2>Quanto tempo o site leva para aparecer</h2><p class="lead">${esc(corta(perf.url, 120))}</p><table class="tabela" style="margin-top:24px"><thead><tr><th>Perfil</th><th>Maior conteúdo visível (LCP)</th><th>Estabilidade (CLS)</th><th>Primeiro conteúdo (FCP)</th><th>Resposta do servidor</th></tr></thead><tbody>${perf.perfis
-          .map(
-            (x) =>
-              `<tr><td>${esc(x.perfil)}</td><td>${esc(x.lcp)}</td><td>${esc(x.cls)}</td><td>${esc(x.fcp)}</td><td>${esc(x.ttfb)}</td></tr>`,
-          )
-          .join(
-            '',
-          )}</tbody></table><p class="aviso">${esc(corta(view.desempenho?.aviso ?? '', 300))}</p>`,
+        `<p class="rotulo">Pontos fortes</p><h2>O que já funciona para essas pessoas</h2><ul class="bom">${view.approved
+          .slice(0, 9)
+          .map((a) => `<li>${esc(corta(a.title, 90))}</li>`)
+          .join('')}</ul>`,
       ),
     );
   }
+
+  // 7. Outros riscos (diagnóstico ampliado), em um slide.
+  if (riscos.length > 0) {
+    out.push(
+      slide(
+        '',
+        `<p class="rotulo">Além da acessibilidade</p><h2>Outros riscos que vimos no caminho</h2><ul class="riscos">${riscos
+          .slice(0, 5)
+          .map(
+            (r) =>
+              `<li><strong>${esc(corta(r.titulo, 90))}</strong><span>${esc(corta(r.impacto || r.mensagem, 170))}</span></li>`,
+          )
+          .join(
+            '',
+          )}</ul><p class="aviso">${riscos.length > 5 ? `E mais ${riscos.length - 5} no relatório técnico. ` : ''}Estes pontos não entram na avaliação de acessibilidade.</p>`,
+      ),
+    );
+  }
+
+  // 8. Contexto brasileiro
+  out.push(
+    slide(
+      '',
+      `<p class="rotulo">Contexto no Brasil</p><h2>Por que isso importa aqui</h2><p class="lei">${esc(corta(view.legalContext.text.replace(/^Contexto legal:\s*/, ''), 700))}</p>`,
+    ),
+  );
 
   // 9. Plano
-  const titulos = (a: Ponto[]) => a.map((p) => `${p.titulo} (${p.area})`);
   const fases = [
+    { t: 'Agora', s: 'Barreiras confirmadas que impedem tarefas.', i: agora.map((x) => x.title) },
     {
-      t: 'Agora',
-      s: 'Barreiras confirmadas de maior impacto e riscos importantes.',
-      i: titulos(intercala(criticos)),
+      t: 'Em seguida',
+      s: 'Demais barreiras confirmadas e riscos importantes.',
+      i: [
+        ...depois.map((x) => x.title),
+        ...riscos.filter((r) => r.severidade === 'Importante').map((r) => r.titulo),
+      ],
     },
-    { t: 'Em seguida', s: 'Demais problemas confirmados.', i: titulos(intercala(demais)) },
     {
       t: 'Conferir',
-      s: 'Indícios que dependem de olhar humano antes de virar tarefa.',
-      i: titulos(paraRevisar),
+      s: 'Indícios que um especialista confirma antes de virar tarefa.',
+      i: revisao.map((x) => x.title),
     },
   ];
   out.push(
@@ -424,7 +354,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
             `<div class="fase"><h3>${f.t}</h3><small>${f.s}</small><ul>${
               f.i
                 .slice(0, 7)
-                .map((x) => `<li>${esc(corta(x, 80))}</li>`)
+                .map((t) => `<li>${esc(corta(t, 80))}</li>`)
                 .join('') || '<li>Nada nesta fase.</li>'
             }${f.i.length > 7 ? `<li>e mais ${f.i.length - 7}</li>` : ''}</ul></div>`,
         )
@@ -435,9 +365,8 @@ export function buildApresentacaoHtml(view: ReportView): string {
   // 10. Método e limites
   const limites = [
     'Testes automatizados em navegador real, numa amostra de páginas; cada ponto tem evidência reproduzível.',
-    'Acessibilidade: “confirmada” vale para o que o teste automático consegue concluir. O site não é declarado “acessível” ou “conforme WCAG” só com teste automático.',
-    ...(diag ? [diag.aviso] : []),
-    ...view.keyLimits.slice(0, 2),
+    '“Confirmada” vale para o que o teste automático consegue concluir. O site não é declarado “acessível” ou “conforme WCAG” só com teste automático: parte dos critérios exige avaliação humana.',
+    ...view.keyLimits.slice(0, 2).map((l) => (/^Execução parcial/.test(l) ? PARCIAL : l)),
     'Sem nota automática e sem estimativa de horas: prazo e investimento são definidos na proposta.',
   ];
   out.push(
@@ -447,21 +376,24 @@ export function buildApresentacaoHtml(view: ReportView): string {
     ),
   );
 
-  // 11. Próximos passos: o que o cliente decide e faz, em linguagem simples.
-  const qtd = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+  // 11. Próximos passos
   const passos = [
-    criticos.length + demais.length > 0
+    confirmadas.length > 0
       ? [
-          'Corrigir o que já está confirmado',
-          `Começar pelos ${qtd(criticos.length + demais.length, 'ponto', 'pontos')} da coluna “Agora” e “Em seguida” do plano. Cada um tem a orientação de como resolver.`,
+          'Corrigir as barreiras confirmadas',
+          `Começar pelas ${qtd(agora.length || confirmadas.length, 'barreira', 'barreiras')} da coluna “Agora”. Cada uma tem a orientação de como resolver.`,
         ]
-      : ['Manter o que está bom', 'Nenhum problema confirmado na amostra analisada.'],
-    paraRevisar.length > 0
+      : ['Manter o que funciona', 'Nenhuma barreira confirmada na amostra analisada.'],
+    revisao.length > 0
       ? [
           'Conferir os pontos em aberto',
-          `${qtd(paraRevisar.length, 'ponto precisa', 'pontos precisam')} de um especialista olhando antes de virar tarefa. Isso evita gastar com o que não é problema.`,
+          `${qtd(revisao.length, 'ponto precisa', 'pontos precisam')} de um especialista antes de virar tarefa. Isso evita gastar com o que não é problema.`,
         ]
       : null,
+    [
+      'Ouvir quem usa',
+      'Um teste rápido com pessoas que usam leitor de tela, teclado ou ampliação confirma o que os números não mostram.',
+    ],
     ['Receber a proposta', 'Com o escopo escolhido, enviamos prazo e investimento.'],
     [
       'Medir de novo depois das correções',
@@ -477,5 +409,5 @@ export function buildApresentacaoHtml(view: ReportView): string {
     ),
   );
 
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"><title>${esc(`Raio-X · ${dominio}`)}</title><style>:root{--marca:${b.corPrimaria};--destaque:${b.corDestaque};--marca-escura:#3b2fa8}${CSS}</style></head><body>${out.join('\n')}</body></html>`;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"><title>${esc(`${b.nome} · ${dominio}`)}</title><style>:root{--marca:${b.corPrimaria};--destaque:${b.corDestaque};--marca-escura:#3b2fa8}${CSS}</style></head><body>${out.join('\n')}</body></html>`;
 }

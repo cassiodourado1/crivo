@@ -409,6 +409,7 @@ describe('seção do diagnóstico ampliado', () => {
       ),
     ) as unknown;
     const view = buildReportView(migrateFindingsLegacy(data).run!);
+    seg.problemas[0]!.titulo = 'HSTS <img src=x onerror=alert(1)><script>x</script>';
     view.diagnostico = v;
     const html = buildApresentacaoHtml(view);
     expect(html).not.toMatch(/<script|<img src=x/i);
