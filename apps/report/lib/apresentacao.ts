@@ -160,7 +160,12 @@ h3.col{font-size:16px;text-transform:uppercase;letter-spacing:.14em;color:#6b6b8
 .fase li{font-size:16px;line-height:1.35;margin-bottom:8px}
 .limites li{font-size:18px;line-height:1.45;margin-bottom:12px;color:#33334a}
 .fim{background:#121226;color:#fff}
-.fim h2{font-size:52px;margin-top:110px}
+.fim h2{font-size:46px;margin:0 0 34px}
+.passos{list-style:none;margin:0;padding:0;counter-reset:p;display:grid;gap:22px}
+.passos li{counter-increment:p;display:grid;grid-template-columns:60px 1fr;column-gap:20px}
+.passos li::before{content:counter(p);grid-row:span 2;width:48px;height:48px;border-radius:50%;background:var(--destaque);color:#121226;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center}
+.passos strong{font-size:24px;color:#fff}
+.passos span{font-size:18px;line-height:1.4;color:#d4d4ea;margin-top:4px}
 .fim .lead{color:#dcdcf0}
 .fim .rodape{color:#a9a9c4}
 `;
@@ -442,11 +447,33 @@ export function buildApresentacaoHtml(view: ReportView): string {
     ),
   );
 
-  // 11. Próximo passo
+  // 11. Próximos passos: o que o cliente decide e faz, em linguagem simples.
+  const qtd = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+  const passos = [
+    criticos.length + demais.length > 0
+      ? [
+          'Corrigir o que já está confirmado',
+          `Começar pelos ${qtd(criticos.length + demais.length, 'ponto', 'pontos')} da coluna “Agora” e “Em seguida” do plano. Cada um tem a orientação de como resolver.`,
+        ]
+      : ['Manter o que está bom', 'Nenhum problema confirmado na amostra analisada.'],
+    paraRevisar.length > 0
+      ? [
+          'Conferir os pontos em aberto',
+          `${qtd(paraRevisar.length, 'ponto precisa', 'pontos precisam')} de um especialista olhando antes de virar tarefa. Isso evita gastar com o que não é problema.`,
+        ]
+      : null,
+    ['Receber a proposta', 'Com o escopo escolhido, enviamos prazo e investimento.'],
+    [
+      'Medir de novo depois das correções',
+      'Uma nova análise mostra o que melhorou, com as mesmas regras e evidências.',
+    ],
+  ].filter((x): x is string[] => x !== null);
   out.push(
     slide(
       'fim',
-      `<p class="rotulo" style="color:var(--destaque)">Próximo passo</p><h2>Vamos transformar isso em resultado</h2><p class="lead">${esc(corta(view.summary.nextStep, 320))}</p><p class="lead" style="margin-top:22px">O relatório técnico completo, com cada elemento, página e captura, acompanha esta apresentação.</p>`,
+      `<p class="rotulo" style="color:var(--destaque)">Próximos passos</p><h2>O que fazer a partir daqui</h2><ol class="passos">${passos
+        .map(([t, d]) => `<li><strong>${esc(t)}</strong><span>${esc(d)}</span></li>`)
+        .join('')}</ol>`,
     ),
   );
 
