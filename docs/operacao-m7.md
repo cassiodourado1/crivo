@@ -1,0 +1,121 @@
+# Operação do servidor (M7)
+
+Guia para publicar relatórios com segurança. Arquitetura e decisões em
+`docs/planejamento/arquitetura-m7.md`.
+
+## 1. Requisitos
+
+- Node 22 e o Chromium do Playwright instalados (`pnpm install`).
+- Um **usuário sem privilégios** dedicado. Servidor e worker recusam rodar como root, salvo
+  `VALIDADOR_PERMITIR_ROOT=1`, que é desaconselhado.
+- **HTTPS na frente**, por proxy reverso (nginx, Caddy ou outro). O servidor escuta em
+  `127.0.0.1` por padrão e marca os cookies como `Secure`.
+- Isolamento de rede do processo de auditoria (seção 4).
+
+## 2. Configuração (variáveis de ambiente)
+
+| Variável                             | Padrão               | Uso                                                                       |
+| ------------------------------------ | -------------------- | ------------------------------------------------------------------------- |
+| `VALIDADOR_DADOS`                    | `./dados-servidor`   | Banco e relatórios (pasta 700, banco 600)                                 |
+| `VALIDADOR_HOST` / `VALIDADOR_PORTA` | `127.0.0.1` / `8080` | Escuta HTTP local, atrás do proxy reverso                                 |
+| `VALIDADOR_RETENCAO_DIAS`            | 90                   | Prazo de retenção de auditorias e relatórios                              |
+| `VALIDADOR_LIMITE_USUARIO_DIA`       | 10                   | Auditorias por usuário a cada 24 h                                        |
+| `VALIDADOR_LIMITE_DOMINIO_DIA`       | 3                    | Auditorias por domínio a cada 24 h                                        |
+| `VALIDADOR_MAX_PAGINAS`              | 3                    | Páginas por auditoria (1 a 8)                                             |
+| `VALIDADOR_FILA_MAX`                 | 50                   | Tamanho máximo da fila                                                    |
+| `VALIDADOR_TIMEOUT_MIN`              | 25                   | Tempo máximo por auditoria; ao estourar, o grupo de processos é encerrado |
+| `VALIDADOR_MEMORIA_MB`               | 1536                 | Memória do processo Node do worker                                        |
+| `VALIDADOR_COMPARTILHAMENTO_DIAS`    | 30                   | Expiração padrão dos links compartilhados                                 |
+| `VALIDADOR_COOKIE_INSEGURO`          | —                    | `1` só em desenvolvimento local sem HTTPS                                 |
+| `VALIDADOR_PERMITIR_REDE_PRIVADA`    | —                    | `1` **só em testes locais**: aceita endereços não públicos                |
+
+## 3. Uso
+
+```sh
+pnpm build
+cd apps/servidor
+VALIDADOR_SENHA='…' node scripts/admin.ts criar-usuario pessoa@exemplo.com   # senha pela variável, não pela linha de comando
+node scripts/admin.ts listar
+node scripts/admin.ts desativar pessoa@exemplo.com                          # encerra as sessões
+node scripts/servidor.ts
+```
+
+- **Fluxo:** login, painel, nova auditoria com declaração de autorização, fila, relatório
+  privado e, opcionalmente, link de compartilhamento.
+- **Link de compartilhamento:**
+  - é exibido **uma única vez**, porque o banco guarda só o hash;
+  - expira em 7, 30 ou 90 dias, ou não expira;
+  - pode ser revogado a qualquer momento.
+- **Remoção:** apaga a auditoria, o relatório, as capturas e os links.
+
+## 4. Rede isolada (obrigatório em produção)
+
+O **proxy de saída** é a defesa da aplicação contra SSRF:
+
+- todo o tráfego do Chromium e da descoberta passa por ele;
+- cada conexão é resolvida e verificada, inclusive redirecionamentos, subrecursos e loopback;
+- a conexão vai para o IP verificado, o que impede DNS rebinding.
+
+A defesa da infraestrutura é complementar e necessária:
+
+- O worker roda num contêiner ou VM **sem rota** para redes internas (10/8, 172.16/12,
+  192.168/16, 169.254/16, faixas da nuvem) e **sem acesso ao serviço de metadados** (por
+  exemplo, bloqueio de 169.254.169.254 e IMDSv2 com limite de saltos 1).
+- A saída fica liberada só para as portas 80 e 443 da internet.
+- O banco e os relatórios ficam num volume próprio, sem acesso a outros serviços.
+
+Exemplo de contêiner (**não testado neste ambiente**: o daemon Docker não estava ativo). Revise
+antes de usar:
+
+```dockerfile
+# Exemplo, não testado. Imagem oficial do Playwright com o Chromium e a versão do projeto.
+FROM mcr.microsoft.com/playwright:v1.65.1-noble
+WORKDIR /app
+COPY . .
+RUN corepack enable && pnpm install --frozen-lockfile && pnpm build
+# Usuário sem privilégios (a imagem traz "pwuser").
+USER pwuser
+ENV VALIDADOR_DADOS=/dados VALIDADOR_HOST=0.0.0.0
+EXPOSE 8080
+CMD ["node", "apps/servidor/scripts/servidor.ts"]
+```
+
+```yaml
+# Exemplo, não testado: rede própria; o firewall do host deve bloquear faixas internas
+# e o serviço de metadados para esta rede.
+services:
+  validador:
+    build: .
+    read_only: true
+    tmpfs: [/tmp]
+    volumes: ['dados:/dados']
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    mem_limit: 2g
+    pids_limit: 512
+    networks: [saida-publica]
+volumes:
+  dados: {}
+networks:
+  saida-publica: {}
+```
+
+## 5. Logs e dados
+
+- **Logs** (stdout, JSON por linha): só evento e IDs internos (`auditoria`, `usuario`,
+  `compartilhamento`). Ficam fora URLs auditadas, e-mails, IPs, user-agent, tokens e senhas.
+- **URL auditada:** fica no banco, porque o produto precisa dela, e sai com a remoção ou a
+  retenção.
+- **Retenção:** roda a cada hora e remove auditorias concluídas ou com falha além do prazo,
+  sessões vencidas e links expirados.
+- **Backup:** pasta `VALIDADOR_DADOS`, com o servidor parado ou por cópia do SQLite em modo
+  WAL.
+
+## 6. Incidentes
+
+- **Link vazado:** revogue no painel (Auditoria, Compartilhamento, Revogar). O efeito é
+  imediato.
+- **Conta comprometida:** `admin.ts desativar` encerra as sessões. Depois, troque a senha
+  recriando o usuário.
+- **Auditoria indevida de terceiro:** remova a auditoria. A declaração de autorização fica
+  registrada no banco até a remoção.

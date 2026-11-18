@@ -63,6 +63,25 @@ importers:
         specifier: 3.5.44
         version: 3.5.44(typescript@5.9.3)
 
+  apps/servidor:
+    dependencies:
+      '@validador/checks':
+        specifier: workspace:*
+        version: link:../../packages/checks
+      '@validador/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@validador/report':
+        specifier: workspace:*
+        version: link:../report
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+    devDependencies:
+      '@validador/fixture-site':
+        specifier: workspace:*
+        version: link:../../fixtures/site
+
   fixtures/site: {}
 
   packages/checks:

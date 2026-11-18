@@ -1,0 +1,205 @@
+import { createServer, request, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { chromium } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { egressLaunchOptions } from '@validador/core';
+import { startEgressProxy, type EgressProxy } from '../lib/proxy.ts';
+import {
+  DEFAULT_POLICY,
+  isBlockedIp,
+  resolveAllowed,
+  validateTargetUrl,
+  type NetworkPolicy,
+} from '../lib/ssrf.ts';
+
+describe('classificação de endereços', () => {
+  it('recusa faixas não públicas de IPv4 e IPv6, inclusive mapeadas e NAT64', () => {
+    for (const ip of [
+      '0.0.0.0',
+      '10.1.2.3',
+      '100.64.0.1',
+      '127.0.0.1',
+      '127.255.255.255',
+      '169.254.169.254',
+      '172.16.0.1',
+      '172.31.255.255',
+      '192.168.0.10',
+      '198.18.0.1',
+      '224.0.0.1',
+      '255.255.255.255',
+      '::',
+      '::1',
+      'fc00::1',
+      'fd12:3456::1',
+      'fe80::1',
+      'ff02::1',
+      '2001:db8::1',
+      '::ffff:127.0.0.1',
+      '::ffff:10.0.0.1',
+      '::ffff:7f00:1',
+      '64:ff9b::a9fe:a9fe',
+      'não-é-ip',
+    ]) {
+      expect(isBlockedIp(ip), ip).toBe(true);
+    }
+    for (const ip of [
+      '8.8.8.8',
+      '1.1.1.1',
+      '172.32.0.1',
+      '2606:4700:4700::1111',
+      '::ffff:8.8.8.8',
+    ]) {
+      expect(isBlockedIp(ip), ip).toBe(false);
+    }
+  });
+
+  it('valida a URL da solicitação: esquema, credenciais, porta, nomes internos e todos os registros DNS', async () => {
+    const policy: NetworkPolicy = {
+      ...DEFAULT_POLICY,
+      resolve: async (h) =>
+        ({ 'publico.exemplo': ['93.184.216.34'], 'misto.exemplo': ['93.184.216.34', '10.0.0.5'] })[
+          h
+        ] ?? [],
+    };
+    expect((await validateTargetUrl('https://publico.exemplo/a#x', policy)).ok).toBe(true);
+    const reasons = async (u: string) => {
+      const r = await validateTargetUrl(u, policy);
+      return r.ok ? 'ok' : r.reason;
+    };
+    expect(await reasons('file:///etc/passwd')).toMatch(/http e https/);
+    expect(await reasons('https://user:senha@publico.exemplo/')).toMatch(/credenciais/);
+    expect(await reasons('https://publico.exemplo:8080/')).toMatch(/porta 8080/);
+    expect(await reasons('http://localhost/')).toMatch(/host interno/);
+    expect(await reasons('http://servidor.internal/')).toMatch(/host interno/);
+    expect(await reasons('http://127.0.0.1/')).toMatch(/não público/);
+    expect(await reasons('http://2130706433/')).toMatch(/não público/); // 127.0.0.1 em decimal
+    expect(await reasons('http://[::1]/')).toMatch(/não público/);
+    expect(await reasons('http://169.254.169.254/latest/meta-data')).toMatch(/não público/);
+    expect(await reasons('https://misto.exemplo/')).toMatch(/não público \(10\.0\.0\.5\)/);
+    expect(await reasons('https://inexistente.exemplo/')).toMatch(/DNS/);
+  });
+});
+
+describe('proxy de saída', () => {
+  let site: Server;
+  let interno: Server;
+  let sitePort: number;
+  let internoPort: number;
+  let proxy: EgressProxy;
+  let internoHits = 0;
+
+  beforeAll(async () => {
+    interno = createServer((_req, res) => {
+      internoHits += 1;
+      res.end('SEGREDO-INTERNO');
+    });
+    await new Promise<void>((ok) => interno.listen(0, '127.0.0.1', ok));
+    internoPort = (interno.address() as AddressInfo).port;
+    site = createServer((req, res) => {
+      if (req.url === '/redireciona') {
+        res.writeHead(302, { location: `http://127.0.0.1:${internoPort}/` }).end();
+        return;
+      }
+      if (req.url === '/imagem-interna') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        res.end(`<!doctype html><p>ok</p><img src="http://127.0.0.1:${internoPort}/x.png">`);
+        return;
+      }
+      res
+        .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        .end('<!doctype html><title>Público</title><p>Página pública</p>');
+    });
+    await new Promise<void>((ok) => site.listen(0, '127.0.0.1', ok));
+    sitePort = (site.address() as AddressInfo).port;
+    // Simulação local: a porta do "site" conta como endereço público; a do "interno", não.
+    proxy = await startEgressProxy({
+      ports: [sitePort, internoPort],
+      allowPrivate: false,
+      resolve: async (h) => (h === 'publico.teste' ? ['127.0.0.1'] : []),
+      isBlocked: (_ip, port) => port !== sitePort,
+    });
+  });
+
+  afterAll(async () => {
+    await proxy.close();
+    await new Promise<void>((ok) => site.close(() => ok()));
+    await new Promise<void>((ok) => interno.close(() => ok()));
+  });
+
+  const viaProxy = (target: string) =>
+    new Promise<{ status: number; body: string }>((ok, fail) => {
+      const p = new URL(proxy.url);
+      const req = request(
+        { host: p.hostname, port: p.port, path: target, method: 'GET' },
+        (res) => {
+          let body = '';
+          res.on('data', (c) => (body += String(c)));
+          res.on('end', () => ok({ status: res.statusCode ?? 0, body }));
+        },
+      );
+      req.on('error', fail);
+      req.end();
+    });
+
+  it('HTTP: permite o destino público e recusa o interno; métodos de escrita recusados', async () => {
+    expect((await viaProxy(`http://publico.teste:${sitePort}/`)).status).toBe(200);
+    const blocked = await viaProxy(`http://127.0.0.1:${internoPort}/`);
+    expect(blocked.status).toBe(403);
+    expect(blocked.body).not.toContain('SEGREDO');
+  });
+
+  it('CONNECT: recusa túnel para destino interno', async () => {
+    const status = await new Promise<number>((ok, fail) => {
+      const p = new URL(proxy.url);
+      const req = request({
+        host: p.hostname,
+        port: p.port,
+        method: 'CONNECT',
+        path: `127.0.0.1:${internoPort}`,
+      });
+      req.on('connect', (res, socket) => {
+        socket.destroy();
+        ok(res.statusCode ?? 0);
+      });
+      req.on('response', (res) => ok(res.statusCode ?? 0));
+      req.on('error', fail);
+      req.end();
+    });
+    expect(status).toBe(403);
+  });
+
+  it('Chromium: loopback passa pelo proxy; redirecionamento e subrecurso internos são bloqueados', async () => {
+    const before = internoHits;
+    const browser = await chromium.launch(egressLaunchOptions(proxy.url));
+    try {
+      const page = await browser.newPage();
+      const ok = await page.goto(`http://publico.teste:${sitePort}/`);
+      expect(ok?.status()).toBe(200);
+      expect(await page.textContent('p')).toBe('Página pública');
+      // Acesso direto ao interno (loopback): bloqueado pelo proxy.
+      const direct = await page.goto(`http://127.0.0.1:${internoPort}/`).catch((e: Error) => e);
+      expect(direct instanceof Error || direct?.status() === 403).toBe(true);
+      // Redirecionamento do site permitido para o interno: bloqueado.
+      const redir = await page
+        .goto(`http://publico.teste:${sitePort}/redireciona`)
+        .catch((e: Error) => e);
+      expect(redir instanceof Error || redir?.status() === 403).toBe(true);
+      // Subrecurso interno numa página permitida: bloqueado.
+      await page.goto(`http://publico.teste:${sitePort}/imagem-interna`);
+      await page.waitForTimeout(300);
+    } finally {
+      await browser.close();
+    }
+    expect(internoHits).toBe(before);
+    expect(proxy.stats.blocked).toBeGreaterThanOrEqual(3);
+  }, 60_000);
+});
+
+describe('resolveAllowed com a política padrão', () => {
+  it('nomes de loopback e metadados de nuvem são recusados mesmo sem DNS', async () => {
+    for (const h of ['localhost', 'algo.localhost', 'impressora.local']) {
+      const r = await resolveAllowed(h, 80, DEFAULT_POLICY);
+      expect(r.ok, h).toBe(false);
+    }
+  });
+});

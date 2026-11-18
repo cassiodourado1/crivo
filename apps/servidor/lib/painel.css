@@ -1,0 +1,149 @@
+/* Painel CRIVO (M7): mesmo tema do relatório; sem estilos inline (CSP). */
+:root {
+  --fundo: #0b1026;
+  --superficie: #131a3a;
+  --borda: #34407a;
+  --texto: #f2f4ff;
+  --suave: #c6cbe8;
+  --primaria: #9d8cff;
+  --destaque: #5ce0b8;
+  --erro: #ff9eb8;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    Arial,
+    sans-serif;
+  line-height: 1.55;
+  background: var(--fundo);
+  color: var(--texto);
+  overflow-wrap: anywhere;
+}
+header,
+main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+header {
+  border-bottom: 1px solid var(--borda);
+}
+.marca {
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: var(--primaria);
+}
+a {
+  color: var(--destaque);
+}
+:focus-visible {
+  outline: 3px solid var(--destaque);
+  outline-offset: 3px;
+}
+.pular {
+  position: absolute;
+  left: -10000px;
+}
+.pular:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+  background: var(--texto);
+  color: var(--fundo);
+  padding: 0.5rem 1rem;
+}
+label {
+  display: block;
+  font-weight: 700;
+  margin-top: 0.75rem;
+}
+label.inline {
+  display: inline;
+  font-weight: 400;
+}
+input,
+select,
+button {
+  font: inherit;
+  min-height: 2.75rem;
+}
+input[type='url'],
+input[type='email'],
+input[type='password'],
+input[type='number'],
+select {
+  width: 100%;
+  max-width: 40rem;
+  background: var(--fundo);
+  color: var(--texto);
+  border: 1px solid var(--suave);
+  border-radius: 8px;
+  padding: 0 0.6rem;
+}
+input[type='checkbox'] {
+  min-height: auto;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+button {
+  margin-top: 0.75rem;
+  border: 2px solid var(--destaque);
+  background: transparent;
+  color: var(--destaque);
+  border-radius: 8px;
+  padding: 0.3rem 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+form.inline {
+  display: inline;
+}
+form.inline button {
+  margin-top: 0;
+}
+section {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  padding: 1rem 1.25rem;
+  margin: 1.25rem 0;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th,
+td {
+  border: 1px solid var(--borda);
+  padding: 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.ok {
+  border-left: 4px solid var(--destaque);
+  padding-left: 0.75rem;
+}
+.erro {
+  color: var(--erro);
+}
+.nota {
+  color: var(--suave);
+  font-size: 0.92rem;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.quebra {
+  overflow-wrap: anywhere;
+}

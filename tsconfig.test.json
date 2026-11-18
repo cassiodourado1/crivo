@@ -23,6 +23,9 @@
     "vitest.config.ts",
     "apps/report/lib",
     "apps/report/test",
-    "apps/report/scripts"
+    "apps/report/scripts",
+    "apps/servidor/lib",
+    "apps/servidor/scripts",
+    "apps/servidor/test"
   ]
 }

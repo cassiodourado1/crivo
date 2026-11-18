@@ -501,3 +501,14 @@ Ver `docs/entrega-m6.md`, seções 2 e 4.
 - **eMAG:** cobertura como painel derivado, sem nota nem conformidade.
 - **LBI:** só como contexto legal, sem verificação de cumprimento.
 - **Contrato:** continua 0.4.0 (D3 pendente).
+
+## M7: publicação segura de relatórios
+
+Ver `docs/entrega-m7.md`, seção 3, e `docs/operacao-m7.md`.
+
+- **Banco:** `node:sqlite` é experimental.
+- **Proxy de saída:** é a defesa da aplicação contra SSRF; o isolamento de rede da
+  infraestrutura é obrigatório em produção e não foi testado neste ambiente.
+- **HTTPS:** fica a cargo do proxy reverso.
+- **Concorrência:** 1.
+- **Senha:** sem recuperação.
