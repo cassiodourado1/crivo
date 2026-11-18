@@ -14,7 +14,7 @@ saida-auditoria/
 apps/report/.nuxt/
 apps/report/.output/
 apps/report/.gerado/
-apps/report/.gerando/
+apps/report/.gerando*
 relatorio-*/
 apps/report/dist
 dados-servidor/

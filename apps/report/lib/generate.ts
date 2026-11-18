@@ -10,51 +10,10 @@ import { buildDesempenhoView } from './desempenho-view.ts';
 import { pngSize } from './safe.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
+import { withLock } from './trava.ts';
 import { buildReportView, resolveBranding, type ReportView } from './view-model.ts';
 
 const run = promisify(execFile);
-
-const LOCK_STALE_MS = 10 * 60_000;
-
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
-/**
- * Trava entre processos (mkdir é atômico). Uma trava de processo encerrado, ou mais antiga que
- * LOCK_STALE_MS, é removida. Exportada para teste.
- */
-export async function withAppLock<T>(
-  fn: () => Promise<T>,
-  lockDir = join(APP_DIR, '.gerando'),
-): Promise<T> {
-  for (;;) {
-    try {
-      await mkdir(lockDir);
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const info = await readFile(join(lockDir, 'pid'), 'utf8').catch(() => '');
-      const since = (await stat(lockDir).catch(() => null))?.mtimeMs ?? Date.now();
-      const pid = Number(info);
-      const stale =
-        Date.now() - since > LOCK_STALE_MS || (Number.isInteger(pid) && pid > 0 && !pidAlive(pid));
-      if (stale) await rm(lockDir, { recursive: true, force: true });
-      else await new Promise((r) => setTimeout(r, 250));
-    }
-  }
-  try {
-    await writeFile(join(lockDir, 'pid'), String(process.pid));
-    return await fn();
-  } finally {
-    await rm(lockDir, { recursive: true, force: true });
-  }
-}
 
 /** String CSS segura para texto de marca (só aspas e barras escapadas; sem quebras). */
 export function cssString(value: string): string {
@@ -91,7 +50,8 @@ export interface GenerateResult {
  * Gera o relatório local: valida o findings.json, monta o modelo de visualização, renderiza
  * com o Nuxt (geração estática), remove o JavaScript do framework, aplica a CSP, copia só as
  * capturas referenciadas e, opcionalmente, imprime o PDF com marcação (tagged) e sumário.
- * Execuções concorrentes no mesmo checkout não são suportadas (pasta .gerado do app).
+ * Execuções concorrentes no mesmo checkout são serializadas pela trava de lib/trava.ts (pastas
+ * .gerado e .output do app).
  */
 export async function generateReport(options: GenerateOptions): Promise<GenerateResult> {
   const findingsPath = resolve(options.findingsPath);
@@ -148,7 +108,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
     // .gerado e .output são pastas compartilhadas do app Nuxt: a geração é serializada entre
     // processos (CLI, servidor, testes em paralelo) para um relatório nunca receber os dados de
     // outro.
-    const built = await withAppLock(async () => {
+    const built = await withLock(join(APP_DIR, '.gerando'), async () => {
       const gen = join(APP_DIR, '.gerado');
       await rm(gen, { recursive: true, force: true });
       await mkdir(gen, { recursive: true });

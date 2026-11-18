@@ -12,25 +12,83 @@ ferramenta não emite selo.
 
 ## Integração (PRs)
 
-| PR  | Conteúdo                                                                                     | Estado                     |
-| --- | -------------------------------------------------------------------------------------------- | -------------------------- |
-| #16 | Dockerfile testado e medição do isolamento de rede                                           | aberto, aguardando revisão |
-| #17 | Limites reais da inspeção de PDF                                                             | aberto                     |
-| #18 | Seção independente de desempenho no relatório (HTML e PDF)                                   | aberto, base #17           |
-| #19 | Servidor: pacote educacional, PDF e desempenho opcionais pelo proxy                          | aberto, base #18           |
-| #20 | Validação do fluxo completo em contêiner, este documento e o README (inclui o #16 por merge) | aberto, base #19           |
+Os PRs foram integrados ao `main` nesta ordem, cada um por merge commit (históricos preservados),
+com a base ajustada para `main` antes do merge:
+
+| PR  | Conteúdo                                                                                                                                             |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #16 | Dockerfile testado e medição do isolamento de rede                                                                                                   |
+| #17 | Limites reais da inspeção de PDF                                                                                                                     |
+| #18 | Seção independente de desempenho no relatório (HTML e PDF)                                                                                           |
+| #19 | Servidor: pacote educacional, PDF e desempenho opcionais pelo proxy                                                                                  |
+| #20 | Validação do fluxo em contêiner, trava da geração do relatório, sincronização determinística do teste de estouro de tempo, este documento e o README |
+
+Não houve publicação do servidor nem mudança de permissões.
+
+## Resultado final das verificações
+
+Árvore final do #20, idêntica ao `main` após a integração:
+
+- **`pnpm build`:** ok.
+- **`pnpm lint`:** ok.
+- **`pnpm test`:** **33 de 33 arquivos e 546 de 546 testes aprovados**, sem nenhum ignorado nem
+  falho.
+
+Correções desta revisão:
+
+- **Trava da geração do relatório** (`apps/report/lib/trava.ts`):
+  - aquisição atômica por `rename` de uma pasta que já contém o dono;
+  - uma trava ativa nunca é roubada, qualquer que seja a idade;
+  - a recuperação só acontece com o dono morto, e a eleição é feita por marcador e token;
+  - a liberação é feita só pelo dono;
+  - uma espera longa falha fechada.
+
+  Testes: dono vivo com trava de 1 hora (não é roubada), recuperador atrasado diante de trava
+  nova (não a apaga), dois recuperadores do mesmo token (só um vence), liberação por não dono
+  (recusada) e disputa entre 6 processos sobre trava órfã (exclusão mútua e todos concluem). Uma
+  mutação que remove a reconferência do dono é detectada.
+
+- **Teste "regra que estoura o tempo…"** (`packages/core/test/engine.test.ts`):
+  - **Causa medida:** sob carga, a regra leitora estourava o próprio limite de 300 ms (dormia
+    250 ms), e o resultado era `not-verified`. Não houve vazamento: `vazou` nunca foi lido.
+    Reproduzido em 4 de 8 execuções com a CPU saturada.
+  - **Agora:** a sincronização é explícita, por portão. A regra atrasada só tenta escrever depois
+    que a seguinte começou, e a leitura só ocorre depois dessa tentativa. As regras compartilham a
+    página (`readOnly`), de modo que só o fechamento no estouro do tempo as protege. O teste exige
+    que a tentativa tardia tenha falhado.
+  - **Garantia reforçada:** uma mutação que remove esse fechamento é detectada. Com a mesma carga,
+    foram 8 de 8 execuções aprovadas.
 
 ## Por marco
 
-| Marco                                        | Implementado                                                                                                                                                   | Testado                                                                                                                                              | Pendente                                                                             |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| M0 e M1: núcleo, contrato e primeiras regras | Execução no Chromium, contratos Zod, unidade `checkId + pageId + stateId + viewportId`, axe-core 4.14.1                                                        | Fixtures com caso aprovado, reprovado e ambíguo para cada regra                                                                                      | Aceite do M1 e dívida de [estado-final-m1.md](planejamento/estado-final-m1.md)       |
-| M2: descoberta, estados e regras visuais     | Descoberta por robots e sitemap, estados `menu-open`, `modal-open` e `form-empty-validated`                                                                    | Fixtures e validação externa parcial ([validacao-externa-m2.md](validacao-externa-m2.md))                                                            | Validação externa completa, aprovações falsas em tela de carregamento de SPA, aceite |
-| M3: catálogo ampliado e prontidão            | 42 regras de produção, contrato 0.4.0, prontidão da página                                                                                                     | Fixtures                                                                                                                                             | Validação em sites reais além da amostra                                             |
-| M4: relatório                                | Nuxt estático, sem script do site, CSP estrita, PDF executivo e técnico opcional                                                                               | Testes do relatório e inspeção visual aprovada                                                                                                       | Nenhuma pendência técnica conhecida. O visual está aprovado e não foi refeito        |
-| M5: desempenho                               | `@validador/desempenho`, laboratório com mediana, PageSpeed só por opção explícita. Seção separada no relatório, que não altera cobertura, barreiras nem plano | Testes do módulo e do relatório (igualdade com e sem a seção)                                                                                        | Desempenho atrás do proxy inclui a latência do proxy                                 |
-| M6: pacote educacional                       | Seis regras opcionais com referências eMAG 3.1 em `references`. Contrato continua 0.4.0. PDF limitado ([entrega-m6.md](entrega-m6.md), seção 3.1)              | Download sem Content-Length, corte durante a transferência, redirecionamento externo não requisitado, compressão expansiva, deduplicação e orçamento | Decisões D1 a D7 e classificação do eMAG (D5) sujeitas a revisão técnica             |
-| M7: servidor                                 | Login, fila, relatórios privados versionados, links revogáveis, proxy de saída com SSRF, opções por auditoria e Dockerfile                                     | Testes do servidor (CSRF, SSRF, CSP, revogação, logs, proxy que recusa tudo); fluxo completo no contêiner, descrito abaixo                           | Deploy público (não autorizado), HTTPS e firewall do host, troca de senha            |
+| Marco                                        | Implementado                                                                                                                                                   | Testado                                                                                                                                              | Pendente                                                                                                                                                 |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0 e M1: núcleo, contrato e primeiras regras | Execução no Chromium, contratos Zod, unidade `checkId + pageId + stateId + viewportId`, axe-core 4.14.1                                                        | Fixtures com caso aprovado, reprovado e ambíguo para cada regra                                                                                      | Aceite do M1 e dívida de [estado-final-m1.md](planejamento/estado-final-m1.md)                                                                           |
+| M2: descoberta, estados e regras visuais     | Descoberta por robots e sitemap, estados `menu-open`, `modal-open` e `form-empty-validated`                                                                    | Fixtures e validação externa parcial ([validacao-externa-m2.md](validacao-externa-m2.md))                                                            | Validação externa completa (suspeitas do M2 não revisadas), aceite. A falsa aprovação em tela de carregamento de SPA foi corrigida: ver Prontidão de SPA |
+| M3: catálogo ampliado e prontidão            | 42 regras de produção, contrato 0.4.0, prontidão da página                                                                                                     | Fixtures                                                                                                                                             | Validação em sites reais além da amostra                                                                                                                 |
+| M4: relatório                                | Nuxt estático, sem script do site, CSP estrita, PDF executivo e técnico opcional                                                                               | Testes do relatório e inspeção visual aprovada                                                                                                       | Nenhuma pendência técnica conhecida. O visual está aprovado e não foi refeito                                                                            |
+| M5: desempenho                               | `@validador/desempenho`, laboratório com mediana, PageSpeed só por opção explícita. Seção separada no relatório, que não altera cobertura, barreiras nem plano | Testes do módulo e do relatório (igualdade com e sem a seção)                                                                                        | Desempenho atrás do proxy inclui a latência do proxy                                                                                                     |
+| M6: pacote educacional                       | Seis regras opcionais com referências eMAG 3.1 em `references`. Contrato continua 0.4.0. PDF limitado ([entrega-m6.md](entrega-m6.md), seção 3.1)              | Download sem Content-Length, corte durante a transferência, redirecionamento externo não requisitado, compressão expansiva, deduplicação e orçamento | Decisões D1 a D7 e classificação do eMAG (D5) sujeitas a revisão técnica                                                                                 |
+| M7: servidor                                 | Login, fila, relatórios privados versionados, links revogáveis, proxy de saída com SSRF, opções por auditoria e Dockerfile                                     | Testes do servidor (CSRF, SSRF, CSP, revogação, logs, proxy que recusa tudo); fluxo completo no contêiner, descrito abaixo                           | Deploy público (não autorizado), HTTPS e firewall do host, troca de senha                                                                                |
+
+## Prontidão de SPA
+
+Correção já implementada; não é dívida aberta.
+
+- **Situação:** a falsa aprovação do M2 (regras avaliando a tela "Preparando o portal…" de uma
+  SPA) foi tratada pela política de prontidão 1.0.0 (`packages/core/src/engine/readiness.ts`),
+  integrada no PR #9.
+- **Como a página é considerada pronta:** sem sinal de carregamento dominante, com conteúdo
+  visível e com duas leituras estáveis.
+- **Página que não fica pronta:** as unidades ficam `not-verified`, com evidência e captura.
+- **Testado:** fixtures em `fixtures/site/pages/prontidao/` e
+  `packages/core/test/readiness.test.ts`.
+- **Revalidação externa:** a falsa aprovação não se repetiu no site onde ocorreu (1 página,
+  prontidão `ready` em cerca de 4,6 s). Ver
+  [confiabilidade-prontidao.md](confiabilidade-prontidao.md).
+- **Dívida histórica, ainda aberta:** a política é heurística. Conteúdo provisório estável e sem
+  sinal de carregamento pode passar como pronto. A validação externa cobre 1 página de um site e
+  é parcial no outro. Não existe detector universal de página pronta.
 
 ## Validação do fluxo completo (item 4)
 
@@ -79,6 +137,17 @@ caminho é coberto por `apps/servidor/test/e2e.test.ts`.
 - **Isolamento no Docker (medido no #16):** a rede padrão do Docker alcança o host. O proxy
   bloqueou `host.docker.internal`, `169.254.169.254`, `172.17.0.1` e `localhost`. Em produção, a
   rede própria e o firewall continuam obrigatórios ([operacao-m7.md](operacao-m7.md)).
+
+## Limitações remanescentes
+
+- **Trava do relatório:** a vivacidade do dono vem de `kill(pid, 0)` e vale só no mesmo host e no
+  mesmo espaço de PIDs. Um PID reutilizado, ou um recuperador que morra no meio, faz a espera
+  falhar fechada com erro após 30 minutos, sem tomar a trava; nesse caso, a remoção é manual.
+- **Desempenho no servidor:** o valor medido inclui a latência do proxy de saída.
+- **Script de validação do fluxo:** roda no contêiner, porque no macOS a porta 80 exige
+  privilégio.
+- **Produção:** HTTPS, rede própria e firewall do host são responsabilidade da operação, não
+  testadas aqui. O deploy público não foi autorizado.
 
 ## Pendências gerais
 
