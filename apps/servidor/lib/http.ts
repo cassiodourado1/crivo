@@ -4,7 +4,7 @@ import { extname, normalize, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { csrfOk, login, logout, sessionFromToken, type Session } from './auth.ts';
 import type { Config } from './config.ts';
-import type { AuditRow } from './db.ts';
+import { parseOpcoes, type AuditRow } from './db.ts';
 import { log } from './log.ts';
 import {
   createShare,
@@ -126,6 +126,16 @@ function panel(
         <input id="url" name="url" type="url" required maxlength="2000" autocomplete="url">
         <label for="paginas">Páginas (1 a ${cfg.maxPaginas})</label>
         <input id="paginas" name="paginas" type="number" min="1" max="${cfg.maxPaginas}" value="1">
+        <fieldset class="opcoes"><legend>Opções (desligadas por padrão)</legend>
+          <p><input id="pacote" name="pacoteEducacao" type="checkbox" value="1">
+          <label class="inline" for="pacote">Pacote educacional (PDFs, inscrição, vídeos, tabelas; referências eMAG 3.1)</label></p>
+          <p><input id="pdf" name="inspecionarPdf" type="checkbox" value="1">
+          <label class="inline" for="pdf">Inspecionar PDFs da mesma origem (exige o pacote; até 10 por auditoria, 10 MB cada, em memória e pelo proxy de saída; só sinais estruturais)</label></p>
+          <p><input id="federal" name="instituicaoFederal" type="checkbox" value="1">
+          <label class="inline" for="federal">Instituição pública federal (exige o pacote; inclui o padrão federal do eMAG)</label></p>
+          <p><input id="desempenho" name="desempenho" type="checkbox" value="1">
+          <label class="inline" for="desempenho">Medir desempenho em laboratório (seção separada; não altera a avaliação de acessibilidade; sem PageSpeed)</label></p>
+        </fieldset>
         <p><input id="declaracao" name="declaracao" type="checkbox" value="1" required>
         <label class="inline" for="declaracao">Declaro que tenho autorização do responsável pelo site para auditá-lo e para tratar o relatório. A auditoria acessa só páginas públicas, sem login nem envio de formulários.</label></p>
         <button type="submit">Solicitar auditoria</button>
@@ -135,6 +145,17 @@ function panel(
     <section aria-labelledby="t-lista"><h2 id="t-lista">Suas auditorias</h2>
       ${audits.length ? `<table><caption class="vh">Auditorias, versão, situação e ações</caption><thead><tr><th scope="col">Endereço</th><th scope="col">Versão</th><th scope="col">Situação</th><th scope="col">Solicitada</th><th scope="col">Ações</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>Nenhuma auditoria ainda.</p>'}
     </section>`;
+}
+
+function opcoesTexto(raw: string): string {
+  const o = parseOpcoes(raw);
+  const on = [
+    o.pacoteEducacao ? 'pacote educacional' : '',
+    o.inspecionarPdf ? 'inspeção de PDF' : '',
+    o.instituicaoFederal ? 'padrão federal' : '',
+    o.desempenho ? 'desempenho' : '',
+  ].filter(Boolean);
+  return on.length ? on.join(', ') : 'nenhuma (catálogo de produção)';
 }
 
 export interface AppDeps {
@@ -302,6 +323,12 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             url: f.url ?? '',
             paginas: f.paginas,
             declaracao: f.declaracao === '1',
+            opcoes: {
+              pacoteEducacao: f.pacoteEducacao === '1',
+              inspecionarPdf: f.inspecionarPdf === '1',
+              instituicaoFederal: f.instituicaoFederal === '1',
+              desempenho: f.desempenho === '1',
+            },
           });
           if (!r.ok)
             return page(
@@ -402,6 +429,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
           'Auditoria',
           `<h1>Auditoria</h1>
           <p class="quebra">${esc(audit.url)} · versão ${esc(audit.versao)} · ${esc(STATUS_LABEL[audit.status])}</p>
+          <p class="nota">Opções: ${esc(opcoesTexto(audit.opcoes))}</p>
           ${
             audit.status === 'concluida'
               ? `<p><a href="/auditorias/${esc(audit.id)}/relatorio/">Abrir relatório</a> · <a href="/auditorias/${esc(audit.id)}/relatorio/relatorio-executivo.pdf">PDF executivo</a></p>

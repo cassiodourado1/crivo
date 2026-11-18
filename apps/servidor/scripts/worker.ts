@@ -2,7 +2,10 @@
 // grava findings.json e gera o relatório (HTML e PDF executivo) na pasta da auditoria.
 import { join } from 'node:path';
 import { productionChecks } from '@validador/checks';
-import { runAudit, writeAuditOutput } from '@validador/core';
+import { egressLaunchOptions, runAudit, writeAuditOutput } from '@validador/core';
+import { runDesempenho, writeDesempenho } from '@validador/desempenho';
+import { createEducacaoChecks } from '@validador/packs';
+import { chromium } from 'playwright';
 import { generateReport } from '../../report/lib/generate.ts';
 
 const job = JSON.parse(process.argv[2] ?? '{}') as {
@@ -10,6 +13,12 @@ const job = JSON.parse(process.argv[2] ?? '{}') as {
   url: string;
   paginas: number;
   dir: string;
+  opcoes?: {
+    pacoteEducacao?: boolean;
+    inspecionarPdf?: boolean;
+    instituicaoFederal?: boolean;
+    desempenho?: boolean;
+  };
 };
 const proxy = process.env.VALIDADOR_PROXY_SAIDA;
 
@@ -18,15 +27,45 @@ async function main(): Promise<void> {
     throw new Error('Worker recusado: não executar o Chromium como root.');
   }
   if (!proxy) throw new Error('Proxy de saída ausente: auditoria recusada.');
+  const o = job.opcoes ?? {};
+  // Todo acesso de rede passa pelo proxy de saída: auditoria, download de PDF (egressProxy no
+  // pacote) e desempenho (Chromium lançado com o proxy). PageSpeed fica desligado no servidor.
+  const extra = o.pacoteEducacao
+    ? createEducacaoChecks({
+        inspecionarPdf: o.inspecionarPdf === true,
+        instituicaoFederal: o.instituicaoFederal === true,
+        egressProxy: proxy,
+      })
+    : [];
   const run = await runAudit({
     urls: [job.url],
     pages: job.paginas,
-    checks: productionChecks,
+    checks: [...productionChecks, ...extra],
     artifactsDir: job.dir,
     egressProxy: proxy,
   });
   const findings = await writeAuditOutput(run, job.dir);
-  await generateReport({ findingsPath: findings, outDir: join(job.dir, 'relatorio'), pdf: true });
+  let desempenhoPath: string | undefined;
+  if (o.desempenho) {
+    const urls = run.sampledPages
+      .filter((p) => p.loads.some((l) => l.status === 'loaded'))
+      .map((p) => p.requestedUrl);
+    if (urls.length) {
+      const perf = await runDesempenho({
+        urls,
+        runs: 3,
+        pagespeed: false,
+        launchBrowser: () => chromium.launch({ headless: true, ...egressLaunchOptions(proxy) }),
+      });
+      desempenhoPath = await writeDesempenho(perf, join(job.dir, 'desempenho'));
+    }
+  }
+  await generateReport({
+    findingsPath: findings,
+    outDir: join(job.dir, 'relatorio'),
+    pdf: true,
+    ...(desempenhoPath ? { desempenhoPath } : {}),
+  });
 }
 
 main().then(

@@ -74,6 +74,12 @@ importers:
       '@validador/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@validador/desempenho':
+        specifier: workspace:*
+        version: link:../../packages/desempenho
+      '@validador/packs':
+        specifier: workspace:*
+        version: link:../../packages/packs
       '@validador/report':
         specifier: workspace:*
         version: link:../report

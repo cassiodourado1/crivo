@@ -84,8 +84,11 @@ outra origem), que fecha o _login CSRF_, o único formulário sem token CSRF; h�
 - **HTTPS:** responsabilidade do proxy reverso; o servidor fala HTTP local.
 - **Concorrência 1:** o gerador de relatório usa pasta compartilhada. A fila serializa as
   auditorias.
-- **Auditorias no servidor:** usam só o catálogo de produção. O pacote educacional fica
-  desligado (D1 pendente).
+- **Auditorias no servidor:** usam o catálogo de produção por padrão. Pacote educacional,
+  inspeção de PDF, padrão federal e desempenho são opções explícitas por auditoria (ver
+  [operacao-m7.md](operacao-m7.md#3-uso)). Todo acesso de rede dessas opções passa pelo proxy de
+  saída, o que é testado com um proxy que recusa tudo: nenhum pedido chega ao site. O desempenho
+  medido atrás do proxy inclui a latência dele.
 - **Senha:** não há troca de senha nem recuperação por e-mail. O administrador recria o
   usuário. Também não há e-mail transacional (fora do escopo).
 - **Exportação:** o relatório compartilhado é o HTML e o PDF executivo do M4. O PDF técnico não
