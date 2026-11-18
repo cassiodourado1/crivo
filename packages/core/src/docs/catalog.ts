@@ -167,7 +167,10 @@ const NBR_CLASS = { requisito: 'Requisito', recomendacao: 'Recomendação' } as 
  * do Anexo C do texto oficial), os critérios WCAG 2.2 indicados pela norma e as regras que citam
  * cada item no campo `nbr`. Itens sem regra ficam explícitos. Não é cobertura nem conformidade.
  */
-export function renderNbrMappingMarkdown(checks: readonly CheckMeta[]): string {
+export function renderNbrMappingMarkdown(
+  checks: readonly CheckMeta[],
+  limites: Readonly<Record<string, string>> = {},
+): string {
   const label = (c: CheckMeta) =>
     c.kind === 'assertion'
       ? `\`${c.id}\` (${c.automationLevel === 'conclusive-capable' ? 'conclusiva' : 'revisão humana'})`
@@ -222,6 +225,22 @@ export function renderNbrMappingMarkdown(checks: readonly CheckMeta[]): string {
     `- Recomendações com ao menos uma regra relacionada: ${count('recomendacao')}.`,
     '',
     ...sections,
+    '## Revisão técnica das relações (18/11/2026)',
+    '',
+    'Cada par regra → item foi conferido contra o método real da regra e o texto do item na norma. Os pares abaixo têm limite conhecido: a regra verifica só parte do que o item pede. Os pares não listados têm correspondência direta, como a declaração programática do idioma em 5.13.2. Mesmo assim, nenhum par declara o item atendido.',
+    '',
+    ...(Object.keys(limites).length
+      ? Object.entries(limites)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([par, nota]) => `- \`${par}\`: ${nota}.`)
+      : ['- nenhum limite registrado']),
+    '',
+    '## Situação da edição',
+    '',
+    '- **Lançamento:** a página de lançamento da ABNT (https://abnt.org.br/lancamento-da-abnt-nbr-17225/) confirma o evento de 11/03/2025, mas não informa a situação da norma.',
+    '- **Catálogo:** o catálogo da ABNT (https://www.abntcolecao.com.br/mpf/grid.aspx) não abriu (laço de redirecionamento, em 18/11/2026). A situação "Em Vigor" aparece só num trecho indexado por mecanismo de busca e **não foi confirmada diretamente**.',
+    '- **Sem compra:** nenhuma norma foi comprada e nenhum acesso foi criado.',
+    '',
     '## Correções e divergências do Anexo C',
     '',
     'Erros de impressão corrigidos pelo sumário e pelo corpo da norma:',

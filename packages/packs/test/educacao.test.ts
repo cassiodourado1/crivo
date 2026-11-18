@@ -11,6 +11,7 @@ import {
   renderEmagMarkdown,
 } from '@validador/packs';
 import { renderCatalogMarkdown } from '@validador/core';
+import { productionChecks } from '@validador/checks';
 
 const pdf = (name: string) =>
   readFileSync(new URL(`../../../fixtures/site/pages/m6/${name}`, import.meta.url));
@@ -46,12 +47,29 @@ describe('eMAG 3.1 e metadados', () => {
       for (const r of EMAG_31) c[pick(r)] = (c[pick(r)] ?? 0) + 1;
       return c;
     };
-    expect(count((r) => r.cobertura)).toEqual({ parcial: 17, ausente: 12, manual: 11, real: 5 });
+    // Revisão técnica (D5): nenhuma recomendação é "real" pelos métodos atuais.
+    expect(count((r) => r.cobertura)).toEqual({ parcial: 22, ausente: 12, manual: 11 });
+    for (const n of ['1.5', '3.1', '4.1', '6.1', '6.2']) {
+      const r = EMAG_31.find((x) => x.n === n)!;
+      expect(r.cobertura, n).toBe('parcial');
+      expect(r.nota, n).toMatch(/^revisão técnica: /);
+    }
+    // Consistência: "real" exige regra conclusiva listada; "ausente" não lista regra; toda regra
+    // própria citada (prefixo de família) existe no catálogo de produção ou no pacote.
+    const ids = new Set([...productionChecks, ...createEducacaoChecks()].map((c) => c.meta.id));
+    const familia =
+      /\b(?:content|keyboard|form|layout|dynamic|media|pointer|brasil|edu)-[a-z0-9-]+/g;
+    for (const r of EMAG_31) {
+      const base = r.pacote?.cobertura ?? r.cobertura;
+      if (base === 'real') expect(r.regras, r.n).toMatch(/\(C\)|axe /);
+      if (r.cobertura === 'ausente') expect(r.regras, r.n).toBe('—');
+      for (const id of `${r.regras} ${r.pacote?.regras ?? ''}`.match(familia) ?? [])
+        expect(ids.has(id), `${r.n}: ${id}`).toBe(true);
+    }
     expect(count((r) => r.pacote?.cobertura ?? r.cobertura)).toEqual({
-      parcial: 18,
+      parcial: 23,
       ausente: 8,
       manual: 14,
-      real: 5,
     });
     expect(EMAG_31.find((r) => r.n === '3.8')).toMatchObject({ wcag20: [], cobertura: 'ausente' });
   });

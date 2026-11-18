@@ -180,4 +180,4 @@ export {
   OVERLAY_SIGNATURES,
   SIGNATURES_VERSION,
 } from './brasil/signatures.js';
-export { NBR_POR_REGRA, NBR_SEM_ITEM, withNbr } from './nbr.js';
+export { NBR_LIMITES, NBR_POR_REGRA, NBR_SEM_ITEM, withNbr } from './nbr.js';

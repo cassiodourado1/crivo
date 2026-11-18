@@ -49,6 +49,49 @@ export const NBR_POR_REGRA: Readonly<Record<string, readonly string[]>> = {
   'pointer-target-size': ['5.8.7'],
 };
 
+/**
+ * Revisão técnica das relações (18/11/2026): limites conhecidos de cada par regra → item, pelo
+ * método real da regra e pelo texto do item na norma. Chave: `regra → item`. Pares sem nota têm
+ * correspondência direta com o que o item pede (ex.: content-page-language → 5.13.2, idioma
+ * declarado de forma programaticamente determinada). Regras de revisão humana nunca aprovam; a
+ * nota delas registra só o que é medido como indício.
+ */
+export const NBR_LIMITES: Readonly<Record<string, string>> = {
+  'content-image-alternative → 5.2.1':
+    'verifica presença de alternativa e nomes genéricos; se a alternativa descreve a imagem é revisão humana',
+  'content-image-alternative → 5.2.2':
+    'verifica presença de nome em imagens funcionais; se descreve a função é revisão humana',
+  'content-image-alternative → 5.2.3':
+    'verifica a marcação de decorativa; se a imagem é de fato decorativa é revisão humana',
+  'content-link-accessible-name → 5.7.4':
+    'verifica só que o link tem nome; o propósito no contexto é avaliado por content-link-purpose (revisão humana)',
+  'content-link-accessible-name → 5.13.10': 'só links',
+  'content-page-title → 5.13.1':
+    'verifica presença e repetição do título entre as páginas da amostra; se o título identifica a página é revisão humana',
+  'form-accessible-name → 5.9.1':
+    'verifica nome acessível do campo; o item aceita rótulo ou propósito visualmente evidente, o que é revisão humana',
+  'form-accessible-name → 5.13.10': 'só campos de formulário',
+  'keyboard-focus-visible → 5.1.1':
+    'até 40 paradas de Tab por página; mudança de pixel não comprova que o indicador é percebido',
+  'keyboard-focus-not-obscured → 5.1.3':
+    'paradas de Tab medidas na amostra, sobreposição por elementos fixos',
+  'keyboard-menu → 5.1.13': 'só menus detectados',
+  'keyboard-modal → 5.1.4': 'só ordem de foco ao abrir e fechar diálogos detectados',
+  'keyboard-modal → 5.1.6': 'só diálogos detectados',
+  'keyboard-skip-link → 5.7.11': 'verifica o mecanismo na página carregada',
+  'keyboard-skip-link → 5.7.12':
+    'verifica cada página da amostra; o conjunto de páginas do site só é coberto pela amostra',
+  'keyboard-traversal → 5.1.6': 'indício de armadilha nas paradas da amostra; confirmação humana',
+  'keyboard-traversal → 5.1.13': 'paradas de Tab na amostra, sem acionar os elementos',
+  'layout-nontext-contrast → 5.11.4':
+    'mede só bordas e fundos de campos com cores sólidas; botões e demais componentes ficam fora',
+  'layout-reflow → 5.10.4': 'viewport de 320 px de largura; não é emulação de zoom',
+  'layout-text-spacing → 5.12.1': 'aplica os quatro espaçamentos juntos e procura texto cortado',
+  'layout-text-spacing → 5.12.2': 'aplica os quatro espaçamentos juntos e procura texto cortado',
+  'layout-text-spacing → 5.12.3': 'aplica os quatro espaçamentos juntos e procura texto cortado',
+  'layout-text-spacing → 5.12.4': 'aplica os quatro espaçamentos juntos e procura texto cortado',
+};
+
 /** Regras de produção sem item da NBR, com a razão. */
 export const NBR_SEM_ITEM: Readonly<Record<string, string>> = {
   'axe-wcag':

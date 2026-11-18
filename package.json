@@ -19,7 +19,9 @@
     "docs:gerar": "pnpm build && node scripts/gerar-docs.mjs",
     "fixture:servir": "pnpm build && node fixtures/site/dist/cli.js",
     "auditar": "node packages/cli/dist/index.js auditar",
-    "migrar": "node packages/cli/dist/index.js migrar"
+    "migrar": "node packages/cli/dist/index.js migrar",
+    "desempenho": "node packages/cli/dist/index.js desempenho",
+    "relatorio": "pnpm --filter @validador/report gerar"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -966,6 +966,17 @@ export const NBR_EDUCACAO: Readonly<Record<string, readonly string[]>> = {
   'edu-video-incorporado': ['5.14.2', '5.14.4'],
 };
 
+/** Limites conhecidos das relações do pacote com a NBR (revisão técnica de 18/11/2026). */
+export const NBR_EDUCACAO_LIMITES: Readonly<Record<string, string>> = {
+  'edu-tabela-cabecalhos → 5.6.3':
+    'conclusiva só em tabelas claramente de dados; as demais vão para revisão humana',
+  'edu-inscricao-formulario → 5.9.6': 'só páginas de inscrição detectadas; revisão humana',
+  'edu-video-incorporado → 5.14.2':
+    'detecta vídeos e sinais próximos de legenda; as legendas dentro do player não são inspecionadas',
+  'edu-video-incorporado → 5.14.4':
+    'detecta vídeos e sinais próximos de audiodescrição; não verifica a audiodescrição',
+};
+
 export function createEducacaoChecks(options: EducacaoOptions = {}): CheckDefinition[] {
   return [
     documentoPdf(options),

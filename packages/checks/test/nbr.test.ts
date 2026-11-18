@@ -7,8 +7,8 @@ import {
   lookupWcagCriterion,
   renderNbrMappingMarkdown,
 } from '@validador/core';
-import { NBR_POR_REGRA, NBR_SEM_ITEM, productionChecks } from '@validador/checks';
-import { createEducacaoChecks, NBR_EDUCACAO } from '@validador/packs';
+import { NBR_LIMITES, NBR_POR_REGRA, NBR_SEM_ITEM, productionChecks } from '@validador/checks';
+import { createEducacaoChecks, NBR_EDUCACAO, NBR_EDUCACAO_LIMITES } from '@validador/packs';
 
 const item = new Map(NBR17225_ITEMS.map((i) => [i.id, i]));
 
@@ -82,9 +82,24 @@ describe('itens da NBR nas regras', () => {
     ]);
   });
 
+  it('revisão técnica: todo limite registrado corresponde a um par regra → item existente', () => {
+    for (const par of Object.keys({ ...NBR_LIMITES, ...NBR_EDUCACAO_LIMITES })) {
+      const [regra, item] = par.split(' → ') as [string, string];
+      const c = regras.find((r) => r.meta.id === regra);
+      expect(c, par).toBeDefined();
+      expect(c!.meta.nbr, par).toContain(item);
+    }
+  });
+
   it('docs/mapeamento-nbr.md está atualizado (pnpm docs:gerar)', async () => {
     const doc = await readFile(new URL('../../../docs/mapeamento-nbr.md', import.meta.url), 'utf8');
-    expect(doc).toBe(renderNbrMappingMarkdown(regras.map((c) => c.meta)));
+    expect(doc).toBe(
+      renderNbrMappingMarkdown(
+        regras.map((c) => c.meta),
+        { ...NBR_LIMITES, ...NBR_EDUCACAO_LIMITES },
+      ),
+    );
+    expect(doc).toMatch(/não foi confirmada diretamente/);
     expect(doc).toMatch(/não é cobertura nem conformidade com a NBR 17225/i);
   });
 });

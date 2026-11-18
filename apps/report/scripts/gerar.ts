@@ -1,11 +1,13 @@
 import { parseArgs } from 'node:util';
+import { caminhoDoUsuario } from '../lib/caminhos.ts';
 import { generateReport } from '../lib/generate.ts';
 
-const USAGE = `Uso: pnpm --filter @validador/report gerar --findings <findings.json> --saida <pasta> [--marca <marca.json>] [--sem-pdf] [--pdf-tecnico] [--desempenho <desempenho.json>]
+const USAGE = `Uso: pnpm relatorio --findings <findings.json> --saida <pasta> [--marca <marca.json>] [--sem-pdf] [--pdf-tecnico] [--desempenho <desempenho.json>]
 
 Gera o relatório local a partir de um findings.json validado: index.html completo,
 relatorio-executivo.pdf (resumo para o cliente) e, com --pdf-tecnico, relatorio-tecnico.pdf
-(anexo completo por elemento). Não acessa o site auditado. marca.json: { "nome", "subtitulo", "corPrimaria": "#rrggbb" }.`;
+(anexo completo por elemento). Não acessa o site auditado. Caminhos relativos partem da pasta
+onde o comando foi chamado. marca.json: { "nome", "subtitulo", "corPrimaria": "#rrggbb" }.`;
 
 async function main(): Promise<number> {
   let values;
@@ -32,12 +34,12 @@ async function main(): Promise<number> {
   try {
     const t0 = Date.now();
     const r = await generateReport({
-      findingsPath: values.findings,
-      outDir: values.saida,
-      ...(values.marca ? { brandingPath: values.marca } : {}),
+      findingsPath: caminhoDoUsuario(values.findings),
+      outDir: caminhoDoUsuario(values.saida),
+      ...(values.marca ? { brandingPath: caminhoDoUsuario(values.marca) } : {}),
       pdf: !values['sem-pdf'],
       pdfTecnico: values['pdf-tecnico'] === true,
-      ...(values.desempenho ? { desempenhoPath: values.desempenho } : {}),
+      ...(values.desempenho ? { desempenhoPath: caminhoDoUsuario(values.desempenho) } : {}),
     });
     for (const w of r.warnings) console.log(`Aviso: ${w}`);
     console.log(`Relatório: ${r.html}`);

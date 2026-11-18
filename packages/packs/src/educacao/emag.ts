@@ -9,6 +9,12 @@ export const EMAG_FONTE = {
   publicacao: 'abril de 2014',
   url: 'https://emag.governoeletronico.gov.br/',
   conferidoEm: '2026-11-17',
+  /**
+   * Revisão técnica da classificação (D5) confrontando o texto oficial com os métodos reais das
+   * regras: nenhuma recomendação fica "real" quando a regra verifica só parte do que o texto
+   * oficial pede (técnica exigida, adequação do conteúdo ou correspondência com o conteúdo).
+   */
+  revisaoTecnica: '2026-11-18',
 } as const;
 
 export type CoberturaEmag = 'real' | 'parcial' | 'manual' | 'ausente';
@@ -65,8 +71,8 @@ export const EMAG_31: readonly RecomendacaoEmag[] = [
     titulo: 'Fornecer âncoras para ir direto a um bloco de conteúdo',
     wcag20: ['2.4.1'],
     regras: 'keyboard-skip-link (C), axe bypass',
-    cobertura: 'real',
-    nota: '',
+    cobertura: 'parcial',
+    nota: 'revisão técnica: verifica se há mecanismo de salto que funciona (2.4.1, aceita alternativas); não verifica se o primeiro link leva ao conteúdo, a barra de acessibilidade nem os atalhos accesskey pedidos no texto oficial',
     pacote: null,
   },
   {
@@ -173,8 +179,8 @@ export const EMAG_31: readonly RecomendacaoEmag[] = [
     titulo: 'Identificar o idioma principal da página',
     wcag20: ['3.1.1'],
     regras: 'content-page-language (C), axe html-has-lang',
-    cobertura: 'real',
-    nota: '',
+    cobertura: 'parcial',
+    nota: 'revisão técnica: verifica presença e sintaxe do lang; se o idioma declarado corresponde ao conteúdo é revisão humana',
     pacote: null,
   },
   {
@@ -290,8 +296,8 @@ export const EMAG_31: readonly RecomendacaoEmag[] = [
     titulo: 'Oferecer contraste mínimo entre plano de fundo e primeiro plano',
     wcag20: ['1.4.3'],
     regras: 'axe color-contrast',
-    cobertura: 'real',
-    nota: 'casos inconclusivos do axe vão para revisão',
+    cobertura: 'parcial',
+    nota: 'revisão técnica: o axe mede texto com cores computáveis (limiar 4,5:1 e 3:1 para texto grande); texto sobre imagem, degradê ou transparência vai para revisão, e texto dentro de imagem não é medido',
     pacote: null,
   },
   {
@@ -378,8 +384,8 @@ export const EMAG_31: readonly RecomendacaoEmag[] = [
     titulo: 'Fornecer alternativa em texto para os botões de imagem de formulários',
     wcag20: ['1.1.1'],
     regras: 'axe input-image-alt',
-    cobertura: 'real',
-    nota: '',
+    cobertura: 'parcial',
+    nota: 'revisão técnica: verifica presença de texto alternativo em botões de imagem; se o texto descreve a função é revisão humana (mesmo critério da 3.6)',
     pacote: null,
   },
   {
@@ -387,8 +393,8 @@ export const EMAG_31: readonly RecomendacaoEmag[] = [
     titulo: 'Associar etiquetas aos seus campos',
     wcag20: ['1.3.1'],
     regras: 'form-accessible-name (C), axe label',
-    cobertura: 'real',
-    nota: '',
+    cobertura: 'parcial',
+    nota: 'revisão técnica: verifica nome acessível do campo, que também pode vir de aria-label ou title; o texto oficial pede LABEL associado por for/id, o que as regras não exigem',
     pacote: null,
   },
   {
