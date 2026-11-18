@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, type Browser } from 'playwright';
 import { parseFindingsJson } from '@validador/core';
+import { parseDesempenho } from '@validador/desempenho';
+import { buildDesempenhoView } from './desempenho-view.ts';
 import { pngSize } from './safe.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
@@ -30,6 +32,8 @@ export interface GenerateOptions {
   pdf?: boolean;
   /** PDF técnico completo, com o anexo por elemento (padrão: não). */
   pdfTecnico?: boolean;
+  /** desempenho.json (M5) da mesma origem: seção independente no HTML e nos PDFs. */
+  desempenhoPath?: string;
 }
 
 export interface GenerateResult {
@@ -79,6 +83,18 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
     }
   }
   const view = buildReportView(runData, { branding, imageSize: sizeOf });
+  if (options.desempenhoPath) {
+    const perf = parseDesempenho(
+      JSON.parse(await readFile(resolve(options.desempenhoPath), 'utf8')),
+    );
+    if (perf.target.origin !== runData.target.origin) {
+      warnings.push(
+        `desempenho.json de outra origem (${perf.target.origin}); seção de desempenho omitida.`,
+      );
+    } else {
+      view.desempenho = buildDesempenhoView(perf);
+    }
+  }
   await mkdir(join(outDir, 'capturas'), { recursive: true });
   let pdf: string | null = null;
   let pdfTecnico: string | null = null;

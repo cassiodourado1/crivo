@@ -2,7 +2,7 @@
   "name": "@validador/report",
   "version": "0.1.0",
   "private": true,
-  "description": "Relatório local (HTML estático e PDF) a partir de um findings.json validado.",
+  "description": "Relat\u00f3rio local (HTML est\u00e1tico e PDF) a partir de um findings.json validado.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "@validador/core": "workspace:*",
     "nuxt": "4.5.2",
     "playwright": "1.65.1",
-    "vue": "3.5.44"
+    "vue": "3.5.44",
+    "@validador/desempenho": "workspace:*"
   }
 }

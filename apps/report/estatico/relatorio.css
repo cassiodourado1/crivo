@@ -496,6 +496,22 @@ h4 {
   color: var(--suave);
 }
 
+/* Desempenho (módulo separado) */
+.desempenho-pagina {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1rem 1.25rem;
+  margin: 0 0 1rem;
+}
+.desempenho-pagina h3 {
+  margin-top: 0;
+}
+.nota-desempenho {
+  color: var(--suave);
+  font-size: 0.92rem;
+}
+
 /* Detalhes técnicos */
 .filtros {
   background: var(--superficie);

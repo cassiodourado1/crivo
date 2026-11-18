@@ -257,3 +257,55 @@ describe('execução parcial', () => {
     expect(view.summary.indicators[2]!.detail).toMatch(/verificações executadas/);
   });
 });
+
+describe('seção de desempenho (modelo)', () => {
+  it('formata mediana e variação; INP e PageSpeed não solicitados ficam explícitos', async () => {
+    const { buildDesempenhoView } = await import('../lib/desempenho-view.ts');
+    const v = buildDesempenhoView({
+      schemaVersion: 'desempenho-0.1.0',
+      runId: '00000000-0000-4000-8000-000000000000',
+      createdAt: '2026-11-17T12:00:00.000Z',
+      target: { origin: 'https://exemplo.com.br', urls: ['https://exemplo.com.br/'] },
+      environment: {
+        tool: { name: 't', version: '0' },
+        node: 'v22',
+        browser: 'chromium',
+        runsPerViewport: 3,
+      },
+      pages: [
+        {
+          pageId: 'p1',
+          url: 'https://exemplo.com.br/',
+          lab: [
+            {
+              viewportId: 'mobile',
+              conditions: 'Celular limitado',
+              runs: [{ run: 1, status: 'not-verified', reason: 'x' }],
+              summary: {
+                measuredRuns: 2,
+                lcpMs: { min: 1000, max: 1400, median: 1200 },
+                cls: { min: 0.1, max: 0.1, median: 0.1 },
+                fcpMs: null,
+                ttfbMs: { min: 150, max: 160, median: 155 },
+                transferBytes: { min: 1, max: 1, median: 1 },
+              },
+              inp: { status: 'not-verified', reason: 'INP exige interação.' },
+            },
+          ],
+          pagespeed: [{ status: 'not-requested', reason: 'x' }],
+          field: { status: 'not-requested', reason: 'x' },
+        },
+      ],
+      observations: [],
+      limitations: ['l'],
+    });
+    const perfil = v.paginas[0]!.perfis[0]!;
+    expect(perfil.lcp).toBe('1.200 ms (de 1.000 a 1.400)');
+    expect(perfil.cls).toBe('0,1');
+    expect(perfil.fcp).toBe('não medido');
+    expect(perfil.medicoes).toBe('2 de 1 (mediana)');
+    expect(v.paginas[0]!.inp).toBe('INP exige interação.');
+    expect(v.paginas[0]!.pagespeed[0]).toMatch(/não solicitado/);
+    expect(v.aviso).toMatch(/não alteram a cobertura/);
+  });
+});
