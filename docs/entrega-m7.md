@@ -21,7 +21,7 @@ servidor sem JavaScript.
 | Links compartilháveis              | Token aleatório de 32 bytes, guardado só como hash SHA-256 e exibido uma vez. Revogável, com expiração de 7, 30 ou 90 dias ou nenhuma. O domínio não compõe o link.                                                                                                                                                                                      |
 | Remoção e painel                   | Painel com situação, versão e erro; detalhe da auditoria com links ativos, revogados e expirados; remoção de auditoria, arquivos e links.                                                                                                                                                                                                                |
 | SSRF                               | Validação na solicitação (esquema, credenciais, portas 80 e 443, nomes internos, todos os registros DNS públicos). **Proxy de saída** obrigatório para todo o tráfego do Chromium e da descoberta, com verificação a cada conexão e conexão ao IP verificado; inclui loopback (`<-loopback>`) e WebRTC restrito. Faixas IPv4 e IPv6 com mapeado e NAT64. |
-| Rede isolada                       | Documentada, com exemplo de contêiner (`docs/operacao-m7.md`). Não testada aqui: o Docker não estava ativo.                                                                                                                                                                                                                                              |
+| Rede isolada                       | Contêiner testado; medição mostra que a rede padrão do Docker não isola o host e que o proxy recusa os destinos internos. Regras de firewall de produção documentadas, não testadas (`docs/operacao-m7.md`).                                                                                                                                             |
 | Chromium sem root                  | Servidor e worker recusam root. Exemplo com `pwuser`, `cap_drop`, `no-new-privileges` e limites (sem `read_only`, porque o relatório faz build do Nuxt em disco).                                                                                                                                                                                        |
 | Logs mínimos                       | Só evento e IDs internos, com lista de campos permitidos. Teste confirma que URL, e-mail, senha e token não aparecem.                                                                                                                                                                                                                                    |
 | CSP e XSS                          | Painel com `default-src 'none'`, sem script, com `frame-ancestors 'none'`. Relatório com CSP própria no cabeçalho, além da meta do M4. Todo dado escapado. Mensagens por código fixo. `nosniff`, `no-referrer` (o token não vaza por Referer), `X-Frame-Options`, `no-store`.                                                                            |
@@ -80,7 +80,14 @@ outra origem), que fecha o _login CSRF_, o único formulário sem token CSRF; h�
   - escuta só no loopback e não exige autenticação; outro processo local poderia usá-lo como
     proxy (mitigado pelo isolamento do contêiner);
   - não inspeciona o conteúdo HTTPS (túnel), só o destino.
-- **Isolamento de rede e contêiner:** documentados, não testados neste ambiente.
+- **Contêiner:** testado (`apps/servidor/Dockerfile`).
+  - Roda como usuário sem root, com Node 22 verificado por SHA-256.
+  - Os testes de segurança e o ponta a ponta passam dentro do contêiner, também com
+    `cap_drop ALL`, `no-new-privileges` e limites de memória e de processos.
+- **Rede (medido):** a rede padrão do Docker **não isola o host**, porque um acesso direto
+  chegou à máquina hospedeira. O proxy de saída recusou o host, os metadados, o gateway e o
+  `localhost`. As regras de firewall de produção continuam sem teste, porque dependem do
+  ambiente.
 - **HTTPS:** responsabilidade do proxy reverso; o servidor fala HTTP local.
 - **Concorrência 1:** o gerador de relatório usa pasta compartilhada. A fila serializa as
   auditorias.

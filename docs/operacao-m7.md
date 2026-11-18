@@ -64,31 +64,56 @@ A defesa da infraestrutura é complementar e necessária:
 - A saída fica liberada só para as portas 80 e 443 da internet.
 - O banco e os relatórios ficam num volume próprio, sem acesso a outros serviços.
 
-Exemplo de contêiner (**não testado neste ambiente**: o daemon Docker não estava ativo). Revise
-antes de usar:
+### Contêiner (testado em 18/11/2026, Docker Desktop, arm64)
 
-```dockerfile
-# Exemplo, não testado. Imagem oficial do Playwright com o Chromium e a versão do projeto.
-FROM mcr.microsoft.com/playwright:v1.65.1-noble
-WORKDIR /app
-COPY . .
-RUN corepack enable && pnpm install --frozen-lockfile && pnpm build
-# Usuário sem privilégios (a imagem traz "pwuser").
-USER pwuser
-ENV VALIDADOR_DADOS=/dados VALIDADOR_HOST=0.0.0.0
-EXPOSE 8080
-CMD ["node", "apps/servidor/scripts/servidor.ts"]
+O `Dockerfile` real está em `apps/servidor/Dockerfile`. O contexto de build é a raiz do
+repositório, e o `.dockerignore` exclui dados, auditorias, relatórios locais e
+`node_modules`.
+
+```sh
+docker build -f apps/servidor/Dockerfile -t validador-servidor .
 ```
 
+- **Base:** imagem oficial do Playwright 1.65.1 (Chromium da versão do projeto). Ela traz Node
+  26, mas o projeto declara Node 22. O `Dockerfile` instala o Node 22.22.0 oficial de
+  nodejs.org, com verificação do SHA-256 publicado (`SHASUMS256.txt`), e o pnpm 10.34.9.
+- **Usuário:** o processo roda como `pwuser` (uid 1001), e a pasta `/app` é dele. O Chromium do
+  Playwright roda sem o sandbox próprio; o contêiner é a camada de isolamento.
+
+**Verificado dentro do contêiner, como `pwuser`:**
+
+- os testes de SSRF, proxy, ponta a ponta e carga pelo Node passam (9/9), inclusive com o
+  Chromium real atrás do proxy e o build do relatório;
+- com `--cap-drop ALL`, `--security-opt no-new-privileges:true`, `--memory 2g`,
+  `--pids-limit 512` e `--tmpfs /tmp`, a auditoria ponta a ponta continua passando.
+
+**Rede (medido):**
+
+- **A rede padrão do Docker não isola o host.** De dentro do contêiner, um acesso direto (sem
+  proxy) a `host.docker.internal` chegou a um serviço da máquina hospedeira.
+- **O proxy de saída recusou** (HTTP 403), e a validação da solicitação também recusou:
+  - `host.docker.internal`;
+  - `169.254.169.254` (metadados);
+  - `172.17.0.1` (gateway);
+  - `localhost`.
+- **Conclusão:** o proxy protege as auditorias, mas outro processo no contêiner, ou um defeito
+  futuro, alcançaria a rede interna. O isolamento de rede é obrigatório na implantação: uma
+  rede própria com regras de firewall do host que bloqueiem as faixas internas e o serviço de
+  metadados, liberando só as portas 80 e 443 da internet. Essas regras dependem do ambiente de
+  produção e **não foram testadas aqui**.
+
+Exemplo de compose. As opções de segurança foram testadas com `docker run`; o arquivo em si
+não foi testado.
+
 ```yaml
-# Exemplo, não testado: rede própria; o firewall do host deve bloquear faixas internas
-# e o serviço de metadados para esta rede.
 services:
   validador:
-    build: .
+    build:
+      context: .
+      dockerfile: apps/servidor/Dockerfile
+    ipc: host
     # Sem read_only: a geração do relatório faz um build do Nuxt por auditoria e escreve em
-    # apps/report/.nuxt, .output e .gerado. Um sistema de arquivos só de leitura exigiria
-    # volumes graváveis para essas pastas (não testado).
+    # apps/report/.nuxt, .output e .gerado.
     tmpfs: [/tmp]
     volumes: ['dados:/dados']
     security_opt: ['no-new-privileges:true']
@@ -99,6 +124,7 @@ services:
 volumes:
   dados: {}
 networks:
+  # O firewall do host deve bloquear faixas internas e metadados para esta rede.
   saida-publica: {}
 ```
 
