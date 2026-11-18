@@ -31,6 +31,7 @@ export interface AuditOpcoes {
   inspecionarPdf: boolean;
   instituicaoFederal: boolean;
   desempenho: boolean;
+  diagnostico: boolean;
 }
 
 export interface ShareRow {
@@ -108,5 +109,6 @@ export function parseOpcoes(raw: string | null | undefined): AuditOpcoes {
     inspecionarPdf: o.pacoteEducacao === true && o.inspecionarPdf === true,
     instituicaoFederal: o.pacoteEducacao === true && o.instituicaoFederal === true,
     desempenho: o.desempenho === true,
+    diagnostico: o.diagnostico === true,
   };
 }

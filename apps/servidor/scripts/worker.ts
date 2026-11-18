@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { productionChecks } from '@validador/checks';
 import { egressLaunchOptions, runAudit, writeAuditOutput } from '@validador/core';
 import { runDesempenho, writeDesempenho } from '@validador/desempenho';
+import { runDiagnostico, writeDiagnostico } from '@validador/diagnostico';
 import { createEducacaoChecks } from '@validador/packs';
 import { chromium } from 'playwright';
 import { generateReport } from '../../report/lib/generate.ts';
@@ -18,6 +19,7 @@ const job = JSON.parse(process.argv[2] ?? '{}') as {
     inspecionarPdf?: boolean;
     instituicaoFederal?: boolean;
     desempenho?: boolean;
+    diagnostico?: boolean;
   };
 };
 const proxy = process.env.VALIDADOR_PROXY_SAIDA;
@@ -60,11 +62,30 @@ async function main(): Promise<void> {
       desempenhoPath = await writeDesempenho(perf, join(job.dir, 'desempenho'));
     }
   }
+  let diagnosticoPath: string | undefined;
+  if (o.diagnostico) {
+    const urls = run.sampledPages
+      .filter((p) => p.loads.some((l) => l.status === 'loaded'))
+      .map((p) => p.requestedUrl)
+      .slice(0, 5);
+    if (urls.length) {
+      // Tudo pelo proxy (Chromium e requisições do contexto). DNS e TLS direto não passariam pelo
+      // proxy: ficam desligados no servidor e aparecem como não verificados.
+      const diag = await runDiagnostico({
+        urls,
+        dns: false,
+        certificado: false,
+        launchBrowser: () => chromium.launch({ headless: true, ...egressLaunchOptions(proxy) }),
+      });
+      diagnosticoPath = await writeDiagnostico(diag, join(job.dir, 'diagnostico'));
+    }
+  }
   await generateReport({
     findingsPath: findings,
     outDir: join(job.dir, 'relatorio'),
     pdf: true,
     ...(desempenhoPath ? { desempenhoPath } : {}),
+    ...(diagnosticoPath ? { diagnosticoPath } : {}),
   });
 }
 

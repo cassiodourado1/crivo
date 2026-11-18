@@ -312,6 +312,28 @@ const DEFS: Def[] = [
     referencias: [G_ECOM],
   },
   {
+    id: 'trk-gtm-conteudo',
+    modulo: 'tracking',
+    titulo: 'Conteúdo do contêiner GTM publicado',
+    metodo:
+      'Leitura do gtm.js que a página baixou: versão e tags por tipo (observação). Não lê gatilhos nem configurações de consentimento.',
+    somenteBrasil: false,
+  },
+  {
+    id: 'trk-gtm-pausadas',
+    modulo: 'tracking',
+    titulo: 'Tags pausadas publicadas no GTM',
+    metodo: 'Tags publicadas como pausadas no contêiner.',
+    somenteBrasil: false,
+  },
+  {
+    id: 'trk-gtm-tamanho',
+    modulo: 'tracking',
+    titulo: 'Contêiner GTM grande',
+    metodo: 'Mais de 80 tags ou mais de 500 KB é revisão (limites a calibrar).',
+    somenteBrasil: false,
+  },
+  {
     id: 'trk-scripts-duplicados',
     modulo: 'tracking',
     titulo: 'Mesmo script carregado mais de uma vez',
@@ -556,6 +578,18 @@ export function eventosGa4(reqs: PaginaColetada['requisicoes']): Map<string, str
   }
   return out;
 }
+
+const TIPOS_GTM: Record<string, string> = {
+  __html: 'HTML personalizado',
+  __gaawe: 'evento GA4',
+  __googtag: 'tag do Google',
+  __awct: 'conversão Google Ads',
+  __sp: 'remarketing Google Ads',
+  __paused: 'pausada',
+  __img: 'imagem personalizada',
+};
+const tipoGtm = (f: string) =>
+  TIPOS_GTM[f] ?? (f.startsWith('__cvt_') ? 'modelo da galeria' : f.replace(/^__/, ''));
 
 export interface Coleta {
   site: SiteColetado;
@@ -919,6 +953,7 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
 
   // ---------- Por página
   const titulos = new Map<string, string[]>();
+  const vistosGtm = new Set<string>();
   for (const p of carregadas) {
     const d = p.dom;
     if (!d) continue;
@@ -1508,6 +1543,62 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         'Implantar os eventos de e-commerce do GA4 (view_item, add_to_cart, begin_checkout, purchase).',
         'provavel',
       );
+    for (const g of p.gtm) {
+      if (vistosGtm.has(g.id)) continue;
+      vistosGtm.add(g.id);
+      if ('erro' in g) {
+        for (const cid of ['trk-gtm-conteudo', 'trk-gtm-pausadas', 'trk-gtm-tamanho'])
+          res(cid, id, 'nao-verificado', 'informativo', `Contêiner ${g.id} não lido: ${g.erro}.`);
+        continue;
+      }
+      const porTipo = new Map<string, number>();
+      for (const f of g.tags) porTipo.set(tipoGtm(f), (porTipo.get(tipoGtm(f)) ?? 0) + 1);
+      res(
+        'trk-gtm-conteudo',
+        id,
+        'observado',
+        'informativo',
+        `${g.id}${g.versao ? ` versão ${g.versao}` : ''}: ${g.tags.length} tag(s) publicada(s), ${Math.round(g.bytes / 1024)} KB.`,
+        [...porTipo].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t}: ${n}`),
+      );
+      const pausadas = porTipo.get('pausada') ?? 0;
+      if (pausadas)
+        res(
+          'trk-gtm-pausadas',
+          id,
+          'revisar',
+          'a-melhorar',
+          `${pausadas} tag(s) pausada(s) publicada(s) em ${g.id}.`,
+          [],
+          'Decidir com quem administra o GTM: reativar ou excluir.',
+        );
+      else
+        res(
+          'trk-gtm-pausadas',
+          id,
+          'aprovado',
+          'informativo',
+          `Nenhuma tag pausada publicada em ${g.id}.`,
+        );
+      if (g.tags.length > 80 || g.bytes > 500 * 1024)
+        res(
+          'trk-gtm-tamanho',
+          id,
+          'revisar',
+          'a-melhorar',
+          `${g.id} com ${g.tags.length} tags e ${Math.round(g.bytes / 1024)} KB.`,
+          [],
+          'Excluir o que não dispara e juntar o que se repete.',
+        );
+      else
+        res(
+          'trk-gtm-tamanho',
+          id,
+          'aprovado',
+          'informativo',
+          `${g.id} com ${g.tags.length} tags e ${Math.round(g.bytes / 1024)} KB.`,
+        );
+    }
     const cont = new Map<string, number>();
     for (const s of p.scripts) cont.set(s, (cont.get(s) ?? 0) + 1);
     const repetidos = [...cont].filter(([, n]) => n > 1).map(([s, n]) => `${s} (${n}x)`);

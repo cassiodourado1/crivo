@@ -83,6 +83,9 @@ importers:
       '@validador/desempenho':
         specifier: workspace:*
         version: link:../../packages/desempenho
+      '@validador/diagnostico':
+        specifier: workspace:*
+        version: link:../../packages/diagnostico
       '@validador/packs':
         specifier: workspace:*
         version: link:../../packages/packs

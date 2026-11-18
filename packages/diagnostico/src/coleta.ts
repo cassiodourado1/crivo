@@ -46,6 +46,57 @@ export interface DomColetado {
   plataforma: string | null;
 }
 
+/** Resumo do contêiner GTM lido do gtm.js que a própria página baixou (sem pedido extra). */
+export type GtmColetado =
+  | { id: string; bytes: number; versao: string | null; tags: string[] }
+  | { id: string; bytes: number; erro: string };
+
+/** Extrai o objeto "resource" do gtm.js (JSON embutido) por casamento de chaves. */
+export function lerContainerGtm(id: string, texto: string): GtmColetado {
+  const bytes = Buffer.byteLength(texto);
+  const i = texto.indexOf('"resource"');
+  const ini = i < 0 ? -1 : texto.indexOf('{', i);
+  if (ini < 0) return { id, bytes, erro: 'objeto resource não encontrado' };
+  let prof = 0;
+  let str = false;
+  let esc = false;
+  let fim = -1;
+  for (let k = ini; k < texto.length; k += 1) {
+    const c = texto[k];
+    if (str) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') str = false;
+      continue;
+    }
+    if (c === '"') str = true;
+    else if (c === '{') prof += 1;
+    else if (c === '}' && --prof === 0) {
+      fim = k;
+      break;
+    }
+  }
+  if (fim < 0) return { id, bytes, erro: 'objeto resource incompleto' };
+  try {
+    const res = JSON.parse(texto.slice(ini, fim + 1)) as {
+      version?: unknown;
+      tags?: { function?: unknown }[];
+    };
+    return {
+      id,
+      bytes,
+      versao: res.version == null ? null : String(res.version),
+      tags: (res.tags ?? []).map((t) => String(t.function ?? '?')).slice(0, 2000),
+    };
+  } catch (e) {
+    return {
+      id,
+      bytes,
+      erro: `resource não é JSON (${e instanceof Error ? e.message.slice(0, 80) : 'erro'})`,
+    };
+  }
+}
+
 export interface PaginaColetada {
   pageId: string;
   url: string;
@@ -61,6 +112,7 @@ export interface PaginaColetada {
   requisicoes: Requisicao[];
   scripts: string[];
   erros: string[];
+  gtm: GtmColetado[];
 }
 
 export interface Arquivo {
@@ -392,6 +444,7 @@ export async function coletarPagina(
   const requisicoes: Requisicao[] = [];
   const scripts: string[] = [];
   const erros: string[] = [];
+  const gtm: GtmColetado[] = [];
   const origin = new URL(url).origin;
   try {
     // Segurança: nada além de GET/HEAD; navegação só na origem; sem downloads.
@@ -428,6 +481,19 @@ export async function coletarPagina(
       if (r.resourceType() === 'script' && scripts.length < 1000)
         scripts.push(r.url().slice(0, 500));
     });
+    const gtmPend: Promise<void>[] = [];
+    page.on('response', (resp) => {
+      const gid = resp
+        .url()
+        .match(/googletagmanager\.com\/gtm\.js\?(?:.*&)?id=(GTM-[A-Z0-9]+)/)?.[1];
+      if (!gid || gtm.length >= 5) return;
+      gtmPend.push(
+        resp
+          .text()
+          .then((t) => void gtm.push(lerContainerGtm(gid, t.slice(0, 5_000_000))))
+          .catch(() => void gtm.push({ id: gid, bytes: 0, erro: 'corpo do gtm.js não lido' })),
+      );
+    });
     page.on('pageerror', (e) => {
       if (erros.length < 50) erros.push(e.message.split('\n')[0]?.slice(0, 300) ?? 'erro');
     });
@@ -435,8 +501,18 @@ export async function coletarPagina(
       waitUntil: 'load',
       timeout: options.navigationTimeoutMs ?? 45_000,
     });
+    const st = resp?.status() ?? 0;
+    if (st >= 400) {
+      // Página de erro (inclusive recusa do proxy de saída) não é avaliada como página do site.
+      throw new Error(
+        st === 429
+          ? 'HTTP 429: o servidor limitou as requisições (não indica erro do site)'
+          : `HTTP ${st}`,
+      );
+    }
     await page.waitForTimeout(options.settleMs ?? 3000);
     const dom = await page.evaluate(extrairDom);
+    await Promise.all(gtmPend);
     const bruto = await buscarArquivo(ctx, url, 2_000_000);
     const raw = bruto.texto ?? '';
     const cookies = (await ctx.cookies()).map((c) => ({
@@ -467,6 +543,7 @@ export async function coletarPagina(
       requisicoes,
       scripts,
       erros,
+      gtm,
     };
   } catch (e) {
     return {
@@ -483,6 +560,7 @@ export async function coletarPagina(
       requisicoes,
       scripts,
       erros,
+      gtm,
     };
   } finally {
     await ctx.close();
