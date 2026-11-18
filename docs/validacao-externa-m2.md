@@ -7,6 +7,11 @@ existentes (GET/HEAD apenas, trava de navegação, sem login, sem envio de formu
 
 **Nenhum resultado abaixo serve para aceite de site nem declara conformidade.**
 
+> Atualização (18/11/2026): as suspeitas da caixa "Não", do contraste e do foco visível foram
+> revisadas em `docs/validacao-externa-m6.md`. A caixa "Não" e o contraste são verdadeiros
+> positivos. No foco visível, 2 ocorrências eram falsos positivos, por rolagem suave, já
+> corrigidos; outras 2 são verdadeiros positivos.
+
 > Atualização (etapa de confiabilidade pré-M4): nova validação com a política de prontidão em
 > `docs/confiabilidade-prontidao.md`, seção 5. Este documento fica preservado como registro
 > histórico do M2.

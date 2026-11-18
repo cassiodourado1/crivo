@@ -71,6 +71,14 @@ const CASES: [string, string, string, string[]][] = [
   ['keyboard-focus-visible', 'foco-visivel-ok.html', 'passed', []],
   ['keyboard-focus-visible', 'foco-visivel-sombra.html', 'passed', []],
   ['keyboard-focus-visible', 'foco-visivel-nenhum.html', 'failed', ['focus-visible-none']],
+  // Rolagem suave (validação externa M6): o indicador padrão abaixo da dobra não é reprovado.
+  ['keyboard-focus-visible', 'foco-visivel-rolagem-suave.html', 'passed', []],
+  [
+    'keyboard-focus-visible',
+    'foco-visivel-rolagem-suave-nenhum.html',
+    'failed',
+    ['focus-visible-none', 'focus-visible-outside'],
+  ],
   [
     'keyboard-focus-visible',
     'foco-visivel-externo.html',

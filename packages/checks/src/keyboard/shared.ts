@@ -10,7 +10,8 @@ export const KEYBOARD_BASE: Pick<
   normative: 'wcag',
   nbr: [],
   aggregator: false,
-  version: '1.0.0',
+  // 1.0.1: espera a rolagem assentar após cada mudança de foco (settleScroll).
+  version: '1.0.1',
 };
 
 export const UNDERSTANDING = (slug: string, title: string) => ({

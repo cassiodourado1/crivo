@@ -38,11 +38,52 @@ A conferência manual foi feita sobre o HTML obtido por GET e com `pdfinfo` no P
 Falsas aprovações confirmadas nesta amostra: nenhuma. As duas limitações produziam
 `not-verified`, não `passed`.
 
+## Revisão das suspeitas pendentes do M2
+
+As três suspeitas que o M2 deixou sem revisão (`docs/validacao-externa-m2.md`) foram conferidas
+com a execução 1 e com um navegador. A conferência só carregou a página, pressionou Tab e
+capturou a tela: sem clique e sem envio, com pedidos que não fossem GET ou HEAD bloqueados.
+
+| Suspeita do M2                            | Regra                                           | Classificação                                                        | Evidência                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Caixa "Não" (`#form-field-ensinomedio-0`) | `form-accessible-name` / `form-missing-name`    | **Verdadeiro positivo confirmado**                                   | A home tem dois formulários com os mesmos `id`: `ensinomedio-0` e `-1`, `Nome`, `email` e `curso`. Como `label for=` só se associa ao primeiro elemento com o `id`, no navegador as caixas "Não" e "Sim" e o seletor de curso do segundo formulário têm `labels.length = 0`. São exatamente os três campos apontados. |
+| Rótulos do formulário com contraste baixo | `axe-wcag` / `axe:color-contrast`               | **Verdadeiro positivo confirmado**                                   | Cor computada do rótulo (ex.: `label[for=form-field-Celular]`): `rgb(122, 122, 122)` (#7a7a7a), 16 px, peso 400, sobre fundo branco. Razão de contraste de 4,29:1, abaixo de 4,5:1 (1.4.3).                                                                                                                           |
+| Paradas de Tab sem mudança visível        | `keyboard-focus-visible` / `focus-visible-none` | **Misto: 2 falsos positivos (corrigidos) e 2 verdadeiros positivos** | Ver abaixo.                                                                                                                                                                                                                                                                                                           |
+
+### Foco visível: falso positivo por rolagem suave
+
+Na execução 1, a regra reprovou o botão "Reproduzir vídeo" e mais um elemento: a tela inteira
+não mudou entre antes e depois do Tab.
+
+- **Causa:** o site usa `scroll-behavior: smooth`, e o navegador só começa a rolar no quadro
+  seguinte ao Tab. A regra capturava na hora: via o elemento fora da tela (y = 862 numa tela de 768) e a página sem mudança.
+- **Medição manual:** 1,5 s depois, a página tinha rolado 531 px e o botão aparecia com o anel de
+  foco padrão do navegador.
+- **Gravidade:** era um `failed` indevido numa regra conclusiva.
+- **Correção:** `settleScroll` em `activeStop`, usado por todas as regras de teclado. A medição
+  espera as posições de rolagem (da janela e dos contêineres ancestrais) ficarem estáveis por 3
+  quadros, com limite de 1,5 s. O CSS do site não é alterado. As regras de teclado passam para a
+  versão 1.0.1.
+- **Fixtures:** `foco-visivel-rolagem-suave.html` passa e `foco-visivel-rolagem-suave-nenhum.html`
+  continua reprovado. Sem a correção, o teste falha.
+- **Depois da correção, no site:** o botão de vídeo e o outro elemento deixaram de ser
+  reprovados, e as paradas inconclusivas caíram de 21 para 18.
+
+Os 2 `none` restantes são **verdadeiros positivos confirmados**: os links dos slides 18 e 19 do
+carrossel de cursos.
+
+- **Sem indicador visível:** o link recebe foco e tem o anel padrão no CSS (`outline: auto`),
+  mas na captura nada aparece em volta do cartão, porque o anel fica recortado pelo contêiner
+  do carrossel.
+- **Sem nome acessível:** o link também não tem nome, o mesmo problema dos slides já confirmado
+  no M2.
+
 ## Correções derivadas
 
 - **`edu-documento-pdf` 1.1.0:** alinhamento `http` → `https` do mesmo host. Teste em
   `packages/packs/test/educacao.test.ts`: casos de upgrade, mesma origem, outro host, porta
   explícita, credenciais, rebaixamento e outro esquema.
+- **Regras de teclado 1.0.1:** espera da rolagem após cada mudança de foco (ver acima).
 - **`edu-video-incorporado` 1.1.0:** detecção de fachadas. Fixture
   `fixtures/site/pages/m6/videos-fachada.html`: um widget com URL em JSON escapado e um
   `lite-youtube` contam como vídeo; um link de canal e um `data-href` fora de contêiner de vídeo
