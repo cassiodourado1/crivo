@@ -12,8 +12,10 @@ ferramenta não emite selo.
 
 ## Integração (PRs)
 
-Os PRs foram integrados ao `main` nesta ordem, cada um por merge commit (históricos preservados),
-com a base ajustada para `main` antes do merge:
+Ordem de integração ao `main`: um merge commit por PR (históricos preservados), com a base
+ajustada para `main` antes de cada merge. No fechamento desta revisão, os cinco PRs estavam
+**abertos e prontos**. O merge automático pelo agente foi bloqueado pela política de permissões
+local e fica com o responsável.
 
 | PR  | Conteúdo                                                                                                                                             |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -27,7 +29,7 @@ Não houve publicação do servidor nem mudança de permissões.
 
 ## Resultado final das verificações
 
-Árvore final do #20, idêntica ao `main` após a integração:
+Árvore final do #20 (a mesma que o `main` terá depois dos merges, sem conflitos):
 
 - **`pnpm build`:** ok.
 - **`pnpm lint`:** ok.
