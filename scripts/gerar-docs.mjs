@@ -5,6 +5,7 @@ import { createEducacaoChecks, renderEmagMarkdown } from '@validador/packs';
 import {
   renderCatalogMarkdown,
   renderFindingsJsonSchema,
+  renderNbrMappingMarkdown,
   renderWcagMappingMarkdown,
 } from '@validador/core';
 
@@ -23,6 +24,10 @@ await writeFile(
   renderCatalogMarkdown(createEducacaoChecks().map((c) => c.meta)),
 );
 await writeFile(new URL('mapeamento-emag.md', docs), renderEmagMarkdown());
+await writeFile(
+  new URL('mapeamento-nbr.md', docs),
+  renderNbrMappingMarkdown([...productionChecks, ...createEducacaoChecks()].map((c) => c.meta)),
+);
 console.log(
-  'Gerados: docs/catalogo.md, docs/findings.schema.json, docs/mapeamento-wcag.md, docs/catalogo-educacao.md, docs/mapeamento-emag.md',
+  'Gerados: docs/catalogo.md, docs/findings.schema.json, docs/mapeamento-wcag.md, docs/catalogo-educacao.md, docs/mapeamento-emag.md, docs/mapeamento-nbr.md',
 );

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import { CheckMetaSchema, parseAuditRun, runAudit, type AuditRun } from '@validador/core';
 import {
+  NBR_EDUCACAO,
   createEducacaoChecks,
   EMAG_31,
   readPdfSignals,
@@ -70,7 +71,7 @@ describe('eMAG 3.1 e metadados', () => {
         c.meta.references.some((r) => /eMAG 3\.1|LBI/.test(r.title)),
         c.meta.id,
       ).toBe(true);
-      expect(c.meta.nbr).toEqual([]);
+      expect(c.meta.nbr).toEqual(NBR_EDUCACAO[c.meta.id] ?? []);
     }
     const lbi = checks.find((c) => c.meta.id === 'edu-informacao-acessibilidade')!;
     expect(lbi.meta.kind).toBe('informational');

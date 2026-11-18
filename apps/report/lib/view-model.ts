@@ -460,7 +460,10 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       wcagNote: axeRule
         ? `Critérios associados à regra ${axeRule.ruleId} pelos metadados do axe-core instalado; a execução usou o axe-core ${axeRule.version}.`
         : null,
-      nbr: 'Não verificada: o mapeamento para a NBR 17225 está pendente de conferência na fonte oficial.',
+      // Execuções antigas (nbr vazio em todas as regras) e regras sem item caem no texto neutro.
+      nbr: meta?.nbr.length
+        ? `Itens relacionados da ABNT NBR 17225:2025: ${meta.nbr.join(', ')}. Relação pelo critério WCAG e pelo assunto; não é verificação completa dos itens nem conformidade com a norma.`
+        : 'Sem item da ABNT NBR 17225:2025 relacionado a esta regra nesta execução.',
       pages: issue.pages.map((id) => ({ pageId: id, ...link(pageUrl.get(id) ?? id) })),
       selector: issue.selector,
       html: issue.html,

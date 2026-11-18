@@ -1,3 +1,4 @@
+import { withNbr } from './nbr.js';
 import { reflowCheck } from './layout/reflow.js';
 import { textResizeCheck } from './layout/text-resize.js';
 import { textSpacingCheck } from './layout/text-spacing.js';
@@ -99,7 +100,7 @@ export {
 };
 
 /** Catálogo de produção do M1 (catálogo v3 aprovado). content-image-of-text está adiada. */
-export const productionChecks: readonly CheckDefinition[] = [
+const productionList: readonly CheckDefinition[] = [
   axeWcagCheck,
   axeBestPracticeCheck,
   pageTitleCheck,
@@ -148,6 +149,11 @@ export const productionChecks: readonly CheckDefinition[] = [
   librasPresenceCheck,
 ];
 
+/**
+ * Catálogo de produção com os itens da ABNT NBR 17225 aplicados (ver nbr.ts).
+ */
+export const productionChecks: readonly CheckDefinition[] = productionList.map((c) => withNbr(c));
+
 export {
   reflowCheck,
   textResizeCheck,
@@ -174,3 +180,4 @@ export {
   OVERLAY_SIGNATURES,
   SIGNATURES_VERSION,
 } from './brasil/signatures.js';
+export { NBR_POR_REGRA, NBR_SEM_ITEM, withNbr } from './nbr.js';

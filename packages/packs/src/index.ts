@@ -6,6 +6,7 @@ export {
   createEducacaoChecks,
   INSCRICAO,
   LOGIN,
+  NBR_EDUCACAO,
   PDF_LIMITS,
   VIDEO_HOSTS,
   VIDEO_HOSTS_VERSION,

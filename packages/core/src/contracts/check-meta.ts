@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NBR17225_ITEMS } from './nbr17225-table.js';
 import { lookupWcagCriterion } from './wcag.js';
 
 /** Identificador estável de regra: minúsculas, números e hífens (ex.: `content-page-language`). */
@@ -64,6 +65,12 @@ export const WcagRefSchema = z
   });
 export type WcagRef = z.infer<typeof WcagRefSchema>;
 
+/** Item da ABNT NBR 17225:2025 (seção 5), conferido na tabela extraída do texto oficial. */
+export const NbrItemIdSchema = z.enum(
+  NBR17225_ITEMS.map((i) => i.id) as [string, ...string[]],
+  'item inexistente na ABNT NBR 17225:2025',
+);
+
 export const ReferenceSchema = z.strictObject({
   title: z.string().min(1),
   url: z.url({ protocol: /^https$/ }),
@@ -77,8 +84,13 @@ const checkMetaBase = {
   description: z.string().min(1),
   method: z.string().min(1),
   family: CheckFamilySchema,
-  /** Itens da ABNT NBR 17225 somente quando conferidos no texto oficial; vazio caso contrário. */
-  nbr: z.array(z.string().min(1)),
+  /**
+   * Itens da ABNT NBR 17225:2025 relacionados à regra (tabela conferida no texto oficial). Como em
+   * `wcag`, citar um item não significa que a regra verifica o item por inteiro.
+   */
+  nbr: z
+    .array(NbrItemIdSchema)
+    .refine((ids) => new Set(ids).size === ids.length, 'itens da NBR repetidos'),
   confidence: ConfidenceSchema,
   references: z.array(ReferenceSchema).min(1),
   /** Descrição de quando a regra se aplica. */

@@ -867,6 +867,18 @@ const tabelaCabecalhos: AssertionCheck = {
 };
 
 /** Regras do pacote educacional (catálogo M6, E1 a E6), na ordem do catálogo. */
+/**
+ * Itens da ABNT NBR 17225:2025 por regra do pacote, pelo mesmo critério de
+ * `@validador/checks/nbr.ts`: o item tem, no Anexo C, critério WCAG citado pela regra e trata do
+ * que a regra verifica. Sem item: edu-documento-pdf (a norma não tem item sobre a estrutura de
+ * documentos PDF), edu-inscricao-entrada e edu-informacao-acessibilidade (sem critério WCAG).
+ */
+export const NBR_EDUCACAO: Readonly<Record<string, readonly string[]>> = {
+  'edu-inscricao-formulario': ['5.9.6'],
+  'edu-tabela-cabecalhos': ['5.6.3'],
+  'edu-video-incorporado': ['5.14.2', '5.14.4'],
+};
+
 export function createEducacaoChecks(options: EducacaoOptions = {}): CheckDefinition[] {
   return [
     documentoPdf(options),
@@ -875,5 +887,8 @@ export function createEducacaoChecks(options: EducacaoOptions = {}): CheckDefini
     videoIncorporado,
     informacaoAcessibilidade(options),
     tabelaCabecalhos,
-  ];
+  ].map((c): CheckDefinition => {
+    const nbr = NBR_EDUCACAO[c.meta.id];
+    return nbr ? ({ ...c, meta: { ...c.meta, nbr: [...nbr] } } as CheckDefinition) : c;
+  });
 }

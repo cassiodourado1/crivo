@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CheckMeta } from '../contracts/check-meta.js';
 import { AuditRunSchema, SCHEMA_VERSION } from '../contracts/findings.js';
+import { NBR17225_ITEMS, NBR17225_SECOES, NBR17225_SOURCE } from '../contracts/nbr17225-table.js';
 import { WCAG22_CRITERIA, WCAG22_SOURCE } from '../contracts/wcag22-table.js';
 
 const KIND = { assertion: 'Avaliativa (assertion)', informational: 'Informativa (informational)' };
@@ -54,7 +55,7 @@ export function renderCatalogMarkdown(checks: readonly CheckMeta[]): string {
       `- **Critérios WCAG 2.2 (nível oficial):** ${wcagList(c)}`,
       `- **Família:** ${c.family}`,
       `- **Confiança:** ${CONFIDENCE[c.confidence]}`,
-      `- **ABNT NBR 17225:** ${c.nbr.length ? c.nbr.join(', ') : 'não mapeada (pendente de conferência no texto oficial)'}`,
+      `- **ABNT NBR 17225 (itens relacionados):** ${c.nbr.length ? c.nbr.join(', ') : 'nenhum item (ver docs/mapeamento-nbr.md)'}`,
       `- **Versão da regra:** ${c.version}`,
       `- **Status aceitos pelo contrato:** ${STATUS[c.kind === 'assertion' ? c.automationLevel : 'informational']}`,
       '',
@@ -133,7 +134,10 @@ export function renderWcagMappingMarkdown(checks: readonly CheckMeta[]): string 
           : `\`${c.id}\` (informativa)`,
       );
     const source = `[${title}](${WCAG22_SOURCE.url}#${wcagAnchor(title)})`;
-    return `| ${criterion} | ${level} | ${source} | ${covering.length ? covering.join(', ') : 'sem regra no catálogo'} | pendente |`;
+    const nbr = NBR17225_ITEMS.filter((i) => i.wcag.some((w) => w.criterion === criterion)).map(
+      (i) => i.id,
+    );
+    return `| ${criterion} | ${level} | ${source} | ${covering.length ? covering.join(', ') : 'sem regra no catálogo'} | ${nbr.length ? nbr.join(', ') : '—'} |`;
   });
   const covered = WCAG22_CRITERIA.filter(([c]) =>
     checks.some((m) => m.wcag.some((w) => w.criterion === c)),
@@ -147,11 +151,86 @@ export function renderWcagMappingMarkdown(checks: readonly CheckMeta[]): string 
     '',
     `Critérios com ao menos uma regra: ${covered} de ${WCAG22_CRITERIA.length}. **Isso não é cobertura de conformidade**: uma regra pode verificar só parte do critério, e regras de revisão humana nunca aprovam. Regras de boa prática e informativas não aparecem aqui (wcag vazio).`,
     '',
-    '**NBR 17225:** nenhuma correspondência foi registrada. O número e o item só serão incluídos depois de conferidos no texto oficial da norma; até lá, o campo `nbr` das regras fica vazio e a coluna abaixo indica a pendência.',
+    '**NBR 17225:** a coluna lista os itens da ABNT NBR 17225:2025 que o Anexo C da norma liga ao critério (informativo). As regras relacionadas a cada item estão em `docs/mapeamento-nbr.md`.',
     '',
     '| Critério | Nível | Título oficial (fonte) | Regras | NBR 17225 |',
     '| --- | --- | --- | --- | --- |',
     ...rows,
+    '',
+  ].join('\n');
+}
+
+const NBR_CLASS = { requisito: 'Requisito', recomendacao: 'Recomendação' } as const;
+
+/**
+ * Gera docs/mapeamento-nbr.md: todos os itens da seção 5 da ABNT NBR 17225:2025 (tabela extraída
+ * do Anexo C do texto oficial), os critérios WCAG 2.2 indicados pela norma e as regras que citam
+ * cada item no campo `nbr`. Itens sem regra ficam explícitos. Não é cobertura nem conformidade.
+ */
+export function renderNbrMappingMarkdown(checks: readonly CheckMeta[]): string {
+  const label = (c: CheckMeta) =>
+    c.kind === 'assertion'
+      ? `\`${c.id}\` (${c.automationLevel === 'conclusive-capable' ? 'conclusiva' : 'revisão humana'})`
+      : `\`${c.id}\` (informativa)`;
+  const rulesFor = (id: string) =>
+    checks
+      .filter((c) => c.nbr.includes(id))
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(label);
+  const count = (cls: 'requisito' | 'recomendacao') => {
+    const all = NBR17225_ITEMS.filter((i) => i.classificacao === cls);
+    return `${all.filter((i) => rulesFor(i.id).length > 0).length} de ${all.length}`;
+  };
+  const sections = Object.entries(NBR17225_SECOES).flatMap(([sec, name]) => [
+    `## ${sec} ${name}`,
+    '',
+    '| Item | Título | Classificação | WCAG 2.2 (Anexo C) | Regras |',
+    '| --- | --- | --- | --- | --- |',
+    ...NBR17225_ITEMS.filter((i) => i.id.startsWith(`${sec}.`)).map((i) => {
+      const r = rulesFor(i.id);
+      return `| ${i.id} | ${i.titulo} | ${NBR_CLASS[i.classificacao]} | ${i.wcag.map((w) => `${w.criterion} (${w.level})`).join(', ')} | ${r.length ? r.join(', ') : 'sem regra'} |`;
+    }),
+    '',
+  ]);
+  const corrections = NBR17225_ITEMS.flatMap((i) => i.correcoes.map((c) => `- ${i.id}: ${c}`));
+  const divergences = NBR17225_ITEMS.flatMap((i) =>
+    i.wcag
+      .filter((w) => {
+        const official = WCAG22_CRITERIA.find(([c]) => c === w.criterion);
+        return official && official[1] !== w.level;
+      })
+      .map((w) => {
+        const official = WCAG22_CRITERIA.find(([c]) => c === w.criterion) as readonly [
+          string,
+          string,
+          string,
+        ];
+        return `- ${i.id}: o Anexo C indica ${w.criterion} (${w.level}); na WCAG 2.2, ${w.criterion} é ${official[1]}.`;
+      }),
+  );
+  return [
+    '# Mapeamento ABNT NBR 17225:2025 → regras',
+    '',
+    '> Gerado por `pnpm docs:gerar` a partir da tabela da norma e dos metadados das regras. Não edite à mão.',
+    '',
+    `Fonte: ${NBR17225_SOURCE.norma}, ${NBR17225_SOURCE.edicao}. Texto oficial (© ABNT) em ${NBR17225_SOURCE.url}, SHA-256 do PDF \`${NBR17225_SOURCE.sha256}\`, extraído em ${NBR17225_SOURCE.extractedAt} por \`scripts/gerar-tabela-nbr.mjs\`. Da norma vêm só o número, o título curto, a classificação e os critérios WCAG 2.2 do Anexo C (checklist, informativo); o texto dos requisitos não é reproduzido. Consulte a norma para o conteúdo de cada item.`,
+    '',
+    '**Isto não é cobertura nem conformidade com a NBR 17225.** Uma regra relacionada a um item pode verificar só parte dele; regras de revisão humana nunca aprovam. Critério de atribuição: o Anexo C liga o item a um critério WCAG que a regra cita, e o item trata do que a regra efetivamente verifica. A classificação é sujeita a revisão técnica.',
+    '',
+    `- Itens: ${NBR17225_ITEMS.length}.`,
+    `- Requisitos com ao menos uma regra relacionada: ${count('requisito')}.`,
+    `- Recomendações com ao menos uma regra relacionada: ${count('recomendacao')}.`,
+    '',
+    ...sections,
+    '## Correções e divergências do Anexo C',
+    '',
+    'Erros de impressão corrigidos pelo sumário e pelo corpo da norma:',
+    '',
+    ...corrections,
+    '',
+    'Nível divergente da WCAG 2.2 (registrado como está na norma; a cobertura WCAG do validador usa o nível oficial da WCAG):',
+    '',
+    ...(divergences.length ? divergences : ['- nenhuma']),
     '',
   ].join('\n');
 }

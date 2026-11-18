@@ -32,7 +32,7 @@ Registra sinais estruturais dos PDFs da mesma origem linkados na página (marca�
 - **Critérios WCAG 2.2 (nível oficial):** 1.1.1 (A), 1.3.1 (A), 2.4.2 (A), 3.1.1 (A)
 - **Família:** content
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -71,7 +71,7 @@ Informa sinais de página de acessibilidade e de símbolo de acessibilidade; com
 - **Critérios WCAG 2.2 (nível oficial):** —
 - **Família:** brasil
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** observed, not-observed, not-verified
 
@@ -107,7 +107,7 @@ Informa links de matrícula, inscrição, vestibular ou processo seletivo e para
 - **Critérios WCAG 2.2 (nível oficial):** —
 - **Família:** form
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** observed, not-observed, not-verified
 
@@ -145,7 +145,7 @@ Em páginas de inscrição, registra grupos de opções sem fieldset/legend e ca
 - **Critérios WCAG 2.2 (nível oficial):** 1.3.1 (A), 3.3.2 (A)
 - **Família:** form
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.9.6
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -188,7 +188,7 @@ Verifica se tabelas de dados (calendários, horários, notas, editais) têm cél
 - **Critérios WCAG 2.2 (nível oficial):** 1.3.1 (A)
 - **Família:** content
 - **Confiança:** Alta
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.6.3
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -231,7 +231,7 @@ Registra vídeos incorporados (players conhecidos e <video>) e sinais próximos 
 - **Critérios WCAG 2.2 (nível oficial):** 1.2.2 (A), 1.2.5 (AA)
 - **Família:** media
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.14.2, 5.14.4
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 

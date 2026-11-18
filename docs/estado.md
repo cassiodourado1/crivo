@@ -153,7 +153,11 @@ caminho é coberto por `apps/servidor/test/e2e.test.ts`.
 
 ## Pendências gerais
 
-- **NBR 17225:** mapeamento pendente.
+- **NBR 17225:** a tabela dos 146 itens vem do texto oficial (Anexo C) e as regras citam os itens
+  relacionados ([mapeamento-nbr.md](mapeamento-nbr.md)). É relação, não conformidade, e a
+  atribuição está sujeita a revisão técnica. Sobre o vínculo entre o mapeamento e a fonte: o PDF
+  usado é a edição de lançamento hospedada no site da Câmara dos Deputados (© ABNT), e convém
+  confirmar a versão vigente no portal da ABNT.
 - **Aceites:** M1 a M6 pendentes. A validação externa do M2 e do M3 é parcial.
 - **Fora do escopo até o marco correspondente:** e-commerce, SEO, orçamento comercial, e-mail e
   CRM.
