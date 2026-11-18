@@ -12,7 +12,7 @@ ferramenta não emite selo.
 
 ## Integração (PRs)
 
-Integração concluída: os PRs abaixo estão no `main` desde o merge do #21 (`0a0e02b`). O #16 e o
+Integração concluída: os PRs abaixo estão no `main`, que está em `b2ea768` (merge do #24). Os PRs #16 a #20 chegaram pelo #21 (`0a0e02b`). O #16 e o
 #17 entraram direto no `main`. O #18, o #19 e o #20 foram mergeados nas bases empilhadas e
 chegaram ao `main` pelo #21, sem mudanças novas. O `main` resultante é idêntico à árvore testada.
 
@@ -23,16 +23,19 @@ chegaram ao `main` pelo #21, sem mudanças novas. O `main` resultante é idênti
 | #18 | Seção independente de desempenho no relatório (HTML e PDF)                                                                                           |
 | #19 | Servidor: pacote educacional, PDF e desempenho opcionais pelo proxy                                                                                  |
 | #20 | Validação do fluxo em contêiner, trava da geração do relatório, sincronização determinística do teste de estouro de tempo, este documento e o README |
+| #22 | Este documento: registro da integração do #21                                                                                                        |
+| #23 | Ajuda da CLI com o limite atual de PDFs (10 únicos por execução)                                                                                     |
+| #24 | Mapeamento da NBR 17225, validação externa do pacote educacional e correção do foco visível com rolagem suave                                        |
 
 Não houve publicação do servidor nem mudança de permissões.
 
 ## Resultado final das verificações
 
-Árvore do `main` após o #21 (idêntica à testada):
+Árvore do `main` em `b2ea768`, depois dos merges do #22 ao #24, verificada nela mesma:
 
 - **`pnpm build`:** ok.
 - **`pnpm lint`:** ok.
-- **`pnpm test`:** **33 de 33 arquivos e 546 de 546 testes aprovados**, sem nenhum ignorado nem
+- **`pnpm test`:** **34 de 34 arquivos e 557 de 557 testes aprovados**, sem nenhum ignorado nem
   falho.
 
 Correções desta revisão:
@@ -124,6 +127,13 @@ O script sobe a fixture na porta 80 do loopback do contêiner, a porta permitida
 SSRF. Usa `VALIDADOR_PERMITIR_REDE_PRIVADA=1`, que é exclusivo de teste local e nunca deve ser
 usado em produção. No macOS fora do contêiner, a porta 80 exige privilégio. No host, o mesmo
 caminho é coberto por `apps/servidor/test/e2e.test.ts`.
+
+**Mudanças posteriores ao fluxo no contêiner:** o roteiro acima rodou antes do #24. O #24
+mexeu no pacote (PDF e vídeo), na espera de rolagem das regras de teclado, no contrato (`nbr[]`
+restrito aos itens da norma) e no texto da NBR no relatório. Não mexeu no servidor, no worker, no
+proxy nem no Dockerfile. Esses caminhos (worker com pacote, PDF e desempenho pelo proxy,
+`findings.json` validado e relatório gerado) são cobertos por `apps/servidor/test/e2e.test.ts`,
+aprovado na suíte acima. Por isso o roteiro no contêiner não foi repetido.
 
 ## Garantias de rede no servidor
 
