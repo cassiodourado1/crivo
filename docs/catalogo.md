@@ -48,12 +48,12 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `layout-nontext-contrast` | Contraste dos limites de campos | assertion | human-review-required | wcag | 1.4.11 (AA) | 1.0.0 |
 | `layout-orientation` | Apresentação em retrato e paisagem | assertion | human-review-required | wcag | 1.3.4 (AA) | 1.0.0 |
 | `layout-reduced-motion` | Redução de movimento (revisão) | assertion | human-review-required | wcag | 2.3.3 (AAA) | 1.0.0 |
-| `layout-reflow` | Reflow a 320 CSS px | assertion | conclusive-capable | wcag | 1.4.10 (AA) | 1.0.0 |
-| `layout-text-resize` | Redimensionamento: aproximação de layout (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.0.0 |
-| `layout-text-spacing` | Espaçamento de texto | assertion | conclusive-capable | wcag | 1.4.12 (AA) | 1.0.0 |
+| `layout-reflow` | Reflow a 320 CSS px | assertion | conclusive-capable | wcag | 1.4.10 (AA) | 1.1.0 |
+| `layout-text-resize` | Redimensionamento: aproximação de layout (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.1.0 |
+| `layout-text-spacing` | Espaçamento de texto | assertion | conclusive-capable | wcag | 1.4.12 (AA) | 1.1.0 |
 | `media-autoplay-audio` | Áudio que inicia automaticamente (revisão) | assertion | human-review-required | wcag | 1.4.2 (A) | 1.0.0 |
 | `media-captions` | Legendas em mídia pré-gravada (revisão) | assertion | human-review-required | wcag | 1.2.2 (A) | 1.0.0 |
-| `pointer-drag-alternative` | Alternativas ao arrastar (revisão) | assertion | human-review-required | wcag | 2.5.7 (AA) | 1.0.0 |
+| `pointer-drag-alternative` | Alternativas ao arrastar (revisão) | assertion | human-review-required | wcag | 2.5.7 (AA) | 1.1.0 |
 | `pointer-hover-focus` | Conteúdo adicional em hover ou foco | assertion | human-review-required | wcag | 1.4.13 (AA) | 1.0.0 |
 | `pointer-target-size` | Tamanho e espaçamento de alvos | assertion | human-review-required | wcag | 2.5.8 (AA) | 1.0.0 |
 
@@ -1453,12 +1453,12 @@ Reflow a 320 CSS px
 - **Família:** layout
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** 5.10.4
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
 
-Mede texto e rolagem a 320×256. Reprova texto comum sem quebra que exige rolagem nos dois eixos, fora de tabelas/código. Corte, outras causas e exceções são revisão. Amostra máxima 300 blocos; fluxo vertical apenas.
+Mede texto e rolagem a 320×256. Reprova texto comum sem quebra que exige rolagem nos dois eixos, fora de tabelas/código. Corte, outras causas e exceções são revisão. Amostra máxima 1500 blocos; fluxo vertical apenas.
 
 ### Aplicabilidade
 
@@ -1488,7 +1488,7 @@ Redimensionamento: aproximação de layout (revisão)
 - **Família:** layout
 - **Confiança:** Baixa
 - **ABNT NBR 17225 (itens relacionados):** 5.12.7
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
@@ -1523,12 +1523,12 @@ Espaçamento de texto
 - **Família:** layout
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** 5.12.1, 5.12.2, 5.12.3, 5.12.4
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
 
-Aplica line-height 1.5, margem após parágrafos 2em, letter-spacing .12em e word-spacing .16em. Compara cortes de texto antes/depois e verifica aplicação real. Corte novo em texto comum sem alternativa é falha; truncamento deliberado, scripts e aplicação incompleta são revisão. Até 300 blocos.
+Aplica line-height 1.5, margem após parágrafos 2em, letter-spacing .12em e word-spacing .16em. Compara cortes de texto antes/depois e verifica aplicação real. Corte novo em texto comum sem alternativa é falha; truncamento deliberado, scripts e aplicação incompleta são revisão. Até 1500 blocos; até 5% dos blocos sem os valores (estilo do site com prioridade) não invalidam a medição.
 
 ### Aplicabilidade
 
@@ -1642,7 +1642,7 @@ Alternativas ao arrastar (revisão)
 - **Família:** pointer
 - **Confiança:** Baixa
 - **ABNT NBR 17225 (itens relacionados):** 5.8.13
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método

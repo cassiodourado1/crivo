@@ -48,7 +48,7 @@ describe('robots.txt e sitemap', () => {
     const xml: Record<string, string> = {
       'https://e.com/robots.txt': 'Sitemap: https://e.com/sitemap.xml',
       'https://e.com/sitemap.xml':
-        '<urlset><url><loc>https://e.com/en/about/</loc></url><url><loc>https://e.com/br/sobre/</loc></url><url><loc>https://e.com/blog/post-1/</loc></url><url><loc>https://e.com/br/contato/</loc></url></urlset>',
+        '<urlset><url><loc>https://e.com/en/about/</loc></url><url><loc>https://e.com/salvos</loc></url><url><loc>https://e.com/br/sobre/</loc></url><url><loc>https://e.com/blog/post-1/</loc></url><url><loc>https://e.com/br/contato/</loc></url></urlset>',
     };
     const request = {
       get: async (url: string) => ({
@@ -69,6 +69,11 @@ describe('robots.txt e sitemap', () => {
       'https://e.com/br/sobre/',
       'https://e.com/blog/post-1/',
     ]);
+    // Área de conta (só tem conteúdo com login): fora da amostra.
+    expect(discovery.omitted).toContainEqual({
+      url: 'https://e.com/salvos',
+      reason: 'fluxo de risco ou área de conta (login, cadastro, compra, salvos)',
+    });
     expect(discovery.omitted).toContainEqual({
       url: 'https://e.com/en/about/',
       reason: 'outra seção de idioma (/en/)',
@@ -145,8 +150,12 @@ describe('descoberta de páginas no fixture', () => {
   });
 
   it('registra páginas omitidas com motivo', () => {
-    expect(omittedReason('/entrar.html')).toBe('fluxo de risco (login, cadastro, compra)');
-    expect(omittedReason('/login.html')).toBe('fluxo de risco (login, cadastro, compra)');
+    expect(omittedReason('/entrar.html')).toBe(
+      'fluxo de risco ou área de conta (login, cadastro, compra, salvos)',
+    );
+    expect(omittedReason('/login.html')).toBe(
+      'fluxo de risco ou área de conta (login, cadastro, compra, salvos)',
+    );
     expect(omittedReason('/privado/interno.html')).toBe('bloqueado por robots.txt');
     expect(omittedReason('/arquivo.pdf')).toBe('arquivo não HTML');
     expect(omittedReason('/noticias/2.html')).toBe(

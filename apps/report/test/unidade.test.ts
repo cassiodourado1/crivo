@@ -120,6 +120,28 @@ describe('linguagem e marca', () => {
 });
 
 describe('modelo de visualização (findings.json real migrado)', () => {
+  it('inventário (só "existe na página") vira checklist na apresentação, não indício', async () => {
+    const data = JSON.parse(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as unknown;
+    const run = migrateFindingsLegacy(data).run!;
+    const base = buildReportView(run);
+    expect(base.barriers.filter((b) => b.group === 'revisao').every((b) => !b.inventario)).toBe(
+      true,
+    );
+    for (const i of run.analysis.issues)
+      if (i.sourceStatus === 'needs-review') i.cause = 'form-password-field';
+    const view = buildReportView(run);
+    const rev = view.barriers.filter((b) => b.group === 'revisao');
+    expect(rev.length).toBeGreaterThan(0);
+    expect(rev.every((b) => b.inventario)).toBe(true);
+    const html = buildApresentacaoHtml(view);
+    expect(html).not.toContain('O que um especialista precisa conferir');
+  });
+
   it('separa falhas, revisão e boa prática; principais barreiras só com falhas; itens da NBR quando relacionados', async () => {
     const data = JSON.parse(
       await readFile(

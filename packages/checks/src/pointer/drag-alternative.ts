@@ -2,15 +2,19 @@ import type { AssertionCheck } from '@validador/core';
 import { visualMeta, visualResult } from '../layout/shared.js';
 export const dragAlternativeCheck: AssertionCheck = {
   readOnly: true,
-  meta: visualMeta(
-    'pointer-drag-alternative',
-    'Alternativas ao arrastar (revisão)',
-    '2.5.7',
-    'AA',
-    'dragging-movements',
-    'Procura draggable, papéis slider/scrollbar, cursor grab/move e listeners drag/dragstart/dragend via CDP. Candidatos exigem revisão da alternativa de ponteiro único; ausência não demonstra inaplicabilidade, retorna not-verified. Não executa arraste.',
-    true,
-  ),
+  // 1.1.0: cursor herdado não multiplica candidatos.
+  meta: {
+    ...visualMeta(
+      'pointer-drag-alternative',
+      'Alternativas ao arrastar (revisão)',
+      '2.5.7',
+      'AA',
+      'dragging-movements',
+      'Procura draggable, papéis slider/scrollbar, cursor grab/move e listeners drag/dragstart/dragend via CDP. Candidatos exigem revisão da alternativa de ponteiro único; ausência não demonstra inaplicabilidade, retorna not-verified. Não executa arraste.',
+      true,
+    ),
+    version: '1.1.0',
+  },
   async run(ctx) {
     const candidates = await ctx.page.locator('*').evaluateAll((els) =>
       els
@@ -22,7 +26,12 @@ export const dragAlternativeCheck: AssertionCheck = {
             r.height > 0 &&
             (e.getAttribute('draggable') === 'true' ||
               e.matches('[role=slider],[role=scrollbar]') ||
-              ['grab', 'grabbing', 'move'].includes(s.cursor))
+              // cursor é herdado: só conta o elemento onde ele começa, não cada descendente.
+              (['grab', 'grabbing', 'move'].includes(s.cursor) &&
+                !(
+                  e.parentElement &&
+                  ['grab', 'grabbing', 'move'].includes(getComputedStyle(e.parentElement).cursor)
+                )))
           );
         })
         .slice(0, 100)

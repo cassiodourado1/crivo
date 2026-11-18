@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fixture visual iframe-oculto.html</title>
+    <style>
+      body {
+        font: 16px/1.25 sans-serif;
+        margin: 16px;
+      }
+      iframe {
+        max-width: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Página com iframe</h1>
+      <p>iframe de tag (0×0, oculto) não impede a medição.</p>
+      <p>Texto comum que quebra linha normalmente em telas estreitas, sem rolagem lateral.</p>
+      <iframe
+        src="/"
+        width="0"
+        height="0"
+        style="display: none; visibility: hidden"
+        title="tag"
+      ></iframe>
+    </main>
+  </body>
+</html>

@@ -75,6 +75,9 @@ export function visualMeta(
 }
 
 /** Função serializável: apenas inventário geométrico no documento principal. */
+/** Blocos de texto medidos por página nas regras de adaptação visual (igual ao literal abaixo). */
+export const MAX_BLOCOS = 1500;
+
 export function inspectVisualPage() {
   // Texto só para leitor de tela (padrão "visually hidden": recorte nulo ou caixa de até
   // 1×1 px com overflow oculto) não é texto visual e não entra nas medições de layout.
@@ -152,12 +155,15 @@ export function inspectVisualPage() {
       visible(el) &&
       Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()),
   );
-  const rows = texts.slice(0, 300).map((el) => {
+  // Literal: a função roda no navegador e não enxerga constantes do módulo (igual a MAX_BLOCOS).
+  const rows = texts.slice(0, 1500).map((el) => {
     const s = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     let clipped = false;
     let clipper = '';
     let uncertain = false;
+    // Truncamento deliberado com reticências (text-overflow: ellipsis) num ancestral.
+    let ellipsis = false;
     // Retângulos do texto do elemento, sem os de descendentes visualmente ocultos.
     const rects: DOMRect[] = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -180,6 +186,7 @@ export function inspectVisualPage() {
         ps.transform !== 'none'
       )
         uncertain = true;
+      if (ps.textOverflow === 'ellipsis') ellipsis = true;
       const x = ['hidden', 'clip'].includes(ps.overflowX);
       const y = ['hidden', 'clip'].includes(ps.overflowY);
       if (
@@ -206,6 +213,7 @@ export function inspectVisualPage() {
       clipped,
       clipper,
       uncertain,
+      ellipsis,
       exceptional,
       overflow: rects.some((rr) => rr.right > innerWidth + 2 || rr.left < -2),
       nowrap: s.whiteSpace === 'nowrap' || s.whiteSpace === 'pre',
@@ -219,8 +227,26 @@ export function inspectVisualPage() {
     height: innerHeight,
     scrollWidth: document.documentElement.scrollWidth,
     scrollHeight: document.documentElement.scrollHeight,
+    // Fora do alcance da medição só o que aparece com conteúdo: iframe visível de tamanho real
+    // (não o de 0×0 do GTM ou de pixels) e shadow DOM visível com texto. Antes, qualquer iframe
+    // mandava toda página para revisão.
     unsupported:
-      all.some((el) => el.shadowRoot !== null) || document.querySelector('iframe,frame') !== null,
+      all.some((el) => {
+        if (!el.shadowRoot) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && (el.shadowRoot.textContent ?? '').trim().length > 40;
+      }) ||
+      Array.from(document.querySelectorAll('iframe,frame')).some((f) => {
+        const r = f.getBoundingClientRect();
+        const st = getComputedStyle(f);
+        if (r.width < 200 || r.height < 100 || st.visibility === 'hidden' || st.display === 'none')
+          return false;
+        // Fora da área da página (ex.: desafio do reCAPTCHA em top:-10000px) ou transparente.
+        if (r.bottom + scrollY <= 0 || r.right + scrollX <= 0) return false;
+        for (let a: Element | null = f; a; a = a.parentElement)
+          if (Number(getComputedStyle(a).opacity) === 0) return false;
+        return true;
+      }),
   };
 }
 export type VisualRow = ReturnType<typeof inspectVisualPage>['rows'][number];
