@@ -112,6 +112,11 @@ export interface AuditOptions {
   limits?: Partial<AuditLimits>;
   /** Permite substituir o lançamento do navegador (usado em testes). */
   launchBrowser?: () => Promise<Browser>;
+  /**
+   * Proxy de saída obrigatório (ex.: servidor do M7): todo o tráfego do Chromium, inclusive
+   * redirecionamentos, subrecursos e loopback, e as requisições da descoberta passam por ele.
+   */
+  egressProxy?: string;
   /** Pasta onde as capturas de evidência são gravadas (`capturas/`). Sem ela, não há capturas. */
   artifactsDir?: string;
   /** Recebe o custo medido de cada etapa (navegação, regra, captura, contexto). */
@@ -233,7 +238,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   let browserVersion = 'indisponível';
   let userAgent: string | null = null;
   try {
-    browser = await (options.launchBrowser ?? (() => chromium.launch({ headless: true })))();
+    browser = await (
+      options.launchBrowser ??
+      (() =>
+        chromium.launch({
+          headless: true,
+          ...(options.egressProxy ? egressLaunchOptions(options.egressProxy) : {}),
+        }))
+    )();
     browserVersion = browser.version();
     userAgent = await identifiableUserAgent(browser);
   } catch (error) {
@@ -254,7 +266,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   };
   if (requestedPages > 1) {
     const home = new URL((resolved.pages[0] as { url: string }).url);
-    const found = await discover(browser, home, requestedPages, userAgent, limits);
+    const found = await discover(
+      browser,
+      home,
+      requestedPages,
+      userAgent,
+      limits,
+      options.egressProxy,
+    );
     targets = found.pages.map((p, i) => ({
       pageId: `p${i + 1}`,
       url: p.url,
@@ -688,6 +707,7 @@ async function discover(
   requestedPages: number,
   userAgent: string | null,
   limits: AuditLimits,
+  egressProxy?: string,
 ): Promise<Awaited<ReturnType<typeof discoverPages>>> {
   const desktop = VIEWPORTS[1] as ViewportSpec;
   let menuLinks: string[] = [];
@@ -709,7 +729,10 @@ async function discover(
       await context.close().catch(() => undefined);
     }
   }
-  const request = await playwrightRequest.newContext(userAgent ? { userAgent } : {});
+  const request = await playwrightRequest.newContext({
+    ...(userAgent ? { userAgent } : {}),
+    ...(egressProxy ? { proxy: { server: egressProxy } } : {}),
+  });
   try {
     return await discoverPages({ home, requestedPages, request, menuLinks, menuError });
   } finally {
@@ -1112,4 +1135,19 @@ async function executeCheck(
     }
   }
   return validated.data;
+}
+
+/**
+ * Opções de lançamento com proxy de saída: sem a lista de exceção "<-loopback>", o Chromium
+ * nunca envia endereços de loopback ao proxy; o WebRTC fica restrito a tráfego via proxy.
+ */
+export function egressLaunchOptions(proxy: string): { proxy: { server: string }; args: string[] } {
+  return {
+    proxy: { server: proxy },
+    args: [
+      '--proxy-bypass-list=<-loopback>',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--disable-quic',
+    ],
+  };
 }

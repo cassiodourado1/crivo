@@ -150,6 +150,13 @@ grava `desempenho.json`. `--pagespeed` autoriza enviar as URLs ao PageSpeed Insi
 para obter dados de campo (CrUX); sem chave, e `PAGESPEED_API_KEY` é opcional. Detalhes em
 `docs/entrega-m5.md`.
 
+## Servidor de relatórios (M7)
+
+`apps/servidor`: solicitação autenticada de auditoria, fila, relatórios privados versionados e
+links de compartilhamento revogáveis com expiração. Todo o tráfego de auditoria passa por um
+proxy de saída que recusa endereços não públicos (SSRF). Guia de operação, rede isolada e
+variáveis em `docs/operacao-m7.md`.
+
 ## Desenvolvimento
 
 | Comando               | O que faz                                                                    |

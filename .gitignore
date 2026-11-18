@@ -16,3 +16,4 @@ apps/report/.output/
 apps/report/.gerado/
 relatorio-*/
 apps/report/dist
+dados-servidor/
