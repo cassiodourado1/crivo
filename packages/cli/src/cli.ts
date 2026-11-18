@@ -39,6 +39,19 @@ export const EXIT = { ok: 0, erro: 1, uso: 2 } as const;
 export interface CliIo {
   out(line: string): void;
   err(line: string): void;
+  /** Progresso durante a execução (opcional; o terminal real mostra, os testes não). */
+  progress?(line: string): void;
+}
+
+/** Linhas de progresso com o tempo decorrido. */
+function progresso(io: CliIo): (line: string) => void {
+  const t0 = Date.now();
+  return (line) => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    io.progress?.(
+      `[${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}] ${line}`,
+    );
+  };
 }
 
 export interface CliOverrides {
@@ -115,6 +128,7 @@ Esta é uma auditoria automatizada parcial. Ela não declara conformidade com a 
 const defaultIo: CliIo = {
   out: (l) => console.log(l),
   err: (l) => console.error(l),
+  progress: (l) => console.error(l),
 };
 
 function describeArgError(error: unknown): string {
@@ -350,14 +364,18 @@ async function diagnostico(
 ): Promise<number> {
   if (urls.length === 0) {
     io.err(
-      'Erro: informe ao menos uma URL. Ex.: validador diagnostico https://loja.com.br/ https://loja.com.br/produto/x',
+      'Erro: informe ao menos uma URL: a home e, se for loja, uma página de produto do mesmo site.',
     );
     return EXIT.uso;
   }
   const outputDir =
     values.saida ?? `diagnostico-${timestamp((overrides.now ?? (() => new Date()))())}`;
   try {
-    const run = await runDiagnostico({ urls, ...overrides.diagnostico });
+    const p = progresso(io);
+    io.progress?.(
+      `Diagnóstico ampliado de ${urls.length} página(s). Costuma levar de 1 a 3 minutos. Resultado em ${outputDir}/diagnostico.json`,
+    );
+    const run = await runDiagnostico({ urls, onProgresso: (m) => p(m), ...overrides.diagnostico });
     const file = await writeDiagnostico(parseDiagnostico(run), outputDir);
     printDiagnostico(run, file, io);
     return EXIT.ok;
@@ -547,9 +565,27 @@ export async function runCli(
     parsed.values.saida ?? `auditoria-${timestamp((overrides.now ?? (() => new Date()))())}`;
 
   try {
+    const p = progresso(io);
+    io.progress?.(
+      `Auditando ${rest.length === 1 ? rest[0] : `${rest.length} URLs`}${pages > 1 ? ` (descoberta de até ${pages} páginas)` : ''}. Pode levar de alguns minutos até 20 em sites lentos; o progresso aparece abaixo. Resultado em ${outputDir}/findings.json`,
+    );
+    let regras = 0;
+    let ultimo = 0;
+    const onTiming = (ev: { kind: string; label: string; ms: number }) => {
+      if (ev.kind === 'navigation')
+        p(`carregando página (estado ${ev.label}) · ${regras} verificações concluídas`);
+      if (ev.kind === 'check') {
+        regras += 1;
+        if (Date.now() - ultimo > 15_000) {
+          ultimo = Date.now();
+          p(`${regras} verificações concluídas (última: ${ev.label})`);
+        }
+      }
+    };
     const run = await runAudit({
       urls: rest,
       checks: [...productionChecks, ...extraChecks],
+      onTiming,
       pages,
       artifactsDir: outputDir,
       ...overrides.audit,

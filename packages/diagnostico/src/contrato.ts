@@ -40,6 +40,8 @@ export const VerificacaoSchema = z.strictObject({
   modulo: ModuloSchema,
   titulo: z.string().min(1),
   metodo: z.string().min(1),
+  /** Por que importa, em linguagem de leigo. */
+  impacto: z.string().min(1),
   versao: z.string().regex(/^\d+\.\d+\.\d+$/),
   /** Só sites brasileiros (critério de mercado ou legislação local). */
   somenteBrasil: z.boolean(),

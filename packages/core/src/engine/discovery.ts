@@ -5,6 +5,8 @@ export const MAX_DISCOVERED_PAGES = 8;
 const MAX_SITEMAP_BYTES = 5 * 1024 * 1024;
 const MAX_SITEMAPS = 5;
 const MAX_OMITTED_RECORDED = 100;
+/** Segmento com cara de idioma/país: br, en, es, pt-br, en-us. */
+const IDIOMA = /^[a-z]{2}(-[a-z]{2})?$/i;
 
 /** Caminhos que indicam fluxos de risco (login, cadastro, compra): nunca entram na amostra. */
 const RISKY_PATH =
@@ -53,8 +55,8 @@ export function parseRobots(text: string): { disallow: string[]; sitemaps: strin
 /** Extrai `<loc>` de sitemap ou índice de sitemaps (texto, sem executar nada). */
 export function parseSitemap(xml: string): { pages: string[]; sitemaps: string[] } {
   const locs = (block: string) =>
-    [...block.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) =>
-      (m[1] as string).replace(/&amp;/g, '&'),
+    [...block.matchAll(/<loc>\s*(?:<!\[CDATA\[\s*)?([^<\s\]]+)\s*(?:\]\]>\s*)?<\/loc>/gi)].map(
+      (m) => (m[1] as string).replace(/&amp;/g, '&'),
     );
   const isIndex = /<sitemapindex[\s>]/i.test(xml);
   return isIndex ? { pages: [], sitemaps: locs(xml) } : { pages: locs(xml), sitemaps: [] };
@@ -195,10 +197,25 @@ export async function discoverPages(options: {
   for (const link of options.menuLinks) consider(link, 'menu');
   for (const link of sitemapPages) consider(link, 'sitemap');
 
+  // Home numa seção (ex.: /br/ de um site multilíngue): o modelo é calculado sem o prefixo
+  // (senão tudo vira "br|2|s/s") e seções de outro idioma ficam de fora.
+  const prefix = home.pathname.split('/').filter(Boolean)[0] ?? null;
+  const semPrefixo = (u: URL) => {
+    if (!prefix) return u;
+    const c = new URL(u.href);
+    c.pathname = c.pathname.replace(new RegExp(`^/${prefix}(?=/|$)`), '') || '/';
+    return c;
+  };
   const chosen: DiscoveredPage[] = [{ url: home.href, selection: 'home' }];
-  const models = new Set<string>([templateKey(home)]);
+  const models = new Set<string>([templateKey(semPrefixo(home)), templateKey(home)]);
   for (const c of candidates) {
-    const key = templateKey(c.url);
+    // Outra seção de idioma (/en/, /es/, /pt-pt/...) que não a da home: fora da amostra.
+    const primeiro = c.url.pathname.split('/').filter(Boolean)[0] ?? '';
+    if (prefix && IDIOMA.test(prefix) && IDIOMA.test(primeiro) && primeiro !== prefix) {
+      omit(c.url.href, `outra seção de idioma (/${primeiro}/)`);
+      continue;
+    }
+    const key = templateKey(semPrefixo(c.url));
     if (chosen.length >= requestedPages) {
       omit(c.url.href, 'limite de páginas atingido');
       continue;
@@ -217,7 +234,7 @@ export async function discoverPages(options: {
       mode: 'discovered',
       requestedPages,
       method:
-        'Home + links de nav/header da home e URLs do sitemap (robots.txt e /sitemap.xml, um nível de índice), mesma origem; uma página por modelo de URL (primeiro segmento, profundidade e segmentos numéricos), menu antes do sitemap. Excluídos: outra origem, arquivos não HTML, fluxos de login/cadastro/compra e caminhos bloqueados por robots.txt para *.',
+        'Home + links de nav/header da home e URLs do sitemap (robots.txt e /sitemap.xml, um nível de índice), mesma origem; uma página por modelo de URL (primeiro segmento, profundidade e segmentos numéricos), menu antes do sitemap. Se a home está numa seção de idioma (ex.: /br/), seções de outro idioma (/en/, /es/) ficam de fora e o modelo é calculado sem o prefixo. Excluídos: outra origem, arquivos não HTML, fluxos de login/cadastro/compra e caminhos bloqueados por robots.txt para *.',
       sources,
       candidates: candidates.length,
       omitted,

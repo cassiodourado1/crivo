@@ -49,6 +49,7 @@ export async function requestAudit(
     inspecionarPdf: o.inspecionarPdf === true,
     instituicaoFederal: o.instituicaoFederal === true,
     desempenho: o.desempenho === true,
+    diagnostico: o.diagnostico === true,
   };
   const valid = await validateTargetUrl(input.url, policy);
   if (!valid.ok) return valid;

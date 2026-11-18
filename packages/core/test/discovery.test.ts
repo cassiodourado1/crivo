@@ -11,6 +11,7 @@ import {
   type AuditRun,
 } from '@validador/core';
 import { assertionMeta } from './helpers.js';
+import { discoverPages } from '../src/engine/discovery.js';
 
 describe('robots.txt e sitemap', () => {
   it('lê Disallow do grupo * e linhas Sitemap', () => {
@@ -28,6 +29,49 @@ describe('robots.txt e sitemap', () => {
     expect(r).toEqual({
       disallow: ['/privado/'],
       sitemaps: ['https://exemplo.com.br/sitemap.xml'],
+    });
+  });
+
+  it('lê <loc> com CDATA (WordPress/All in One SEO)', () => {
+    expect(
+      parseSitemap(
+        '<sitemapindex><sitemap><loc><![CDATA[https://e.com/br/page-sitemap.xml]]></loc></sitemap></sitemapindex>',
+      ).sitemaps,
+    ).toEqual(['https://e.com/br/page-sitemap.xml']);
+    expect(
+      parseSitemap('<urlset><url><loc><![CDATA[ https://e.com/br/sobre/ ]]></loc></url></urlset>')
+        .pages,
+    ).toEqual(['https://e.com/br/sobre/']);
+  });
+
+  it('home numa seção de idioma (/br): exclui /en/, mantém /blog/, modelo sem o prefixo', async () => {
+    const xml: Record<string, string> = {
+      'https://e.com/robots.txt': 'Sitemap: https://e.com/sitemap.xml',
+      'https://e.com/sitemap.xml':
+        '<urlset><url><loc>https://e.com/en/about/</loc></url><url><loc>https://e.com/br/sobre/</loc></url><url><loc>https://e.com/blog/post-1/</loc></url><url><loc>https://e.com/br/contato/</loc></url></urlset>',
+    };
+    const request = {
+      get: async (url: string) => ({
+        status: () => (xml[url] ? 200 : 404),
+        ok: () => Boolean(xml[url]),
+        url: () => url,
+        body: async () => Buffer.from(xml[url] ?? ''),
+      }),
+    };
+    const { pages, discovery } = await discoverPages({
+      home: new URL('https://e.com/br'),
+      requestedPages: 3,
+      request: request as never,
+      menuLinks: [],
+    });
+    expect(pages.map((p) => p.url)).toEqual([
+      'https://e.com/br',
+      'https://e.com/br/sobre/',
+      'https://e.com/blog/post-1/',
+    ]);
+    expect(discovery.omitted).toContainEqual({
+      url: 'https://e.com/en/about/',
+      reason: 'outra seção de idioma (/en/)',
     });
   });
 

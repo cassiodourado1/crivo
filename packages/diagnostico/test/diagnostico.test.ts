@@ -3,8 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import {
   avaliar,
+  detectarContexto,
   renderCatalogoDiagnostico,
   coletarDns,
+  lerContainerGtm,
   DiagnosticoRunSchema,
   runDiagnostico,
   VERIFICACOES,
@@ -139,6 +141,19 @@ describe('diagnóstico ampliado nas fixtures', () => {
     expect(ev.some((e) => /google-analytics/.test(e))).toBe(false);
   });
 
+  it('página com erro HTTP é registrada como falha, sem avaliar a página de erro', async () => {
+    const run = await runDiagnostico({
+      urls: [`${server.url}m8/nao-existe.html`],
+      dns: false,
+      certificado: false,
+      coleta: { bloquearTerceiros: true, settleMs: 100 },
+    });
+    expect(run.paginas[0]).toMatchObject({ status: 'falhou', motivo: 'HTTP 404' });
+    expect(
+      run.resultados.filter((r) => r.pageId === 'p1').every((r) => r.status === 'nao-verificado'),
+    ).toBe(true);
+  });
+
   it('nenhum pedido além de GET/HEAD chegou ao site; terceiros não foram acessados no teste', () => {
     expect(server.requests.every((q) => q.method === 'GET' || q.method === 'HEAD')).toBe(true);
   });
@@ -245,4 +260,107 @@ it('docs/catalogo-diagnostico.md está atualizado (pnpm docs:gerar)', async () =
     'utf8',
   );
   expect(doc).toBe(renderCatalogoDiagnostico());
+});
+
+describe('contêiner GTM', () => {
+  const js = (tags: string[]) =>
+    `(function(){var data = {"resource": {"version":"76","macros":[{"function":"__e"}],"tags":[${tags.map((t) => `{"function":"${t}","vtp_html":"<script>a{b}\\"c</script>"}`).join(',')}],"predicates":[]},"runtime":[]};})();`;
+  it('lê versão e tipos de tag; chaves e aspas dentro de strings não quebram a leitura', () => {
+    const g = lerContainerGtm('GTM-X', js(['__html', '__gaawe', '__paused', '__cvt_123']));
+    expect(g).toMatchObject({
+      id: 'GTM-X',
+      versao: '76',
+      tags: ['__html', '__gaawe', '__paused', '__cvt_123'],
+    });
+  });
+  it('arquivo sem resource fica não verificado', () => {
+    expect(lerContainerGtm('GTM-X', 'var x=1;')).toMatchObject({
+      erro: expect.stringMatching(/não encontrado/),
+    });
+  });
+  it('regras: pausadas e tamanho', () => {
+    const base = (gtm: ReturnType<typeof lerContainerGtm>[]) =>
+      avaliar(
+        {
+          site: {
+            origin: 'https://l.ex',
+            host: 'l.ex',
+            robots: { status: 404, texto: null, location: null },
+            sitemap: { status: 404, texto: null, location: null },
+            llms: { status: 404, texto: null, location: null },
+            securityTxt: { status: 404, texto: null, location: null },
+            httpParaHttps: null,
+            canonicals: {},
+            dns: null,
+            certificadoDias: null,
+          },
+          paginas: [
+            {
+              pageId: 'p1',
+              url: 'https://l.ex/',
+              finalUrl: 'https://l.ex/',
+              status: 'carregada',
+              motivo: null,
+              httpStatus: 200,
+              headers: {},
+              dom: {
+                lang: 'en',
+                title: 'Loja de exemplo',
+                metaDescription: null,
+                canonical: null,
+                robotsMeta: null,
+                h1: ['x'],
+                hreflang: [],
+                og: {},
+                jsonLd: [],
+                linkPrivacidade: true,
+                textoPagina: '',
+                precoVisivel: null,
+                botaoComprar: null,
+                textoPertoDoBotao: '',
+                buscaVisivelNoTopo: true,
+                sobreposicoes: 0,
+                imagensQuebradas: [],
+                dataLayer: [],
+                cmp: null,
+                botaoRecusarVisivel: false,
+                plataforma: null,
+              },
+              htmlBruto: null,
+              cookies: [],
+              requisicoes: [],
+              scripts: [],
+              erros: [],
+              gtm,
+            },
+          ],
+        },
+        { pais: 'outro', sinais: [], plataforma: null },
+      );
+    const muitas = base([
+      lerContainerGtm('GTM-A', js([...Array<string>(85).fill('__html'), '__paused'])),
+    ]);
+    expect(muitas.find((r) => r.checkId === 'trk-gtm-pausadas')?.status).toBe('revisar');
+    expect(muitas.find((r) => r.checkId === 'trk-gtm-tamanho')?.status).toBe('revisar');
+    expect(muitas.find((r) => r.checkId === 'trk-gtm-conteudo')?.evidencia).toContain(
+      'HTML personalizado: 85',
+    );
+    const poucas = base([lerContainerGtm('GTM-B', js(['__gaawe']))]);
+    expect(poucas.find((r) => r.checkId === 'trk-gtm-pausadas')?.status).toBe('aprovado');
+    expect(poucas.find((r) => r.checkId === 'trk-gtm-tamanho')?.status).toBe('aprovado');
+  });
+});
+
+describe('contexto brasileiro', () => {
+  it('seção /br na URL conta como sinal, mesmo sem DOM (domínio fora de .br)', () => {
+    const pagina = { url: 'https://www.exemplo.me/br', dom: null } as never;
+    const ctx = detectarContexto([pagina], 'https://www.exemplo.me');
+    expect(ctx.pais).toBe('BR');
+    expect(ctx.sinais).toContain('seção /br na URL');
+    const fora = detectarContexto(
+      [{ url: 'https://www.exemplo.me/en/brand', dom: null } as never],
+      'https://www.exemplo.me',
+    );
+    expect(fora.pais).toBe('outro');
+  });
 });

@@ -1,3 +1,4 @@
+import { buildApresentacaoHtml } from '../lib/apresentacao.ts';
 import { caminhoDoUsuario } from '../lib/caminhos.ts';
 import { buildDiagnosticoView } from '../lib/diagnostico-view.ts';
 import { readFile } from 'node:fs/promises';
@@ -337,7 +338,7 @@ describe('caminhos da linha de comando', () => {
 });
 
 describe('seção do diagnóstico ampliado', () => {
-  it('agrupa por módulo, problemas primeiro, sem nota nem horas', () => {
+  it('agrupa por módulo, problemas primeiro, sem nota nem horas', async () => {
     const run = {
       schemaVersion: 'diagnostico-0.1.0',
       runId: 'r',
@@ -361,6 +362,7 @@ describe('seção do diagnóstico ampliado', () => {
           modulo: 'seguranca',
           titulo: 'HSTS',
           metodo: 'm',
+          impacto: 'Por que importa.',
           versao: '0.1.0',
           somenteBrasil: false,
           referencias: [],
@@ -374,7 +376,7 @@ describe('seção do diagnóstico ampliado', () => {
           status: 'reprovado',
           severidade: 'a-melhorar',
           confianca: 'confirmado',
-          mensagem: 'Sem HSTS.',
+          mensagem: 'Sem HSTS. <script>alert(1)</script><img src=x onerror=alert(1)>',
           evidencia: [],
           sugestao: 'Enviar HSTS.',
         },
@@ -394,7 +396,29 @@ describe('seção do diagnóstico ampliado', () => {
     } as const;
     const v = buildDiagnosticoView(run as never);
     const seg = v.modulos.find((m) => m.id === 'seguranca')!;
-    expect(seg.problemas.map((p) => p.mensagem)).toEqual(['Sem HSTS.']);
+    expect(seg.problemas.map((p) => p.mensagem)).toEqual([
+      'Sem HSTS. <script>alert(1)</script><img src=x onerror=alert(1)>',
+    ]);
+    expect(seg.problemas[0]?.impacto).toBe('Por que importa.');
+
+    // Apresentação para o cliente: dados do site só como texto escapado, sem script.
+    const data = JSON.parse(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as unknown;
+    const view = buildReportView(migrateFindingsLegacy(data).run!);
+    seg.problemas[0]!.titulo = 'HSTS <img src=x onerror=alert(1)><script>x</script>';
+    view.diagnostico = v;
+    const html = buildApresentacaoHtml(view);
+    expect(html).not.toMatch(/<script|<img src=x/i);
+    expect(html).toContain('&lt;img src=x onerror');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).toContain("default-src 'none'");
+    expect(html).toContain('Por que importa.');
+    expect(html).not.toMatch(/nota \d|\d+\s*h(oras)?\b/i);
+    for (const m of html.matchAll(/<img src="([^"]+)"/g)) expect(m[1]).toMatch(/^capturas\//);
     expect(seg.demais).toHaveLength(1);
     expect(v.contexto).toMatch(/não foram aplicados/);
     expect(Object.keys(v).sort()).toEqual([

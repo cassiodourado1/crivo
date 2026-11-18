@@ -205,6 +205,7 @@ describe('solicitação, fila e relatório', () => {
       inspecionarPdf: false,
       instituicaoFederal: false,
       desempenho: false,
+      diagnostico: false,
     });
   });
 
@@ -214,6 +215,7 @@ describe('solicitação, fila e relatório', () => {
       inspecionarPdf: false,
       instituicaoFederal: false,
       desempenho: false,
+      diagnostico: false,
     };
     expect(parseOpcoes('{}')).toEqual(off);
     expect(parseOpcoes('não é json')).toEqual(off);
@@ -235,6 +237,7 @@ describe('solicitação, fila e relatório', () => {
       inspecionarPdf: false,
       instituicaoFederal: false,
       desempenho: false,
+      diagnostico: false,
     });
     await post(
       '/auditorias',
@@ -359,6 +362,7 @@ describe('worker real', () => {
         inspecionarPdf: false,
         instituicaoFederal: false,
         desempenho: false,
+        diagnostico: false,
       },
     });
     expect(r).toEqual({ ok: false, erro: 'Proxy de saída ausente: auditoria recusada.' });

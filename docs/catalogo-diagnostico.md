@@ -2,7 +2,7 @@
 
 > Gerado por `pnpm docs:gerar` a partir de `packages/diagnostico/src/regras.ts`. Não edite à mão.
 
-Versão das regras: 0.1.0. 47 verificações. Módulo separado da acessibilidade: não altera o findings.json nem a cobertura WCAG. Sem nota e sem horas.
+Versão das regras: 0.1.0. 50 verificações. Módulo separado da acessibilidade: não altera o findings.json nem a cobertura WCAG. Sem nota e sem horas.
 
 Status: **aprovado**/**reprovado** (o método concluiu), **revisar** (indício para conferência humana), **observado** (informação), **não se aplica** e **não verificado** (com motivo). Itens de LGPD e do Decreto 7.962/2013 são indícios para conferir com o jurídico.
 
@@ -42,6 +42,9 @@ Status: **aprovado**/**reprovado** (o método concluiu), **revisar** (indício p
 | `trk-containers-multiplos` | Tracking e medição | Mais de um contêiner GTM ou conta Google Ads | Contagem de IDs distintos. | não | — |
 | `trk-pageview-duplicado` | Tracking e medição | Visualização de página contada mais de uma vez | page_view do GA4 por propriedade e PageView do Meta por pixel num único carregamento. Envios POST são registrados e bloqueados (proteção), por isso é indício a confirmar no Tag Assistant. | não | — |
 | `trk-view-item` | Tracking e medição | GA4 recebe view_item na página de produto | Em página de produto com GA4, procura view_item nos envios ao GA4 e no dataLayer. | não | [GA4: eventos de e-commerce](https://developers.google.com/analytics/devguides/collection/ga4/ecommerce) |
+| `trk-gtm-conteudo` | Tracking e medição | Conteúdo do contêiner GTM publicado | Leitura do gtm.js que a página baixou: versão e tags por tipo (observação). Não lê gatilhos nem configurações de consentimento. | não | — |
+| `trk-gtm-pausadas` | Tracking e medição | Tags pausadas publicadas no GTM | Tags publicadas como pausadas no contêiner. | não | — |
+| `trk-gtm-tamanho` | Tracking e medição | Contêiner GTM grande | Mais de 80 tags ou mais de 500 KB é revisão (limites a calibrar). | não | — |
 | `trk-scripts-duplicados` | Tracking e medição | Mesmo script carregado mais de uma vez | URLs de script idênticas carregadas mais de uma vez na mesma página. | não | — |
 | `com-plataforma` | E-commerce e conversão | Plataforma da loja | Assinaturas conhecidas no HTML (observação). | não | — |
 | `com-imagens-quebradas` | E-commerce e conversão | Imagens quebradas | Imagens carregadas com largura natural zero. | não | — |
