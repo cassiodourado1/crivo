@@ -11,6 +11,7 @@ export default tseslint.config(
       'coverage/**',
       'auditoria-*/**',
       'lote-*/**',
+      'relatorios/**',
       'teste-*/**',
       'saida-auditoria/**',
       'apps/report/.nuxt/**',

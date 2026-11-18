@@ -99,7 +99,8 @@ O PDF tem composição própria em A4 paisagem:
 
 **Imagens da apresentação:**
 
-- **Demonstração de teste** (fixture local, identificada na capa), em `docs/m4/`: auditoria da
+- **Demonstração de teste** (fixture local, identificada na capa), antes em `docs/m4/`
+  (removida em 18/11/2026 por estar desatualizada; disponível no histórico do Git): auditoria da
   fixture com 7 páginas, 37 problemas e 16 capturas.
   - tela: `tela-{desktop,celular}-{inicio,capa,barreiras,evidencias,plano,problema}.png`;
   - PDF executivo: `pdf-executivo-pagina-{1,2,4,7,11}.png` (capa, barreiras, evidências, plano e
@@ -215,7 +216,7 @@ CSS.
     (`gerar`, `prints`, `auditar-relatorio`), `estatico/` (`relatorio.css`, `filtros.js`) e
     `test/`;
   - `fixtures/site/pages/m4/xss.html`;
-  - `docs/m4/*.png`.
+  - `docs/m4/*.png` (removidos depois; ver acima).
 - **Alterados:**
   - `pnpm-workspace.yaml` (`apps/*`), `vitest.config.ts`, `tsconfig.test.json`,
     `eslint.config.js`, `.prettierignore`, `.gitignore`, `README.md` e

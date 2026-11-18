@@ -1,5 +1,6 @@
 // Vários sites em paralelo: auditoria, diagnóstico ampliado e relatório, uma pasta por site.
 // Uso: pnpm lote sites.txt [--saida <pasta>] [--paralelo <n>] [--paginas <n>] [--sem-diagnostico] [--sem-pdf]
+// Sem --saida, grava em relatorios/AAAA-MM-DD_HHhMM/<site>/ na raiz do projeto.
 // sites.txt: uma linha por site. A primeira URL é a home (auditoria com descoberta); as demais
 // URLs da linha (ex.: uma página de produto) entram no diagnóstico. Linhas com # são ignoradas.
 import { spawn } from 'node:child_process';
@@ -31,8 +32,12 @@ const linhas = readFileSync(resolve(BASE, positionals[0]), 'utf8')
   .map((l) => l.trim())
   .filter((l) => l && !l.startsWith('#'))
   .map((l) => l.split(/\s+/));
-const hoje = new Date().toISOString().slice(0, 10);
-const saida = resolve(BASE, values.saida ?? `lote-${hoje}`);
+// Padrão: relatorios/AAAA-MM-DD_HHhMM/<site>/ na raiz do projeto, uma pasta por rodada (horário
+// local), para não encher a raiz nem sobrescrever a rodada anterior do mesmo dia.
+const agora = new Date();
+const dois = (n) => String(n).padStart(2, '0');
+const rodada = `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}_${dois(agora.getHours())}h${dois(agora.getMinutes())}`;
+const saida = values.saida ? resolve(BASE, values.saida) : join(ROOT, 'relatorios', rodada);
 const paralelo = Math.max(
   1,
   Math.min(8, Number(values.paralelo ?? Math.max(1, Math.min(4, Math.floor(cpus().length / 2))))),
