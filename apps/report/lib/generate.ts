@@ -10,6 +10,7 @@ import { buildDesempenhoView } from './desempenho-view.ts';
 import { pngSize } from './safe.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
+import { withLock } from './trava.ts';
 import { buildReportView, resolveBranding, type ReportView } from './view-model.ts';
 
 const run = promisify(execFile);
@@ -49,7 +50,8 @@ export interface GenerateResult {
  * Gera o relatório local: valida o findings.json, monta o modelo de visualização, renderiza
  * com o Nuxt (geração estática), remove o JavaScript do framework, aplica a CSP, copia só as
  * capturas referenciadas e, opcionalmente, imprime o PDF com marcação (tagged) e sumário.
- * Execuções concorrentes no mesmo checkout não são suportadas (pasta .gerado do app).
+ * Execuções concorrentes no mesmo checkout são serializadas pela trava de lib/trava.ts (pastas
+ * .gerado e .output do app).
  */
 export async function generateReport(options: GenerateOptions): Promise<GenerateResult> {
   const findingsPath = resolve(options.findingsPath);
@@ -103,17 +105,22 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   try {
     await cropEvidence(view, sourceDir, outDir, browser);
 
-    const gen = join(APP_DIR, '.gerado');
-    await rm(gen, { recursive: true, force: true });
-    await mkdir(gen, { recursive: true });
-    await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
-    await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
-    await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
-      cwd: APP_DIR,
-      env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
-      maxBuffer: 32 * 1024 * 1024,
+    // .gerado e .output são pastas compartilhadas do app Nuxt: a geração é serializada entre
+    // processos (CLI, servidor, testes em paralelo) para um relatório nunca receber os dados de
+    // outro.
+    const built = await withLock(join(APP_DIR, '.gerando'), async () => {
+      const gen = join(APP_DIR, '.gerado');
+      await rm(gen, { recursive: true, force: true });
+      await mkdir(gen, { recursive: true });
+      await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
+      await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
+      await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
+        cwd: APP_DIR,
+        env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
+        maxBuffer: 32 * 1024 * 1024,
+      });
+      return readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
     });
-    const built = await readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
     const html = postprocessHtml(built);
     const problems = securityProblems(html);
     if (problems.length > 0) throw new Error(`HTML do relatório recusado: ${problems.join('; ')}`);
