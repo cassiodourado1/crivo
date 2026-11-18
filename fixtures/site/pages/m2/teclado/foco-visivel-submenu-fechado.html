@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Submenu fechado recebe foco — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+      a:focus-visible {
+        outline: 3px solid #1a4fd6;
+      }
+      .item {
+        position: relative;
+        display: inline-block;
+      }
+      /* Submenu fechado: transparente, mas os links continuam na ordem do Tab. */
+      .submenu {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        margin: 0;
+        padding: 0.5rem;
+        list-style: none;
+        background: #c75000;
+        opacity: 0;
+      }
+      .item:hover .submenu {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Principal">
+        <div class="item">
+          <a href="/">Produtos</a>
+          <ul class="submenu">
+            <li><a href="/conteudo.html">Plugin</a></li>
+          </ul>
+        </div>
+      </nav>
+    </header>
+    <main><h1>Submenu fechado recebe foco</h1></main>
+  </body>
+</html>

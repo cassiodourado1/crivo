@@ -42,13 +42,15 @@ export const focusVisibleCheck: AssertionCheck = {
   meta: {
     ...KEYBOARD_BASE,
     id: 'keyboard-focus-visible',
+    // 1.1.0: identifica foco em elemento escondido e evidência com o viewport destacado.
+    version: '1.1.0',
     title: 'Indicador de foco visível',
     description:
       'Compara a página com e sem foco em cada parada de Tab para verificar se algo visível muda quando o elemento recebe foco. Só reprova quando nada visível muda em todo o viewport estável.',
     method: [
       `Para as primeiras ${MEASURED_STOPS} paradas de Tab: captura a área do elemento (margem de ${MARGIN} px) com foco, tira o foco com blur() sem rolar e captura de novo, duas vezes (estabilidade). Se a área mudou e está estável, a parada é aprovada. Caso contrário, repete com capturas do viewport inteiro. ${INTERACTION_NOTE}`,
       '',
-      '- **failed:** numa parada, o viewport está estável e nenhum pixel do viewport muda entre com foco e sem foco.',
+      '- **failed:** numa parada, o viewport está estável e nenhum pixel do viewport muda entre com foco e sem foco. Se o elemento focado está escondido (opacity 0 num ancestral, recortado por overflow ou coberto), a ocorrência diz isso: o foco foi para algo que não aparece.',
       '- **needs-review:** viewport instável (animação); mudança só fora da área do elemento (diferença de pixel não comprova indicador); mais paradas que o orçamento; elemento em iframe.',
       '- **passed:** todas as paradas da página medidas, cada uma com mudança estável na área do elemento. Não avalia contraste do indicador (2.4.13, AAA).',
       '- **not-applicable:** nenhuma parada de foco.',
@@ -97,8 +99,14 @@ export const focusVisibleCheck: AssertionCheck = {
       first.add(stop.selector);
       measured += 1;
       if (verdict === 'ok') continue;
-      const clip = clipFor(stop, viewport);
-      const shot = verdict === 'none' && clip ? await ctx.capture({ clip }) : null;
+      // Evidência: o viewport inteiro com o lugar do elemento destacado (um recorte só da caixa
+      // do elemento não mostra nada quando ele está escondido ou sem indicador).
+      const area = clipFor(stop, viewport);
+      const shot =
+        verdict === 'none' && area && stop.inViewport
+          ? await ctx.capture({ highlight: area })
+          : null;
+      const escondido = verdict === 'none' && stop.concealed;
       const messages: Record<Exclude<Verdict, 'ok'>, string> = {
         none: 'Nada visível muda no viewport quando o elemento recebe foco (viewport estável).',
         unstable: 'A página muda sozinha (animação): não foi possível isolar o efeito do foco.',
@@ -110,8 +118,10 @@ export const focusVisibleCheck: AssertionCheck = {
       if (verdict === 'none') failed += 1;
       else review += 1;
       occurrences.push({
-        cause: `focus-visible-${verdict}`,
-        message: messages[verdict],
+        cause: escondido ? 'focus-visible-hidden' : `focus-visible-${verdict}`,
+        message: escondido
+          ? `O foco do teclado vai para um elemento que não aparece na tela (${stop.concealed}): quem usa teclado não vê onde está.`
+          : messages[verdict],
         evidence: {
           selector: stop.selector,
           html: stop.startTag,
@@ -119,8 +129,9 @@ export const focusVisibleCheck: AssertionCheck = {
           reproductionStep: `Pressionar Tab ${i + 1} vez(es) e comparar a tela com e sem foco no elemento.`,
           ...(verdict === 'none'
             ? {
-                suggestion:
-                  'Garanta um indicador de foco visível (por exemplo, outline ou box-shadow em :focus-visible).',
+                suggestion: escondido
+                  ? 'Tirar da ordem do Tab os itens de menus fechados (display: none, visibility: hidden ou inert enquanto fechado) ou abrir o submenu quando um item dele recebe foco.'
+                  : 'Garanta um indicador de foco visível (por exemplo, outline ou box-shadow em :focus-visible).',
               }
             : {}),
           ...(shot ? { screenshot: shot } : {}),

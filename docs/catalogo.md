@@ -39,7 +39,7 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `form-required` | Obrigatoriedade de campos (revisão) | assertion | human-review-required | wcag | 3.3.2 (A), 1.4.1 (A) | 1.0.0 |
 | `keyboard-focus-not-obscured` | Foco não encoberto por conteúdo fixo | assertion | conclusive-capable | wcag | 2.4.11 (AA) | 1.0.1 |
 | `keyboard-focus-order` | Ordem de foco (revisão) | assertion | human-review-required | wcag | 2.4.3 (A) | 1.0.1 |
-| `keyboard-focus-visible` | Indicador de foco visível | assertion | conclusive-capable | wcag | 2.4.7 (AA) | 1.0.1 |
+| `keyboard-focus-visible` | Indicador de foco visível | assertion | conclusive-capable | wcag | 2.4.7 (AA) | 1.1.0 |
 | `keyboard-menu` | Menu operável por teclado | assertion | conclusive-capable | wcag | 2.1.1 (A) | 1.0.1 |
 | `keyboard-modal` | Diálogo operável por teclado | assertion | conclusive-capable | wcag | 2.1.2 (A), 2.4.3 (A), 4.1.2 (A) | 1.0.1 |
 | `keyboard-skip-link` | Link para pular blocos funciona por teclado | assertion | conclusive-capable | wcag | 2.4.1 (A) | 1.0.1 |
@@ -1105,14 +1105,14 @@ Compara a página com e sem foco em cada parada de Tab para verificar se algo vi
 - **Família:** keyboard
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** 5.1.1
-- **Versão da regra:** 1.0.1
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
 
 Para as primeiras 40 paradas de Tab: captura a área do elemento (margem de 8 px) com foco, tira o foco com blur() sem rolar e captura de novo, duas vezes (estabilidade). Se a área mudou e está estável, a parada é aprovada. Caso contrário, repete com capturas do viewport inteiro. Executada em contexto descartável próprio, com a trava de navegação armada após o carregamento (navegações, janelas novas e requisições diferentes de GET/HEAD bloqueadas). Somente o documento principal; iframes não são inspecionados.
 
-- **failed:** numa parada, o viewport está estável e nenhum pixel do viewport muda entre com foco e sem foco.
+- **failed:** numa parada, o viewport está estável e nenhum pixel do viewport muda entre com foco e sem foco. Se o elemento focado está escondido (opacity 0 num ancestral, recortado por overflow ou coberto), a ocorrência diz isso: o foco foi para algo que não aparece.
 - **needs-review:** viewport instável (animação); mudança só fora da área do elemento (diferença de pixel não comprova indicador); mais paradas que o orçamento; elemento em iframe.
 - **passed:** todas as paradas da página medidas, cada uma com mudança estável na área do elemento. Não avalia contraste do indicador (2.4.13, AAA).
 - **not-applicable:** nenhuma parada de foco.
