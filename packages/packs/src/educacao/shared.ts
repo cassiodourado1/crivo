@@ -7,6 +7,15 @@ export interface EducacaoOptions {
   inspecionarPdf?: boolean;
   /** O usuário informa que a instituição é pública federal (padrão federal do eMAG; D7). */
   instituicaoFederal?: boolean;
+  /** Proxy de saída (servidor do M7): o download de PDF passa por ele, com os bloqueios de SSRF. */
+  egressProxy?: string | undefined;
+  /** Só para testes: limites menores da inspeção de PDF. */
+  pdfLimits?: Partial<{
+    maxPorExecucao: number;
+    maxBytes: number;
+    timeoutMs: number;
+    maxRedirects: number;
+  }>;
 }
 
 /** Referência a uma recomendação do eMAG 3.1 (título conferido na fonte oficial). */

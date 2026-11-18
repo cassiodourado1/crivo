@@ -82,6 +82,24 @@ aceite retroativo do M1 ao M5. Não implementei o M7, o e-commerce nem o SEO.
     formulário não tem campos obrigatórios.
 - **Suíte completa:** `pnpm test` com 506/506 testes em 2 min 20 s.
 
+## 3.1 Limites reais do download de PDF (revisão consolidada)
+
+- **Limite de bytes:** imposto **durante** a transferência, que é abortada ao passar de 10 MB. Um
+  `Content-Length` declarado acima do limite é recusado sem ler o corpo.
+- **Redirecionamentos:** seguidos manualmente, com cada `Location` validado **antes** de nova
+  requisição (mesma origem, http/https). O destino externo nunca é requisitado.
+- **Proxy de saída:** quando configurado (servidor do M7), o download passa por ele, por HTTP em
+  forma absoluta ou túnel CONNECT para HTTPS, e herda os bloqueios de SSRF.
+- **Descompressão:** limitada na própria operação (`maxOutputLength` do zlib), com orçamento
+  total de 30 MB por documento, até 2.000 fluxos e 3 s. Ao atingir um limite, o resultado é
+  marcado como "leitura incompleta".
+- **Orçamento:** até 10 PDFs únicos **por execução**, com download deduplicado entre as unidades.
+  A evidência e a contagem de cada unidade não mudam.
+- **Testes** (`packages/packs/test/pdf-limites.test.ts`): resposta sem `Content-Length`,
+  excedente interrompido no meio, `Content-Length` excessivo, redirecionamento externo sem
+  requisitar o destino, redirecionamento interno, compressão expansiva, deduplicação e
+  orçamento.
+
 ## 4. Limitações e riscos
 
 - **PDF:** a leitura estrutural é heurística, feita sobre os bytes e os fluxos comprimidos.
