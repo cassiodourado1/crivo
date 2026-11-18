@@ -7,6 +7,8 @@ import { chromium, type Browser } from 'playwright';
 import { parseFindingsJson } from '@validador/core';
 import { parseDesempenho } from '@validador/desempenho';
 import { buildDesempenhoView } from './desempenho-view.ts';
+import { parseDiagnostico } from '@validador/diagnostico';
+import { buildDiagnosticoView } from './diagnostico-view.ts';
 import { pngSize } from './safe.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
@@ -35,6 +37,8 @@ export interface GenerateOptions {
   pdfTecnico?: boolean;
   /** desempenho.json (M5) da mesma origem: seção independente no HTML e nos PDFs. */
   desempenhoPath?: string;
+  /** diagnostico.json (M8) da mesma origem: seção independente no HTML e nos PDFs. */
+  diagnosticoPath?: string;
 }
 
 export interface GenerateResult {
@@ -95,6 +99,18 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       );
     } else {
       view.desempenho = buildDesempenhoView(perf);
+    }
+  }
+  if (options.diagnosticoPath) {
+    const diag = parseDiagnostico(
+      JSON.parse(await readFile(resolve(options.diagnosticoPath), 'utf8')),
+    );
+    if (diag.target.origin !== runData.target.origin) {
+      warnings.push(
+        `diagnostico.json de outra origem (${diag.target.origin}); seção de diagnóstico omitida.`,
+      );
+    } else {
+      view.diagnostico = buildDiagnosticoView(diag);
     }
   }
   await mkdir(join(outDir, 'capturas'), { recursive: true });

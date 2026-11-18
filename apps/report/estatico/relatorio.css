@@ -890,3 +890,15 @@ thead th {
     display: inline;
   }
 }
+
+.diagnostico-modulo {
+  margin-top: 1.5rem;
+}
+.diagnostico-lista > li {
+  border-left: 3px solid currentColor;
+  margin: 0.75rem 0;
+  padding-left: 0.75rem;
+}
+.diagnostico-lista p {
+  margin: 0.25rem 0;
+}

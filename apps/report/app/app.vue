@@ -59,6 +59,7 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             <li><a href="#evidencias">Evidências</a></li>
             <li><a href="#plano">Plano</a></li>
             <li v-if="view.desempenho"><a href="#desempenho">Desempenho</a></li>
+            <li v-if="view.diagnostico"><a href="#diagnostico">Diagnóstico ampliado</a></li>
             <li><a href="#detalhes">Detalhes técnicos</a></li>
             <li><a href="#metodologia">Metodologia e limites</a></li>
           </ul>
@@ -334,6 +335,58 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             <summary>Limitações das medições de desempenho</summary>
             <ul>
               <li v-for="l in view.desempenho.limitacoes" :key="l">{{ l }}</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <section
+        v-if="view.diagnostico"
+        id="diagnostico"
+        class="bloco"
+        aria-labelledby="t-diagnostico"
+      >
+        <div class="faixa">
+          <h2 id="t-diagnostico">Diagnóstico ampliado (módulos separados)</h2>
+          <p class="lead">
+            {{ view.diagnostico.aviso }} Medido em {{ view.diagnostico.medidoEm }}.
+          </p>
+          <p>{{ view.diagnostico.contexto }}</p>
+          <section
+            v-for="m in view.diagnostico.modulos"
+            :key="m.id"
+            class="diagnostico-modulo"
+            :aria-labelledby="`t-diag-${m.id}`"
+          >
+            <h3 :id="`t-diag-${m.id}`">{{ m.nome }}</h3>
+            <p class="nota-desempenho">{{ m.resumo }}</p>
+            <ul v-if="m.problemas.length" class="diagnostico-lista">
+              <li v-for="(i, n) in m.problemas" :key="`${m.id}-${n}`">
+                <p>
+                  <strong>{{ i.titulo }}</strong> · {{ i.status }} · {{ i.severidade }} ·
+                  <span class="quebra">{{ i.pagina }}</span>
+                </p>
+                <p>{{ i.mensagem }}</p>
+                <p v-if="i.evidencia" class="quebra">
+                  <span class="vh">Evidência: </span>{{ i.evidencia }}
+                </p>
+                <p v-if="i.sugestao">Sugestão: {{ i.sugestao }}</p>
+              </li>
+            </ul>
+            <p v-else>Nenhum item reprovado ou para revisar.</p>
+            <details v-if="m.demais.length">
+              <summary>Demais verificações deste módulo ({{ m.demais.length }})</summary>
+              <ul>
+                <li v-for="(i, n) in m.demais" :key="`${m.id}-d-${n}`">
+                  {{ i.titulo }}: {{ i.status }}. {{ i.mensagem }}
+                </li>
+              </ul>
+            </details>
+          </section>
+          <details>
+            <summary>Limitações do diagnóstico ampliado</summary>
+            <ul>
+              <li v-for="l in view.diagnostico.limitacoes" :key="l">{{ l }}</li>
             </ul>
           </details>
         </div>

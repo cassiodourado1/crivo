@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 import { caminhoDoUsuario } from '../lib/caminhos.ts';
 import { generateReport } from '../lib/generate.ts';
 
-const USAGE = `Uso: pnpm relatorio --findings <findings.json> --saida <pasta> [--marca <marca.json>] [--sem-pdf] [--pdf-tecnico] [--desempenho <desempenho.json>]
+const USAGE = `Uso: pnpm relatorio --findings <findings.json> --saida <pasta> [--marca <marca.json>] [--sem-pdf] [--pdf-tecnico] [--desempenho <desempenho.json>] [--diagnostico <diagnostico.json>]
 
 Gera o relatório local a partir de um findings.json validado: index.html completo,
 relatorio-executivo.pdf (resumo para o cliente) e, com --pdf-tecnico, relatorio-tecnico.pdf
@@ -20,6 +20,7 @@ async function main(): Promise<number> {
         'sem-pdf': { type: 'boolean' },
         'pdf-tecnico': { type: 'boolean' },
         desempenho: { type: 'string' },
+        diagnostico: { type: 'string' },
         ajuda: { type: 'boolean' },
       },
     }));
@@ -40,6 +41,7 @@ async function main(): Promise<number> {
       pdf: !values['sem-pdf'],
       pdfTecnico: values['pdf-tecnico'] === true,
       ...(values.desempenho ? { desempenhoPath: caminhoDoUsuario(values.desempenho) } : {}),
+      ...(values.diagnostico ? { diagnosticoPath: caminhoDoUsuario(values.diagnostico) } : {}),
     });
     for (const w of r.warnings) console.log(`Aviso: ${w}`);
     console.log(`Relatório: ${r.html}`);

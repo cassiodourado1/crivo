@@ -105,6 +105,26 @@ pnpm desempenho https://www.exemplo.com.br/ https://www.exemplo.com.br/contato/ 
   menos estável.
 - **`--pagespeed`:** **não use sem combinar com o cliente.** A opção envia as URLs ao Google.
 
+### Opcional: diagnóstico ampliado (segurança, e-mail, privacidade, SEO, tracking, e-commerce)
+
+Informe a home e, se for loja, uma página de produto (até 5 URLs do mesmo site):
+
+```sh
+pnpm diagnostico https://www.exemplo.com.br/ https://www.exemplo.com.br/produto/sofa --saida auditoria-exemplo-2026-11-20/diagnostico
+```
+
+- **O que verifica:** cabeçalhos de segurança, https e certificado; SPF, DMARC e MTA-STS do
+  e-mail; cookies e rastreadores antes do consentimento; título, canonical, sitemap e dados
+  estruturados; ferramentas de medição (GTM, GA4, pixels) e duplicidades; preço, botão de
+  comprar, frete, parcelamento e Pix.
+- **Critérios brasileiros** (CEP, Pix, parcelamento, CNPJ, LGPD) só são cobrados de sites
+  brasileiros. O resumo do Terminal mostra como o site foi classificado.
+- **Sem nota e sem horas.** Itens de LGPD e do Decreto 7.962/2013 são indícios para conferir com
+  o jurídico.
+- **"Revisar (provável: conferir)"** quer dizer que a ferramenta viu um indício, mas você precisa
+  confirmar (por exemplo, no Tag Assistant ou no próprio site).
+- Lista completa das verificações: [catalogo-diagnostico.md](catalogo-diagnostico.md).
+
 ## 4. Gerar o relatório (HTML e PDF executivo)
 
 ```sh
@@ -115,6 +135,8 @@ O gerador não acessa o site; ele só lê o `findings.json`. Acrescente opções
 
 - `--desempenho auditoria-exemplo-2026-11-20/desempenho/desempenho.json` inclui a seção
   "Desempenho (módulo separado)".
+- `--diagnostico auditoria-exemplo-2026-11-20/diagnostico/diagnostico.json` inclui a seção
+  "Diagnóstico ampliado (módulos separados)".
 - `--pdf-tecnico` gera também o anexo completo por elemento (`relatorio-tecnico.pdf`).
 - `--sem-pdf` gera só o HTML.
 - `--marca marca.json` aplica nome e cores do cliente. Veja o README.

@@ -26,6 +26,7 @@
     "@validador/checks": "workspace:*",
     "@validador/core": "workspace:*",
     "@validador/desempenho": "workspace:*",
+    "@validador/diagnostico": "workspace:*",
     "@validador/packs": "workspace:*"
   },
   "devDependencies": {

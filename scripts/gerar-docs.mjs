@@ -1,6 +1,7 @@
 // Gera docs/catalogo.md e docs/findings.schema.json a partir do código compilado.
 import { writeFile } from 'node:fs/promises';
 import { NBR_LIMITES, productionChecks } from '@validador/checks';
+import { renderCatalogoDiagnostico } from '@validador/diagnostico';
 import { createEducacaoChecks, NBR_EDUCACAO_LIMITES, renderEmagMarkdown } from '@validador/packs';
 import {
   renderCatalogMarkdown,
@@ -34,6 +35,7 @@ await writeFile(
     },
   ),
 );
+await writeFile(new URL('catalogo-diagnostico.md', docs), renderCatalogoDiagnostico());
 console.log(
-  'Gerados: docs/catalogo.md, docs/findings.schema.json, docs/mapeamento-wcag.md, docs/catalogo-educacao.md, docs/mapeamento-emag.md, docs/mapeamento-nbr.md',
+  'Gerados: docs/catalogo.md, docs/findings.schema.json, docs/mapeamento-wcag.md, docs/catalogo-educacao.md, docs/mapeamento-emag.md, docs/mapeamento-nbr.md, docs/catalogo-diagnostico.md',
 );

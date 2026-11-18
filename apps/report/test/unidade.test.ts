@@ -1,4 +1,5 @@
 import { caminhoDoUsuario } from '../lib/caminhos.ts';
+import { buildDiagnosticoView } from '../lib/diagnostico-view.ts';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { migrateFindingsLegacy } from '@validador/core';
@@ -332,5 +333,76 @@ describe('caminhos da linha de comando', () => {
       '/abs/findings.json',
     );
     expect(caminhoDoUsuario('x.json', {})).toBe(`${process.cwd()}/x.json`);
+  });
+});
+
+describe('seção do diagnóstico ampliado', () => {
+  it('agrupa por módulo, problemas primeiro, sem nota nem horas', () => {
+    const run = {
+      schemaVersion: 'diagnostico-0.1.0',
+      runId: 'r',
+      createdAt: '2026-11-18T00:00:00.000Z',
+      tool: { name: 't', version: '0', browser: 'c' },
+      target: { origin: 'https://loja.exemplo' },
+      contexto: { pais: 'outro', sinais: [], plataforma: null },
+      paginas: [
+        {
+          pageId: 'p1',
+          url: 'https://loja.exemplo/',
+          finalUrl: null,
+          status: 'carregada',
+          motivo: null,
+          tipo: 'outra',
+        },
+      ],
+      verificacoes: [
+        {
+          id: 'seg-hsts',
+          modulo: 'seguranca',
+          titulo: 'HSTS',
+          metodo: 'm',
+          versao: '0.1.0',
+          somenteBrasil: false,
+          referencias: [],
+        },
+      ],
+      resultados: [
+        {
+          checkId: 'seg-hsts',
+          modulo: 'seguranca',
+          pageId: 'p1',
+          status: 'reprovado',
+          severidade: 'a-melhorar',
+          confianca: 'confirmado',
+          mensagem: 'Sem HSTS.',
+          evidencia: [],
+          sugestao: 'Enviar HSTS.',
+        },
+        {
+          checkId: 'seg-hsts',
+          modulo: 'seguranca',
+          pageId: null,
+          status: 'aprovado',
+          severidade: 'informativo',
+          confianca: 'confirmado',
+          mensagem: 'ok',
+          evidencia: [],
+          sugestao: null,
+        },
+      ],
+      limitacoes: ['l'],
+    } as const;
+    const v = buildDiagnosticoView(run as never);
+    const seg = v.modulos.find((m) => m.id === 'seguranca')!;
+    expect(seg.problemas.map((p) => p.mensagem)).toEqual(['Sem HSTS.']);
+    expect(seg.demais).toHaveLength(1);
+    expect(v.contexto).toMatch(/não foram aplicados/);
+    expect(Object.keys(v).sort()).toEqual([
+      'aviso',
+      'contexto',
+      'limitacoes',
+      'medidoEm',
+      'modulos',
+    ]);
   });
 });

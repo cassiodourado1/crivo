@@ -150,6 +150,18 @@ grava `desempenho.json`. `--pagespeed` autoriza enviar as URLs ao PageSpeed Insi
 para obter dados de campo (CrUX); sem chave, e `PAGESPEED_API_KEY` é opcional. Detalhes em
 `docs/entrega-m5.md`.
 
+## Diagnóstico ampliado (M8, módulo opcional)
+
+Separado da acessibilidade: segurança, e-mail, privacidade e consentimento, SEO técnico, tracking
+e e-commerce. Sem nota e sem horas; critérios brasileiros só para sites brasileiros.
+
+```sh
+pnpm diagnostico <url...> [--saida <pasta>]
+pnpm relatorio --findings <findings.json> --diagnostico <diagnostico.json> --saida <pasta>
+```
+
+Catálogo em `docs/catalogo-diagnostico.md`; detalhes em `docs/entrega-m8.md`.
+
 ## Servidor de relatórios (M7)
 
 `apps/servidor`: solicitação autenticada de auditoria, fila, relatórios privados versionados e

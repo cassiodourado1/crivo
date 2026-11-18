@@ -14,6 +14,7 @@
     "nuxt": "4.5.2",
     "playwright": "1.65.1",
     "vue": "3.5.44",
-    "@validador/desempenho": "workspace:*"
+    "@validador/desempenho": "workspace:*",
+    "@validador/diagnostico": "workspace:*"
   }
 }
