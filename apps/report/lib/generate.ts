@@ -14,6 +14,48 @@ import { buildReportView, resolveBranding, type ReportView } from './view-model.
 
 const run = promisify(execFile);
 
+const LOCK_STALE_MS = 10 * 60_000;
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * Trava entre processos (mkdir é atômico). Uma trava de processo encerrado, ou mais antiga que
+ * LOCK_STALE_MS, é removida. Exportada para teste.
+ */
+export async function withAppLock<T>(
+  fn: () => Promise<T>,
+  lockDir = join(APP_DIR, '.gerando'),
+): Promise<T> {
+  for (;;) {
+    try {
+      await mkdir(lockDir);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const info = await readFile(join(lockDir, 'pid'), 'utf8').catch(() => '');
+      const since = (await stat(lockDir).catch(() => null))?.mtimeMs ?? Date.now();
+      const pid = Number(info);
+      const stale =
+        Date.now() - since > LOCK_STALE_MS || (Number.isInteger(pid) && pid > 0 && !pidAlive(pid));
+      if (stale) await rm(lockDir, { recursive: true, force: true });
+      else await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  try {
+    await writeFile(join(lockDir, 'pid'), String(process.pid));
+    return await fn();
+  } finally {
+    await rm(lockDir, { recursive: true, force: true });
+  }
+}
+
 /** String CSS segura para texto de marca (só aspas e barras escapadas; sem quebras). */
 export function cssString(value: string): string {
   return `"${value
@@ -103,17 +145,22 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   try {
     await cropEvidence(view, sourceDir, outDir, browser);
 
-    const gen = join(APP_DIR, '.gerado');
-    await rm(gen, { recursive: true, force: true });
-    await mkdir(gen, { recursive: true });
-    await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
-    await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
-    await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
-      cwd: APP_DIR,
-      env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
-      maxBuffer: 32 * 1024 * 1024,
+    // .gerado e .output são pastas compartilhadas do app Nuxt: a geração é serializada entre
+    // processos (CLI, servidor, testes em paralelo) para um relatório nunca receber os dados de
+    // outro.
+    const built = await withAppLock(async () => {
+      const gen = join(APP_DIR, '.gerado');
+      await rm(gen, { recursive: true, force: true });
+      await mkdir(gen, { recursive: true });
+      await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
+      await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
+      await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
+        cwd: APP_DIR,
+        env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
+        maxBuffer: 32 * 1024 * 1024,
+      });
+      return readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
     });
-    const built = await readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
     const html = postprocessHtml(built);
     const problems = securityProblems(html);
     if (problems.length > 0) throw new Error(`HTML do relatório recusado: ${problems.join('; ')}`);
