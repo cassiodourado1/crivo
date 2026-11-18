@@ -31,12 +31,13 @@ interface Ponto {
   evidencia: string;
   /** Trecho do elemento encontrado (texto, nunca HTML executado). */
   codigo: string;
+  observacao: string;
   comoVerificamos: string;
   imagem: string | null;
   alt: string;
 }
 
-const MAX_PONTOS = 16;
+const MAX_PONTOS = 6;
 const PARCIAL =
   'Algumas verificações não puderam rodar nesta análise (por exemplo, por tempo de carregamento). Elas não contam como aprovação e aparecem no relatório técnico.';
 
@@ -44,6 +45,22 @@ function pontoDeBarreira(view: ReportView, b: ViewBarrier): Ponto {
   const issue = view.issues.find((i) => i.id === (b.evidenceIssueId ?? b.issueIds[0])) ?? null;
   const shot = issue?.screenshot ?? null;
   const img = safeCapturePath(shot?.crop?.src ?? shot?.src ?? null);
+  const pagina = issue?.pages[0]?.href ?? '';
+  const raw = issue?.technical.find((t) => t.label === 'Mensagem da regra')?.value ?? '';
+  const contraste = raw.match(
+    /color contrast of ([\d.]+).*?Expected contrast ratio of ([\d.]+):1/s,
+  );
+  const causa = issue?.technical.find((t) => t.label === 'Causa')?.value ?? '';
+  const descricoes: Record<string, string> = {
+    'axe:label-content-name-mismatch':
+      'O texto visível no controle não está incluído no nome anunciado às tecnologias assistivas.',
+    'axe:scrollable-region-focusable':
+      'O teste encontrou uma região com rolagem sem elemento que receba foco pelo teclado.',
+    'axe:label': 'O teste não identificou um nome acessível para este campo de formulário.',
+  };
+  const observacao = contraste
+    ? `Contraste medido: ${contraste[1]}:1. Mínimo exigido pelo teste neste elemento: ${contraste[2]}:1.`
+    : (descricoes[causa] ?? issue?.message ?? b.title);
   const paginas = b.pages.length === 1 ? '1 página' : `${b.pages.length} páginas`;
   const elementos = b.elements === 1 ? '1 elemento' : `${b.elements} elementos`;
   return {
@@ -54,12 +71,13 @@ function pontoDeBarreira(view: ReportView, b: ViewBarrier): Ponto {
       b.group === 'falha'
         ? `Barreira confirmada · prioridade ${b.priorityLabel.toLowerCase()}`
         : 'Indício: precisa de revisão humana',
-    onde: `${elementos} em ${paginas}`,
+    onde: `${elementos} em ${paginas}${pagina ? ` · ${pagina}` : ''}`,
     oQueE: `Afeta a tarefa: ${b.task}`,
     porQue: `${b.affected} ${b.benefit}`,
     comoResolver: b.deliverable,
     evidencia: b.wcag.length > 0 ? `WCAG ${b.wcag.slice(0, 2).join(' · ')}` : '',
     codigo: issue?.html ?? issue?.selector ?? '',
+    observacao,
     comoVerificamos:
       b.group === 'falha'
         ? 'Teste automatizado em navegador real.'
@@ -71,98 +89,19 @@ function pontoDeBarreira(view: ReportView, b: ViewBarrier): Ponto {
 
 const CSS = `
 @page{size:1280px 720px;margin:0}
-*{box-sizing:border-box}
-html,body{margin:0;background:#fff}
-body{font-family:Inter,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#16162a;-webkit-print-color-adjust:exact;print-color-adjust:exact;counter-reset:slide}
-.slide{width:1280px;height:720px;padding:60px 76px 70px;position:relative;overflow:hidden;break-after:page;counter-increment:slide;background:#fff}
-.slide::before{content:"";position:absolute;left:0;top:0;width:100%;height:8px;background:var(--marca)}
-.rodape{position:absolute;left:76px;right:76px;bottom:26px;display:flex;justify-content:space-between;font-size:13px;color:#6b6b80}
-.rodape::after{content:counter(slide)}
-.capa{background:#121226;color:#fff;padding:96px 96px}
-.capa::before{height:100%;width:14px}
-.capa .marca{font-size:20px;letter-spacing:.28em;text-transform:uppercase;color:var(--marca);font-weight:700}
-.capa h1{font-size:68px;line-height:1.05;margin:120px 0 20px;font-weight:800;letter-spacing:-.02em}
-.capa .dominio{font-size:34px;color:var(--destaque);font-weight:600}
-.capa .data{position:absolute;left:96px;bottom:80px;font-size:18px;color:#c9c9e0}
-.capa .rodape{display:none}
-.rotulo{font-size:15px;letter-spacing:.18em;text-transform:uppercase;color:#5a4fcf;font-weight:700;margin:0 0 10px}
-h2{font-size:40px;line-height:1.12;margin:0 0 28px;font-weight:800;letter-spacing:-.015em}
-p{margin:0}
-.lead{font-size:22px;line-height:1.45;color:#33334a;max-width:1040px}
-.numeros{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:40px}
-.numero{border-radius:18px;padding:26px 24px;background:#f4f3fb}
-.numero b{display:block;font-size:56px;line-height:1;font-weight:800;margin-bottom:12px}
-.numero span{font-size:18px;line-height:1.35;color:#3d3d55}
-.numero.critico b{color:#b4123a}.numero.atencao b{color:#a14a00}.numero.ok b{color:#047857}
-.aviso{margin-top:26px;font-size:16px;color:#5b5b70;line-height:1.4}
-.areas{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
-.area{border-radius:16px;padding:20px 20px 18px;border:2px solid #e6e4f2;min-height:176px}
-.area h3{font-size:20px;margin:0 0 10px}
-.selo{display:inline-block;font-size:13px;font-weight:700;padding:5px 11px;border-radius:999px;margin-bottom:12px}
-.critico .selo,.selo.critico{background:#fde7ec;color:#9e0f33}
-.atencao .selo,.selo.atencao{background:#fff1df;color:#8a3f00}
-.ok .selo,.selo.ok{background:#e1f6ee;color:#05603f}
-.neutro .selo,.selo.neutro{background:#ecebf5;color:#45455e}
-.area.critico{border-color:#f3b4c3}.area.atencao{border-color:#f6cf9c}.area.ok{border-color:#a7e3cc}
-.area p{font-size:16px;line-height:1.45;color:#3d3d55}
-.lista{list-style:none;margin:0;padding:0;counter-reset:item}
-.lista li{display:grid;grid-template-columns:64px 1fr;gap:18px;align-items:start;padding:16px 0;border-bottom:1px solid #ecebf5;counter-increment:item}
-.lista li::before{content:counter(item);width:48px;height:48px;border-radius:50%;background:var(--marca-escura);color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center}
-.lista strong{font-size:22px;display:block;margin-bottom:4px}
-.lista span{font-size:16px;color:#4a4a62;line-height:1.4;display:block}
-.lista em{font-style:normal;font-size:13px;font-weight:700;color:#5a4fcf;text-transform:uppercase;letter-spacing:.08em}
-.duas{display:grid;grid-template-columns:1fr 1fr;gap:44px}
-.bom{list-style:none;padding:0;margin:0}
-.bom li{font-size:18px;line-height:1.35;padding:9px 0 9px 34px;position:relative;border-bottom:1px solid #f0eff7}
-.bom li::before{content:"✓";position:absolute;left:0;top:8px;color:#047857;font-weight:800;font-size:20px}
-h3.col{font-size:16px;text-transform:uppercase;letter-spacing:.14em;color:#6b6b80;margin:0 0 10px}
-.ponto{display:grid;grid-template-columns:1fr 470px;gap:44px;height:540px}
-.ponto.sem-imagem{grid-template-columns:1fr 400px}
-.ponto h2{font-size:38px;margin-bottom:16px}
-.meta{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
-.meta .selo{margin:0}
-.bloco{margin-bottom:24px}
-.bloco h4{margin:0 0 6px;font-size:15px;text-transform:uppercase;letter-spacing:.14em;color:#5a4fcf}
-.bloco p{font-size:21px;line-height:1.42;color:#25253b;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
-.evid{background:#f6f5fb;border-radius:16px;padding:22px;align-self:start;max-height:540px;overflow:hidden}
-.evid h4{margin:0 0 10px;font-size:14px;text-transform:uppercase;letter-spacing:.14em;color:#6b6b80}
-.evid img{display:block;width:100%;max-height:230px;object-fit:contain;object-position:top;border-radius:10px;border:1px solid #dddbe9;background:#fff}
-.evid h5{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#6b6b80}
-.evid p{font-size:16px;line-height:1.45;color:#2d2d45;word-break:break-word}
-.evid pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:13.5px;line-height:1.45;background:#16162a;color:#e8e6ff;border-radius:10px;padding:12px 14px;font-family:ui-monospace,Menlo,Consolas,monospace}
-.evid .onde{font-size:15px;color:#4a4a62}
-.tabela{width:100%;border-collapse:collapse;font-size:16px}
-.tabela th{text-align:left;font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:#6b6b80;padding:8px 10px;border-bottom:2px solid #e6e4f2}
-.tabela td{padding:9px 10px;border-bottom:1px solid #f0eff7;vertical-align:top}
-.fases{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
-.fase{border-radius:16px;padding:22px;background:#f6f5fb;min-height:470px}
-.fase h3{font-size:22px;margin:0 0 6px}
-.fase small{display:block;font-size:14px;color:#5b5b70;margin-bottom:14px;line-height:1.35}
-.fase ul{margin:0;padding-left:20px}
-.fase li{font-size:16px;line-height:1.35;margin-bottom:8px}
-.limites li{font-size:18px;line-height:1.45;margin-bottom:12px;color:#33334a}
-.fim{background:#121226;color:#fff}
-.fim h2{font-size:46px;margin:0 0 34px}
-.passos{list-style:none;margin:0;padding:0;counter-reset:p;display:grid;gap:22px}
-.passos li{counter-increment:p;display:grid;grid-template-columns:60px 1fr;column-gap:20px}
-.passos li::before{content:counter(p);grid-row:span 2;width:48px;height:48px;border-radius:50%;background:var(--destaque);color:#121226;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center}
-.passos strong{font-size:24px;color:#fff}
-.passos span{font-size:18px;line-height:1.4;color:#d4d4ea;margin-top:4px}
-.fim .lead{color:#dcdcf0}
-.fim .rodape{color:#a9a9c4}
-.pessoas{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
-.pessoa{border-radius:16px;padding:20px 24px;background:#f6f5fb;border-left:6px solid var(--marca-escura)}
-.pessoa h3{font-size:20px;line-height:1.3;margin:0 0 10px}
-.pessoa ul{margin:0;padding-left:20px}
-.pessoa li{font-size:17px;line-height:1.4;color:#33334a;margin-bottom:4px}
-.quem{font-size:19px;line-height:1.4;color:#3b2fa8;font-weight:600;margin:0 0 14px;max-width:700px}
-.riscos{list-style:none;margin:0;padding:0;display:grid;gap:14px}
-.riscos li{padding:14px 18px;border-radius:12px;background:#f6f5fb}
-.riscos strong{display:block;font-size:19px;margin-bottom:4px}
-.riscos span{font-size:16px;line-height:1.4;color:#3d3d55}
-.lei{font-size:24px;line-height:1.5;color:#25253b;max-width:1060px;border-left:6px solid var(--marca-escura);padding-left:28px}
+*{box-sizing:border-box}html,body{margin:0}body{font-family:"Helvetica Neue",Arial,sans-serif;color:#142e35;-webkit-print-color-adjust:exact;print-color-adjust:exact;counter-reset:slide}
+.slide{width:1280px;height:720px;padding:54px 64px 72px;position:relative;overflow:hidden;break-after:page;counter-increment:slide;background:#f5f3ec}
+.slide::before{content:"";position:absolute;top:0;left:64px;right:64px;height:3px;background:#163e46}
+.rodape{position:absolute;left:64px;right:64px;bottom:25px;border-top:1px solid #c9d0ca;padding-top:13px;display:flex;justify-content:space-between;font-size:12px;color:#52656a}.rodape::after{content:counter(slide,decimal-leading-zero)}
+.rotulo{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#37616a;font-weight:700;margin:0 0 16px}h2{font-size:42px;line-height:1.08;letter-spacing:-.035em;margin:0 0 28px;max-width:1080px}p{margin:0}.lead{font-size:21px;line-height:1.45;max-width:1040px;color:#3a5055}
+.capa{background:#123039;color:#f5f3ec;padding:64px;display:grid;grid-template-columns:1.35fr 1fr;gap:65px}.capa::before{background:#cde58a}.capa .marca{font-weight:800;font-size:23px;letter-spacing:.22em}.capa .edicao{margin-top:20px;color:#cde58a;font-size:12px;letter-spacing:.18em;text-transform:uppercase}.capa h1{font-size:76px;line-height:1.02;letter-spacing:-.055em;margin:86px 0 28px}.capa .dominio{font-size:25px;color:#cde58a;overflow-wrap:anywhere}.capa .data{font-size:13px;color:#c2d0d0;margin-top:26px;line-height:1.5}.capa .rodape{color:#bacdce;border-color:#41616a}.capa-painel{align-self:center;border-top:1px solid #5d787e;padding-top:30px}.capa-painel .big{font-size:116px;line-height:1;letter-spacing:-.07em;color:#cde58a}.capa-painel p{font-size:21px;line-height:1.4;margin-top:16px}.capa-painel small{display:block;color:#bfd0d0;line-height:1.5;margin-top:28px;font-size:14px}.capa-painel .recorte{border-top:1px solid #5d787e;padding-top:22px;margin-top:30px;font-size:15px}
+.numeros{display:grid;grid-template-columns:repeat(4,1fr);gap:26px;margin-top:38px}.numero{border-top:2px solid #163e46;padding:20px 0}.numero b{display:block;font-size:58px;letter-spacing:-.05em;margin-bottom:8px}.numero span{font-size:17px;line-height:1.4;color:#40585e}.numero.critico b{color:#9c3b25}.numero.atencao b{color:#835419}.aviso{margin-top:22px;font-size:14px;line-height:1.45;color:#52656a}
+.pessoas{display:grid;grid-template-columns:1fr 1fr;gap:20px}.pessoa{padding:20px;border:1px solid #ccd4ce;background:#fffef9}.pessoa h3{font-size:20px;line-height:1.3;margin:0 0 12px}.pessoa ul{padding-left:18px;margin:0}.pessoa li{font-size:17px;line-height:1.4;margin-bottom:5px}
+.ponto{display:grid;grid-template-columns:1fr 1.1fr;gap:42px;height:552px}.ponto h2{font-size:34px;margin-bottom:20px}.quem{font-size:17px;line-height:1.45;color:#37616a;margin-bottom:22px}.bloco{margin-bottom:20px}.bloco h4{font-size:11px;letter-spacing:.16em;text-transform:uppercase;margin:0 0 7px;color:#37616a}.bloco p{font-size:18px;line-height:1.42}.evid{background:#fffef9;border:1px solid #d5dbd3;padding:20px;align-self:start;max-height:548px;overflow:hidden}.evid h4{font-size:11px;letter-spacing:.17em;text-transform:uppercase;margin:0 0 16px;color:#37616a}.evid img{display:block;width:100%;height:250px;object-fit:contain;background:#edf0ec}.evid h5{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:#52656a;margin:17px 0 5px}.evid p{font-size:14px;line-height:1.4;overflow-wrap:anywhere}.evid pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;background:#edf0ec;padding:20px;margin:0;color:#18383f}.evid .registro{font-size:21px;line-height:1.5;padding:20px 0;color:#163e46}.evid .onde{font-size:13px;line-height:1.45}
+.riscos,.bom{list-style:none;margin:0;padding:0}.riscos{display:grid;gap:12px}.riscos li{padding:14px 20px;border-left:3px solid #466b73;background:#fffef9}.riscos strong{display:block;font-size:19px;margin-bottom:5px}.riscos span{font-size:16px;line-height:1.4;color:#40585e}.bom li{font-size:20px;padding:13px 0;border-bottom:1px solid #c9d0ca}.bom li::before{content:"✓";color:#24664e;margin-right:18px}
+.fases{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.fase{border-top:3px solid #163e46;padding:24px 20px;background:#fffef9;min-height:440px}.fase:first-child{background:#e5ecd4}.fase h3{font-size:28px;margin:0 0 12px;letter-spacing:-.025em}.fase small{font-size:14px;line-height:1.45;display:block;margin-bottom:22px;color:#52656a}.fase ul{padding-left:18px;margin:0}.fase li{font-size:16px;line-height:1.4;margin-bottom:12px}.limites li{font-size:19px;line-height:1.5;margin-bottom:18px;color:#40585e}.lei{font-size:26px;line-height:1.5;border-left:4px solid #416c75;padding-left:28px;max-width:1050px}
+.fim{background:#123039;color:#f5f3ec}.fim::before{background:#cde58a}.fim h2{font-size:48px;max-width:900px}.fim .rodape{color:#bfd0d0;border-color:#41616a}.passos{list-style:none;counter-reset:p;padding:0;margin:35px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:28px 45px}.passos li{counter-increment:p;border-top:1px solid #5d787e;padding-top:18px}.passos li::before{content:counter(p,decimal-leading-zero);display:block;font-size:14px;color:#cde58a;margin-bottom:10px}.passos strong{display:block;font-size:22px}.passos span{display:block;font-size:16px;line-height:1.45;color:#c2d0d0;margin-top:8px}
 `;
-
 export function buildApresentacaoHtml(view: ReportView): string {
   const b = view.branding;
   const dominio = view.summary.domain;
@@ -197,7 +136,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
   out.push(
     slide(
       'capa',
-      `<div class="marca">${esc(b.nome)}</div><h1>Quem consegue usar este site?</h1><div class="dominio">${esc(dominio)}</div><div class="data">${esc(b.subtitulo)} · análise de ${esc(view.site.createdAt)}</div>`,
+      `<div><div class="marca">${esc(b.nome)}</div><div class="edicao">Diagnóstico digital / plano de melhoria</div><h1>Menos barreiras.<br>Mais acesso.</h1><div class="dominio">${esc(dominio)}</div><div class="data">${esc(view.site.createdAt)}</div></div><div class="capa-painel"><div class="big">${String(confirmadas.length).padStart(2, '0')}</div><p>${confirmadas.length === 1 ? 'tipo de barreira encontrado' : 'tipos de barreira encontrados'} nos testes automatizados.</p><small>Evidências do site, impacto nas tarefas e um caminho concreto para corrigir.</small><div class="recorte">${qtd(view.site.pages.length, 'página na amostra', 'páginas na amostra')} · ${view.summary.execution.partial ? 'execução parcial' : 'análise automatizada parcial'}${view.summary.notice ? `<br>${esc(view.summary.notice)}` : ''}</div></div>`,
     ),
   );
 
@@ -210,7 +149,10 @@ export function buildApresentacaoHtml(view: ReportView): string {
     },
     {
       v: porPublico.size,
-      t: porPublico.size === 1 ? 'grupo de pessoas afetado' : 'grupos de pessoas afetados',
+      t:
+        porPublico.size === 1
+          ? 'perfil de uso relacionado às barreiras'
+          : 'perfis de uso relacionados às barreiras',
       tom: porPublico.size ? 'critico' : 'ok',
     },
     { v: revisao.length, t: 'pontos para um especialista conferir', tom: 'atencao' },
@@ -233,7 +175,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
 
   // 3. Quem é impedido de quê
   if (porPublico.size > 0) {
-    const grupos = [...porPublico.entries()].slice(0, 6);
+    const grupos = [...porPublico.entries()].slice(0, 4);
     out.push(
       slide(
         '',
@@ -245,18 +187,24 @@ export function buildApresentacaoHtml(view: ReportView): string {
                 .map((t) => `<li>Dificuldade para: ${esc(semPonto(t).toLowerCase())}</li>`)
                 .join('')}</ul></div>`,
           )
-          .join('')}</div>`,
+          .join(
+            '',
+          )}</div>${porPublico.size > 4 ? `<p class="aviso">Mais ${porPublico.size - 4} perfis de uso relacionados no relatório completo.</p>` : ''}`,
       ),
     );
   }
 
   // 4. Uma barreira por slide, contada pela pessoa e pela tarefa.
-  for (const x of confirmadas.slice(0, MAX_PONTOS)) {
+  for (const x of [...confirmadas]
+    .sort((a, b) => (a.priority === 'alta' ? 0 : 1) - (b.priority === 'alta' ? 0 : 1))
+    .slice(0, MAX_PONTOS)) {
     const p = pontoDeBarreira(view, x);
     const partes = [
-      p.imagem ? `<img src="${esc(p.imagem)}" alt="${esc(corta(p.alt, 200))}">` : '',
-      p.codigo
-        ? `<h5>Encontrado no site</h5><pre>${esc(corta(p.codigo.replace(/\s+/g, ' '), 360))}</pre>`
+      p.imagem
+        ? `<img src="${esc(p.imagem)}" alt="${esc(corta(p.alt, 200))}"><h5>Registro do teste</h5><p>${esc(corta(p.observacao, 180))}</p>`
+        : '',
+      !p.imagem
+        ? `<h5>Registro do teste</h5><p class="registro">${esc(corta(p.observacao, 420))}</p><p class="aviso">Sem captura associada a este achado. Consulte o elemento e o registro completo no relatório técnico.</p>`
         : '',
       `<h5>Onde</h5><p class="onde">${esc(corta(p.onde, 140))}</p>`,
       p.evidencia
@@ -294,7 +242,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
     out.push(
       slide(
         '',
-        `<p class="rotulo">Pontos fortes</p><h2>O que já funciona para essas pessoas</h2><ul class="bom">${view.approved
+        `<p class="rotulo">Pontos fortes</p><h2>Verificações que passaram na amostra</h2><ul class="bom">${view.approved
           .slice(0, 9)
           .map((a) => `<li>${esc(corta(a.title, 90))}</li>`)
           .join('')}</ul>`,
@@ -348,22 +296,27 @@ export function buildApresentacaoHtml(view: ReportView): string {
   out.push(
     slide(
       '',
-      `<p class="rotulo">Plano</p><h2>Plano de ação por prioridade</h2><div class="fases">${fases
+      `<p class="rotulo">Decisão / escopo de trabalho</p><h2>Por onde começar</h2><div class="fases">${fases
         .map(
           (f) =>
             `<div class="fase"><h3>${f.t}</h3><small>${f.s}</small><ul>${
               f.i
-                .slice(0, 7)
+                .slice(0, 5)
                 .map((t) => `<li>${esc(corta(t, 80))}</li>`)
                 .join('') || '<li>Nada nesta fase.</li>'
-            }${f.i.length > 7 ? `<li>e mais ${f.i.length - 7}</li>` : ''}</ul></div>`,
+            }${f.i.length > 5 ? `<li>e mais ${f.i.length - 5}</li>` : ''}</ul></div>`,
         )
         .join('')}</div>`,
     ),
   );
 
+  // Prioridades logo depois do resumo, antes das evidências.
+  const plano = out.pop();
+  if (plano) out.splice(2, 0, plano);
+
   // 10. Método e limites
   const limites = [
+    `Esta apresentação destaca até ${MAX_PONTOS} tipos de barreira. O relatório completo preserva todos os achados, páginas, estados e evidências.`,
     'Testes automatizados em navegador real, numa amostra de páginas; cada ponto tem evidência reproduzível.',
     '“Confirmada” vale para o que o teste automático consegue concluir. O site não é declarado “acessível” ou “conforme WCAG” só com teste automático: parte dos critérios exige avaliação humana.',
     ...view.keyLimits.slice(0, 2).map((l) => (/^Execução parcial/.test(l) ? PARCIAL : l)),
@@ -381,7 +334,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
     confirmadas.length > 0
       ? [
           'Corrigir as barreiras confirmadas',
-          `Começar pelas ${qtd(agora.length || confirmadas.length, 'barreira', 'barreiras')} da coluna “Agora”. Cada uma tem a orientação de como resolver.`,
+          `Começar pelas ${qtd(agora.length || confirmadas.length, 'barreira', 'barreiras')} da coluna “${agora.length ? 'Agora' : 'Em seguida'}”. Cada uma tem a orientação de como resolver.`,
         ]
       : ['Manter o que funciona', 'Nenhuma barreira confirmada na amostra analisada.'],
     revisao.length > 0
@@ -394,7 +347,10 @@ export function buildApresentacaoHtml(view: ReportView): string {
       'Ouvir quem usa',
       'Um teste rápido com pessoas que usam leitor de tela, teclado ou ampliação confirma o que os números não mostram.',
     ],
-    ['Receber a proposta', 'Com o escopo escolhido, enviamos prazo e investimento.'],
+    [
+      'Definir o primeiro ciclo de melhorias',
+      'Escolher as tarefas prioritárias. A equipe estima esforço, prazo e investimento a partir desse escopo.',
+    ],
     [
       'Medir de novo depois das correções',
       'Uma nova análise mostra o que melhorou, com as mesmas regras e evidências.',
@@ -403,7 +359,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
   out.push(
     slide(
       'fim',
-      `<p class="rotulo" style="color:var(--destaque)">Próximos passos</p><h2>O que fazer a partir daqui</h2><ol class="passos">${passos
+      `<p class="rotulo" style="color:var(--destaque)">Próximos passos</p><h2>Transformar o diagnóstico em melhoria</h2><ol class="passos">${passos
         .map(([t, d]) => `<li><strong>${esc(t)}</strong><span>${esc(d)}</span></li>`)
         .join('')}</ol>`,
     ),
