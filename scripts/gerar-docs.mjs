@@ -1,7 +1,7 @@
 // Gera docs/catalogo.md e docs/findings.schema.json a partir do código compilado.
 import { writeFile } from 'node:fs/promises';
-import { productionChecks } from '@validador/checks';
-import { createEducacaoChecks, renderEmagMarkdown } from '@validador/packs';
+import { NBR_LIMITES, productionChecks } from '@validador/checks';
+import { createEducacaoChecks, NBR_EDUCACAO_LIMITES, renderEmagMarkdown } from '@validador/packs';
 import {
   renderCatalogMarkdown,
   renderFindingsJsonSchema,
@@ -26,7 +26,13 @@ await writeFile(
 await writeFile(new URL('mapeamento-emag.md', docs), renderEmagMarkdown());
 await writeFile(
   new URL('mapeamento-nbr.md', docs),
-  renderNbrMappingMarkdown([...productionChecks, ...createEducacaoChecks()].map((c) => c.meta)),
+  renderNbrMappingMarkdown(
+    [...productionChecks, ...createEducacaoChecks()].map((c) => c.meta),
+    {
+      ...NBR_LIMITES,
+      ...NBR_EDUCACAO_LIMITES,
+    },
+  ),
 );
 console.log(
   'Gerados: docs/catalogo.md, docs/findings.schema.json, docs/mapeamento-wcag.md, docs/catalogo-educacao.md, docs/mapeamento-emag.md, docs/mapeamento-nbr.md',

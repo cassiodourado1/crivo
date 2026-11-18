@@ -33,6 +33,9 @@ aceite retroativo do M1 ao M5. Não implementei o M7, o e-commerce nem o SEO.
     | Produção     | 5    | 17      | 11     | 12      |
     | Com o pacote | 5    | 18      | 14     | 8       |
 
+  - Registro histórico da entrega. Na revisão técnica de 18/11/2026, as cinco "real" (1.5, 3.1,
+    4.1, 6.1 e 6.2) passaram a "parcial": hoje são 0 real, 22 parcial, 11 manual e 12 ausente na
+    produção, e 0, 23, 14 e 8 com o pacote. Ver `docs/mapeamento-emag.md`.
   - É painel derivado, sem duplicar unidades, e não é nota.
   - As regras citam o eMAG no campo `references`, já existente.
 - **LBI, art. 63:** o texto foi conferido em planalto.gov.br.

@@ -1,3 +1,4 @@
+import { caminhoDoUsuario } from '../lib/caminhos.ts';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { migrateFindingsLegacy } from '@validador/core';
@@ -319,5 +320,17 @@ describe('seção de desempenho (modelo)', () => {
     expect(v.paginas[0]!.inp).toBe('INP exige interação.');
     expect(v.paginas[0]!.pagespeed[0]).toMatch(/não solicitado/);
     expect(v.aviso).toMatch(/não alteram a cobertura/);
+  });
+});
+
+describe('caminhos da linha de comando', () => {
+  it('relativos partem da pasta onde o pnpm foi chamado (INIT_CWD), não de apps/report', () => {
+    expect(caminhoDoUsuario('auditoria/findings.json', { INIT_CWD: '/projeto' })).toBe(
+      '/projeto/auditoria/findings.json',
+    );
+    expect(caminhoDoUsuario('/abs/findings.json', { INIT_CWD: '/projeto' })).toBe(
+      '/abs/findings.json',
+    );
+    expect(caminhoDoUsuario('x.json', {})).toBe(`${process.cwd()}/x.json`);
   });
 });

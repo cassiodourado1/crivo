@@ -236,6 +236,44 @@ Fonte: ABNT NBR 17225:2025 — Acessibilidade em conteúdo e aplicações web �
 | 5.16.5 | Reautenticação | Recomendação | 2.2.1 (A), 2.2.5 (AAA) | sem regra |
 | 5.16.6 | Tempo de inatividade | Recomendação | 2.2.1 (A), 2.2.6 (AAA) | sem regra |
 
+## Revisão técnica das relações (18/11/2026)
+
+Cada par regra → item foi conferido contra o método real da regra e o texto do item na norma. Os pares abaixo têm limite conhecido: a regra verifica só parte do que o item pede. Os pares não listados têm correspondência direta, como a declaração programática do idioma em 5.13.2. Mesmo assim, nenhum par declara o item atendido.
+
+- `content-image-alternative → 5.2.1`: verifica presença de alternativa e nomes genéricos; se a alternativa descreve a imagem é revisão humana.
+- `content-image-alternative → 5.2.2`: verifica presença de nome em imagens funcionais; se descreve a função é revisão humana.
+- `content-image-alternative → 5.2.3`: verifica a marcação de decorativa; se a imagem é de fato decorativa é revisão humana.
+- `content-link-accessible-name → 5.13.10`: só links.
+- `content-link-accessible-name → 5.7.4`: verifica só que o link tem nome; o propósito no contexto é avaliado por content-link-purpose (revisão humana).
+- `content-page-title → 5.13.1`: verifica presença e repetição do título entre as páginas da amostra; se o título identifica a página é revisão humana.
+- `edu-inscricao-formulario → 5.9.6`: só páginas de inscrição detectadas; revisão humana.
+- `edu-tabela-cabecalhos → 5.6.3`: conclusiva só em tabelas claramente de dados; as demais vão para revisão humana.
+- `edu-video-incorporado → 5.14.2`: detecta vídeos e sinais próximos de legenda; as legendas dentro do player não são inspecionadas.
+- `edu-video-incorporado → 5.14.4`: detecta vídeos e sinais próximos de audiodescrição; não verifica a audiodescrição.
+- `form-accessible-name → 5.13.10`: só campos de formulário.
+- `form-accessible-name → 5.9.1`: verifica nome acessível do campo; o item aceita rótulo ou propósito visualmente evidente, o que é revisão humana.
+- `keyboard-focus-not-obscured → 5.1.3`: paradas de Tab medidas na amostra, sobreposição por elementos fixos.
+- `keyboard-focus-visible → 5.1.1`: até 40 paradas de Tab por página; mudança de pixel não comprova que o indicador é percebido.
+- `keyboard-menu → 5.1.13`: só menus detectados.
+- `keyboard-modal → 5.1.4`: só ordem de foco ao abrir e fechar diálogos detectados.
+- `keyboard-modal → 5.1.6`: só diálogos detectados.
+- `keyboard-skip-link → 5.7.11`: verifica o mecanismo na página carregada.
+- `keyboard-skip-link → 5.7.12`: verifica cada página da amostra; o conjunto de páginas do site só é coberto pela amostra.
+- `keyboard-traversal → 5.1.13`: paradas de Tab na amostra, sem acionar os elementos.
+- `keyboard-traversal → 5.1.6`: indício de armadilha nas paradas da amostra; confirmação humana.
+- `layout-nontext-contrast → 5.11.4`: mede só bordas e fundos de campos com cores sólidas; botões e demais componentes ficam fora.
+- `layout-reflow → 5.10.4`: viewport de 320 px de largura; não é emulação de zoom.
+- `layout-text-spacing → 5.12.1`: aplica os quatro espaçamentos juntos e procura texto cortado.
+- `layout-text-spacing → 5.12.2`: aplica os quatro espaçamentos juntos e procura texto cortado.
+- `layout-text-spacing → 5.12.3`: aplica os quatro espaçamentos juntos e procura texto cortado.
+- `layout-text-spacing → 5.12.4`: aplica os quatro espaçamentos juntos e procura texto cortado.
+
+## Situação da edição
+
+- **Lançamento:** a página de lançamento da ABNT (https://abnt.org.br/lancamento-da-abnt-nbr-17225/) confirma o evento de 11/03/2025, mas não informa a situação da norma.
+- **Catálogo:** o catálogo da ABNT (https://www.abntcolecao.com.br/mpf/grid.aspx) não abriu (laço de redirecionamento, em 18/11/2026). A situação "Em Vigor" aparece só num trecho indexado por mecanismo de busca e **não foi confirmada diretamente**.
+- **Sem compra:** nenhuma norma foi comprada e nenhum acesso foi criado.
+
 ## Correções e divergências do Anexo C
 
 Erros de impressão corrigidos pelo sumário e pelo corpo da norma:

@@ -1,0 +1,236 @@
+# Guia de uso
+
+Passo a passo para rodar o validador no Mac, gerar o relatório e preparar uma conversa com
+cliente. Os comandos foram conferidos em 18/11/2026 com o site de teste do projeto.
+
+> **O validador faz uma auditoria automatizada parcial.** Ele não dá nota, não declara
+> conformidade com a WCAG, o eMAG, a NBR 17225 ou a LBI, e não calcula horas nem custo. As
+> estimativas são suas, depois da análise técnica (seção 9).
+
+## 1. Abrir o projeto e conferir o Node
+
+Abra o Terminal e entre na pasta do projeto:
+
+```sh
+cd ~/projects/crivo
+nvm use
+node -v
+```
+
+O `node -v` precisa mostrar `v22.` alguma coisa. O `nvm use` lê o arquivo `.nvmrc`, que pede o
+Node 22. Se aparecer outra versão, rode `nvm install 22` e depois `nvm use` de novo.
+
+## 2. Preparar (primeira vez e depois de atualizar o código)
+
+Primeiro, confira em que branch você está e se há alterações suas:
+
+```sh
+git branch --show-current
+git status --short
+```
+
+Só atualize se a primeira linha mostrar `main` e a segunda não mostrar nada (exceto o arquivo
+`docs/gate-m1-catalogo.md`, que fica fora do Git de propósito):
+
+```sh
+git pull --ff-only origin main
+```
+
+O `git pull` não troca de branch. Se você estiver em outro branch ou tiver alterações, não
+atualize: anote a situação e resolva antes.
+
+Depois, prepare:
+
+```sh
+corepack enable
+pnpm install
+pnpm --filter @validador/core exec playwright install chromium
+pnpm build
+```
+
+- **`git pull --ff-only origin main`:** traz a versão mais nova do `main` sem criar merge. Se não
+  der para avançar direto, ele para e não mexe em nada.
+- **`corepack enable`:** deixa o comando `pnpm` disponível. Basta uma vez.
+- **`pnpm --filter @validador/core exec playwright install chromium`:** baixa o navegador que o
+  validador usa.
+- **`pnpm build`:** compila. Repita sempre que atualizar o código.
+
+## 3. Rodar uma auditoria
+
+Uma pasta nova para cada execução. Use o nome do site e a data, por exemplo:
+
+```sh
+pnpm auditar https://www.exemplo.com.br/ --paginas 3 --saida auditoria-exemplo-2026-11-20
+```
+
+- **`--paginas 3`:** a partir da home, escolhe até 3 páginas de modelos diferentes, pelo menu e
+  pelo sitemap. Vai de 1 a 8. Sem essa opção, audita exatamente as URLs informadas (até 10, todas
+  do mesmo site).
+- **`--saida`:** pasta do resultado. **Usar uma pasta que já existe sobrescreve o `findings.json`
+  dela, sem aviso.** Sem `--saida`, o validador cria `auditoria-<data-hora>` e nunca sobrescreve.
+- **Tempo:** um site rápido leva poucos minutos. Um site lento pode chegar ao limite interno de
+  20 min, e o que não couber fica como "não verificado", com o motivo.
+- **Ao terminar:** o Terminal mostra um resumo (páginas, unidades, cobertura conclusiva). O código
+  de saída é `0` mesmo quando há reprovações; `2` indica uso incorreto ou URL recusada.
+
+### Opcional: pacote educacional e PDFs
+
+Para sites de instituições de ensino:
+
+```sh
+pnpm auditar https://www.exemplo.edu.br/ --paginas 3 --pacote educacao --inspecionar-pdf --saida auditoria-exemplo-edu-2026-11-20
+```
+
+Use essa variante **no lugar** da básica, ou numa pasta diferente, como no exemplo. A mesma
+pasta sobrescreveria o `findings.json` da outra execução.
+
+- **`--pacote educacao`:** acrescenta seis verificações (PDFs, inscrição, vídeos, informação de
+  acessibilidade e tabelas), com referência ao eMAG 3.1.
+- **`--inspecionar-pdf`:** autoriza baixar em memória até 10 PDFs do próprio site, de até 10 MB
+  cada. Só a estrutura do arquivo é registrada, nunca o texto. Use em projeto próprio ou com
+  autorização do responsável pelo site.
+- **`--instituicao-federal`:** use só se a instituição for pública federal. Inclui os sinais do
+  padrão federal do eMAG.
+
+### Opcional: desempenho
+
+O desempenho é medido à parte e não muda a avaliação de acessibilidade. Use as URLs que
+aparecem no resumo da auditoria (linhas `p1`, `p2`, `p3`):
+
+```sh
+pnpm desempenho https://www.exemplo.com.br/ https://www.exemplo.com.br/contato/ --saida auditoria-exemplo-2026-11-20/desempenho --findings auditoria-exemplo-2026-11-20/findings.json
+```
+
+- **Medições:** 3 por perfil (celular e desktop), com mediana. `--execucoes 1` é mais rápido e
+  menos estável.
+- **`--pagespeed`:** **não use sem combinar com o cliente.** A opção envia as URLs ao Google.
+
+## 4. Gerar o relatório (HTML e PDF executivo)
+
+```sh
+pnpm relatorio --findings auditoria-exemplo-2026-11-20/findings.json --saida auditoria-exemplo-2026-11-20/relatorio
+```
+
+O gerador não acessa o site; ele só lê o `findings.json`. Acrescente opções conforme o caso:
+
+- `--desempenho auditoria-exemplo-2026-11-20/desempenho/desempenho.json` inclui a seção
+  "Desempenho (módulo separado)".
+- `--pdf-tecnico` gera também o anexo completo por elemento (`relatorio-tecnico.pdf`).
+- `--sem-pdf` gera só o HTML.
+- `--marca marca.json` aplica nome e cores do cliente. Veja o README.
+
+Se você rodar de novo com a mesma pasta de saída, o relatório anterior é substituído. Para
+manter os dois, troque a pasta.
+
+## 5. Abrir
+
+```sh
+open auditoria-exemplo-2026-11-20/relatorio/relatorio-executivo.pdf
+open auditoria-exemplo-2026-11-20/relatorio/index.html
+```
+
+- **PDF executivo:** é o resumo para o cliente.
+- **`index.html`:** é o relatório completo. Aberto direto do disco, o conteúdo aparece inteiro,
+  mas os filtros podem não funcionar.
+- **Para usar os filtros:** sirva a pasta só para o seu computador e acesse
+  `http://127.0.0.1:8080/` (pare com Ctrl+C). O `--bind 127.0.0.1` impede que outros aparelhos
+  da rede vejam o relatório.
+
+  ```sh
+  python3 -m http.server 8080 --bind 127.0.0.1 --directory auditoria-exemplo-2026-11-20/relatorio
+  ```
+
+## 6. O que fica em cada pasta
+
+```text
+auditoria-exemplo-2026-11-20/
+  findings.json            dados completos da execução (fonte de tudo)
+  capturas/                imagens das evidências
+  desempenho/desempenho.json   (opcional) medições de desempenho
+  relatorio/
+    index.html             relatório completo
+    relatorio-executivo.pdf
+    relatorio-tecnico.pdf  (com --pdf-tecnico)
+    capturas/, *.css, filtros.js
+```
+
+As pastas `auditoria-*` e `relatorio-*` ficam fora do Git. Guarde-as onde o cliente autorizar e
+não circule evidências que mostrem dado pessoal.
+
+## 7. Como ler o resultado
+
+- **"Confirmado no teste automatizado":** uma regra conclusiva encontrou a barreira. Mesmo
+  assim, confira no navegador antes de apresentar.
+- **"Indício: precisa de revisão humana":** a ferramenta mediu algo suspeito, mas não conclui. Só
+  vira problema depois que alguém conferir.
+- **Não verificado:** a unidade não pôde ser avaliada (tempo, página que não carregou, estado não
+  alcançado). Não é aprovação. O motivo aparece nos detalhes técnicos.
+- **Não aplicável:** não havia o que verificar, por exemplo uma página sem formulário.
+- **Cobertura automatizável conclusiva:** mostra quanto das verificações automáticas chegou a uma
+  conclusão. **Não é nota nem percentual de acessibilidade.**
+- **Prioridade (alta, média ou baixa):** heurística para ordenar o trabalho. Não é gravidade
+  jurídica.
+- **eMAG e NBR 17225:** o relatório cita os itens relacionados às regras. Relação não é
+  conformidade. Veja [mapeamento-emag.md](mapeamento-emag.md) e
+  [mapeamento-nbr.md](mapeamento-nbr.md).
+- **Desempenho:** seção separada. Core Web Vitals não são requisito da WCAG.
+
+## 8. Problemas comuns
+
+| Sintoma                                                       | O que fazer                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command not found: pnpm`                                     | `corepack enable`, depois feche e reabra o Terminal.                                                                                                                                                                                                                                                            |
+| Erro de versão do Node                                        | `nvm use`. Se faltar, `nvm install 22`.                                                                                                                                                                                                                                                                         |
+| `Executable doesn't exist` ou erro ao abrir o Chromium        | `pnpm --filter @validador/core exec playwright install chromium`                                                                                                                                                                                                                                                |
+| "URLs inválidas para auditoria"                               | Todas as URLs precisam ser do mesmo site (mesmo `https`, domínio e porta), no máximo 10. Com `--paginas`, informe uma URL só.                                                                                                                                                                                   |
+| Muitas unidades "não verificadas" por tempo de navegação      | A página levou mais de 30 s para carregar. Tente uma vez fora do horário de pico ou com menos páginas. Se persistir, registre a causa observada (site lento, rede, computador carregado, limite do método) ou "causa indeterminada". Não conclua que a culpa é do site sem evidência, e não insista em repetir. |
+| Página registrada como "não pronta" (site em JavaScript, SPA) | A página não mostrou conteúdo estável a tempo; as unidades dela ficam "não verificadas", com uma captura `prontidao-…-nao-pronta.png` em `capturas/`. Abra a captura: se mostra tela de carregamento, o resultado está certo.                                                                                   |
+| Orçamento de 20 min esgotado                                  | As unidades restantes ficam "não verificadas". Reduza para `--paginas 2` ou audite URLs específicas.                                                                                                                                                                                                            |
+| Aviso "desempenho.json de outra origem"                       | O desempenho foi medido em outro site. A seção é omitida; meça as URLs do mesmo site.                                                                                                                                                                                                                           |
+| `findings.json` antigo não abre no relatório                  | `pnpm migrar caminho/findings.json` converte para o contrato atual sem alterar o original.                                                                                                                                                                                                                      |
+
+## 9. Do relatório à proposta de melhorias
+
+O relatório serve de base para vender melhorias, desde que cada item siga esta cadeia:
+
+1. **Barreira:** o que foi encontrado, confirmado no teste ou conferido por você.
+2. **Tarefa prejudicada:** o que uma pessoa deixa de conseguir fazer. Exemplo: "quem usa leitor de
+   tela não sabe o que marcar no campo 'Você concluiu o ensino médio?'".
+3. **Evidência:** página, elemento, captura ou medida, como estão no relatório.
+4. **Correção proposta:** o que mudar. O relatório traz uma sugestão quando cabe; ajuste ao site.
+5. **Estimativa humana:** horas e custo definidos **por você**, depois de olhar o código ou o
+   painel do site.
+
+O relatório **não calcula** horas nem custo. Não deduza horas automaticamente da quantidade de
+achados ou da prioridade.
+
+## 10. Checklist para a reunião com o cliente
+
+- [ ] Conferi no navegador as barreiras "Confirmado" que vou mostrar.
+- [ ] Separei o que é confirmado do que é indício para revisão.
+- [ ] Vou dizer que a análise é **automatizada e parcial**, com as páginas da amostra listadas no
+      relatório.
+- [ ] **Não** vou apresentar nota, percentual de conformidade nem selo.
+- [ ] **Não** vou dizer que o site "atende" ou "não atende" a WCAG, o eMAG, a NBR ou a LBI. A
+      ferramenta não permite essa conclusão.
+- [ ] Se eu apresentar horas ou valores, são **minha estimativa** após a análise técnica, não um
+      número tirado do relatório.
+- [ ] Cada melhoria proposta segue a cadeia barreira → tarefa prejudicada → evidência →
+      correção → estimativa humana.
+- [ ] Vou explicar que os itens "não verificados" não foram avaliados e não estão aprovados.
+- [ ] Se mostrar desempenho, vou deixar claro que é assunto separado da acessibilidade.
+- [ ] Vou propor revisão humana e, se possível, teste com pessoas com deficiência como próximo
+      passo.
+
+## 11. Servidor local (opcional, normalmente desnecessário)
+
+O projeto tem um servidor com login, fila e links de compartilhamento (`apps/servidor`). Ele
+**não** é necessário para o uso descrito acima, e a publicação na internet foi descartada. Se um
+dia quiser testá-lo só no próprio computador, as instruções estão em
+[operacao-m7.md](operacao-m7.md).
+
+## 12. Para ir além
+
+- **Pilotos com sites reais:** [protocolo-pilotos.md](protocolo-pilotos.md).
+- **Estado do projeto e pendências:** [estado.md](estado.md).
+- **Catálogo de regras:** [catalogo.md](catalogo.md).

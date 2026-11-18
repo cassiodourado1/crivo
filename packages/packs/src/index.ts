@@ -7,6 +7,7 @@ export {
   INSCRICAO,
   LOGIN,
   NBR_EDUCACAO,
+  NBR_EDUCACAO_LIMITES,
   PDF_LIMITS,
   pdfTarget,
   VIDEO_HOSTS,

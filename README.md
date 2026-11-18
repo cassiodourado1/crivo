@@ -10,6 +10,9 @@ evidências reproduzíveis em `findings.json`.
 > a validação externa ampla continuam pendentes. O resumo do que está implementado, testado e pendente fica em
 > [`docs/estado.md`](docs/estado.md).
 >
+> **Para usar no dia a dia:** [`docs/guia-de-uso.md`](docs/guia-de-uso.md) (passo a passo no
+> Mac, auditoria, relatório e checklist para reunião com cliente).
+>
 > Esta é uma **auditoria automatizada parcial**. Nenhum resultado equivale a declarar
 > conformidade com a WCAG.
 
@@ -103,8 +106,11 @@ o site auditado:
 
 ```sh
 pnpm build
-pnpm --filter @validador/report gerar --findings auditoria-fixture/findings.json --saida relatorio-fixture
+pnpm relatorio --findings auditoria-fixture/findings.json --saida relatorio-fixture
 ```
+
+`pnpm relatorio` é atalho de `pnpm --filter @validador/report gerar`. Caminhos relativos partem
+da pasta onde o comando foi chamado.
 
 Opções:
 
@@ -136,7 +142,7 @@ Separado da acessibilidade: não altera o `findings.json` e Core Web Vitals não
 WCAG.
 
 ```sh
-node packages/cli/dist/index.js desempenho <url...> [--saida <pasta>] [--execucoes 3] [--pagespeed] [--findings <findings.json>]
+pnpm desempenho <url...> [--saida <pasta>] [--execucoes 3] [--pagespeed] [--findings <findings.json>]
 ```
 
 Mede em laboratório local LCP, CLS, FCP, TTFB e bytes, com mediana de n medições por perfil, e
