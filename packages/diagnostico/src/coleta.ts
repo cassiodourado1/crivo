@@ -312,7 +312,28 @@ function extrairDom(): DomColetado {
     }
     textoPertoDoBotao = perto.join(' ').replace(/\s+/g, ' ').slice(0, 6000);
   }
-  const preco = textoPagina.match(/(R\$|US\$|\$|€|£)\s?\d[\d.,]*/);
+  // Preço do produto, nesta ordem: o valor do JSON-LD (offers.price) quando ele aparece no
+  // texto; o primeiro preço perto do botão de comprar; o primeiro preço da página. O primeiro
+  // "R$" da página costuma ser de banner (ex.: "frete grátis acima de R$ 99"), não do produto.
+  const precoRe = /(R\$|US\$|\$|€|£)\s?\d[\d.,]*/;
+  const doLd = (() => {
+    for (const sc of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
+      for (const m of (sc.textContent ?? '').matchAll(/"price"\s*:\s*"?(\d+(?:\.\d{1,2})?)/g)) {
+        const n = Number(m[1]);
+        if (!(n > 0)) continue;
+        const br = n.toLocaleString('pt-BR', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+        const achado = textoPagina.match(
+          new RegExp(`(R\\$|US\\$|\\$|€|£)\\s?${br.replace(/\./g, '\\.')}`),
+        );
+        if (achado) return achado;
+      }
+    }
+    return null;
+  })();
+  const preco = doLd ?? textoPertoDoBotao.match(precoRe) ?? textoPagina.match(precoRe);
   const busca = Array.from(
     document.querySelectorAll(
       'input[type=search], input[name=q], [role=search], a[href*="search"], button[aria-label], a[aria-label]',
@@ -367,11 +388,13 @@ function extrairDom(): DomColetado {
         ? 'VTEX'
         : /nuvemshop|tiendanube/i.test(html)
           ? 'Nuvemshop'
-          : /Magento|mage\/cookies/.test(html)
-            ? 'Magento'
-            : /wix\.com|wixstatic/i.test(html)
-              ? 'Wix'
-              : null;
+          : /demandware\.(static|store)|\/on\/demandware\./.test(html)
+            ? 'Salesforce Commerce Cloud'
+            : /Magento|mage\/cookies/.test(html)
+              ? 'Magento'
+              : /wix\.com|wixstatic/i.test(html)
+                ? 'Wix'
+                : null;
   return {
     lang: document.documentElement.lang || '',
     title: document.title,
