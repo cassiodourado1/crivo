@@ -86,7 +86,9 @@ CMD ["node", "apps/servidor/scripts/servidor.ts"]
 services:
   validador:
     build: .
-    read_only: true
+    # Sem read_only: a geração do relatório faz um build do Nuxt por auditoria e escreve em
+    # apps/report/.nuxt, .output e .gerado. Um sistema de arquivos só de leitura exigiria
+    # volumes graváveis para essas pastas (não testado).
     tmpfs: [/tmp]
     volumes: ['dados:/dados']
     security_opt: ['no-new-privileges:true']

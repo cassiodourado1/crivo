@@ -111,6 +111,25 @@ describe('autenticação', () => {
     expect((await req('/cadastro')).status).toBe(404);
   });
 
+  it('POST de outra origem é recusado (login CSRF); mesma origem passa', async () => {
+    const cross = await req('/entrar', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'https://atacante.exemplo',
+      },
+      body: 'email=ana%40exemplo.com&senha=senha-muito-segura-1',
+    });
+    expect(cross.status).toBe(403);
+    expect(cross.headers.get('set-cookie')).toBeNull();
+    const same = await req('/entrar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base },
+      body: 'email=ana%40exemplo.com&senha=senha-muito-segura-1',
+    });
+    expect(same.status).toBe(303);
+  });
+
   it('login: mensagem genérica, cookie HttpOnly e SameSite=Strict, limite de tentativas', async () => {
     const wrong = await post('/entrar', { email: 'ana@exemplo.com', senha: 'errada' });
     expect(wrong.status).toBe(401);

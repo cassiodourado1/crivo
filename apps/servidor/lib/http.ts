@@ -185,6 +185,19 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       const url = new URL(req.url ?? '/', 'http://servidor');
       const path = url.pathname;
       const method = req.method ?? 'GET';
+      // POST de outra origem (inclui login CSRF): recusado quando o navegador informa Origin.
+      if (method === 'POST' && req.headers.origin) {
+        let sameOrigin: boolean;
+        try {
+          sameOrigin = new URL(req.headers.origin).host === req.headers.host;
+        } catch {
+          sameOrigin = false;
+        }
+        if (!sameOrigin) {
+          res.writeHead(403).end();
+          return;
+        }
+      }
       const sid = cookies(req).sid;
       const session = sessionFromToken(db, sid);
 
