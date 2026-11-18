@@ -38,7 +38,7 @@ Registra sinais estruturais dos PDFs da mesma origem linkados na página (marca�
 
 ### Método
 
-Links para PDF (caminho .pdf ou type="application/pdf"). Sem a opção --inspecionar-pdf, nenhum arquivo é baixado e a unidade fica not-verified. Com ela (exceção restrita ao AGENTS.md, catálogo M6 D1): GET só de PDFs da mesma origem, até 10 por unidade e 10 MB cada, processados em memória; só sinais estruturais são registrados, nunca o texto do documento.
+Links para PDF (caminho .pdf ou type="application/pdf"). Sem a opção --inspecionar-pdf, nenhum arquivo é baixado e a unidade fica not-verified. Com ela (exceção restrita ao AGENTS.md, catálogo M6 D1): GET só de PDFs da mesma origem, até 10 PDFs únicos por execução (download deduplicado entre as unidades) e 10 MB cada, com limite imposto durante a transferência, redirecionamentos validados antes de seguir (mesma origem), proxy de saída quando configurado e descompressão limitada; processados em memória; só sinais estruturais são registrados, nunca o texto do documento.
 
 - Sinais: marcação (MarkInfo/Marked e StructTreeRoot), idioma (/Lang), título nos metadados e DisplayDocTitle, fontes (texto extraível) ou só imagens (indício de digitalização), criptografia.
 - **needs-review:** PDFs analisados, com os sinais. **not-verified:** inspeção não autorizada, nenhum PDF da mesma origem, acima do limite ou erro. **not-applicable:** nenhum link para PDF.

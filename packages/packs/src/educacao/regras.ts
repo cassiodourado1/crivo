@@ -1,3 +1,4 @@
+import { USER_AGENT_TOKEN } from '@validador/core';
 import type {
   AssertionCheck,
   AssertionOutcome,
@@ -6,7 +7,8 @@ import type {
   InformationalOutcome,
   OccurrenceInput,
 } from '@validador/core';
-import { readPdfSignals } from './pdf.js';
+import { downloadLimited } from './download.js';
+import { readPdfSignals, type PdfSignals } from './pdf.js';
 import {
   emagRef,
   eduAssertion,
@@ -16,11 +18,17 @@ import {
   type EducacaoOptions,
 } from './shared.js';
 
+/** Limites da inspeção de PDF (catálogo M6, D1): por execução, não por unidade. */
 export const PDF_LIMITS = {
-  maxPorUnidade: 10,
+  /** PDFs únicos baixados por execução (cache compartilhado entre as unidades). */
+  maxPorExecucao: 10,
   maxBytes: 10 * 1024 * 1024,
   timeoutMs: 20_000,
+  maxRedirects: 3,
 } as const;
+export type PdfLimits = { -readonly [K in keyof typeof PDF_LIMITS]: number };
+
+type PdfAnalysis = { ok: true; signals: PdfSignals; bytes: number } | { ok: false; reason: string };
 export const INSCRICAO =
   /matr[íi]cula|inscri[çc][ãa]o|inscri[çc][õo]es|inscreva|vestibular|processo seletivo|seletivo/i;
 export const LOGIN =
@@ -44,6 +52,23 @@ interface Described {
 
 /* ------------------------------------------------------------------ E1 */
 function documentoPdf(options: EducacaoOptions): AssertionCheck {
+  const limits: PdfLimits = { ...PDF_LIMITS, ...options.pdfLimits };
+  const cache = new Map<string, Promise<PdfAnalysis>>();
+  const analyze = async (href: string, origin: string): Promise<PdfAnalysis> => {
+    const r = await downloadLimited(href, {
+      origin,
+      maxBytes: limits.maxBytes,
+      timeoutMs: limits.timeoutMs,
+      maxRedirects: limits.maxRedirects,
+      egressProxy: options.egressProxy,
+      userAgent: `validador-acessibilidade ${USER_AGENT_TOKEN}`,
+    });
+    if (!r.ok) return { ok: false, reason: r.reason };
+    const signals = readPdfSignals(r.body);
+    if (!signals.valid)
+      return { ok: false, reason: `não é PDF válido (${r.contentType || 'sem Content-Type'})` };
+    return { ok: true, signals, bytes: r.body.length };
+  };
   return {
     readOnly: true,
     viewports: ['desktop'],
@@ -54,7 +79,7 @@ function documentoPdf(options: EducacaoOptions): AssertionCheck {
       description:
         'Registra sinais estruturais dos PDFs da mesma origem linkados na página (marcação, idioma, título, texto extraível), para revisão humana. Só com autorização explícita de download.',
       method: [
-        `Links para PDF (caminho .pdf ou type="application/pdf"). Sem a opção --inspecionar-pdf, nenhum arquivo é baixado e a unidade fica not-verified. Com ela (exceção restrita ao AGENTS.md, catálogo M6 D1): GET só de PDFs da mesma origem, até ${PDF_LIMITS.maxPorUnidade} por unidade e ${PDF_LIMITS.maxBytes / 1024 / 1024} MB cada, processados em memória; só sinais estruturais são registrados, nunca o texto do documento.`,
+        `Links para PDF (caminho .pdf ou type="application/pdf"). Sem a opção --inspecionar-pdf, nenhum arquivo é baixado e a unidade fica not-verified. Com ela (exceção restrita ao AGENTS.md, catálogo M6 D1): GET só de PDFs da mesma origem, até ${PDF_LIMITS.maxPorExecucao} PDFs únicos por execução (download deduplicado entre as unidades) e ${PDF_LIMITS.maxBytes / 1024 / 1024} MB cada, com limite imposto durante a transferência, redirecionamentos validados antes de seguir (mesma origem), proxy de saída quando configurado e descompressão limitada; processados em memória; só sinais estruturais são registrados, nunca o texto do documento.`,
         '',
         '- Sinais: marcação (MarkInfo/Marked e StructTreeRoot), idioma (/Lang), título nos metadados e DisplayDocTitle, fontes (texto extraível) ou só imagens (indício de digitalização), criptografia.',
         '- **needs-review:** PDFs analisados, com os sinais. **not-verified:** inspeção não autorizada, nenhum PDF da mesma origem, acima do limite ou erro. **not-applicable:** nenhum link para PDF.',
@@ -113,82 +138,67 @@ function documentoPdf(options: EducacaoOptions): AssertionCheck {
       }
       const occurrences: OccurrenceInput[] = [];
       const skipped: string[] = [];
-      for (const link of same.slice(0, PDF_LIMITS.maxPorUnidade)) {
-        try {
-          const res = await ctx.page.context().request.get(link.href, {
-            maxRedirects: 3,
-            timeout: PDF_LIMITS.timeoutMs,
-            failOnStatusCode: false,
-          });
-          const finalOrigin = new URL(res.url()).origin;
-          const type = res.headers()['content-type'] ?? '';
-          const length = Number(res.headers()['content-length'] ?? '0');
-          if (finalOrigin !== origin) {
-            skipped.push(`${link.href}: redirecionado para outra origem`);
+      let semOrcamento = 0;
+      for (const link of same) {
+        const key = link.href.split('#')[0] as string;
+        let pending = cache.get(key);
+        if (!pending) {
+          if (cache.size >= limits.maxPorExecucao) {
+            semOrcamento += 1;
             continue;
           }
-          if (res.status() !== 200) {
-            skipped.push(`${link.href}: HTTP ${res.status()}`);
-            continue;
-          }
-          if (length > PDF_LIMITS.maxBytes) {
-            skipped.push(`${link.href}: ${length} bytes, acima do limite`);
-            continue;
-          }
-          const body = await res.body();
-          if (body.length > PDF_LIMITS.maxBytes) {
-            skipped.push(`${link.href}: acima do limite`);
-            continue;
-          }
-          const s = readPdfSignals(body);
-          if (!s.valid) {
-            skipped.push(`${link.href}: não é PDF válido (${type || 'sem Content-Type'})`);
-            continue;
-          }
-          const missing = [
-            !(s.tagged && s.structTree) ? 'sem marcação (tags)' : '',
-            !s.lang ? 'sem idioma declarado' : '',
-            !s.hasTitle
-              ? 'sem título nos metadados'
-              : s.displayDocTitle
-                ? ''
-                : 'título não exibido (DisplayDocTitle)',
-            !s.hasFonts && s.hasImages ? 'sem texto extraível (provável digitalização)' : '',
-            s.encrypted ? 'criptografado (permissões não lidas)' : '',
-          ].filter(Boolean);
-          const cause =
-            !s.hasFonts && s.hasImages
-              ? 'pdf-sem-texto'
-              : !(s.tagged && s.structTree)
-                ? 'pdf-sem-marcacao'
-                : missing.length
-                  ? 'pdf-sinal-ausente'
-                  : 'pdf-sinais-presentes';
-          occurrences.push({
-            cause,
-            message: missing.length
-              ? `PDF "${link.text || link.href}": ${missing.join('; ')}.`
-              : `PDF "${link.text || link.href}": marcado, com idioma (${s.lang}) e título; conferir ordem de leitura e alternativas.`,
-            evidence: {
-              measurement: {
-                name: 'sinais do PDF',
-                value: `versão ${s.version}; marcado ${s.tagged && s.structTree ? 'sim' : 'não'}; idioma ${s.lang ?? 'ausente'}; título ${s.hasTitle ? 'sim' : 'não'}; fontes ${s.hasFonts ? 'sim' : 'não'}; imagens ${s.hasImages ? 'sim' : 'não'}; ${body.length} bytes`,
-              },
-              reproductionStep: `Baixar ${link.href} (GET, mesma origem) e ler a estrutura do arquivo; nenhum texto do documento é registrado.`,
-              suggestion:
-                'Publicar o documento marcado (PDF com tags), com idioma, título e texto real, ou oferecer versão em HTML.',
-            },
-          });
-        } catch (error) {
-          skipped.push(
-            `${link.href}: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`,
-          );
+          // Download único por execução: outras unidades reutilizam o resultado (a evidência de
+          // cada unidade continua sendo registrada; só a transferência é deduplicada).
+          pending = analyze(key, origin);
+          cache.set(key, pending);
         }
+        const a = await pending;
+        if (!a.ok) {
+          skipped.push(`${link.href}: ${a.reason}`);
+          continue;
+        }
+        const s = a.signals;
+        const missing = [
+          !(s.tagged && s.structTree) ? 'sem marcação (tags)' : '',
+          !s.lang ? 'sem idioma declarado' : '',
+          !s.hasTitle
+            ? 'sem título nos metadados'
+            : s.displayDocTitle
+              ? ''
+              : 'título não exibido (DisplayDocTitle)',
+          !s.hasFonts && s.hasImages ? 'sem texto extraível (provável digitalização)' : '',
+          s.encrypted ? 'criptografado (permissões não lidas)' : '',
+          s.limitReached ? `leitura incompleta: ${s.limitReached}` : '',
+        ].filter(Boolean);
+        const cause = s.limitReached
+          ? 'pdf-leitura-incompleta'
+          : !s.hasFonts && s.hasImages
+            ? 'pdf-sem-texto'
+            : !(s.tagged && s.structTree)
+              ? 'pdf-sem-marcacao'
+              : missing.length
+                ? 'pdf-sinal-ausente'
+                : 'pdf-sinais-presentes';
+        occurrences.push({
+          cause,
+          message: missing.length
+            ? `PDF "${link.text || link.href}": ${missing.join('; ')}.`
+            : `PDF "${link.text || link.href}": marcado, com idioma (${s.lang}) e título; conferir ordem de leitura e alternativas.`,
+          evidence: {
+            measurement: {
+              name: 'sinais do PDF',
+              value: `versão ${s.version}; marcado ${s.tagged && s.structTree ? 'sim' : 'não'}; idioma ${s.lang ?? 'ausente'}; título ${s.hasTitle ? 'sim' : 'não'}; fontes ${s.hasFonts ? 'sim' : 'não'}; imagens ${s.hasImages ? 'sim' : 'não'}; ${a.bytes} bytes${s.limitReached ? `; limite: ${s.limitReached}` : ''}`,
+            },
+            reproductionStep: `Baixar ${link.href} (GET, mesma origem, limite de ${limits.maxBytes} bytes) e ler a estrutura do arquivo; nenhum texto do documento é registrado.`,
+            suggestion:
+              'Publicar o documento marcado (PDF com tags), com idioma, título e texto real, ou oferecer versão em HTML.',
+          },
+        });
       }
       const note = [
         other ? `${other} PDF(s) de outra origem não baixado(s).` : '',
-        same.length > PDF_LIMITS.maxPorUnidade
-          ? `${same.length - PDF_LIMITS.maxPorUnidade} além do limite por unidade.`
+        semOrcamento
+          ? `${semOrcamento} não baixado(s): orçamento de ${limits.maxPorExecucao} PDFs únicos por execução esgotado.`
           : '',
         skipped.length ? `Não analisados: ${skipped.slice(0, 5).join('; ')}.` : '',
       ]
