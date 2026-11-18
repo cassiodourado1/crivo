@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import {
   avaliar,
+  detectarContexto,
   renderCatalogoDiagnostico,
   coletarDns,
   lerContainerGtm,
@@ -347,5 +348,19 @@ describe('contêiner GTM', () => {
     const poucas = base([lerContainerGtm('GTM-B', js(['__gaawe']))]);
     expect(poucas.find((r) => r.checkId === 'trk-gtm-pausadas')?.status).toBe('aprovado');
     expect(poucas.find((r) => r.checkId === 'trk-gtm-tamanho')?.status).toBe('aprovado');
+  });
+});
+
+describe('contexto brasileiro', () => {
+  it('seção /br na URL conta como sinal, mesmo sem DOM (domínio fora de .br)', () => {
+    const pagina = { url: 'https://www.exemplo.me/br', dom: null } as never;
+    const ctx = detectarContexto([pagina], 'https://www.exemplo.me');
+    expect(ctx.pais).toBe('BR');
+    expect(ctx.sinais).toContain('seção /br na URL');
+    const fora = detectarContexto(
+      [{ url: 'https://www.exemplo.me/en/brand', dom: null } as never],
+      'https://www.exemplo.me',
+    );
+    expect(fora.pais).toBe('outro');
   });
 });

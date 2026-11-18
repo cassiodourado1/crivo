@@ -580,6 +580,14 @@ const hostDe = (u: string) => {
 export function detectarContexto(paginas: readonly PaginaColetada[], origin: string): Contexto {
   const sinais: string[] = [];
   if (/\.br$/.test(hostDe(origin))) sinais.push('domínio .br');
+  const secaoBr = (u: string) => {
+    try {
+      return /^\/(br|pt-br)(\/|$)/i.test(new URL(u).pathname);
+    } catch {
+      return false;
+    }
+  };
+  if (paginas.some((x) => secaoBr(x.url))) sinais.push('seção /br na URL');
   const p = paginas.find((x) => x.dom);
   if (p?.dom && /^pt(-br)?$/i.test(p.dom.lang)) sinais.push(`lang="${p.dom.lang}"`);
   if (paginas.some((x) => x.dom?.precoVisivel?.startsWith('R$'))) sinais.push('preços em R$');

@@ -750,7 +750,11 @@ async function discover(
   if (browser) {
     const context = await newGuardedContext(browser, desktop, userAgent, home.origin);
     try {
-      const loaded = await loadPage(context, home.href, home.origin, limits, desktop);
+      // Uma segunda tentativa: a primeira visita (cache frio) pode estourar o tempo.
+      let loaded = await loadPage(context, home.href, home.origin, limits, desktop);
+      if (!loaded.page && /erro de navegação/.test(loaded.load.error ?? '')) {
+        loaded = await loadPage(context, home.href, home.origin, limits, desktop);
+      }
       if (loaded.page) {
         await waitForReadiness(loaded.page, { timeoutMs: limits.readinessTimeoutMs });
         menuLinks = await readMenuLinks(loaded.page).catch((error: unknown) => {
@@ -937,6 +941,9 @@ async function guardContext(
   });
 }
 
+/** Espera máxima pelo evento load depois do DOM pronto. */
+const LOAD_GRACE_MS = 15_000;
+
 async function loadPage(
   context: BrowserContext,
   url: string,
@@ -964,7 +971,15 @@ async function loadPage(
 
   let response;
   try {
-    response = await page.goto(url, { waitUntil: 'load', timeout: limits.navigationTimeoutMs });
+    // DOM pronto basta para seguir; o evento load ganha uma espera limitada, porque widgets de
+    // terceiros podem nunca deixá-lo disparar. A prontidão (readiness) confere a estabilidade.
+    response = await page.goto(url, {
+      waitUntil: 'domcontentloaded',
+      timeout: limits.navigationTimeoutMs,
+    });
+    await page
+      .waitForLoadState('load', { timeout: Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs) })
+      .catch(() => undefined);
   } catch (error) {
     return fail(`erro de navegação: ${errorMessage(error)}`);
   }

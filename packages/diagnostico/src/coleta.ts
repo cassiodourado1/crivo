@@ -498,9 +498,11 @@ export async function coletarPagina(
       if (erros.length < 50) erros.push(e.message.split('\n')[0]?.slice(0, 300) ?? 'erro');
     });
     const resp = await page.goto(url, {
-      waitUntil: 'load',
+      waitUntil: 'domcontentloaded',
       timeout: options.navigationTimeoutMs ?? 45_000,
     });
+    // load com espera limitada: widgets de terceiros podem nunca deixá-lo disparar.
+    await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
     const st = resp?.status() ?? 0;
     if (st >= 400) {
       // Página de erro (inclusive recusa do proxy de saída) não é avaliada como página do site.
