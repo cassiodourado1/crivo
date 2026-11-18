@@ -12,10 +12,9 @@ ferramenta não emite selo.
 
 ## Integração (PRs)
 
-Ordem de integração ao `main`: um merge commit por PR (históricos preservados), com a base
-ajustada para `main` antes de cada merge. No fechamento desta revisão, os cinco PRs estavam
-**abertos e prontos**. O merge automático pelo agente foi bloqueado pela política de permissões
-local e fica com o responsável.
+Integração concluída: os PRs abaixo estão no `main` desde o merge do #21 (`0a0e02b`). O #16 e o
+#17 entraram direto no `main`. O #18, o #19 e o #20 foram mergeados nas bases empilhadas e
+chegaram ao `main` pelo #21, sem mudanças novas. O `main` resultante é idêntico à árvore testada.
 
 | PR  | Conteúdo                                                                                                                                             |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,7 +28,7 @@ Não houve publicação do servidor nem mudança de permissões.
 
 ## Resultado final das verificações
 
-Árvore final do #20 (a mesma que o `main` terá depois dos merges, sem conflitos):
+Árvore do `main` após o #21 (idêntica à testada):
 
 - **`pnpm build`:** ok.
 - **`pnpm lint`:** ok.
