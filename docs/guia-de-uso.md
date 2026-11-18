@@ -144,10 +144,12 @@ O gerador não acessa o site; ele só lê o `findings.json`. Acrescente opções
 Se você rodar de novo com a mesma pasta de saída, o relatório anterior é substituído. Para
 manter os dois, troque a pasta.
 
-**O que mandar para o cliente:** `apresentacao.pdf` (slides 16:9, com capa, resumo, panorama por
-área, por onde começar, o que já está bom, um slide por ponto com evidência, plano por
-prioridade, método e próximo passo). O `index.html` e os PDFs de relatório são o anexo técnico.
-Sem nota e sem horas; prazo e investimento entram na proposta.
+**O que mandar para o cliente:** `apresentacao.pdf` (slides 16:9). A apresentação é contada
+pelas pessoas: quem encontra barreiras hoje, uma barreira por slide (tarefa afetada, quem é
+afetado, o que muda ao corrigir, como resolver e evidência), o que um especialista precisa
+conferir, o que já funciona, um slide de outros riscos (segurança, e-mail, SEO etc.), contexto
+legal no Brasil, plano, método e próximos passos. Sem nota, sem horas e sem painel por categoria.
+O `index.html` e os PDFs de relatório são o anexo técnico.
 
 ### Vários sites de uma vez (lote)
 
