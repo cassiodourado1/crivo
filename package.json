@@ -22,7 +22,8 @@
     "migrar": "node packages/cli/dist/index.js migrar",
     "desempenho": "node packages/cli/dist/index.js desempenho",
     "diagnostico": "node packages/cli/dist/index.js diagnostico",
-    "relatorio": "pnpm --filter @validador/report gerar"
+    "relatorio": "pnpm --filter @validador/report gerar",
+    "lote": "node scripts/lote.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

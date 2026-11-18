@@ -24,6 +24,8 @@ export interface DiagnosticoOptions extends SiteOptions {
   urls: readonly string[];
   launchBrowser?: () => Promise<Browser>;
   coleta?: ColetaOptions;
+  /** Progresso: chamado antes de cada página e antes das consultas do site. */
+  onProgresso?: (mensagem: string) => void;
 }
 
 export const LIMITACOES = [
@@ -45,6 +47,7 @@ export async function runDiagnostico(options: DiagnosticoOptions): Promise<Diagn
     let n = 0;
     for (const t of resolved.pages) {
       n += 1;
+      options.onProgresso?.(`página ${n} de ${resolved.pages.length}: ${t.url}`);
       paginas.push(await coletarPagina(browser, `p${n}`, t.url, options.coleta));
     }
     const canonicals = paginas.flatMap((p) => {
@@ -55,6 +58,7 @@ export async function runDiagnostico(options: DiagnosticoOptions): Promise<Diagn
         return [];
       }
     });
+    options.onProgresso?.('robots.txt, sitemap, DNS e certificado');
     const site = await coletarSite(browser, resolved.origin, canonicals, options);
     const contexto = detectarContexto(paginas, resolved.origin);
     const run: DiagnosticoRun = {

@@ -121,7 +121,27 @@ export interface AuditOptions {
   artifactsDir?: string;
   /** Recebe o custo medido de cada etapa (navegação, regra, captura, contexto). */
   onTiming?: (event: TimingEvent) => void;
+  /**
+   * Reaproveita, dentro da execução, scripts, CSS, imagens e fontes já baixados (padrão: sim).
+   * Cada regra continua recebendo página e contexto novos; só a rede é poupada nas recargas.
+   */
+  cacheResources?: boolean;
 }
+
+/** Cache de recursos estáticos da execução (memória, com limite). */
+export class ResourceCache {
+  static readonly MAX_ENTRY = 5 * 1024 * 1024;
+  static readonly MAX_TOTAL = 300 * 1024 * 1024;
+  readonly entries = new Map<
+    string,
+    { status: number; headers: Record<string, string>; body: Buffer }
+  >();
+  bytes = 0;
+  hits = 0;
+  misses = 0;
+}
+
+const CACHEABLE_TYPES = new Set(['script', 'stylesheet', 'image', 'font']);
 
 export interface TimingEvent {
   kind: 'context' | 'navigation' | 'readiness' | 'probe' | 'check' | 'capture' | 'rule-step';
@@ -215,6 +235,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   const metaById = new Map(metas.map((m) => [m.id, m]));
 
   const limitations = [...BASE_LIMITATIONS];
+  const cache = options.cacheResources === false ? null : new ResourceCache();
   const timing = (kind: TimingEvent['kind'], label: string, start: number) =>
     options.onTiming?.({ kind, label, ms: Date.now() - start });
   const captureCount = new Map<string, number>();
@@ -342,7 +363,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
 
         let context: BrowserContext | undefined;
         try {
-          context = await newGuardedContext(browser, viewport, userAgent, resolved.origin);
+          context = await newGuardedContext(
+            browser,
+            viewport,
+            userAgent,
+            resolved.origin,
+            null,
+            cache,
+          );
           // Carregamento de sondagem: registra a página e procura gatilhos de estado.
           const tProbe = Date.now();
           const probe = await loadPage(context, target.url, resolved.origin, limits, viewport);
@@ -478,7 +506,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 group.some((c) => c.isolation === 'context');
               const tContext = Date.now();
               const runContext = dedicated
-                ? await newGuardedContext(browser, viewport, userAgent, resolved.origin, conditions)
+                ? await newGuardedContext(
+                    browser,
+                    viewport,
+                    userAgent,
+                    resolved.origin,
+                    conditions,
+                    cache,
+                  )
                 : context;
               if (dedicated) timing('context', 'contexto descartável', tContext);
               try {
@@ -804,6 +839,7 @@ async function newGuardedContext(
   userAgent: string | null,
   origin: string,
   conditions: ContextConditions | null = null,
+  cache: ResourceCache | null = null,
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
     viewport: conditions?.viewport ?? { width: viewport.width, height: viewport.height },
@@ -816,7 +852,7 @@ async function newGuardedContext(
     acceptDownloads: false,
     serviceWorkers: 'block',
   });
-  await guardContext(context, origin);
+  await guardContext(context, origin, cache);
   return context;
 }
 
@@ -845,7 +881,11 @@ function armNavigationLock(context: BrowserContext): void {
  * Regras de rede do contexto: uma única vez por contexto, para que os handlers não
  * se acumulem quando a mesma página é aberta várias vezes.
  */
-async function guardContext(context: BrowserContext, origin: string): Promise<void> {
+async function guardContext(
+  context: BrowserContext,
+  origin: string,
+  cache: ResourceCache | null = null,
+): Promise<void> {
   await context.route('**/*', async (route) => {
     const request = route.request();
     const method = request.method();
@@ -865,6 +905,33 @@ async function guardContext(context: BrowserContext, origin: string): Promise<vo
       (NAVIGATION_LOCKED.has(context) || new URL(request.url()).origin !== origin)
     ) {
       return route.abort('blockedbyclient');
+    }
+    if (cache && method === 'GET' && CACHEABLE_TYPES.has(request.resourceType())) {
+      const url = request.url();
+      const hit = cache.entries.get(url);
+      if (hit) {
+        cache.hits += 1;
+        return route.fulfill({ status: hit.status, headers: hit.headers, body: hit.body });
+      }
+      try {
+        const resp = await route.fetch();
+        const body = await resp.body();
+        if (
+          resp.status() === 200 &&
+          body.length <= ResourceCache.MAX_ENTRY &&
+          cache.bytes + body.length <= ResourceCache.MAX_TOTAL
+        ) {
+          const headers = { ...resp.headers() };
+          delete headers['set-cookie'];
+          cache.entries.set(url, { status: 200, headers, body });
+          cache.bytes += body.length;
+        }
+        cache.misses += 1;
+        return route.fulfill({ response: resp, body });
+      } catch {
+        // Falha ao buscar pelo cache: segue o caminho normal do navegador.
+        return route.continue().catch(() => undefined);
+      }
     }
     return route.continue();
   });

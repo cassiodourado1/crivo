@@ -10,6 +10,8 @@ export default tseslint.config(
       '**/node_modules/**',
       'coverage/**',
       'auditoria-*/**',
+      'lote-*/**',
+      'teste-*/**',
       'saida-auditoria/**',
       'apps/report/.nuxt/**',
       'apps/report/.output/**',

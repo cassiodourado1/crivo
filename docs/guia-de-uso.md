@@ -144,6 +144,25 @@ O gerador não acessa o site; ele só lê o `findings.json`. Acrescente opções
 Se você rodar de novo com a mesma pasta de saída, o relatório anterior é substituído. Para
 manter os dois, troque a pasta.
 
+**O que mandar para o cliente:** `apresentacao.pdf` (slides 16:9, com capa, resumo, panorama por
+área, por onde começar, o que já está bom, um slide por ponto com evidência, plano por
+prioridade, método e próximo passo). O `index.html` e os PDFs de relatório são o anexo técnico.
+Sem nota e sem horas; prazo e investimento entram na proposta.
+
+### Vários sites de uma vez (lote)
+
+Crie um arquivo `sites.txt` com uma URL por linha (a home). Para incluir uma página de produto
+no diagnóstico, coloque-a na mesma linha, separada por espaço. Depois:
+
+```sh
+pnpm lote sites.txt --paginas 1 --paralelo 4
+```
+
+Cada site ganha uma pasta em `lote-AAAA-MM-DD/` com auditoria, diagnóstico e relatório, e no fim
+sai um `resumo.csv`. Site que bloqueia robôs (HTTP 403 no firewall) aparece como "sem acesso":
+nenhum relatório é gerado e é preciso pedir ao cliente que libere a ferramenta. Ela não se disfarça
+de navegador comum.
+
 ## 5. Abrir
 
 ```sh
@@ -209,6 +228,7 @@ não circule evidências que mostrem dado pessoal.
 | Página registrada como "não pronta" (site em JavaScript, SPA) | A página não mostrou conteúdo estável a tempo; as unidades dela ficam "não verificadas", com uma captura `prontidao-…-nao-pronta.png` em `capturas/`. Abra a captura: se mostra tela de carregamento, o resultado está certo.                                                                                   |
 | Orçamento de 20 min esgotado                                  | As unidades restantes ficam "não verificadas". Reduza para `--paginas 2` ou audite URLs específicas.                                                                                                                                                                                                            |
 | Aviso "desempenho.json de outra origem"                       | O desempenho foi medido em outro site. A seção é omitida; meça as URLs do mesmo site.                                                                                                                                                                                                                           |
+| Site "sem acesso (HTTP 403)" no lote ou tudo "não verificado" | O firewall do site bloqueou a ferramenta (ela se identifica como robô). Peça ao cliente para liberar o User-Agent da ferramenta ou o IP da máquina. Não tente contornar.                                                                                                                                        |
 | `findings.json` antigo não abre no relatório                  | `pnpm migrar caminho/findings.json` converte para o contrato atual sem alterar o original.                                                                                                                                                                                                                      |
 
 ## 9. Do relatório à proposta de melhorias

@@ -1,3 +1,4 @@
+import { buildApresentacaoHtml } from './apresentacao.ts';
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -45,6 +46,8 @@ export interface GenerateResult {
   html: string;
   pdf: string | null;
   pdfTecnico: string | null;
+  /** Apresentação em slides para o cliente (PDF), gerada junto com o PDF executivo. */
+  apresentacao: string | null;
   view: ReportView;
   warnings: string[];
   capturesCopied: number;
@@ -116,6 +119,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   await mkdir(join(outDir, 'capturas'), { recursive: true });
   let pdf: string | null = null;
   let pdfTecnico: string | null = null;
+  let apresentacao: string | null = null;
   let capturesCopied = 0;
   const browser = await chromium.launch();
   try {
@@ -158,12 +162,16 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       capturesCopied += 1;
     }
 
+    await writeFile(join(outDir, APRESENTACAO_HTML), buildApresentacaoHtml(view));
+
     if (options.pdf !== false || options.pdfTecnico) {
       const server = await serveDirectory(outDir);
       try {
         if (options.pdf !== false) {
           pdf = join(outDir, PDF_EXECUTIVO);
           await printPdf(browser, server.url, 'executivo', pdf);
+          apresentacao = join(outDir, APRESENTACAO_PDF);
+          await printSlides(browser, `${server.url}${APRESENTACAO_HTML}`, apresentacao);
         }
         if (options.pdfTecnico) {
           pdfTecnico = join(outDir, PDF_TECNICO);
@@ -176,11 +184,33 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   } finally {
     await browser.close();
   }
-  return { html: join(outDir, 'index.html'), pdf, pdfTecnico, view, warnings, capturesCopied };
+  return {
+    html: join(outDir, 'index.html'),
+    pdf,
+    pdfTecnico,
+    apresentacao,
+    view,
+    warnings,
+    capturesCopied,
+  };
 }
 
 export const PDF_EXECUTIVO = 'relatorio-executivo.pdf';
 export const PDF_TECNICO = 'relatorio-tecnico.pdf';
+export const APRESENTACAO_HTML = 'apresentacao.html';
+export const APRESENTACAO_PDF = 'apresentacao.pdf';
+
+/** Slides 1280×720 (tamanho do @page da apresentação), com fundo. */
+async function printSlides(browser: Browser, url: string, path: string): Promise<void> {
+  const page = await browser.newPage();
+  try {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.emulateMedia({ media: 'print' });
+    await page.pdf({ path, preferCSSPageSize: true, printBackground: true, tagged: true });
+  } finally {
+    await page.close();
+  }
+}
 
 /**
  * Imprime o relatório. Executivo: capa, barreiras, evidências, plano e limites essenciais (o
