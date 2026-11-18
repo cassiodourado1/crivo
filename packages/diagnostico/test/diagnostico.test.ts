@@ -1,0 +1,248 @@
+import { readFile } from 'node:fs/promises';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
+import {
+  avaliar,
+  renderCatalogoDiagnostico,
+  coletarDns,
+  DiagnosticoRunSchema,
+  runDiagnostico,
+  VERIFICACOES,
+  type Coleta,
+  type Contexto,
+  type DiagnosticoRun,
+  type Resolvedor,
+  type SiteColetado,
+} from '@validador/diagnostico';
+
+const resolvedor = (
+  txt: Record<string, string[]>,
+  extra: { caa?: string[]; mx?: string[] } = {},
+): Resolvedor => ({
+  txt: async (n) => txt[n] ?? null,
+  caa: async () => extra.caa ?? null,
+  mx: async () => extra.mx ?? null,
+});
+
+let server: FixtureServer;
+let br: DiagnosticoRun;
+let eua: DiagnosticoRun;
+const status = (run: DiagnosticoRun, id: string, url?: string) => {
+  const pageId = url ? run.paginas.find((p) => p.url.endsWith(url))?.pageId : null;
+  return run.resultados.find(
+    (r) => r.checkId === id && (url ? r.pageId === pageId : r.pageId === null),
+  );
+};
+
+beforeAll(async () => {
+  server = await startFixtureServer();
+  const opts = {
+    dns: resolvedor({}),
+    certificado: false as const,
+    coleta: { bloquearTerceiros: true, settleMs: 500 },
+  };
+  br = await runDiagnostico({
+    urls: [`${server.url}m8/produto-ok.html`, `${server.url}m8/produto-ruim.html`],
+    ...opts,
+  });
+  eua = await runDiagnostico({ urls: [`${server.url}m8/produto-eua.html`], ...opts });
+}, 180_000);
+afterAll(async () => server.close());
+
+describe('diagnóstico ampliado nas fixtures', () => {
+  it('contrato válido, catálogo único e sem nota nem horas', () => {
+    expect(() => DiagnosticoRunSchema.parse(br)).not.toThrow();
+    expect(new Set(VERIFICACOES.map((v) => v.id)).size).toBe(VERIFICACOES.length);
+    expect(JSON.stringify(br)).not.toMatch(/"nota"|"horas"|"score"/);
+    for (const r of br.resultados)
+      expect(
+        VERIFICACOES.some((v) => v.id === r.checkId),
+        r.checkId,
+      ).toBe(true);
+  });
+
+  it('contexto: site com pt-BR e R$ é brasileiro; site em inglês com dólar não é', () => {
+    expect(br.contexto.pais).toBe('BR');
+    expect(eua.contexto.pais).toBe('outro');
+    for (const id of ['com-frete', 'com-parcelamento', 'com-pix'])
+      expect(status(eua, id, 'produto-eua.html')?.status, id).toBe('nao-aplicavel');
+    expect(status(eua, 'com-dados-empresa', 'produto-eua.html')?.status).toBe('nao-aplicavel');
+  });
+
+  const casos: [string, string, string][] = [
+    // Página boa
+    ['com-preco', 'produto-ok.html', 'aprovado'],
+    ['com-botao-comprar', 'produto-ok.html', 'aprovado'],
+    ['com-confianca-botao', 'produto-ok.html', 'aprovado'],
+    ['com-frete', 'produto-ok.html', 'aprovado'],
+    ['com-parcelamento', 'produto-ok.html', 'aprovado'],
+    ['com-pix', 'produto-ok.html', 'aprovado'],
+    ['com-dados-empresa', 'produto-ok.html', 'aprovado'],
+    ['com-busca-celular', 'produto-ok.html', 'aprovado'],
+    ['seo-dados-estruturados', 'produto-ok.html', 'aprovado'],
+    ['seo-h1', 'produto-ok.html', 'aprovado'],
+    ['seo-titulo', 'produto-ok.html', 'aprovado'],
+    ['seo-descricao', 'produto-ok.html', 'aprovado'],
+    ['seo-canonical', 'produto-ok.html', 'aprovado'],
+    ['seo-open-graph', 'produto-ok.html', 'aprovado'],
+    ['priv-politica', 'produto-ok.html', 'aprovado'],
+    ['priv-cookies-sem-consentimento', 'produto-ok.html', 'aprovado'],
+    ['com-imagens-quebradas', 'produto-ok.html', 'aprovado'],
+    // Página ruim
+    ['com-botao-comprar', 'produto-ruim.html', 'revisar'],
+    ['com-frete', 'produto-ruim.html', 'revisar'],
+    ['com-parcelamento', 'produto-ruim.html', 'revisar'],
+    ['com-pix', 'produto-ruim.html', 'revisar'],
+    ['com-confianca-botao', 'produto-ruim.html', 'revisar'],
+    ['com-imagens-quebradas', 'produto-ruim.html', 'reprovado'],
+    ['com-erros-js', 'produto-ruim.html', 'revisar'],
+    ['seo-dados-estruturados', 'produto-ruim.html', 'reprovado'],
+    ['seo-h1', 'produto-ruim.html', 'revisar'],
+    ['seo-descricao', 'produto-ruim.html', 'reprovado'],
+    ['seo-canonical', 'produto-ruim.html', 'revisar'],
+    ['priv-cookies-sem-consentimento', 'produto-ruim.html', 'revisar'],
+    ['priv-consent-mode', 'produto-ruim.html', 'revisar'],
+    ['priv-banner', 'produto-ruim.html', 'revisar'],
+    ['trk-containers-multiplos', 'produto-ruim.html', 'revisar'],
+    ['trk-pageview-duplicado', 'produto-ruim.html', 'revisar'],
+    ['trk-view-item', 'produto-ruim.html', 'revisar'],
+    ['trk-scripts-duplicados', 'produto-ruim.html', 'revisar'],
+    // Ambíguo: texto de botão fora do padrão vai para revisão, nunca para aprovação
+    ['com-botao-comprar', 'produto-eua.html', 'revisar'],
+  ];
+  for (const [id, url, esperado] of casos) {
+    it(`${id} em ${url}: ${esperado}`, () => {
+      const run = url === 'produto-eua.html' ? eua : br;
+      const r = status(run, id, url);
+      expect(r?.status, r?.mensagem).toBe(esperado);
+    });
+  }
+
+  it('evidências concretas: IDs de rastreamento, cookies e campos faltantes', () => {
+    expect(status(br, 'trk-inventario', 'produto-ruim.html')?.evidencia).toEqual(
+      expect.arrayContaining(['GTM GTM-AAAA1', 'GTM GTM-BBBB2', 'GA4 G-TESTE1']),
+    );
+    expect(
+      status(br, 'priv-cookies-sem-consentimento', 'produto-ruim.html')?.evidencia.sort(),
+    ).toEqual(['_fbp', '_ga']);
+    expect(status(br, 'seo-dados-estruturados', 'produto-ruim.html')?.mensagem).toMatch(
+      /offers\.priceCurrency/,
+    );
+    expect(status(br, 'priv-cookies-sem-consentimento', 'produto-ruim.html')?.severidade).toBe(
+      'importante',
+    );
+  });
+
+  it('imagem quebrada visível conta; pixel de rastreamento invisível não conta', () => {
+    const ev = status(br, 'com-imagens-quebradas', 'produto-ruim.html')?.evidencia ?? [];
+    expect(ev.some((e) => e.endsWith('/m8/nao-existe.png'))).toBe(true);
+    expect(ev.some((e) => /google-analytics/.test(e))).toBe(false);
+  });
+
+  it('nenhum pedido além de GET/HEAD chegou ao site; terceiros não foram acessados no teste', () => {
+    expect(server.requests.every((q) => q.method === 'GET' || q.method === 'HEAD')).toBe(true);
+  });
+});
+
+describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
+  const ctx: Contexto = { pais: 'outro', sinais: [], plataforma: null };
+  const site = (s: Partial<SiteColetado>): Coleta => ({
+    paginas: [],
+    site: {
+      origin: 'https://loja.exemplo',
+      host: 'loja.exemplo',
+      robots: { status: 200, texto: 'User-agent: *\nDisallow: /cart\n', location: null },
+      sitemap: { status: 404, texto: null, location: null },
+      llms: { status: 404, texto: null, location: null },
+      securityTxt: { status: 404, texto: null, location: null },
+      httpParaHttps: { status: 301, texto: null, location: 'https://loja.exemplo/' },
+      canonicals: {},
+      dns: null,
+      certificadoDias: 90,
+      ...s,
+    },
+  });
+  const um = (c: Coleta, id: string) => avaliar(c, ctx).find((r) => r.checkId === id)!;
+
+  it('SPF, DMARC, MTA-STS: aprovado, reprovado e revisão', async () => {
+    const bom = await coletarDns(
+      'www.loja.exemplo',
+      resolvedor(
+        {
+          'loja.exemplo': ['v=spf1 include:_spf.google.com -all'],
+          '_dmarc.loja.exemplo': ['v=DMARC1; p=reject'],
+          '_mta-sts.loja.exemplo': ['v=STSv1; id=1'],
+          '_smtp._tls.loja.exemplo': ['v=TLSRPTv1; rua=mailto:x@loja.exemplo'],
+        },
+        { caa: ['0 issue'], mx: ['mx.loja.exemplo'] },
+      ),
+    );
+    expect(bom.dominio).toBe('loja.exemplo');
+    for (const id of ['email-spf', 'email-dmarc', 'email-mta-sts', 'email-tls-rpt', 'seg-caa'])
+      expect(um(site({ dns: bom }), id).status, id).toBe('aprovado');
+    const ruim = await coletarDns(
+      'loja.exemplo',
+      resolvedor(
+        { 'loja.exemplo': ['v=spf1 +all'], '_dmarc.loja.exemplo': ['v=DMARC1; p=none'] },
+        { mx: ['mx'] },
+      ),
+    );
+    expect(um(site({ dns: ruim }), 'email-spf').status).toBe('reprovado');
+    expect(um(site({ dns: ruim }), 'email-dmarc').status).toBe('revisar');
+    expect(um(site({ dns: ruim }), 'email-mta-sts').status).toBe('reprovado');
+    const doisSpf = await coletarDns(
+      'loja.exemplo',
+      resolvedor({ 'loja.exemplo': ['v=spf1 -all', 'v=spf1 ~all'] }),
+    );
+    expect(um(site({ dns: doisSpf }), 'email-spf').mensagem).toMatch(/Mais de um/);
+    expect(um(site({ dns: doisSpf }), 'email-mta-sts').status).toBe('nao-aplicavel');
+    expect(um(site({ dns: null }), 'email-dmarc').status).toBe('nao-verificado');
+  });
+
+  it('https, certificado, robots e sitemap', () => {
+    expect(um(site({}), 'seg-https-redirecionamento').status).toBe('aprovado');
+    expect(
+      um(
+        site({ httpParaHttps: { status: 200, texto: '', location: null } }),
+        'seg-https-redirecionamento',
+      ).status,
+    ).toBe('reprovado');
+    expect(
+      um(
+        site({ httpParaHttps: { status: 302, texto: '', location: 'https://loja.exemplo/' } }),
+        'seg-https-redirecionamento',
+      ).status,
+    ).toBe('revisar');
+    expect(um(site({ certificadoDias: 5 }), 'seg-certificado').status).toBe('reprovado');
+    expect(um(site({ certificadoDias: 20 }), 'seg-certificado').status).toBe('revisar');
+    expect(
+      um(
+        site({ robots: { status: 200, texto: 'User-agent: *\nDisallow: /\n', location: null } }),
+        'seo-robots',
+      ).status,
+    ).toBe('reprovado');
+    expect(um(site({}), 'seo-robots').status).toBe('aprovado');
+    const urls = Array.from(
+      { length: 25 },
+      (_, i) =>
+        `<url><loc>https://loja.exemplo/${i}</loc><lastmod>2026-11-13T00:00:00Z</lastmod></url>`,
+    ).join('');
+    expect(
+      um(
+        site({ sitemap: { status: 200, texto: `<urlset>${urls}</urlset>`, location: null } }),
+        'seo-sitemap',
+      ).status,
+    ).toBe('revisar');
+    expect(
+      um(site({ sitemap: { status: 429, texto: null, location: null } }), 'seo-sitemap').status,
+    ).toBe('nao-verificado');
+  });
+});
+
+it('docs/catalogo-diagnostico.md está atualizado (pnpm docs:gerar)', async () => {
+  const doc = await readFile(
+    new URL('../../../docs/catalogo-diagnostico.md', import.meta.url),
+    'utf8',
+  );
+  expect(doc).toBe(renderCatalogoDiagnostico());
+});

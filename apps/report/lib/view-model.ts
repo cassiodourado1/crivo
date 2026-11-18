@@ -10,6 +10,7 @@ import {
 } from '@validador/core';
 import { axeRuleCriteria } from '@validador/checks';
 import type { DesempenhoView } from './desempenho-view.ts';
+import type { DiagnosticoView } from './diagnostico-view.ts';
 import { plainFor, verifyTitle } from './linguagem.ts';
 import { contrastRatio, safeCapturePath, safeHexColor, safeHref } from './safe.ts';
 
@@ -229,6 +230,8 @@ export interface ReportView {
   keyLimits: string[];
   /** Seção independente de desempenho (M5), quando um desempenho.json é informado. */
   desempenho: DesempenhoView | null;
+  /** Seção independente do diagnóstico ampliado (M8), quando um diagnostico.json é informado. */
+  diagnostico: DiagnosticoView | null;
   /** Contexto legal (LBI, art. 63), nunca verificação de cumprimento. */
   legalContext: { text: string; source: ViewLink };
   technical: { label: string; value: string }[];
@@ -828,6 +831,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       source: link('https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm'),
     },
     desempenho: null,
+    diagnostico: null,
     keyLimits: [
       ...(execution.partial ? [execution.text] : []),
       'Auditoria automatizada parcial: não é certificação, laudo nem declaração de conformidade com a WCAG, a NBR 17225 ou qualquer norma.',

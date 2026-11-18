@@ -10,6 +10,7 @@ export default defineConfig({
       '@validador/checks': src('./packages/checks/src/index.ts'),
       '@validador/packs': src('./packages/packs/src/index.ts'),
       '@validador/desempenho': src('./packages/desempenho/src/index.ts'),
+      '@validador/diagnostico': src('./packages/diagnostico/src/index.ts'),
       '@validador/fixture-site': src('./fixtures/site/src/index.ts'),
     },
   },

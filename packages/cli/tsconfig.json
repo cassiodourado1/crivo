@@ -6,6 +6,7 @@
     { "path": "../core" },
     { "path": "../checks" },
     { "path": "../desempenho" },
+    { "path": "../diagnostico" },
     { "path": "../packs" }
   ]
 }

@@ -25,6 +25,13 @@ import {
   type DesempenhoOptions,
   type DesempenhoRun,
 } from '@validador/desempenho';
+import {
+  parseDiagnostico,
+  runDiagnostico,
+  writeDiagnostico,
+  type DiagnosticoOptions,
+  type DiagnosticoRun,
+} from '@validador/diagnostico';
 
 /** Códigos de saída da CLI. */
 export const EXIT = { ok: 0, erro: 1, uso: 2 } as const;
@@ -38,6 +45,9 @@ export interface CliOverrides {
   /** Substitui opções do motor (usado em testes). */
   audit?: Partial<Pick<AuditOptions, 'checks' | 'limits' | 'launchBrowser'>>;
   desempenho?: Partial<Pick<DesempenhoOptions, 'profiles' | 'fetch' | 'launchBrowser'>>;
+  diagnostico?: Partial<
+    Pick<DiagnosticoOptions, 'launchBrowser' | 'dns' | 'certificado' | 'coleta'>
+  >;
   env?: Readonly<Record<string, string | undefined>>;
   now?: () => Date;
 }
@@ -46,6 +56,7 @@ const AJUDA = `Uso:
   validador auditar <url...> [--saida <pasta>] [--paginas <n>] [--pacote educacao [--inspecionar-pdf] [--instituicao-federal]]
   validador migrar <findings-0.1.0.json|findings-0.2.0.json|findings-0.3.0.json> [--saida <arquivo>]
   validador desempenho <url...> [--saida <pasta>] [--execucoes <n>] [--pagespeed] [--findings <arquivo>]
+  validador diagnostico <url...> [--saida <pasta>]
 
 auditar
   Audita, em Chromium, nos viewports celular (390×844) e desktop (1366×768), e grava
@@ -87,6 +98,15 @@ desempenho
                           a variável de ambiente PAGESPEED_API_KEY é opcional.
   --findings <arquivo>    findings.json da mesma origem, para observações de coocorrência
                           (mesmo elemento nas duas evidências; nunca causalidade presumida)
+
+diagnostico
+  Módulo opcional, separado da acessibilidade: segurança (cabeçalhos, https, certificado),
+  e-mail (SPF, DMARC, MTA-STS), privacidade (cookies e rastreadores antes do consentimento),
+  SEO técnico, tracking (GTM, GA4, pixels) e e-commerce (preço, botão, frete, Pix). Informe
+  a home e, de preferência, uma página de produto (até 5 URLs da mesma origem). Critérios
+  brasileiros só valem para sites brasileiros. Sem nota e sem horas. Grava diagnostico.json.
+
+  -o, --saida <pasta>     Pasta de saída (padrão: ./diagnostico-<data-hora>)
 
   -h, --ajuda           Mostra esta ajuda
 
@@ -274,6 +294,84 @@ function printDesempenho(run: DesempenhoRun, file: string, io: CliIo): void {
   );
 }
 
+const STATUS_PT: Record<string, string> = {
+  aprovado: 'aprovadas',
+  reprovado: 'reprovadas',
+  revisar: 'para revisar',
+  observado: 'observações',
+  'nao-aplicavel': 'não aplicáveis',
+  'nao-verificado': 'não verificadas',
+};
+
+function printDiagnostico(run: DiagnosticoRun, file: string, io: CliIo): void {
+  io.out(`Diagnóstico ampliado: ${run.runId}`);
+  io.out(`Arquivo: ${file}`);
+  io.out(
+    `Contexto: ${run.contexto.pais === 'BR' ? `site brasileiro (${run.contexto.sinais.join(', ')})` : 'site sem sinais de ser brasileiro: critérios do mercado brasileiro não aplicados'}${run.contexto.plataforma ? ` · plataforma ${run.contexto.plataforma}` : ''}`,
+  );
+  for (const p of run.paginas)
+    io.out(
+      `  ${p.pageId} [${p.tipo}] ${p.url}${p.status === 'falhou' ? ` (falhou: ${p.motivo})` : ''}`,
+    );
+  const modulos = ['seguranca', 'email', 'privacidade', 'seo', 'tracking', 'ecommerce'] as const;
+  const nomes = {
+    seguranca: 'Segurança',
+    email: 'E-mail',
+    privacidade: 'Privacidade',
+    seo: 'SEO técnico',
+    tracking: 'Tracking',
+    ecommerce: 'E-commerce',
+  };
+  for (const m of modulos) {
+    const rs = run.resultados.filter((r) => r.modulo === m);
+    const cont = Object.entries(
+      rs.reduce<Record<string, number>>(
+        (a, r) => ({ ...a, [r.status]: (a[r.status] ?? 0) + 1 }),
+        {},
+      ),
+    )
+      .map(([k, n]) => `${n} ${STATUS_PT[k] ?? k}`)
+      .join(', ');
+    const imp = rs.filter(
+      (r) => r.severidade === 'importante' && (r.status === 'reprovado' || r.status === 'revisar'),
+    ).length;
+    io.out(`${nomes[m]}: ${cont || 'sem resultados'}${imp ? ` · ${imp} importante(s)` : ''}`);
+  }
+  io.out(
+    'Módulo separado da acessibilidade: sem nota e sem estimativa de horas. Itens jurídicos são indícios para conferir com o jurídico.',
+  );
+}
+
+async function diagnostico(
+  urls: string[],
+  values: { saida?: string | undefined },
+  io: CliIo,
+  overrides: CliOverrides,
+): Promise<number> {
+  if (urls.length === 0) {
+    io.err(
+      'Erro: informe ao menos uma URL. Ex.: validador diagnostico https://loja.com.br/ https://loja.com.br/produto/x',
+    );
+    return EXIT.uso;
+  }
+  const outputDir =
+    values.saida ?? `diagnostico-${timestamp((overrides.now ?? (() => new Date()))())}`;
+  try {
+    const run = await runDiagnostico({ urls, ...overrides.diagnostico });
+    const file = await writeDiagnostico(parseDiagnostico(run), outputDir);
+    printDiagnostico(run, file, io);
+    return EXIT.ok;
+  } catch (error) {
+    if (error instanceof TargetValidationError) {
+      io.err('Erro: URLs recusadas.');
+      for (const problem of error.problems) io.err(`- ${problem}`);
+      return EXIT.uso;
+    }
+    io.err(`Erro inesperado: ${error instanceof Error ? error.message : String(error)}`);
+    return EXIT.erro;
+  }
+}
+
 async function desempenho(
   urls: string[],
   values: {
@@ -381,6 +479,24 @@ export async function runCli(
     }
     return desempenho(rest, parsed.values, io, overrides);
   }
+  if (command === 'diagnostico') {
+    const extra = [
+      'paginas',
+      'execucoes',
+      'pagespeed',
+      'findings',
+      'pacote',
+      'inspecionar-pdf',
+      'instituicao-federal',
+    ].filter((k) => (parsed.values as Record<string, unknown>)[k] !== undefined);
+    if (extra.length) {
+      io.err(
+        `Erro: ${extra.map((k) => `--${k}`).join(', ')} não se aplica(m) ao comando diagnostico.`,
+      );
+      return EXIT.uso;
+    }
+    return diagnostico(rest, parsed.values, io, overrides);
+  }
   if (
     parsed.values.execucoes !== undefined ||
     parsed.values.pagespeed !== undefined ||
@@ -391,7 +507,7 @@ export async function runCli(
   }
   if (command !== 'auditar') {
     io.err(
-      `Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, migrar, desempenho.`,
+      `Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, migrar, desempenho, diagnostico.`,
     );
     return EXIT.uso;
   }
