@@ -37,13 +37,13 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `form-errors` | Identificação e anúncio de erros de formulário (revisão) | assertion | human-review-required | wcag | 3.3.1 (A), 3.3.3 (AA), 4.1.3 (AA) | 1.0.0 |
 | `form-paste-password` | Autenticação e campos de senha (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
 | `form-required` | Obrigatoriedade de campos (revisão) | assertion | human-review-required | wcag | 3.3.2 (A), 1.4.1 (A) | 1.0.0 |
-| `keyboard-focus-not-obscured` | Foco não encoberto por conteúdo fixo | assertion | conclusive-capable | wcag | 2.4.11 (AA) | 1.0.0 |
-| `keyboard-focus-order` | Ordem de foco (revisão) | assertion | human-review-required | wcag | 2.4.3 (A) | 1.0.0 |
-| `keyboard-focus-visible` | Indicador de foco visível | assertion | conclusive-capable | wcag | 2.4.7 (AA) | 1.0.0 |
-| `keyboard-menu` | Menu operável por teclado | assertion | conclusive-capable | wcag | 2.1.1 (A) | 1.0.0 |
-| `keyboard-modal` | Diálogo operável por teclado | assertion | conclusive-capable | wcag | 2.1.2 (A), 2.4.3 (A), 4.1.2 (A) | 1.0.0 |
-| `keyboard-skip-link` | Link para pular blocos funciona por teclado | assertion | conclusive-capable | wcag | 2.4.1 (A) | 1.0.0 |
-| `keyboard-traversal` | Navegação por Tab e indícios de armadilha | assertion | conclusive-capable | wcag | 2.1.1 (A), 2.1.2 (A) | 1.0.0 |
+| `keyboard-focus-not-obscured` | Foco não encoberto por conteúdo fixo | assertion | conclusive-capable | wcag | 2.4.11 (AA) | 1.0.1 |
+| `keyboard-focus-order` | Ordem de foco (revisão) | assertion | human-review-required | wcag | 2.4.3 (A) | 1.0.1 |
+| `keyboard-focus-visible` | Indicador de foco visível | assertion | conclusive-capable | wcag | 2.4.7 (AA) | 1.0.1 |
+| `keyboard-menu` | Menu operável por teclado | assertion | conclusive-capable | wcag | 2.1.1 (A) | 1.0.1 |
+| `keyboard-modal` | Diálogo operável por teclado | assertion | conclusive-capable | wcag | 2.1.2 (A), 2.4.3 (A), 4.1.2 (A) | 1.0.1 |
+| `keyboard-skip-link` | Link para pular blocos funciona por teclado | assertion | conclusive-capable | wcag | 2.4.1 (A) | 1.0.1 |
+| `keyboard-traversal` | Navegação por Tab e indícios de armadilha | assertion | conclusive-capable | wcag | 2.1.1 (A), 2.1.2 (A) | 1.0.1 |
 | `layout-forced-colors` | Cores forçadas (revisão) | assertion | human-review-required | best-practice | — | 1.0.0 |
 | `layout-nontext-contrast` | Contraste dos limites de campos | assertion | human-review-required | wcag | 1.4.11 (AA) | 1.0.0 |
 | `layout-orientation` | Apresentação em retrato e paisagem | assertion | human-review-required | wcag | 1.3.4 (AA) | 1.0.0 |
@@ -68,7 +68,7 @@ Executa as 27 regras de boa prática do axe-core 4.14.1 (sem deprecated/experime
 - **Critérios WCAG 2.2 (nível oficial):** —
 - **Família:** axe
 - **Confiança:** Alta
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -103,7 +103,7 @@ Executa as 64 regras do axe-core 4.14.1 com tags WCAG A/AA (sem deprecated/exper
 - **Critérios WCAG 2.2 (nível oficial):** 1.1.1 (A), 1.2.2 (A), 1.3.1 (A), 1.3.5 (AA), 1.4.1 (A), 1.4.2 (A), 1.4.3 (AA), 1.4.4 (AA), 1.4.12 (AA), 2.1.1 (A), 2.2.1 (A), 2.2.2 (A), 2.4.1 (A), 2.4.2 (A), 2.4.4 (A), 2.5.3 (A), 2.5.8 (AA), 3.1.1 (A), 3.1.2 (AA), 3.3.2 (A), 4.1.2 (A)
 - **Família:** axe
 - **Confiança:** Alta
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -145,7 +145,7 @@ Informa sinais de widgets de tradução para Libras conhecidos. Vídeo com inté
 - **Critérios WCAG 2.2 (nível oficial):** —
 - **Família:** brasil
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** observed, not-observed, not-verified
 
@@ -183,7 +183,7 @@ Informa sinais de overlays de acessibilidade conhecidos (scripts e elementos de 
 - **Critérios WCAG 2.2 (nível oficial):** —
 - **Família:** brasil
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** observed, not-observed, not-verified
 
@@ -223,7 +223,7 @@ Extrai o esboço de cabeçalhos calculado pelo navegador e aponta indícios (sem
 - **Critérios WCAG 2.2 (nível oficial):** 1.3.1 (A), 2.4.6 (AA)
 - **Família:** content
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.3.1, 5.3.2, 5.3.3, 5.3.5
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -263,7 +263,7 @@ Verifica, pelo papel efetivo e pelo nome calculado pelo navegador, se imagens ex
 - **Critérios WCAG 2.2 (nível oficial):** 1.1.1 (A)
 - **Família:** content
 - **Confiança:** Alta
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.2.1, 5.2.2, 5.2.3
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -313,7 +313,7 @@ Mapeia as regiões expostas pelo navegador e aponta indícios (sem main, navega�
 - **Critérios WCAG 2.2 (nível oficial):** 1.3.1 (A), 2.4.1 (A)
 - **Família:** content
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.4.1, 5.4.2, 5.4.4, 5.4.5
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -353,7 +353,7 @@ Verifica se cada link exposto às tecnologias assistivas tem nome acessível nã
 - **Critérios WCAG 2.2 (nível oficial):** 2.4.4 (A), 4.1.2 (A)
 - **Família:** content
 - **Confiança:** Alta
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.7.4, 5.13.10
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -395,7 +395,7 @@ Lista links com nome acessível genérico ("clique aqui", "saiba mais"…) para 
 - **Critérios WCAG 2.2 (nível oficial):** 2.4.4 (A), 4.1.2 (A)
 - **Família:** content
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.7.3, 5.7.4
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -434,7 +434,7 @@ Informa links com target="_blank" sem aviso reconhecido no nome ou na descriçã
 - **Critérios WCAG 2.2 (nível oficial):** —
 - **Família:** content
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** observed, not-observed, not-verified
 
@@ -474,7 +474,7 @@ Verifica se o elemento html declara, no atributo lang, uma etiqueta de idioma v�
 - **Critérios WCAG 2.2 (nível oficial):** 3.1.1 (A)
 - **Família:** content
 - **Confiança:** Alta
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.13.2
 - **Versão da regra:** 1.2.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -526,7 +526,7 @@ Verifica se a página tem título (elemento title) não vazio, que tecnologias a
 - **Critérios WCAG 2.2 (nível oficial):** 2.4.2 (A)
 - **Família:** content
 - **Confiança:** Alta
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.13.1
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -568,7 +568,7 @@ Aponta indícios de barreira ao redimensionamento de texto: restrição de zoom 
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.4 (AA)
 - **Família:** content
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.13.5
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -612,7 +612,7 @@ Registra trechos de texto que diferem do texto vizinho apenas pela cor e indicad
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.1 (A)
 - **Família:** dynamic
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.11.1
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -655,7 +655,7 @@ Observa, sem interação, carrosséis, animações longas ou infinitas, marquee 
 - **Critérios WCAG 2.2 (nível oficial):** 2.2.2 (A)
 - **Família:** dynamic
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.15.1
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -700,7 +700,7 @@ Inventaria regiões vivas e, em contexto descartável, digita um caractere em at
 - **Critérios WCAG 2.2 (nível oficial):** 4.1.3 (AA)
 - **Família:** dynamic
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.13.8
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -744,7 +744,7 @@ Registra meta refresh com atraso e textos de contagem regressiva que mudam sozin
 - **Critérios WCAG 2.2 (nível oficial):** 2.2.1 (A)
 - **Família:** dynamic
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.16.2
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -790,7 +790,7 @@ Verifica, pelo nome calculado pelo navegador, se cada campo exposto tem nome ace
 - **Critérios WCAG 2.2 (nível oficial):** 3.3.2 (A), 4.1.2 (A)
 - **Família:** form
 - **Confiança:** Alta
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.9.1, 5.13.10
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -831,7 +831,7 @@ Lista campos que parecem pedir dados pessoais do usuário sem autocomplete adequ
 - **Critérios WCAG 2.2 (nível oficial):** 1.3.5 (AA)
 - **Família:** form
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.9.8
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -869,7 +869,7 @@ Procura sinais genéricos de CAPTCHA para revisão humana do 3.3.8. Não tenta r
 - **Critérios WCAG 2.2 (nível oficial):** 3.3.8 (AA)
 - **Família:** form
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.9.18
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -908,7 +908,7 @@ Inventaria, após a validação nativa sem envio, como os erros são identificad
 - **Critérios WCAG 2.2 (nível oficial):** 3.3.1 (A), 3.3.3 (AA), 4.1.3 (AA)
 - **Família:** form
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.9.9, 5.9.10
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -947,7 +947,7 @@ Inventaria campos de senha para revisão humana do 3.3.8. Não testa colagem: se
 - **Critérios WCAG 2.2 (nível oficial):** 3.3.8 (AA)
 - **Família:** form
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.9.18
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -986,7 +986,7 @@ Compara indicadores visuais de obrigatoriedade com os atributos required/aria-re
 - **Critérios WCAG 2.2 (nível oficial):** 3.3.2 (A), 1.4.1 (A)
 - **Família:** form
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.9.7
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1024,8 +1024,8 @@ Verifica se o elemento que recebe foco por Tab fica inteiramente escondido por c
 - **Critérios WCAG 2.2 (nível oficial):** 2.4.11 (AA)
 - **Família:** keyboard
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
-- **Versão da regra:** 1.0.0
+- **ABNT NBR 17225 (itens relacionados):** 5.1.3
+- **Versão da regra:** 1.0.1
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -1066,8 +1066,8 @@ Registra a sequência de foco por Tab e aponta indícios de ordem que não prese
 - **Critérios WCAG 2.2 (nível oficial):** 2.4.3 (A)
 - **Família:** keyboard
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
-- **Versão da regra:** 1.0.0
+- **ABNT NBR 17225 (itens relacionados):** 5.1.4
+- **Versão da regra:** 1.0.1
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
@@ -1104,8 +1104,8 @@ Compara a página com e sem foco em cada parada de Tab para verificar se algo vi
 - **Critérios WCAG 2.2 (nível oficial):** 2.4.7 (AA)
 - **Família:** keyboard
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
-- **Versão da regra:** 1.0.0
+- **ABNT NBR 17225 (itens relacionados):** 5.1.1
+- **Versão da regra:** 1.0.1
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -1146,8 +1146,8 @@ Abre por teclado o menu detectado no M1 (gatilho de menu-open) e verifica se um 
 - **Critérios WCAG 2.2 (nível oficial):** 2.1.1 (A)
 - **Família:** keyboard
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
-- **Versão da regra:** 1.0.0
+- **ABNT NBR 17225 (itens relacionados):** 5.1.13
+- **Versão da regra:** 1.0.1
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -1187,8 +1187,8 @@ Abre por teclado o diálogo detectado no M1 (gatilho de modal-open) e verifica n
 - **Critérios WCAG 2.2 (nível oficial):** 2.1.2 (A), 2.4.3 (A), 4.1.2 (A)
 - **Família:** keyboard
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
-- **Versão da regra:** 1.0.0
+- **ABNT NBR 17225 (itens relacionados):** 5.1.4, 5.1.6
+- **Versão da regra:** 1.0.1
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -1229,8 +1229,8 @@ Procura um link de salto entre as primeiras paradas de foco, ativa com Enter e v
 - **Critérios WCAG 2.2 (nível oficial):** 2.4.1 (A)
 - **Família:** keyboard
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
-- **Versão da regra:** 1.0.0
+- **ABNT NBR 17225 (itens relacionados):** 5.7.11, 5.7.12
+- **Versão da regra:** 1.0.1
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -1268,8 +1268,8 @@ Percorre a página com Tab e registra a sequência de foco, indícios de armadil
 - **Critérios WCAG 2.2 (nível oficial):** 2.1.1 (A), 2.1.2 (A)
 - **Família:** keyboard
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
-- **Versão da regra:** 1.0.0
+- **ABNT NBR 17225 (itens relacionados):** 5.1.6, 5.1.13
+- **Versão da regra:** 1.0.1
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -1312,7 +1312,7 @@ Cores forçadas (revisão)
 - **Critérios WCAG 2.2 (nível oficial):** —
 - **Família:** layout
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1347,7 +1347,7 @@ Contraste dos limites de campos
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.11 (AA)
 - **Família:** layout
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.11.4
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1382,7 +1382,7 @@ Apresentação em retrato e paisagem
 - **Critérios WCAG 2.2 (nível oficial):** 1.3.4 (AA)
 - **Família:** layout
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.10.3
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1417,7 +1417,7 @@ Redução de movimento (revisão)
 - **Critérios WCAG 2.2 (nível oficial):** 2.3.3 (AAA)
 - **Família:** layout
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.15.2
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1452,7 +1452,7 @@ Reflow a 320 CSS px
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.10 (AA)
 - **Família:** layout
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.10.4
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -1487,7 +1487,7 @@ Redimensionamento: aproximação de layout (revisão)
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.4 (AA)
 - **Família:** layout
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.12.7
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1522,7 +1522,7 @@ Espaçamento de texto
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.12 (AA)
 - **Família:** layout
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.12.1, 5.12.2, 5.12.3, 5.12.4
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
@@ -1557,7 +1557,7 @@ Observa por 5 segundos, sem interação, elementos audio e video e registra ind�
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.2 (A)
 - **Família:** media
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.14.7
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1599,7 +1599,7 @@ Inventaria elementos video e audio nativos e as faixas de legenda declaradas, pa
 - **Critérios WCAG 2.2 (nível oficial):** 1.2.2 (A)
 - **Família:** media
 - **Confiança:** Média
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.14.2
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1641,7 +1641,7 @@ Alternativas ao arrastar (revisão)
 - **Critérios WCAG 2.2 (nível oficial):** 2.5.7 (AA)
 - **Família:** pointer
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.8.13
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1676,7 +1676,7 @@ Conteúdo adicional em hover ou foco
 - **Critérios WCAG 2.2 (nível oficial):** 1.4.13 (AA)
 - **Família:** pointer
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.1.8, 5.1.9
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
@@ -1711,7 +1711,7 @@ Tamanho e espaçamento de alvos
 - **Critérios WCAG 2.2 (nível oficial):** 2.5.8 (AA)
 - **Família:** pointer
 - **Confiança:** Baixa
-- **ABNT NBR 17225:** não mapeada (pendente de conferência no texto oficial)
+- **ABNT NBR 17225 (itens relacionados):** 5.8.7
 - **Versão da regra:** 1.0.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 

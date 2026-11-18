@@ -144,7 +144,7 @@ describe('catálogo de produção do M1 (catálogo v3)', () => {
         automationLevel: 'conclusive-capable',
         aggregator: false,
         wcag: [{ criterion: '3.1.1', level: 'A' }],
-        nbr: [],
+        nbr: ['5.13.2'],
       },
     );
   });

@@ -92,7 +92,47 @@ export function describeActiveInPage(): FocusStop {
   };
 }
 
-export function activeStop(page: Page): Promise<FocusStop> {
+/**
+ * Espera a rolagem assentar depois de uma mudança de foco. Com `scroll-behavior: smooth`, o
+ * navegador só começa a rolar no quadro seguinte ao Tab: medir na hora vê o elemento ainda fora
+ * da tela e a página sem mudança. Observa só posições de rolagem (janela e contêineres ancestrais
+ * do elemento focado), não a posição do elemento, para que animações contínuas (carrosséis) não
+ * prendam a espera. Estável = 3 quadros seguidos iguais; limite de SCROLL_SETTLE_MAX_MS.
+ */
+export const SCROLL_SETTLE_MAX_MS = 1500;
+
+export function settleScroll(page: Page): Promise<void> {
+  return page.evaluate(
+    (maxMs) =>
+      new Promise<void>((resolve) => {
+        const positions = () => {
+          const out = [window.scrollX, window.scrollY];
+          let el: Element | null = document.activeElement;
+          while (el && el !== document.documentElement) {
+            if (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)
+              out.push(el.scrollLeft, el.scrollTop);
+            el = el.parentElement;
+          }
+          return out.join(',');
+        };
+        const start = performance.now();
+        let last = positions();
+        let same = 0;
+        const tick = () => {
+          const now = positions();
+          same = now === last ? same + 1 : 0;
+          last = now;
+          if (same >= 3 || performance.now() - start > maxMs) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    SCROLL_SETTLE_MAX_MS,
+  );
+}
+
+export async function activeStop(page: Page): Promise<FocusStop> {
+  await settleScroll(page);
   return page.evaluate(describeActiveInPage);
 }
 

@@ -4,6 +4,7 @@ export * from './contracts/metrics.js';
 export * from './contracts/analysis.js';
 export * from './contracts/findings.js';
 export * from './contracts/wcag.js';
+export * from './contracts/nbr17225-table.js';
 export * from './contracts/migrate.js';
 export * from './browser/element.js';
 export * from './browser/ax.js';

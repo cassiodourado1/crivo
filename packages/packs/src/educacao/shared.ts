@@ -50,16 +50,17 @@ type AssertionFields = Pick<
   | 'applicability'
   | 'exceptions'
   | 'manualReview'
-> & { family: CheckFamily };
+> & { family: CheckFamily; version?: string };
 
 export function eduAssertion(fields: AssertionFields): AssertionCheckMeta {
+  const { version = '1.0.0', ...rest } = fields;
   return {
-    ...fields,
+    ...rest,
     kind: 'assertion',
     normative: 'wcag',
     nbr: [],
     aggregator: false,
-    version: '1.0.0',
+    version,
   };
 }
 

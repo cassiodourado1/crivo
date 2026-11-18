@@ -117,7 +117,7 @@ describe('linguagem e marca', () => {
 });
 
 describe('modelo de visualização (findings.json real migrado)', () => {
-  it('separa falhas, revisão e boa prática; principais barreiras só com falhas; NBR pendente', async () => {
+  it('separa falhas, revisão e boa prática; principais barreiras só com falhas; itens da NBR quando relacionados', async () => {
     const data = JSON.parse(
       await readFile(
         new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
@@ -153,10 +153,22 @@ describe('modelo de visualização (findings.json real migrado)', () => {
     expect(view.plan.at(-1)?.id).not.toBe(undefined);
     expect(view.plan.some((f) => f.id === 'fase-3')).toBe(true);
     for (const i of view.issues) {
-      expect(i.nbr).toMatch(/Não verificada/);
+      // Exemplo antigo: nenhuma regra tinha item da NBR registrado.
+      expect(i.nbr).toBe(
+        'Sem item da ABNT NBR 17225:2025 relacionado a esta regra nesta execução.',
+      );
       if (i.group === 'boa-pratica') expect(i.priority).not.toBe('alta');
       for (const w of i.wcag) expect(w.href).toMatch(/^https:\/\/www\.w3\.org\/TR\/WCAG22\/#/);
     }
+    // Com itens da NBR nos metadados da regra, o relatório os lista, sem afirmar conformidade.
+    const alvo = view.issues[0]!.checkId;
+    const comNbr = buildReportView({
+      ...run!,
+      checks: run!.checks.map((c) => (c.id === alvo ? { ...c, nbr: ['5.3.1', '5.3.2'] } : c)),
+    });
+    expect(comNbr.issues.find((i) => i.checkId === alvo)!.nbr).toMatch(
+      /^Itens relacionados da ABNT NBR 17225:2025: 5\.3\.1, 5\.3\.2\. .*não é verificação completa/,
+    );
     // Contadores dos filtros consistentes com a lista.
     const sum = (xs: { count: number }[]) => xs.reduce((n, x) => n + x.count, 0);
     expect(sum(view.filters.priority)).toBe(view.totals.issues);

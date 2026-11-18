@@ -6,7 +6,9 @@ export {
   createEducacaoChecks,
   INSCRICAO,
   LOGIN,
+  NBR_EDUCACAO,
   PDF_LIMITS,
+  pdfTarget,
   VIDEO_HOSTS,
   VIDEO_HOSTS_VERSION,
 } from './educacao/regras.js';

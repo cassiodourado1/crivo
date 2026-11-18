@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import { CheckMetaSchema, parseAuditRun, runAudit, type AuditRun } from '@validador/core';
 import {
+  NBR_EDUCACAO,
+  pdfTarget,
   createEducacaoChecks,
   EMAG_31,
   readPdfSignals,
@@ -70,7 +72,7 @@ describe('eMAG 3.1 e metadados', () => {
         c.meta.references.some((r) => /eMAG 3\.1|LBI/.test(r.title)),
         c.meta.id,
       ).toBe(true);
-      expect(c.meta.nbr).toEqual([]);
+      expect(c.meta.nbr).toEqual(NBR_EDUCACAO[c.meta.id] ?? []);
     }
     const lbi = checks.find((c) => c.meta.id === 'edu-informacao-acessibilidade')!;
     expect(lbi.meta.kind).toBe('informational');
@@ -206,6 +208,42 @@ describe('pacote educacional nas fixtures', () => {
       'video-com-sinal-de-alternativa',
       'video-sem-sinal-de-alternativa',
     ]);
+  });
+
+  it('vídeo por fachada (carregado por clique): detectado sem clicar; link de canal não conta', async () => {
+    const run = await runAudit({
+      urls: [`${server.url}m6/videos-fachada.html`],
+      checks: createEducacaoChecks().filter((c) => c.meta.id === 'edu-video-incorporado'),
+    });
+    const r = status(run, 'edu-video-incorporado', 'videos-fachada')!;
+    expect(r.status).toBe('needs-review');
+    expect(r.occurrences).toHaveLength(2);
+    expect(r.occurrences.map((o) => o.evidence.measurement?.value).sort()).toEqual(
+      ['youtube.com (fachada)', 'www.youtube.com (fachada)'].sort(),
+    );
+    expect(r.occurrences.map((o) => o.cause).sort()).toEqual([
+      'video-com-sinal-de-alternativa',
+      'video-sem-sinal-de-alternativa',
+    ]);
+    // Nenhum pedido ao player: o teste roda sem rede externa e nada foi clicado.
+    expect(server.requests.some((q) => /youtube/.test(q.path))).toBe(false);
+  });
+
+  it('PDF em http do mesmo host numa página https: lido pelo endereço https; nunca o inverso', () => {
+    expect(pdfTarget('http://site.exemplo/a.pdf#p2', 'https://site.exemplo')).toEqual({
+      url: 'https://site.exemplo/a.pdf',
+      upgraded: true,
+    });
+    expect(pdfTarget('https://site.exemplo/a.pdf', 'https://site.exemplo')).toEqual({
+      url: 'https://site.exemplo/a.pdf',
+      upgraded: false,
+    });
+    // Outro host, porta explícita, credenciais ou rebaixamento https→http: fora.
+    expect(pdfTarget('http://www.site.exemplo/a.pdf', 'https://site.exemplo')).toBeNull();
+    expect(pdfTarget('http://site.exemplo:8080/a.pdf', 'https://site.exemplo')).toBeNull();
+    expect(pdfTarget('http://u:p@site.exemplo/a.pdf', 'https://site.exemplo')).toBeNull();
+    expect(pdfTarget('https://site.exemplo/a.pdf', 'http://site.exemplo')).toBeNull();
+    expect(pdfTarget('ftp://site.exemplo/a.pdf', 'https://site.exemplo')).toBeNull();
   });
 
   it('informação de acessibilidade: padrão federal só quando informado; LBI só como contexto', () => {

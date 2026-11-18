@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sem indicador com rolagem suave — Site de teste</title>
+    <style>
+      html {
+        scroll-behavior: smooth;
+      }
+      .longo {
+        height: 2400px;
+      }
+      a,
+      a:focus,
+      a:focus-visible {
+        outline: none;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Sem indicador com rolagem suave</h1>
+      <!-- Rolagem suave: o navegador só começa a rolar no quadro seguinte ao Tab. -->
+      <p><a href="/">Início</a></p>
+      <div class="longo">Conteúdo longo.</div>
+      <p><a href="/conteudo.html">Link abaixo da dobra</a></p>
+    </main>
+  </body>
+</html>

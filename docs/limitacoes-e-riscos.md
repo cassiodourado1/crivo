@@ -377,8 +377,8 @@ tratamento no motor. Tratado na etapa de confiabilidade pré-M4 com a política 
 
 **Sem nota numérica.** A prioridade (alta, média ou baixa) é heurística documentada.
 
-**NBR 17225.** O mapeamento continua pendente até conferir uma fonte oficial. Nenhuma
-correspondência foi inventada.
+**NBR 17225.** Atualização posterior: o mapeamento foi feito a partir do texto oficial (Anexo C
+da edição de lançamento). Ver `docs/mapeamento-nbr.md`.
 
 ## Etapa de confiabilidade pré-M4: prontidão de conteúdo
 

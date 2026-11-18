@@ -5,8 +5,9 @@ verificações determinísticas em navegador (Chromium, via Playwright) e regist
 evidências reproduzíveis em `findings.json`.
 
 > **Estado:** marcos M0 a M7 implementados localmente, com 42 regras de produção, contrato
-> `findings.json` 0.4.0 e axe-core 4.14.1. Os aceites, a validação externa e o mapeamento da
-> NBR 17225 continuam pendentes. O resumo do que está implementado, testado e pendente fica em
+> `findings.json` 0.4.0 e axe-core 4.14.1. Itens da ABNT NBR 17225:2025 relacionados às regras
+> em [`docs/mapeamento-nbr.md`](docs/mapeamento-nbr.md) (relação, não conformidade). Os aceites e
+> a validação externa ampla continuam pendentes. O resumo do que está implementado, testado e pendente fica em
 > [`docs/estado.md`](docs/estado.md).
 >
 > Esta é uma **auditoria automatizada parcial**. Nenhum resultado equivale a declarar
