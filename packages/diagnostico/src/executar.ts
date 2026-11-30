@@ -7,6 +7,7 @@ import { coletarPagina, coletarSite, type ColetaOptions, type SiteOptions } from
 import {
   DIAGNOSTICO_SCHEMA_VERSION,
   DiagnosticoRunSchema,
+  type Modulo,
   type DiagnosticoRun,
 } from './contrato.js';
 import {
@@ -22,6 +23,8 @@ export const MAX_DIAGNOSTICO_PAGES = 5;
 
 export interface DiagnosticoOptions extends SiteOptions {
   urls: readonly string[];
+  /** Áreas opcionais. O padrão mantém o comportamento anterior e inclui todas. */
+  modulos?: readonly Modulo[];
   launchBrowser?: () => Promise<Browser>;
   coleta?: ColetaOptions;
   /** Progresso: chamado antes de cada página e antes das consultas do site. */
@@ -41,6 +44,12 @@ export const LIMITACOES = [
 
 export async function runDiagnostico(options: DiagnosticoOptions): Promise<DiagnosticoRun> {
   const resolved = resolveTargets(options.urls, MAX_DIAGNOSTICO_PAGES);
+  const catalogoModulos = [...new Set(VERIFICACOES.map((verificacao) => verificacao.modulo))];
+  const modulos = [...new Set(options.modulos ?? catalogoModulos)];
+  if (modulos.length === 0 || modulos.some((modulo) => !catalogoModulos.includes(modulo))) {
+    throw new Error('Selecione ao menos um módulo válido do diagnóstico ampliado.');
+  }
+  const modulosSelecionados = new Set(modulos);
   const browser = await (options.launchBrowser ?? (() => chromium.launch({ headless: true })))();
   try {
     const paginas = [];
@@ -50,17 +59,22 @@ export async function runDiagnostico(options: DiagnosticoOptions): Promise<Diagn
       options.onProgresso?.(`página ${n} de ${resolved.pages.length}: ${t.url}`);
       paginas.push(await coletarPagina(browser, `p${n}`, t.url, options.coleta));
     }
-    const canonicals = paginas.flatMap((p) => {
-      if (!p.dom?.canonical) return [];
-      try {
-        return [new URL(p.dom.canonical, p.finalUrl ?? p.url).href];
-      } catch {
-        return [];
-      }
-    });
-    options.onProgresso?.('robots.txt, sitemap, DNS e certificado');
-    const site = await coletarSite(browser, resolved.origin, canonicals, options);
+    const canonicals = modulosSelecionados.has('seo')
+      ? paginas.flatMap((p) => {
+          if (!p.dom?.canonical) return [];
+          try {
+            return [new URL(p.dom.canonical, p.finalUrl ?? p.url).href];
+          } catch {
+            return [];
+          }
+        })
+      : [];
+    options.onProgresso?.(`consultas dos módulos: ${modulos.join(', ')}`);
+    const site = await coletarSite(browser, resolved.origin, canonicals, { ...options, modulos });
     const contexto = detectarContexto(paginas, resolved.origin);
+    const resultados = avaliar({ site, paginas }, contexto).filter((resultado) =>
+      modulosSelecionados.has(resultado.modulo),
+    );
     const run: DiagnosticoRun = {
       schemaVersion: DIAGNOSTICO_SCHEMA_VERSION,
       runId: randomUUID(),
@@ -76,8 +90,10 @@ export async function runDiagnostico(options: DiagnosticoOptions): Promise<Diagn
         motivo: p.motivo,
         tipo: tipoDePagina(p),
       })),
-      verificacoes: VERIFICACOES,
-      resultados: avaliar({ site, paginas }, contexto),
+      verificacoes: VERIFICACOES.filter((verificacao) =>
+        modulosSelecionados.has(verificacao.modulo),
+      ),
+      resultados,
       limitacoes: LIMITACOES,
     };
     return DiagnosticoRunSchema.parse(run);

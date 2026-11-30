@@ -1,0 +1,325 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createUser, login } from '../lib/auth.ts';
+import { loadConfig, type Config } from '../lib/config.ts';
+import { openDb } from '../lib/db.ts';
+import { createApp } from '../lib/http.ts';
+import { applyRetention, auditDir } from '../lib/servico.ts';
+import { DEFAULT_POLICY, type NetworkPolicy } from '../lib/ssrf.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'anonimo-'));
+let cfg: Config;
+let db: DatabaseSync;
+let base: string;
+let server: ReturnType<typeof createApp>;
+
+const policy: NetworkPolicy = {
+  ...DEFAULT_POLICY,
+  resolve: async (h) => (h.endsWith('site.exemplo') ? ['93.184.216.34'] : []),
+};
+
+interface Visitante {
+  cookie: string;
+  csrf: string;
+}
+
+async function req(
+  path: string,
+  init: RequestInit & { visitante?: Visitante } = {},
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (init.visitante) headers.set('cookie', init.visitante.cookie);
+  return fetch(`${base}${path}`, { ...init, headers, redirect: 'manual' });
+}
+
+/** Abre a landing sem cookie: o servidor cria a sessão anônima e devolve o token no Set-Cookie. */
+async function novoVisitante(): Promise<Visitante> {
+  const res = await req('/');
+  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] as string;
+  const html = await res.text();
+  const csrf = /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '';
+  return { cookie, csrf };
+}
+
+/** Domínio único por análise: o limite por domínio (3 por dia) não contamina os testes. */
+const urlUnica = () => `https://${crypto.randomUUID().replace(/-/g, '')}.site.exemplo/`;
+
+async function pedirAnalise(
+  v: Visitante,
+  url: string = urlUnica(),
+  extras: Record<string, string> = {},
+): Promise<Response> {
+  return req('/analisar', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf: v.csrf, url, declaracao: '1', ...extras }).toString(),
+    visitante: v,
+  });
+}
+
+beforeAll(async () => {
+  cfg = loadConfig({ VALIDADOR_DADOS: dir });
+  db = openDb(join(dir, 'anonimo.db'));
+  await createUser(db, 'ana@exemplo.com', 'senha-muito-segura-1');
+  server = createApp({ db, cfg, policy });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((ok) => server.close(() => ok()));
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe('sessão anônima', () => {
+  it('landing mostra uma análise guiada com imagem e controle por etapas', async () => {
+    const res = await req('/');
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain('/imagens/crivo-acessibilidade.jpg');
+    expect(html).toContain('/imagens/crivo-mobile.jpg');
+    expect(html).toContain('/seletor.js');
+    expect(html).toContain('data-wizard-panel="0"');
+    expect(html).toContain('data-wizard-panel="1"');
+    expect(html).toContain('data-wizard-panel="2"');
+    expect(html).toContain('Aparecer em buscas');
+    expect(html).toContain('Proteção dos e-mails do domínio');
+    expect(html).toContain('Qual área extra quer analisar?');
+    expect(html).toContain('Padrão eMAG — órgão público federal');
+    expect(html).toContain('Seu site funciona para');
+    expect(html).not.toContain('href="/entrar"');
+  });
+
+  it('serve as imagens editoriais da landing pela mesma origem', async () => {
+    for (const src of ['/imagens/crivo-acessibilidade.jpg', '/imagens/crivo-mobile.jpg']) {
+      const image = await req(src);
+      expect(image.status).toBe(200);
+      expect(image.headers.get('content-type')).toBe('image/jpeg');
+      expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(50_000);
+    }
+  });
+
+  it('a landing cria sessão com token de 256 bits, cookie HttpOnly, Strict e Secure', async () => {
+    const res = await req('/');
+    expect(res.status).toBe(200);
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toMatch(/^sid=[A-Za-z0-9_-]{43};/);
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('SameSite=Strict');
+    expect(setCookie).toContain('Secure');
+    // O banco guarda só o hash do token, nunca o token.
+    const token = setCookie.split(';')[0]!.slice('sid='.length);
+    const guardado = db.prepare('SELECT token_hash FROM sessoes').all() as { token_hash: string }[];
+    expect(guardado.some((r) => r.token_hash === token)).toBe(false);
+  });
+
+  it('a análise pública cria uma auditoria de uma página, só com acessibilidade, e redireciona para ela', async () => {
+    const v = await novoVisitante();
+    const res = await pedirAnalise(v);
+    expect(res.status).toBe(303);
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(res.headers.get('location') ?? '')?.[1];
+    expect(id).toBeDefined();
+    const linha = db
+      .prepare(
+        'SELECT a.status, a.paginas, a.opcoes, u.anonimo FROM auditorias a JOIN usuarios u ON u.id = a.user_id WHERE a.id = ?',
+      )
+      .get(id as string) as { status: string; paginas: number; opcoes: string; anonimo: number };
+    expect(linha).toMatchObject({ status: 'fila', paginas: 1, anonimo: 1 });
+    expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, desempenho: false });
+  });
+
+  it('a análise pública limita a uma área extra e ignora campos antigos enviados à força', async () => {
+    const v = await novoVisitante();
+    const res = await pedirAnalise(v, urlUnica(), {
+      areaGratuita: 'seo',
+      diagnostico_ecommerce: '1',
+      desempenho: '1',
+      inspecionarPdf: '1',
+    });
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(res.headers.get('location') ?? '')?.[1];
+    const linha = db.prepare('SELECT opcoes FROM auditorias WHERE id = ?').get(id as string) as {
+      opcoes: string;
+    };
+    expect(JSON.parse(linha.opcoes)).toMatchObject({
+      diagnostico: true,
+      diagnosticoModulos: ['seo'],
+      desempenho: false,
+      pacoteEducacao: false,
+      inspecionarPdf: false,
+      instituicaoFederal: false,
+    });
+  });
+
+  it('a opção eMAG inclui o pacote educacional e a referência federal', async () => {
+    const v = await novoVisitante();
+    const res = await pedirAnalise(v, urlUnica(), { areaGratuita: 'emag' });
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(res.headers.get('location') ?? '')?.[1];
+    const linha = db.prepare('SELECT opcoes FROM auditorias WHERE id = ?').get(id as string) as {
+      opcoes: string;
+    };
+    expect(JSON.parse(linha.opcoes)).toMatchObject({
+      diagnostico: false,
+      desempenho: false,
+      pacoteEducacao: true,
+      instituicaoFederal: true,
+      inspecionarPdf: false,
+    });
+  });
+
+  it('visitante anônimo não acessa o painel nem cria análise pelo formulário de conta', async () => {
+    const v = await novoVisitante();
+    const painel = await req('/painel', { visitante: v });
+    expect(painel.status).toBe(303);
+    expect(painel.headers.get('location')).toBe('/');
+    const criar = await req('/auditorias', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ csrf: v.csrf, url: 'https://site.exemplo/', declaracao: '1' }),
+      visitante: v,
+    });
+    expect(criar.status).toBe(403);
+  });
+
+  it('o login do painel não aceita visitante anônimo, mesmo com o e-mail gerado', async () => {
+    const v = await novoVisitante();
+    const email = (
+      db
+        .prepare(
+          'SELECT u.email FROM sessoes s JOIN usuarios u ON u.id = s.user_id WHERE u.anonimo = 1 ORDER BY s.rowid DESC LIMIT 1',
+        )
+        .get() as {
+        email: string;
+      }
+    ).email;
+    expect(v.cookie.length).toBeGreaterThan(10);
+    const r = await login(db, email, 'qualquer-senha-tentada');
+    expect(r.ok).toBe(false);
+  });
+
+  it('a auditoria é visível só para o dono: outro visitante recebe 404', async () => {
+    const dono = await novoVisitante();
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(
+      (await pedirAnalise(dono)).headers.get('location') ?? '',
+    )?.[1];
+    const outro = await novoVisitante();
+    expect((await req(`/auditorias/${id}`, { visitante: outro })).status).toBe(404);
+    expect((await req(`/auditorias/${id}`, { visitante: dono })).status).toBe(200);
+  });
+
+  it('enquanto a análise está na fila, a página mostra o andamento e se atualiza sozinha', async () => {
+    const v = await novoVisitante();
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(
+      (await pedirAnalise(v)).headers.get('location') ?? '',
+    )?.[1] as string;
+    const html = await (await req(`/auditorias/${id}`, { visitante: v })).text();
+    expect(html).toContain('Aguardando início');
+    expect(html).toContain('http-equiv="refresh" content="5"');
+  });
+
+  it('o progresso gravado pelo worker aparece na página; arquivo malformado não quebra', async () => {
+    const v = await novoVisitante();
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(
+      (await pedirAnalise(v)).headers.get('location') ?? '',
+    )?.[1] as string;
+    const pasta = auditDir(cfg, id);
+    await mkdir(pasta, { recursive: true });
+    await writeFile(
+      join(pasta, 'progresso.json'),
+      JSON.stringify({
+        navegacoes: 4,
+        verificacoes: 137,
+        estado: 'loaded',
+        atualizado: '2026-11-30T12:00:00.000Z',
+      }),
+    );
+    const bom = await (await req(`/auditorias/${id}`, { visitante: v })).text();
+    expect(bom).toContain('>137<');
+    expect(bom).toContain('>4<');
+    await writeFile(join(pasta, 'progresso.json'), '{não é json');
+    const ruim = await req(`/auditorias/${id}`, { visitante: v });
+    expect(ruim.status).toBe(200);
+    expect(await ruim.text()).toContain('Ainda sem progresso registrado.');
+  });
+
+  it('mostra o resultado parcial somente ao dono enquanto os módulos opcionais rodam', async () => {
+    const dono = await novoVisitante();
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(
+      (await pedirAnalise(dono, urlUnica(), { desempenho: '1' })).headers.get('location') ?? '',
+    )?.[1] as string;
+    const parcial = join(auditDir(cfg, id), 'relatorio-parcial');
+    await mkdir(parcial, { recursive: true });
+    await writeFile(join(parcial, 'index.html'), '<main>Resultado parcial</main>');
+    const detalhe = await (await req(`/auditorias/${id}`, { visitante: dono })).text();
+    expect(detalhe).toContain('Ver resultado parcial');
+    const resultado = await req(`/auditorias/${id}/parcial/`, { visitante: dono });
+    expect(resultado.status).toBe(200);
+    expect(await resultado.text()).toContain('Resultado parcial');
+    const outro = await novoVisitante();
+    expect((await req(`/auditorias/${id}/parcial/`, { visitante: outro })).status).toBe(404);
+  });
+
+  it('visitante anônimo não cria links de compartilhamento', async () => {
+    const v = await novoVisitante();
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(
+      (await pedirAnalise(v)).headers.get('location') ?? '',
+    )?.[1] as string;
+    const res = await req(`/auditorias/${id}/compartilhar`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ csrf: v.csrf, dias: '7' }),
+      visitante: v,
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('limite global por hora: sem sessão nova, a landing mostra a indisponibilidade', async () => {
+    const antes = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = 0;
+    try {
+      const res = await req('/');
+      expect(res.headers.get('set-cookie')).toBeNull();
+      expect(await res.text()).toContain('indisponíveis no momento');
+    } finally {
+      cfg.limiteAnonimosHora = antes;
+    }
+  });
+
+  it('contas com convite continuam indo ao painel ao abrir a landing', async () => {
+    const login1 = await login(db, 'ana@exemplo.com', 'senha-muito-segura-1');
+    expect(login1.ok).toBe(true);
+    const res = await req('/', {
+      headers: { cookie: `sid=${(login1 as { token: string }).token}` },
+    });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/painel');
+  });
+
+  it('retenção remove visitante anônimo antigo, sem análise em curso, e os arquivos dele', async () => {
+    const v = await novoVisitante();
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(
+      (await pedirAnalise(v)).headers.get('location') ?? '',
+    )?.[1] as string;
+    // Envelhece só este visitante e a análise (concluída, sem worker).
+    const uid = (
+      db.prepare('SELECT user_id FROM auditorias WHERE id = ?').get(id) as { user_id: number }
+    ).user_id;
+    const antigo = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    db.prepare('UPDATE usuarios SET criado = ? WHERE id = ?').run(antigo, uid);
+    db.prepare("UPDATE auditorias SET criada = ?, status = 'concluida' WHERE id = ?").run(
+      antigo,
+      id,
+    );
+    await mkdir(auditDir(cfg, id), { recursive: true });
+    await writeFile(join(auditDir(cfg, id), 'findings.json'), '{}');
+    await applyRetention(db, cfg, new Date());
+    expect(db.prepare('SELECT id FROM auditorias WHERE id = ?').get(id)).toBeUndefined();
+    expect(db.prepare('SELECT id FROM usuarios WHERE id = ?').get(uid)).toBeUndefined();
+    expect(existsSync(auditDir(cfg, id))).toBe(false);
+  });
+});

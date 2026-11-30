@@ -81,7 +81,7 @@ try {
   const unverifiedUnits = run.summary.assertion['not-verified'];
   const checksPassed = failedUnits === 0 && unverifiedUnits === 0;
 
-  console.log(`Origem local auditada: ${origin}`);
+  console.log(`Painel auditado em Chromium: ${origin}`);
   console.log(`findings.json: ${findingsPath}`);
   console.log(`Unidades aprovadas: ${run.summary.assertion.passed}`);
   console.log(`Unidades reprovadas: ${failedUnits}`);
@@ -100,11 +100,6 @@ try {
   if (!checksPassed) process.exitCode = 1;
 } finally {
   await browser?.close().catch(() => undefined);
-  if (app.listening) {
-    await new Promise((resolveClose, rejectClose) =>
-      app.close((error) => (error ? rejectClose(error) : resolveClose())),
-    );
-  }
   db.close();
   await rm(tempDir, { recursive: true, force: true });
 }

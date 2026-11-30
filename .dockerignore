@@ -6,6 +6,12 @@
 **/*.tsbuildinfo
 .git
 .claude
+**/.env
+**/.env.*
+!**/.env.example
+**/.aws
+**/.ssh
+**/.codex
 auditoria-*
 relatorio-*
 saida-auditoria

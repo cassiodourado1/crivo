@@ -46,6 +46,7 @@ describe('worker real com proxy de saída', () => {
         instituicaoFederal: false,
         desempenho: false,
         diagnostico: false,
+        diagnosticoModulos: [],
       },
     });
     expect(r).toEqual({ ok: true });
@@ -78,6 +79,7 @@ describe('worker com pacote educacional, PDF e desempenho pelo proxy', () => {
           instituicaoFederal: false,
           desempenho: true,
           diagnostico: true,
+          diagnosticoModulos: ['seguranca', 'email', 'privacidade', 'seo', 'tracking', 'ecommerce'],
         },
       });
       expect(r).toEqual({ ok: true });

@@ -188,8 +188,13 @@ describe('solicitação, fila e relatório', () => {
         { url: 'https://site.exemplo/', csrf: ana.csrf, declaracao: '1', ...extra },
         ana,
       );
-      expect(await r.text()).toMatch(/exigem o pacote educacional/);
+      // Marcar um extra inclui o pacote educacional (regra da interface do painel).
+      expect(r.headers.get('location')).toBe('/painel?msg=solicitada');
     }
+    const implicitos = db.prepare('SELECT opcoes FROM auditorias').all() as { opcoes: string }[];
+    expect(implicitos.map((r) => parseOpcoes(r.opcoes).pacoteEducacao)).toEqual([true, true]);
+    // Limpa as solicitações de teste para não contaminar os testes seguintes.
+    db.prepare('DELETE FROM auditorias').run();
     expect(auditIds()).toHaveLength(0);
     const ok = await post(
       '/auditorias',
@@ -206,6 +211,7 @@ describe('solicitação, fila e relatório', () => {
       instituicaoFederal: false,
       desempenho: false,
       diagnostico: false,
+      diagnosticoModulos: [],
     });
   });
 
@@ -216,6 +222,7 @@ describe('solicitação, fila e relatório', () => {
       instituicaoFederal: false,
       desempenho: false,
       diagnostico: false,
+      diagnosticoModulos: [],
     };
     expect(parseOpcoes('{}')).toEqual(off);
     expect(parseOpcoes('não é json')).toEqual(off);
@@ -238,6 +245,7 @@ describe('solicitação, fila e relatório', () => {
       instituicaoFederal: false,
       desempenho: false,
       diagnostico: false,
+      diagnosticoModulos: [],
     });
     await post(
       '/auditorias',
@@ -363,6 +371,7 @@ describe('worker real', () => {
         instituicaoFederal: false,
         desempenho: false,
         diagnostico: false,
+        diagnosticoModulos: [],
       },
     });
     expect(r).toEqual({ ok: false, erro: 'Proxy de saída ausente: auditoria recusada.' });

@@ -2,28 +2,54 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, normalize, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { csrfOk, login, logout, sessionFromToken, type Session } from './auth.ts';
+import {
+  criarSessaoAnonima,
+  csrfOk,
+  login,
+  logout,
+  SESSION_HOURS,
+  sessionFromToken,
+} from './auth.ts';
 import type { Config } from './config.ts';
-import { parseOpcoes, type AuditRow } from './db.ts';
+import { h, type VNodeChild } from 'vue';
+import { Link, Mensagem } from './ui/componentes.ts';
+import { DIAGNOSTICO_MODULOS } from './ui/dados.ts';
+import { DetalhePagina } from './ui/paginas/detalhe.ts';
+import { LandingPagina, NavegacaoLanding } from './ui/paginas/landing.ts';
+import { LoginPagina } from './ui/paginas/login.ts';
+import { MensagemPagina } from './ui/paginas/mensagem.ts';
+import { PainelPagina } from './ui/paginas/painel.ts';
+import { renderPagina, type Pagina } from './ui/render.ts';
 import { log } from './log.ts';
 import {
   createShare,
   listAudits,
   listShares,
   ownAudit,
+  partialReportDir,
+  partialReportExists,
   removeAudit,
   reportDir,
   reportExists,
   requestAudit,
+  lerProgresso,
   resolveShare,
   revokeShare,
 } from './servico.ts';
 import type { NetworkPolicy } from './ssrf.ts';
 
 export const PANEL_CSP =
-  "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 export const REPORT_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+
+const LANDING_IMAGES: Record<string, URL> = {
+  '/imagens/crivo-acessibilidade.jpg': new URL(
+    '../assets/crivo-acessibilidade.jpg',
+    import.meta.url,
+  ),
+  '/imagens/crivo-mobile.jpg': new URL('../assets/crivo-mobile.jpg', import.meta.url),
+};
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -41,16 +67,7 @@ const MSG: Record<string, string> = {
   saiu: 'Sessão encerrada.',
 };
 
-export function esc(v: unknown): string {
-  return String(v).replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
-}
-
-const STATUS_LABEL: Record<AuditRow['status'], string> = {
-  fila: 'Na fila',
-  executando: 'Executando',
-  concluida: 'Concluída',
-  falhou: 'Falhou',
-};
+export { esc } from './html.ts';
 
 function baseHeaders(res: ServerResponse, csp: string): void {
   res.setHeader('Content-Security-Policy', csp);
@@ -63,13 +80,32 @@ function baseHeaders(res: ServerResponse, csp: string): void {
   res.setHeader('Cache-Control', 'no-store');
 }
 
-function page(res: ServerResponse, status: number, title: string, body: string): void {
+async function page(
+  res: ServerResponse,
+  status: number,
+  titulo: string,
+  corpo: VNodeChild,
+  navegacao?: VNodeChild,
+  robots: Pagina['robots'] = 'noindex',
+  atualizarEm?: number,
+  script?: Pagina['script'],
+): Promise<void> {
+  const html = await renderPagina({
+    titulo,
+    robots,
+    navegacao,
+    corpo,
+    atualizarEm,
+    ...(script ? { script } : {}),
+  });
   baseHeaders(res, PANEL_CSP);
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(
-    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} · CRIVO</title><link rel="stylesheet" href="/estilo.css"></head><body><a class="pular" href="#conteudo">Pular para o conteúdo</a><header><p class="marca">CRIVO</p></header><main id="conteudo">${body}</main></body></html>`,
-  );
+  res.end(html);
 }
+
+/** Cookie de sessão: HttpOnly e SameSite=Strict; Secure conforme a configuração. */
+const sidCookie = (token: string, cfg: Config) =>
+  `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${cfg.cookieSecure ? '; Secure' : ''}`;
 
 const redirect = (res: ServerResponse, to: string) => {
   baseHeaders(res, PANEL_CSP);
@@ -96,71 +132,6 @@ async function form(req: IncomingMessage): Promise<Record<string, string>> {
   return Object.fromEntries(new URLSearchParams(body));
 }
 
-const csrfField = (s: Session) => `<input type="hidden" name="csrf" value="${esc(s.csrf)}">`;
-
-function panel(
-  s: Session,
-  audits: AuditRow[],
-  msg: string | null,
-  erro: string | null,
-  cfg: Config,
-): string {
-  const rows = audits
-    .map((a) => {
-      const actions =
-        a.status === 'concluida'
-          ? `<a href="/auditorias/${esc(a.id)}/relatorio/">Abrir relatório</a>
-             <a href="/auditorias/${esc(a.id)}">Compartilhar e detalhes</a>`
-          : `<a href="/auditorias/${esc(a.id)}">Detalhes</a>`;
-      return `<tr><td class="quebra">${esc(a.url)}</td><td>${esc(a.versao)}</td><td>${esc(STATUS_LABEL[a.status])}${a.erro ? `<br><span class="erro">${esc(a.erro)}</span>` : ''}</td><td>${esc(a.criada.slice(0, 16).replace('T', ' '))} UTC</td><td>${actions}</td></tr>`;
-    })
-    .join('');
-  return `
-    <h1>Painel de auditorias</h1>
-    <div class="sessao">Conectado como ${esc(s.email)}. <form class="inline" method="post" action="/sair">${csrfField(s)}<button type="submit">Sair</button></form></div>
-    ${msg ? `<p class="ok" role="status">${esc(msg)}</p>` : ''}
-    ${erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : ''}
-    <section aria-labelledby="t-nova"><h2 id="t-nova">Nova auditoria</h2>
-      <form method="post" action="/auditorias">${csrfField(s)}
-        <label for="url">Endereço (http ou https)</label>
-        <input id="url" name="url" type="url" required maxlength="2000" autocomplete="url">
-        <label for="paginas">Páginas (1 a ${cfg.maxPaginas})</label>
-        <input id="paginas" name="paginas" type="number" min="1" max="${cfg.maxPaginas}" value="1">
-        <fieldset class="opcoes"><legend>Opções (desligadas por padrão)</legend>
-          <p><input id="pacote" name="pacoteEducacao" type="checkbox" value="1">
-          <label class="inline" for="pacote">Pacote educacional (PDFs, inscrição, vídeos, tabelas; referências eMAG 3.1)</label></p>
-          <p><input id="pdf" name="inspecionarPdf" type="checkbox" value="1">
-          <label class="inline" for="pdf">Inspecionar PDFs da mesma origem (exige o pacote; até 10 por auditoria, 10 MB cada, em memória e pelo proxy de saída; só sinais estruturais)</label></p>
-          <p><input id="federal" name="instituicaoFederal" type="checkbox" value="1">
-          <label class="inline" for="federal">Instituição pública federal (exige o pacote; inclui o padrão federal do eMAG)</label></p>
-          <p><input id="desempenho" name="desempenho" type="checkbox" value="1">
-          <label class="inline" for="desempenho">Medir desempenho em laboratório (seção separada; não altera a avaliação de acessibilidade; sem PageSpeed)</label></p>
-          <p><input id="diagnostico" name="diagnostico" type="checkbox" value="1">
-          <label class="inline" for="diagnostico">Diagnóstico ampliado: segurança, privacidade, SEO, tracking e e-commerce (seção separada; sem nota; DNS e certificado não são consultados no servidor)</label></p>
-        </fieldset>
-        <p><input id="declaracao" name="declaracao" type="checkbox" value="1" required>
-        <label class="inline" for="declaracao">Declaro que tenho autorização do responsável pelo site para auditá-lo e para tratar o relatório. A auditoria acessa só páginas públicas, sem login nem envio de formulários.</label></p>
-        <button type="submit">Solicitar auditoria</button>
-      </form>
-      <p class="nota">Limites: ${cfg.limiteUsuarioDia} por usuário e ${cfg.limiteDominioDia} por domínio a cada 24 h. Relatórios são privados e mantidos por ${cfg.retencaoDias} dias.</p>
-    </section>
-    <section aria-labelledby="t-lista"><h2 id="t-lista">Suas auditorias</h2>
-      ${audits.length ? `<table><caption class="vh">Auditorias, versão, situação e ações</caption><thead><tr><th scope="col">Endereço</th><th scope="col">Versão</th><th scope="col">Situação</th><th scope="col">Solicitada</th><th scope="col">Ações</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>Nenhuma auditoria ainda.</p>'}
-    </section>`;
-}
-
-function opcoesTexto(raw: string): string {
-  const o = parseOpcoes(raw);
-  const on = [
-    o.pacoteEducacao ? 'pacote educacional' : '',
-    o.inspecionarPdf ? 'inspeção de PDF' : '',
-    o.instituicaoFederal ? 'padrão federal' : '',
-    o.desempenho ? 'desempenho' : '',
-    o.diagnostico ? 'diagnóstico ampliado' : '',
-  ].filter(Boolean);
-  return on.length ? on.join(', ') : 'nenhuma (catálogo de produção)';
-}
-
 export interface AppDeps {
   db: DatabaseSync;
   cfg: Config;
@@ -173,8 +144,9 @@ async function serveReport(
   auditId: string,
   rest: string,
   shared: boolean,
+  reportRoot?: string,
 ): Promise<void> {
-  const root = reportDir(cfg, auditId);
+  const root = reportRoot ?? reportDir(cfg, auditId);
   let rel: string;
   try {
     rel = decodeURIComponent(rest || 'index.html');
@@ -227,8 +199,24 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
 
       if (path === '/estilo.css' && method === 'GET') {
         baseHeaders(res, PANEL_CSP);
-        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.setHeader('Cache-Control', 'no-store');
         res.writeHead(200, { 'content-type': 'text/css; charset=utf-8' }).end(await css);
+        return;
+      }
+
+      if (path === '/seletor.js' && method === 'GET') {
+        baseHeaders(res, PANEL_CSP);
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+        res.end(await readFile(new URL('./ui/paginas/seletor.js', import.meta.url)));
+        return;
+      }
+
+      const landingImage = LANDING_IMAGES[path];
+      if (landingImage && method === 'GET') {
+        baseHeaders(res, PANEL_CSP);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.writeHead(200, { 'content-type': 'image/jpeg' }).end(await readFile(landingImage));
         return;
       }
 
@@ -241,11 +229,14 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         }
         const audit = resolveShare(db, share[1] as string);
         if (!audit || !(await reportExists(cfg, audit.id))) {
-          page(
+          await page(
             res,
             404,
             'Link indisponível',
-            '<h1>Link indisponível</h1><p>O link não existe, expirou ou foi revogado.</p>',
+            MensagemPagina({
+              titulo: 'Link indisponível',
+              children: h('p', null, 'O link não existe, expirou ou foi revogado.'),
+            }),
           );
           return;
         }
@@ -258,38 +249,48 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       }
 
       if (path === '/' && method === 'GET') {
-        if (session) return redirect(res, '/painel');
+        if (session && !session.anonimo) return redirect(res, '/painel');
+        // Visitante sem sessão recebe uma sessão anônima (limitada por hora) para usar o formulário.
+        let sessao = session;
+        if (!sessao) {
+          const nova = criarSessaoAnonima(db, cfg.limiteAnonimosHora);
+          if (nova) {
+            sessao = nova.session;
+            res.setHeader('Set-Cookie', sidCookie(nova.token, cfg));
+          }
+        }
         const msg = MSG[url.searchParams.get('msg') ?? ''] ?? null;
         return page(
           res,
           200,
-          'Entrar',
-          `<h1>Entrar</h1>${msg ? `<p class="ok" role="status">${esc(msg)}</p>` : ''}
-          <form method="post" action="/entrar">
-            <label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username" required>
-            <label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required>
-            <button type="submit">Entrar</button>
-          </form>
-          <p class="nota">Contas são criadas pelo administrador. Não há cadastro público.</p>`,
+          'Auditoria técnica de sites',
+          LandingPagina({
+            msg,
+            sessao,
+            erro: null,
+            limitePorDia: cfg.limiteUsuarioDia,
+            limitePorDominio: cfg.limiteDominioDia,
+          }),
+          NavegacaoLanding(),
+          'index,follow',
+          undefined,
+          'seletor',
         );
+      }
+
+      if (path === '/entrar' && method === 'GET') {
+        if (session && !session.anonimo) return redirect(res, '/painel');
+        return page(res, 200, 'Entrar', LoginPagina({ erro: null }));
       }
 
       if (path === '/entrar' && method === 'POST') {
         const f = await form(req);
         const r = await login(db, f.email ?? '', f.senha ?? '');
         if (!r.ok) {
-          return page(
-            res,
-            401,
-            'Entrar',
-            `<h1>Entrar</h1><p class="erro" role="alert">${esc(r.reason)}</p><p><a href="/">Tentar novamente</a></p>`,
-          );
+          return page(res, 401, 'Entrar', LoginPagina({ erro: r.reason }));
         }
         log('login', { usuario: r.session.userId });
-        res.setHeader(
-          'Set-Cookie',
-          `sid=${r.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${8 * 3600}${cfg.cookieSecure ? '; Secure' : ''}`,
-        );
+        res.setHeader('Set-Cookie', sidCookie(r.token, cfg));
         return redirect(res, '/painel');
       }
 
@@ -321,17 +322,64 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
           );
           return redirect(res, '/?msg=saiu');
         }
+        // Visitante anônimo: só solicita análises públicas (página única, acessibilidade).
+        if (path === '/analisar') {
+          const areaGratuita = f.areaGratuita ?? '';
+          const modulosGratuitos = DIAGNOSTICO_MODULOS.filter(({ id }) => id === areaGratuita);
+          const r = await requestAudit(db, cfg, policy, session.userId, {
+            url: f.url ?? '',
+            paginas: '1',
+            declaracao: f.declaracao === '1',
+            opcoes: {
+              pacoteEducacao: ['educacao', 'emag'].includes(areaGratuita),
+              inspecionarPdf: false,
+              instituicaoFederal: areaGratuita === 'emag',
+              desempenho: areaGratuita === 'desempenho',
+              diagnostico: modulosGratuitos.length > 0,
+              diagnosticoModulos: modulosGratuitos.map(({ id }) => id),
+            },
+          });
+          if (!r.ok)
+            return page(
+              res,
+              400,
+              'Auditoria técnica de sites',
+              LandingPagina({
+                msg: null,
+                sessao: session,
+                erro: r.reason,
+                limitePorDia: cfg.limiteUsuarioDia,
+                limitePorDominio: cfg.limiteDominioDia,
+              }),
+              NavegacaoLanding(),
+              'index,follow',
+              undefined,
+              'seletor',
+            );
+          log('analise_publica_solicitada', { auditoria: r.id, usuario: session.userId });
+          return redirect(res, `/auditorias/${r.id}`);
+        }
+        if (path === '/auditorias' && session.anonimo) {
+          res.writeHead(403).end();
+          return;
+        }
         if (path === '/auditorias') {
           const r = await requestAudit(db, cfg, policy, session.userId, {
             url: f.url ?? '',
             paginas: f.paginas,
             declaracao: f.declaracao === '1',
             opcoes: {
-              pacoteEducacao: f.pacoteEducacao === '1',
+              pacoteEducacao:
+                f.pacoteEducacao === '1' ||
+                f.inspecionarPdf === '1' ||
+                f.instituicaoFederal === '1',
               inspecionarPdf: f.inspecionarPdf === '1',
               instituicaoFederal: f.instituicaoFederal === '1',
               desempenho: f.desempenho === '1',
-              diagnostico: f.diagnostico === '1',
+              diagnostico: DIAGNOSTICO_MODULOS.some(({ id }) => f[`diagnostico_${id}`] === '1'),
+              diagnosticoModulos: DIAGNOSTICO_MODULOS.filter(
+                ({ id }) => f[`diagnostico_${id}`] === '1',
+              ).map(({ id }) => id),
             },
           });
           if (!r.ok)
@@ -339,7 +387,13 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
               res,
               400,
               'Painel',
-              panel(session, listAudits(db, session.userId), null, r.reason, cfg),
+              PainelPagina({
+                sessao: session,
+                audits: listAudits(db, session.userId),
+                msg: null,
+                erro: r.reason,
+                cfg,
+              }),
             );
           log('auditoria_solicitada', { auditoria: r.id, usuario: session.userId });
           return redirect(res, '/painel?msg=solicitada');
@@ -347,6 +401,11 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         const m = /^\/auditorias\/([0-9a-f-]{36})\/(compartilhar|remover)$/.exec(path);
         if (m) {
           const id = m[1] as string;
+          // Visitante anônimo não cria links de compartilhamento.
+          if (m[2] === 'compartilhar' && session.anonimo) {
+            res.writeHead(403).end();
+            return;
+          }
           if (m[2] === 'remover') {
             const ok = await removeAudit(db, cfg, session.userId, id);
             if (ok) log('auditoria_removida', { auditoria: id });
@@ -360,7 +419,15 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
               res,
               400,
               'Compartilhar',
-              `<h1>Compartilhar</h1><p class="erro" role="alert">${esc(r.reason)}</p><p><a href="/auditorias/${esc(id)}">Voltar</a></p>`,
+              MensagemPagina({
+                titulo: 'Compartilhar',
+                children: [
+                  Mensagem({ tipo: 'erro', children: r.reason }),
+                  h('p', { class: 'mt-6' }, [
+                    Link({ href: `/auditorias/${id}`, children: 'Voltar à análise' }),
+                  ]),
+                ],
+              }),
             );
           }
           log('compartilhamento_criado', { auditoria: id });
@@ -369,11 +436,30 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             res,
             200,
             'Link criado',
-            `<h1>Link de compartilhamento criado</h1>
-            <p>Copie agora: o link não será exibido de novo (só guardamos uma impressão digital dele).</p>
-            <p class="quebra"><code>${esc(link)}</code></p>
-            <p>${r.expira ? `Expira em ${esc(r.expira.slice(0, 10))}.` : 'Sem expiração (revogue quando não precisar mais).'} Quem tiver o link vê o relatório, sem precisar de conta.</p>
-            <p><a href="/auditorias/${esc(id)}">Voltar à auditoria</a></p>`,
+            MensagemPagina({
+              titulo: 'Link de compartilhamento criado',
+              children: [
+                h(
+                  'p',
+                  { class: 'mb-4' },
+                  'Copie agora: o link não será exibido de novo (só guardamos uma impressão digital dele).',
+                ),
+                h(
+                  'p',
+                  {
+                    class:
+                      'mb-4 break-all rounded-md border border-borda bg-superficie p-3 font-mono text-sm',
+                  },
+                  [h('code', null, link)],
+                ),
+                h(
+                  'p',
+                  { class: 'mb-6' },
+                  `${r.expira ? `Expira em ${r.expira.slice(0, 10)}.` : 'Sem expiração (revogue quando não precisar mais).'} Quem tiver o link vê o relatório, sem precisar de conta.`,
+                ),
+                h('p', null, [Link({ href: `/auditorias/${id}`, children: 'Voltar à análise' })]),
+              ],
+            }),
           );
         }
         const rv = /^\/compartilhamentos\/([0-9a-f-]{36})\/revogar$/.exec(path);
@@ -387,12 +473,20 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       }
 
       if (path === '/painel' && method === 'GET') {
+        // Painel é só para contas; visitante anônimo volta à página de análise.
+        if (session.anonimo) return redirect(res, '/');
         const msg = MSG[url.searchParams.get('msg') ?? ''] ?? null;
         return page(
           res,
           200,
           'Painel',
-          panel(session, listAudits(db, session.userId), msg, null, cfg),
+          PainelPagina({
+            sessao: session,
+            audits: listAudits(db, session.userId),
+            msg,
+            erro: null,
+            cfg,
+          }),
         );
       }
 
@@ -408,6 +502,29 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         return;
       }
 
+      const parcial = /^\/auditorias\/([0-9a-f-]{36})\/parcial(\/.*)?$/.exec(path);
+      if (parcial && method === 'GET') {
+        const audit = ownAudit(db, session.userId, parcial[1] as string);
+        if (
+          !audit ||
+          (audit.status !== 'fila' && audit.status !== 'executando') ||
+          !(await partialReportExists(cfg, audit.id))
+        ) {
+          res.writeHead(404).end();
+          return;
+        }
+        if (!parcial[2]) return redirect(res, `/auditorias/${audit.id}/parcial/`);
+        await serveReport(
+          res,
+          cfg,
+          audit.id,
+          parcial[2].slice(1),
+          false,
+          partialReportDir(cfg, audit.id),
+        );
+        return;
+      }
+
       const det = /^\/auditorias\/([0-9a-f-]{36})$/.exec(path);
       if (det && method === 'GET') {
         const audit = ownAudit(db, session.userId, det[1] as string);
@@ -416,42 +533,25 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
           return;
         }
         const shares = listShares(db, session.userId, audit.id);
-        const now = new Date().toISOString();
-        const shareRows = shares
-          .map((sh) => {
-            const state = sh.revogado
-              ? 'Revogado'
-              : sh.expira && sh.expira < now
-                ? 'Expirado'
-                : 'Ativo';
-            return `<li>Criado em ${esc(sh.criado.slice(0, 10))} · ${sh.expira ? `expira em ${esc(sh.expira.slice(0, 10))}` : 'sem expiração'} · ${state}${state === 'Ativo' ? ` <form class="inline" method="post" action="/compartilhamentos/${esc(sh.id)}/revogar">${csrfField(session)}<button type="submit">Revogar</button></form>` : ''}</li>`;
-          })
-          .join('');
+        const emAndamento = audit.status === 'fila' || audit.status === 'executando';
+        const progresso = emAndamento ? await lerProgresso(cfg, audit.id) : null;
+        const parcialDisponivel = emAndamento && (await partialReportExists(cfg, audit.id));
         return page(
           res,
           200,
           'Auditoria',
-          `<h1>Auditoria</h1>
-          <p class="quebra">${esc(audit.url)} · versão ${esc(audit.versao)} · ${esc(STATUS_LABEL[audit.status])}</p>
-          <p class="nota">Opções: ${esc(opcoesTexto(audit.opcoes))}</p>
-          ${
-            audit.status === 'concluida'
-              ? `<p><a href="/auditorias/${esc(audit.id)}/relatorio/">Abrir relatório</a> · <a href="/auditorias/${esc(audit.id)}/relatorio/relatorio-executivo.pdf">PDF executivo</a></p>
-          <section aria-labelledby="t-comp"><h2 id="t-comp">Compartilhamento</h2>
-            <p>O relatório é privado. Um link individual dá acesso de leitura a quem o receber, até ser revogado ou expirar.</p>
-            <form method="post" action="/auditorias/${esc(audit.id)}/compartilhar">${csrfField(session)}
-              <label for="dias">Expiração</label>
-              <select id="dias" name="dias"><option value="7">7 dias</option><option value="${cfg.compartilhamentoDiasPadrao}" selected>${cfg.compartilhamentoDiasPadrao} dias</option><option value="90">90 dias</option><option value="sem">Sem expiração</option></select>
-              <button type="submit">Criar link</button>
-            </form>
-            ${shares.length ? `<ul>${shareRows}</ul>` : '<p>Nenhum link criado.</p>'}
-          </section>`
-              : ''
-          }
-          <section aria-labelledby="t-rem"><h2 id="t-rem">Remover</h2>
-            <form method="post" action="/auditorias/${esc(audit.id)}/remover">${csrfField(session)}<button type="submit">Remover auditoria, relatório e links</button></form>
-          </section>
-          <p><a href="/painel">Voltar ao painel</a></p>`,
+          DetalhePagina({
+            session,
+            audit,
+            shares,
+            cfg,
+            now: new Date().toISOString(),
+            progresso,
+            parcialDisponivel,
+          }),
+          undefined,
+          'noindex',
+          emAndamento ? 5 : undefined,
         );
       }
 

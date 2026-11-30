@@ -8,6 +8,8 @@ export interface Config {
   retencaoDias: number;
   limiteUsuarioDia: number;
   limiteDominioDia: number;
+  /** Sessões anônimas criadas por hora (limite global de abuso). */
+  limiteAnonimosHora: number;
   maxPaginas: number;
   filaMax: number;
   concorrencia: number;
@@ -36,6 +38,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     retencaoDias: int(env.VALIDADOR_RETENCAO_DIAS, 90, 1, 3650),
     limiteUsuarioDia: int(env.VALIDADOR_LIMITE_USUARIO_DIA, 10, 1, 1000),
     limiteDominioDia: int(env.VALIDADOR_LIMITE_DOMINIO_DIA, 3, 1, 1000),
+    limiteAnonimosHora: int(env.VALIDADOR_LIMITE_ANONIMOS_HORA, 30, 1, 100_000),
     maxPaginas: int(env.VALIDADOR_MAX_PAGINAS, 3, 1, 8),
     filaMax: int(env.VALIDADOR_FILA_MAX, 50, 1, 10_000),
     concorrencia: 1,

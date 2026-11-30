@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { ModuloSchema, type Modulo } from '@validador/diagnostico';
 
 /**
  * Banco do servidor (node:sqlite, experimental no Node 22; risco registrado em
@@ -32,7 +33,17 @@ export interface AuditOpcoes {
   instituicaoFederal: boolean;
   desempenho: boolean;
   diagnostico: boolean;
+  diagnosticoModulos: Modulo[];
 }
+
+const MODULOS_DIAGNOSTICO: Modulo[] = [
+  'seguranca',
+  'email',
+  'privacidade',
+  'seo',
+  'tracking',
+  'ecommerce',
+];
 
 export interface ShareRow {
   id: string;
@@ -94,6 +105,11 @@ export function openDb(path: string): DatabaseSync {
   if (!cols.some((c) => c.name === 'opcoes')) {
     db.exec("ALTER TABLE auditorias ADD COLUMN opcoes TEXT NOT NULL DEFAULT '{}'");
   }
+  // Migração: visitantes sem conta (sessão anônima), sem login possível.
+  const cadastro = db.prepare('PRAGMA table_info(usuarios)').all() as { name: string }[];
+  if (!cadastro.some((c) => c.name === 'anonimo')) {
+    db.exec('ALTER TABLE usuarios ADD COLUMN anonimo INTEGER NOT NULL DEFAULT 0');
+  }
   return db;
 }
 
@@ -104,11 +120,20 @@ export function parseOpcoes(raw: string | null | undefined): AuditOpcoes {
   } catch {
     o = {};
   }
+  const solicitados = Array.isArray(o.diagnosticoModulos)
+    ? o.diagnosticoModulos.filter(
+        (modulo): modulo is Modulo => ModuloSchema.safeParse(modulo).success,
+      )
+    : [];
+  const diagnosticoModulos = [...new Set(solicitados)];
+  if (diagnosticoModulos.length === 0 && o.diagnostico === true)
+    diagnosticoModulos.push(...MODULOS_DIAGNOSTICO);
   return {
     pacoteEducacao: o.pacoteEducacao === true,
     inspecionarPdf: o.pacoteEducacao === true && o.inspecionarPdf === true,
     instituicaoFederal: o.pacoteEducacao === true && o.instituicaoFederal === true,
     desempenho: o.desempenho === true,
-    diagnostico: o.diagnostico === true,
+    diagnostico: diagnosticoModulos.length > 0,
+    diagnosticoModulos,
   };
 }

@@ -121,6 +121,11 @@ docker build -f apps/servidor/Dockerfile -t validador-servidor .
 Exemplo de compose. As opções de segurança foram testadas com `docker run`; o arquivo em si
 não foi testado.
 
+O Dockerfile cria `/dados` com proprietário `pwuser` e permissão `700`. Ao montar pela primeira
+vez o volume nomeado vazio `dados:/dados`, o Docker inicializa o volume com a posse da pasta de
+destino; assim o processo sem privilégios pode criar o banco e os relatórios. Volumes existentes
+ou diretórios bind-mounted precisam estar graváveis pelo UID/GID de `pwuser` antes de iniciar.
+
 ```yaml
 services:
   validador:

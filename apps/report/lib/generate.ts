@@ -36,6 +36,8 @@ export interface GenerateOptions {
   pdf?: boolean;
   /** PDF técnico completo, com o anexo por elemento (padrão: não). */
   pdfTecnico?: boolean;
+  /** Identifica que módulos opcionais ainda podem estar em execução. */
+  parcial?: boolean;
   /** desempenho.json (M5) da mesma origem: seção independente no HTML e nos PDFs. */
   desempenhoPath?: string;
   /** diagnostico.json (M8) da mesma origem: seção independente no HTML e nos PDFs. */
@@ -141,12 +143,25 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       });
       return readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
     });
-    const html = postprocessHtml(built);
+    let html = postprocessHtml(built);
+    if (options.parcial) {
+      const aviso =
+        '<aside id="aviso-parcial" role="status"><strong>Resultado parcial</strong><p>Acessibilidade pronta. Os módulos opcionais selecionados ainda estão sendo analisados; atualize esta página de auditoria para abrir o relatório completo quando terminar.</p></aside>';
+      if (!/<body[^>]*>/i.test(html))
+        throw new Error('HTML gerado sem <body>: geração do Nuxt inesperada.');
+      html = html.replace(/<body([^>]*)>/i, `<body$1>${aviso}`);
+    }
     const problems = securityProblems(html);
     if (problems.length > 0) throw new Error(`HTML do relatório recusado: ${problems.join('; ')}`);
 
     await writeFile(join(outDir, 'index.html'), html);
-    await copyFile(join(APP_DIR, 'estatico/relatorio.css'), join(outDir, 'relatorio.css'));
+    const css = await readFile(join(APP_DIR, 'estatico/relatorio.css'), 'utf8');
+    await writeFile(
+      join(outDir, 'relatorio.css'),
+      options.parcial
+        ? `${css}\n#aviso-parcial{margin:1rem auto;padding:1rem;max-width:72rem;border:2px solid #9a6700;border-radius:.5rem;background:#fff8c5;color:#24292f}#aviso-parcial p{margin:.4rem 0 0}\n`
+        : css,
+    );
     await copyFile(join(APP_DIR, 'estatico/filtros.js'), join(outDir, 'filtros.js'));
     await writeFile(
       join(outDir, 'marca.css'),
