@@ -1,0 +1,45 @@
+/*
+ * Fonte do CSS da interface do servidor (Tailwind CSS v4).
+ * Compilação: pnpm --filter @validador/servidor run build:css
+ * Saída versionada: apps/servidor/lib/painel.css (servida em /estilo.css).
+ */
+@import 'tailwindcss';
+
+/* Varre os templates TypeScript: as classes ficam nos arquivos de página, não aqui. */
+@source "../lib";
+
+@theme {
+  --color-fundo: #f6f4ee;
+  --color-superficie: #ffffff;
+  --color-tinta: #1b1d28;
+  --color-suave: #54565f;
+  --color-claro: #e4e5ef;
+  --color-primaria: #5b44e8;
+  --color-primaria-forte: #4a35c9;
+  --color-primaria-escura: #1f2140;
+  --color-menta: #d8f478;
+  --color-lilas: #ebe7ff;
+  --color-borda: #d9d6cd;
+  --color-borda-forte: #6b6d78;
+  --color-erro: #9b1b43;
+  --color-erro-fundo: #fbeaef;
+  --color-ok: #1d5c3a;
+  --color-ok-fundo: #e3f4e9;
+
+  --font-sans:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Largura máxima do conteúdo, usada como max-w-conteudo em todas as faixas. */
+  --container-conteudo: 1240px;
+}
+
+@layer base {
+  body {
+    @apply bg-fundo font-sans text-tinta antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-tinta);
+    outline-offset: 3px;
+  }
+}

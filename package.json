@@ -10,7 +10,7 @@
     "node": ">=22.12.0 <23"
   },
   "scripts": {
-    "build": "tsc -b packages/core packages/checks packages/packs packages/desempenho packages/diagnostico packages/cli fixtures/site",
+    "build": "tsc -b packages/core packages/checks packages/packs packages/desempenho packages/diagnostico packages/cli fixtures/site && pnpm --filter @validador/servidor run build:css",
     "clean": "tsc -b --clean packages/core packages/checks packages/packs packages/desempenho packages/diagnostico packages/cli fixtures/site",
     "typecheck": "tsc -p tsconfig.test.json",
     "lint": "eslint . && prettier --check . && tsc -p tsconfig.test.json",
