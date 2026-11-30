@@ -191,6 +191,20 @@ siga [`docs/estado.md`](docs/estado.md#validação-do-fluxo-completo-item-4).
 | `pnpm docs:gerar`     | Regenera `docs/catalogo.md` e `docs/findings.schema.json` a partir do código |
 | `pnpm fixture:servir` | Sobe o site fixture localmente                                               |
 
+### Autoauditoria da interface do servidor
+
+Depois do build, execute:
+
+```sh
+pnpm auditar:painel
+```
+
+O comando sobe o painel real em uma porta local temporária e usa Chromium e o catálogo de produção
+para auditar a landing page, o login e a configuração. A sessão de demonstração só vale no caminho
+do painel. O `findings.json` fica em `auditoria-painel/<data-hora>/`. O comando retorna erro se
+houver reprovações ou unidades não verificadas. Não produz nota nem declara conformidade.
+Itens que exigem revisão humana aparecem separados e precisam ser avaliados à parte.
+
 ## Estrutura
 
 ```text
