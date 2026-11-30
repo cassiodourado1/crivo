@@ -80,6 +80,18 @@ function baseHeaders(res: ServerResponse, csp: string): void {
   res.setHeader('Cache-Control', 'no-store');
 }
 
+/** Compara a origem com o Host após normalizar caixa e portas padrão. */
+function mesmaOrigem(origin: string, host: string | undefined): boolean {
+  if (!host) return false;
+  try {
+    const origem = new URL(origin);
+    if (origem.protocol !== 'http:' && origem.protocol !== 'https:') return false;
+    return new URL(`${origem.protocol}//${host}`).origin === origem.origin;
+  } catch {
+    return false;
+  }
+}
+
 async function page(
   res: ServerResponse,
   status: number,
@@ -183,19 +195,22 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       const method = req.method ?? 'GET';
       // POST de outra origem (inclui login CSRF): recusado quando o navegador informa Origin.
       if (method === 'POST' && req.headers.origin) {
-        let sameOrigin: boolean;
-        try {
-          sameOrigin = new URL(req.headers.origin).host === req.headers.host;
-        } catch {
-          sameOrigin = false;
-        }
-        if (!sameOrigin) {
+        if (path !== '/analisar' && !mesmaOrigem(req.headers.origin, req.headers.host)) {
           res.writeHead(403).end();
           return;
         }
       }
       const sid = cookies(req).sid;
       const session = sessionFromToken(db, sid);
+      const mensagemSessaoExpirada = () =>
+        MensagemPagina({
+          titulo: 'Não foi possível validar a análise',
+          children: h('p', { class: 'leading-relaxed' }, [
+            'A sessão do formulário expirou ou não está mais disponível. ',
+            Link({ href: '/#analisar', children: 'Recarregue o formulário de análise' }),
+            ' e tente novamente.',
+          ]),
+        });
 
       if (path === '/estilo.css' && method === 'GET') {
         baseHeaders(res, PANEL_CSP);
@@ -296,6 +311,16 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
 
       // Daqui em diante, só com sessão.
       if (!session) {
+        if (method === 'POST' && path === '/analisar') {
+          return page(
+            res,
+            403,
+            'Sessão expirada',
+            mensagemSessaoExpirada(),
+            NavegacaoLanding(),
+            'noindex',
+          );
+        }
         if (method === 'GET' && (path === '/painel' || path.startsWith('/auditorias/')))
           return redirect(res, '/');
         // Ações sem sessão: 403. Caminhos desconhecidos: 404 (não revela o que existe).
@@ -311,6 +336,16 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       if (method === 'POST') {
         const f = await form(req);
         if (!csrfOk(session, f.csrf)) {
+          if (path === '/analisar') {
+            return page(
+              res,
+              403,
+              'Sessão expirada',
+              mensagemSessaoExpirada(),
+              NavegacaoLanding(),
+              'noindex',
+            );
+          }
           res.writeHead(403).end();
           return;
         }

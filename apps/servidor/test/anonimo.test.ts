@@ -56,7 +56,10 @@ async function pedirAnalise(
 ): Promise<Response> {
   return req('/analisar', {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      origin: base,
+    },
     body: new URLSearchParams({ csrf: v.csrf, url, declaracao: '1', ...extras }).toString(),
     visitante: v,
   });
@@ -132,6 +135,61 @@ describe('sessão anônima', () => {
       .get(id as string) as { status: string; paginas: number; opcoes: string; anonimo: number };
     expect(linha).toMatchObject({ status: 'fila', paginas: 1, anonimo: 1 });
     expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, desempenho: false });
+  });
+
+  it('token CSRF expirado no formulário público mostra como recuperar a sessão', async () => {
+    const visitante = await novoVisitante();
+    const res = await req('/analisar', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'https://publico.exemplo',
+      },
+      body: new URLSearchParams({
+        csrf: 'token-expirado',
+        url: urlUnica(),
+        declaracao: '1',
+      }),
+      visitante,
+    });
+    const html = await res.text();
+    expect(res.status).toBe(403);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(html).toContain('Recarregue o formulário de análise');
+    expect(html).toContain('href="/#analisar"');
+  });
+
+  it('aceita origem pública divergente apenas com sessão e CSRF válidos', async () => {
+    const visitante = await novoVisitante();
+    const res = await req('/analisar', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'https://publico.exemplo',
+      },
+      body: new URLSearchParams({
+        csrf: visitante.csrf,
+        url: urlUnica(),
+        declaracao: '1',
+      }),
+      visitante,
+    });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toMatch(/^\/auditorias\/[0-9a-f-]{36}$/);
+  });
+
+  it('mantém o bloqueio de origem divergente nas outras ações POST', async () => {
+    const visitante = await novoVisitante();
+    const res = await req('/auditorias', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'https://outro.exemplo',
+      },
+      body: new URLSearchParams({ csrf: visitante.csrf }),
+      visitante,
+    });
+    expect(res.status).toBe(403);
   });
 
   it('a análise pública limita a uma área extra e ignora campos antigos enviados à força', async () => {

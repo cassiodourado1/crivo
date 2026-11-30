@@ -182,79 +182,91 @@ function ExperienciaReal(): VNodeChild {
 /** Escada comercial: análise gratuita, diagnóstico aprofundado e correção especializada. */
 function Ofertas(): VNodeChild {
   const linkedin = 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/';
-  const contato = (texto: string) =>
+  const acao = (texto: string, href: string, externo = false) =>
     h(
       'a',
       {
-        class: 'font-semibold text-primaria underline underline-offset-4',
-        href: linkedin,
-        target: '_blank',
-        rel: 'noopener noreferrer',
+        class:
+          'mt-4 inline-flex min-h-11 items-center gap-2 font-bold text-primaria underline underline-offset-4 hover:text-primaria-forte',
+        href,
+        ...(externo ? { target: '_blank', rel: 'noopener noreferrer' } : {}),
       },
-      texto,
+      [texto, IconeLucide({ nome: 'seta', tamanho: 18 })],
     );
+  const etapa = (props: {
+    numero: string;
+    tipo: string;
+    icone: 'busca' | 'dados' | 'escudo';
+    titulo: string;
+    descricao: string;
+    acao: VNodeChild;
+  }): VNodeChild =>
+    h('li', { class: 'border-t border-borda py-8 md:py-10' }, [
+      h('div', { class: 'flex items-center gap-4' }, [
+        h(
+          'span',
+          {
+            class: 'grid size-12 shrink-0 place-items-center bg-lilas text-primaria md:size-14',
+            'aria-hidden': 'true',
+          },
+          [IconeLucide({ nome: props.icone, tamanho: 26 })],
+        ),
+        h('p', { class: 'text-sm font-extrabold uppercase tracking-[0.12em] text-primaria' }, [
+          `${props.numero} · ${props.tipo}`,
+        ]),
+      ]),
+      h('div', { class: 'mt-4 max-w-3xl' }, [
+        h('h3', { class: 'text-2xl font-bold tracking-tight md:text-3xl' }, props.titulo),
+        h('p', { class: 'mt-2 text-lg leading-relaxed text-suave' }, props.descricao),
+        props.acao,
+      ]),
+    ]);
   return Faixa({
     id: 'ofertas',
     rotuloId: 't-ofertas',
     tom: 'superficie',
-    espaco: 'py-16',
+    espaco: 'py-16 md:py-24',
     children: [
-      Etiqueta({ children: 'Da primeira resposta à solução' }),
+      Etiqueta({ children: 'Um caminho claro para melhorar seu site' }),
       Titulo({
         nivel: 2,
         id: 't-ofertas',
         classes: TITULO_SECAO,
-        children: 'Você escolhe até onde quer ir.',
+        children: 'Comece pelo diagnóstico. Continue se fizer sentido.',
       }),
       h(
         'p',
-        { class: `${LEDE} mb-8` },
-        'Comece sem custo. Se precisar, avance para uma análise mais profunda ou para a correção acompanhada por um especialista.',
+        { class: `${LEDE} mb-10` },
+        'Você recebe uma primeira leitura gratuita. Depois, pode aprofundar os achados com revisão humana ou partir para as correções com acompanhamento.',
       ),
-      h('ol', { class: 'grid gap-8' }, [
-        h('li', { class: 'grid gap-3 sm:grid-cols-[4rem_1fr_auto] sm:items-center sm:gap-6' }, [
-          h('span', { class: 'text-3xl font-bold text-primaria' }, '01'),
-          h('div', null, [
-            h('h3', { class: 'text-xl font-bold' }, 'Análise gratuita'),
-            h(
-              'p',
-              { class: 'text-suave' },
-              'Uma página e áreas à escolha. Você vê o que foi encontrado e o que não pôde ser confirmado.',
-            ),
-          ]),
-          h(
-            'a',
-            {
-              class: 'font-semibold text-primaria underline underline-offset-4',
-              href: '#analisar',
-            },
-            'Começar grátis',
-          ),
-        ]),
-        h('li', { class: 'grid gap-3 sm:grid-cols-[4rem_1fr_auto] sm:items-center sm:gap-6' }, [
-          h('span', { class: 'text-3xl font-bold text-primaria' }, '02'),
-          h('div', null, [
-            h('h3', { class: 'text-xl font-bold' }, 'Diagnóstico detalhado'),
-            h(
-              'p',
-              { class: 'text-suave' },
-              'Revisão humana das evidências, plano priorizado e conversa de devolutiva. Escopo e valor são combinados conforme o site e as áreas escolhidas.',
-            ),
-          ]),
-          contato('Conversar sobre o diagnóstico'),
-        ]),
-        h('li', { class: 'grid gap-3 sm:grid-cols-[4rem_1fr_auto] sm:items-center sm:gap-6' }, [
-          h('span', { class: 'text-3xl font-bold text-primaria' }, '03'),
-          h('div', null, [
-            h('h3', { class: 'text-xl font-bold' }, 'Correção com especialista'),
-            h(
-              'p',
-              { class: 'text-suave' },
-              'Contrate horas de trabalho comigo para corrigir as pendências e conferir as mudanças.',
-            ),
-          ]),
-          contato('Conversar sobre as correções'),
-        ]),
+      h('ol', { class: 'border-b border-borda' }, [
+        etapa({
+          numero: '01',
+          tipo: 'Sem custo',
+          icone: 'busca',
+          titulo: 'Veja os primeiros sinais.',
+          descricao:
+            'Analise uma página e escolha as áreas que quer entender. Receba achados com evidências e saiba o que ainda depende de confirmação.',
+          acao: acao('Fazer análise gratuita', '#analisar'),
+        }),
+        etapa({
+          numero: '02',
+          tipo: 'Revisão humana',
+          icone: 'dados',
+          titulo: 'Transforme achados em prioridades.',
+          descricao:
+            'O diagnóstico detalhado inclui revisão humana das evidências, um plano de ação e prioridades claras. O escopo é combinado conforme as necessidades do site.',
+          acao: acao('Falar sobre diagnóstico detalhado', linkedin, true),
+        }),
+        etapa({
+          numero: '03',
+          tipo: 'Correção acompanhada',
+          icone: 'escudo',
+          titulo: 'Corrija com apoio técnico.',
+          descricao:
+            'O serviço por hora apoia a implementação das melhorias e a conferência das pendências. O trabalho é combinado conforme as prioridades identificadas.',
+          acao: acao('Falar sobre correções por hora', linkedin, true),
+        }),
       ]),
     ],
   });
