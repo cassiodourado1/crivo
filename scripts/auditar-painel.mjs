@@ -56,7 +56,7 @@ try {
       {
         name: 'sid',
         value: auth.token,
-        url: `${origin}/painel`,
+        domain: '127.0.0.1',
         path: '/painel',
         httpOnly: true,
         sameSite: 'Strict',
