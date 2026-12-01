@@ -14,20 +14,25 @@ Guia para publicar relatórios com segurança. Arquitetura e decisões em
 
 ## 2. Configuração (variáveis de ambiente)
 
-| Variável                             | Padrão               | Uso                                                                       |
-| ------------------------------------ | -------------------- | ------------------------------------------------------------------------- |
-| `VALIDADOR_DADOS`                    | `./dados-servidor`   | Banco e relatórios (pasta 700, banco 600)                                 |
-| `VALIDADOR_HOST` / `VALIDADOR_PORTA` | `127.0.0.1` / `8080` | Escuta HTTP local, atrás do proxy reverso                                 |
-| `VALIDADOR_RETENCAO_DIAS`            | 90                   | Prazo de retenção de auditorias e relatórios                              |
-| `VALIDADOR_LIMITE_USUARIO_DIA`       | 10                   | Auditorias por usuário a cada 24 h                                        |
-| `VALIDADOR_LIMITE_DOMINIO_DIA`       | 3                    | Auditorias por domínio a cada 24 h                                        |
-| `VALIDADOR_MAX_PAGINAS`              | 3                    | Páginas por auditoria (1 a 8)                                             |
-| `VALIDADOR_FILA_MAX`                 | 50                   | Tamanho máximo da fila                                                    |
-| `VALIDADOR_TIMEOUT_MIN`              | 25                   | Tempo máximo por auditoria; ao estourar, o grupo de processos é encerrado |
-| `VALIDADOR_MEMORIA_MB`               | 1536                 | Memória do processo Node do worker                                        |
-| `VALIDADOR_COMPARTILHAMENTO_DIAS`    | 30                   | Expiração padrão dos links compartilhados                                 |
-| `VALIDADOR_COOKIE_INSEGURO`          | —                    | `1` só em desenvolvimento local sem HTTPS                                 |
-| `VALIDADOR_PERMITIR_REDE_PRIVADA`    | —                    | `1` **só em testes locais**: aceita endereços não públicos                |
+| Variável                             | Padrão               | Uso                                                                        |
+| ------------------------------------ | -------------------- | -------------------------------------------------------------------------- |
+| `VALIDADOR_DADOS`                    | `./dados-servidor`   | Banco e relatórios (pasta 700, banco 600)                                  |
+| `VALIDADOR_HOST` / `VALIDADOR_PORTA` | `127.0.0.1` / `8080` | Escuta HTTP local, atrás do proxy reverso                                  |
+| `VALIDADOR_RETENCAO_DIAS`            | 90                   | Prazo de retenção de auditorias e relatórios                               |
+| `VALIDADOR_LIMITE_USUARIO_DIA`       | 10                   | Auditorias por usuário a cada 24 h                                         |
+| `VALIDADOR_LIMITE_DOMINIO_DIA`       | 3                    | Auditorias por domínio a cada 24 h                                         |
+| `VALIDADOR_LIMITE_ANONIMOS_HORA`     | 30                   | Sessões anônimas (análise pública) criadas por hora, no total da instância |
+| `VALIDADOR_MAX_PAGINAS`              | 3                    | Páginas por auditoria (1 a 8)                                              |
+| `VALIDADOR_FILA_MAX`                 | 50                   | Tamanho máximo da fila                                                     |
+| `VALIDADOR_TIMEOUT_MIN`              | 25                   | Tempo máximo por auditoria; ao estourar, o grupo de processos é encerrado  |
+| `VALIDADOR_MEMORIA_MB`               | 1536                 | Memória do processo Node do worker                                         |
+| `VALIDADOR_COMPARTILHAMENTO_DIAS`    | 30                   | Expiração padrão dos links compartilhados                                  |
+| `VALIDADOR_COOKIE_INSEGURO`          | —                    | `1` só em desenvolvimento local sem HTTPS                                  |
+| `VALIDADOR_PERMITIR_REDE_PRIVADA`    | —                    | `1` **só em testes locais**: aceita endereços não públicos                 |
+| `VALIDADOR_PERMITIR_ROOT`            | —                    | `1` permite rodar como root; desaconselhado                                |
+
+`VALIDADOR_PROXY_SAIDA` não é configurado pelo operador: o servidor o repassa ao worker para que
+toda requisição de auditoria saia pelo proxy de saída.
 
 ## 3. Uso
 
@@ -118,13 +123,10 @@ docker build -f apps/servidor/Dockerfile -t validador-servidor .
   metadados, liberando só as portas 80 e 443 da internet. Essas regras dependem do ambiente de
   produção e **não foram testadas aqui**.
 
-Exemplo de compose. As opções de segurança foram testadas com `docker run`; o arquivo em si
-não foi testado.
-
-O Dockerfile cria `/dados` com proprietário `pwuser` e permissão `700`. Ao montar pela primeira
-vez o volume nomeado vazio `dados:/dados`, o Docker inicializa o volume com a posse da pasta de
-destino; assim o processo sem privilégios pode criar o banco e os relatórios. Volumes existentes
-ou diretórios bind-mounted precisam estar graváveis pelo UID/GID de `pwuser` antes de iniciar.
+O exemplo Compose abaixo é apenas uma referência. As opções de segurança descritas acima foram
+testadas com `docker run`; o exemplo YAML não foi validado como configuração de produção. A
+publicação ainda exige validar a imagem, o volume, o proxy HTTPS e as regras de firewall no ambiente
+real.
 
 ```yaml
 services:
@@ -132,7 +134,7 @@ services:
     build:
       context: .
       dockerfile: apps/servidor/Dockerfile
-    ipc: host
+    shm_size: 512m
     # Sem read_only: a geração do relatório faz um build do Nuxt por auditoria e escreve em
     # apps/report/.nuxt, .output e .gerado.
     tmpfs: [/tmp]

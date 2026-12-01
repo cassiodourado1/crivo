@@ -1,8 +1,11 @@
-# Limitações, desvios de classificação e riscos (M0 a M3)
+# Limitações, desvios de classificação e riscos (M0 a M7)
 
-Este documento registra decisões do M0, do M1, do M2 e do M3 que não são óbvias pelo código e os
-riscos conhecidos. As seções 1 a 3 são do M0 e estão preservadas como registro histórico.
-Ele não descreve funcionalidades futuras.
+Este documento registra decisões dos marcos M0 a M7 que não são óbvias pelo código e os riscos
+conhecidos. As seções 1 a 3 são do M0 e estão preservadas como registro histórico. Cada marco
+tem sua seção (M1, M2, M3, confiabilidade, M4, M5, M6 e M7).
+
+Para o estado atual e as pendências, use [estado.md](estado.md). Este documento não descreve o
+estado atual do servidor público nem funcionalidades futuras.
 
 ## 1. Classificação da regra `content-page-language`
 

@@ -4,7 +4,7 @@ Validador open source de acessibilidade para sites de qualquer tecnologia. Execu
 verificações determinísticas em navegador (Chromium, via Playwright) e registra
 evidências reproduzíveis em `findings.json`.
 
-> **Estado:** marcos M0 a M7 implementados localmente, com 42 regras de produção, contrato
+> **Estado:** marcos M0 a M8 implementados localmente, com 42 regras de produção, contrato
 > `findings.json` 0.4.0 e axe-core 4.14.1. Itens da ABNT NBR 17225:2025 relacionados às regras
 > em [`docs/mapeamento-nbr.md`](docs/mapeamento-nbr.md) (relação, não conformidade). Os aceites e
 > a validação externa ampla continuam pendentes. O resumo do que está implementado, testado e pendente fica em
@@ -79,13 +79,13 @@ pnpm auditar <url...> [--saida <pasta>] [--paginas <n>]
 Códigos de saída: `0` auditoria concluída (mesmo com reprovações), `1` erro inesperado,
 `2` uso incorreto ou URLs recusadas.
 
-### Migrar um findings.json 0.1.0
+### Migrar um findings.json 0.1.0, 0.2.0 ou 0.3.0
 
 ```sh
 pnpm migrar auditoria-antiga/findings.json [--saida novo.json]
 ```
 
-Grava o arquivo convertido (padrão: `<entrada>.v0.2.0.json`) e um relatório de migração
+Grava o arquivo convertido para o contrato atual (padrão: `<entrada>.v0.4.0.json`) e um relatório de migração
 ao lado. O original nunca é alterado e uma saída existente não é sobrescrita. Se algum
 item não puder ser convertido com evidência (critério inexistente na WCAG 2.2, nível
 divergente da tabela oficial, completude não comprovável), nada é convertido e o
@@ -98,6 +98,18 @@ pnpm fixture:servir            # sobe o site fixture em http://127.0.0.1:4173/
 # em outro terminal:
 pnpm auditar http://127.0.0.1:4173/ http://127.0.0.1:4173/idioma/sem-lang.html --saida auditoria-fixture
 ```
+
+## Lote de sites (auditoria, diagnóstico e relatório)
+
+```sh
+pnpm lote sites/exemplo.txt [--saida <pasta>] [--paralelo <n>] [--paginas <n>] [--sem-diagnostico] [--sem-pdf]
+```
+
+Lê um arquivo com um site por linha (linhas com `#` são ignoradas). A primeira URL de cada linha é a
+home, e a auditoria escolhe as páginas a partir dela. As demais URLs da linha entram só no diagnóstico
+(por exemplo, uma página de produto). Sem `--saida`, o resultado vai para `relatorios/AAAA-MM-DD_HHhMM/`,
+com uma pasta por site e um `resumo.csv`. O padrão de `--paralelo` depende da memória da máquina.
+Passo a passo para uso no dia a dia em [`docs/guia-de-uso.md`](docs/guia-de-uso.md).
 
 ## Relatório local (HTML e PDF)
 
@@ -117,7 +129,9 @@ Opções:
 - `--marca marca.json`: `{ "nome", "subtitulo", "corPrimaria", "corDestaque" }`, com cores
   `#rrggbb` e contraste mínimo de 4,5:1 com o fundo azul-noite `#0b1026`;
 - `--sem-pdf`: não gera o PDF executivo;
-- `--pdf-tecnico`: gera também `relatorio-tecnico.pdf`, o anexo completo por elemento.
+- `--pdf-tecnico`: gera também `relatorio-tecnico.pdf`, o anexo completo por elemento;
+- `--desempenho desempenho.json`: inclui a seção de desempenho (módulo separado, ver abaixo);
+- `--diagnostico diagnostico.json`: inclui a seção de diagnóstico ampliado (M8, ver abaixo).
 
 O `index.html` é sempre completo, e o `relatorio-executivo.pdf` é o resumo para o cliente. Para
 usar os filtros, sirva a pasta por HTTP local: aberto direto do disco, o conteúdo aparece
@@ -164,11 +178,16 @@ Catálogo em `docs/catalogo-diagnostico.md`; detalhes em `docs/entrega-m8.md`.
 
 ## Servidor de relatórios (M7)
 
-`apps/servidor`: solicitação autenticada de auditoria, fila, relatórios privados versionados e
-links de compartilhamento revogáveis com expiração. Todo o tráfego de auditoria passa por um
-proxy de saída que recusa endereços não públicos (SSRF). Visitantes anônimos têm sessão de
-24 horas. Guia de operação, rede isolada e
-variáveis em `docs/operacao-m7.md`.
+`apps/servidor`: landing com uma análise pública de uma página por sessão anônima, painel por
+convite, fila, relatórios privados versionados e links de compartilhamento revogáveis com
+expiração. As sessões anônimas duram até 24 horas e seus dados são removidos na limpeza automática
+após o fim da sessão. Os limites padrão são 10 auditorias por usuário por dia, 3 por domínio por dia,
+30 sessões anônimas por hora e até 3 páginas por auditoria (todos ajustáveis por variáveis `VALIDADOR_*`).
+As requisições HTTP de auditoria passam por um proxy de saída que recusa endereços
+não públicos (SSRF). Consultas DNS diretas não estão disponíveis na execução remota, por isso o
+módulo de e-mail não aparece na análise pública. A aplicação e o worker usam Node.js 22,
+TypeScript e Playwright/Chromium; não há serviço Python nem front-end hospedado separadamente.
+Guia de operação, rede isolada e variáveis em `docs/operacao-m7.md`.
 
 Opções por auditoria, todas desligadas por padrão:
 
@@ -177,20 +196,21 @@ Opções por auditoria, todas desligadas por padrão:
 - padrão federal (exige o pacote);
 - desempenho em seção separada do relatório.
 
-Todo acesso dessas opções também passa pelo proxy, e o servidor não chama o PageSpeed. Para
+Todo acesso HTTP dessas opções também passa pelo proxy, e o servidor não chama o PageSpeed. Para
 validar o fluxo completo num contêiner isolado (login, auditoria, relatório, link e revogação),
 siga [`docs/estado.md`](docs/estado.md#validação-do-fluxo-completo-item-4).
 
 ## Desenvolvimento
 
-| Comando               | O que faz                                                                    |
-| --------------------- | ---------------------------------------------------------------------------- |
-| `pnpm build`          | Compila todos os pacotes (TypeScript estrito, project references)            |
-| `pnpm test`           | Executa os testes (Vitest); os de navegador sobem o fixture em porta livre   |
-| `pnpm lint`           | ESLint + verificação do Prettier + checagem de tipos incluindo testes        |
-| `pnpm format`         | Aplica o Prettier                                                            |
-| `pnpm docs:gerar`     | Regenera `docs/catalogo.md` e `docs/findings.schema.json` a partir do código |
-| `pnpm fixture:servir` | Sobe o site fixture localmente                                               |
+| Comando               | O que faz                                                                     |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `pnpm build`          | Compila todos os pacotes (TypeScript estrito, project references)             |
+| `pnpm test`           | Executa os testes (Vitest); os de navegador sobem o fixture em porta livre    |
+| `pnpm lint`           | ESLint + verificação do Prettier + checagem de tipos incluindo testes         |
+| `pnpm format`         | Aplica o Prettier                                                             |
+| `pnpm docs:gerar`     | Regenera catálogos, mapeamentos normativos e o JSON Schema a partir do código |
+| `pnpm fixture:servir` | Sobe o site fixture localmente                                                |
+| `pnpm lote <arquivo>` | Audita vários sites em paralelo (auditoria, diagnóstico e relatório por site) |
 
 ### Autoauditoria da interface do servidor
 
@@ -205,17 +225,23 @@ para verificar a landing page, o login e a configuração. A sessão temporária
 painel. O `findings.json` fica em `auditoria-painel/<data-hora>/`. O comando retorna erro se houver
 reprovações ou unidades não verificadas. Não produz nota nem declara conformidade. Itens que exigem
 revisão humana aparecem separados e precisam ser avaliados à parte. Em ambientes que permitem
-abrir uma porta local, a aplicação também pode ser auditada pela URL diretamente.
+abrir uma porta local, a aplicação também pode ser auditada pela URL diretamente; no sandbox do
+Codex, a auditoria intercepta as respostas do handler porque `listen()` em loopback é bloqueado.
 
 ## Estrutura
 
 ```text
-packages/core     motor de execução, navegador, contratos (Zod) e indicadores
-packages/checks   regras, uma por arquivo, por família (content/…)
-packages/packs    módulos opcionais (vazio no M0)
-packages/cli      linha de comando, sem lógica de verificação
-fixtures/site     site controlado com casos bons, ruins e ambíguos + servidor estático
-docs/             catálogo de regras e JSON Schema gerados; planejamento
+packages/core         motor de execução, navegador, contratos (Zod) e indicadores
+packages/checks       regras, uma por arquivo, por família (content/, form/, keyboard/, …)
+packages/packs        módulo opcional de pacote educacional (--pacote educacao)
+packages/desempenho   módulo opcional de desempenho (Core Web Vitals em laboratório)
+packages/diagnostico  módulo opcional de diagnóstico ampliado (M8), separado da acessibilidade
+packages/cli          linha de comando, sem lógica de verificação
+apps/servidor         landing, painel, fila, relatórios privados e worker (M7)
+apps/report           relatório estático e PDF a partir do findings.json
+fixtures/site         site controlado com casos bons, ruins e ambíguos + servidor estático
+scripts/              utilitários (lote, autoauditoria do painel, geração de docs)
+docs/                 catálogo de regras e JSON Schema gerados; planejamento e entregas
 ```
 
 O core não depende da CLI. A CLI apenas lê argumentos, chama o motor com o
@@ -223,11 +249,12 @@ catálogo de produção e imprime um resumo.
 
 ## Contrato do `findings.json`
 
-Versão `0.2.0` (`schemaVersion`), definida no catálogo M1 v3. Validação completa em Zod
-(`packages/core/src/contracts`) e esquema estrutural em
+Versão `0.4.0` (`schemaVersion`). A 0.3.0 acrescentou a agregação de problemas; a 0.4.0 acrescentou
+`sampledPages.loads[].readiness`, que registra cada sondagem de prontidão da página. Validação completa
+em Zod (`packages/core/src/contracts`) e esquema estrutural em
 [`docs/findings.schema.json`](docs/findings.schema.json). As verificações cruzadas
-existem apenas no Zod. O contrato 0.1.0 continua disponível, congelado, só para a
-migração (`packages/core/src/contracts/legacy/v0_1_0`).
+existem apenas no Zod. Os contratos 0.1.0 (`packages/core/src/contracts/legacy/v0_1_0`) e 0.2.0 e 0.3.0 (em
+`packages/core/src/contracts/findings.ts`) são lidos apenas pela migração (`packages/core/src/contracts/migrate.ts`).
 
 - **Regras** têm `kind` e `normative` (`wcag` | `best-practice`). Os critérios WCAG
   trazem o nível oficial (`{ criterion: "1.1.1", level: "A" }`), conferido contra a
@@ -288,14 +315,15 @@ endereço com `www` resulta em `not-verified` (outra origem). Informe a URL fina
 
 Veja [`docs/catalogo.md`](docs/catalogo.md), gerado a partir dos metadados das regras.
 
-Decisões de classificação, limitações conhecidas e riscos a decidir antes do M1 estão em
-[`docs/limitacoes-e-riscos.md`](docs/limitacoes-e-riscos.md). Exemplos reais de
-`findings.json` gerados contra o fixture estão em [`docs/exemplos/`](docs/exemplos/).
+Decisões de classificação, limitações conhecidas e riscos dos marcos M0 a M7 estão em
+[`docs/limitacoes-e-riscos.md`](docs/limitacoes-e-riscos.md). Exemplos de
+`findings.json` gerados contra o fixture (migrados para 0.4.0) estão em [`docs/exemplos/`](docs/exemplos/), com nota em [`docs/exemplos/LEIA-ME.md`](docs/exemplos/LEIA-ME.md).
 
 ## Licença
 
 [MIT](LICENSE). Dependências diretas de produção: Playwright (Apache-2.0), Zod (MIT),
 axe-core e @axe-core/playwright (**MPL-2.0**, ver [`docs/licencas.md`](docs/licencas.md)).
+Do servidor e do relatório: Vue e Nuxt (MIT).
 Dependências de desenvolvimento: TypeScript (Apache-2.0), Vitest, ESLint,
 typescript-eslint, Prettier, globals e @types/node (MIT).
 

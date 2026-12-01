@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "0.2.0",
+  "schemaVersion": "0.4.0",
   "runId": "1f1ba8c3-5902-4dd4-ba7d-a480140e67c3",
   "createdAt": "2026-11-17T00:26:12.731Z",
   "target": {
@@ -99,7 +99,8 @@
           "finalUrl": "http://127.0.0.1:4173/",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -107,7 +108,8 @@
           "finalUrl": "http://127.0.0.1:4173/",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -166,7 +168,8 @@
           "finalUrl": "http://127.0.0.1:4173/conteudo.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -174,7 +177,8 @@
           "finalUrl": "http://127.0.0.1:4173/conteudo.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -233,7 +237,8 @@
           "finalUrl": "http://127.0.0.1:4173/formulario.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -241,7 +246,8 @@
           "finalUrl": "http://127.0.0.1:4173/formulario.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -300,7 +306,8 @@
           "finalUrl": "http://127.0.0.1:4173/modal.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -308,7 +315,8 @@
           "finalUrl": "http://127.0.0.1:4173/modal.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -367,7 +375,8 @@
           "finalUrl": "http://127.0.0.1:4173/noticias/1.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -375,7 +384,8 @@
           "finalUrl": "http://127.0.0.1:4173/noticias/1.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -39311,6 +39321,71 @@
     "Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento \"context\" usam um contexto descartável próprio.",
     "Padrão do Chromium do Playwright, sem flags: reprodução com som sem gesto do usuário é bloqueada e mídia sem som pode iniciar sozinha (verificado em protótipo).",
     "groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.",
-    "Foram selecionadas 5 de 6 páginas pedidas: não havia candidatos suficientes de modelos distintos."
-  ]
+    "Foram selecionadas 5 de 6 páginas pedidas: não havia candidatos suficientes de modelos distintos.",
+    "Prontidão de conteúdo não avaliada (arquivo 0.2.0, anterior à política de prontidão): resultados podem refletir uma tela de carregamento; readiness = null nos carregamentos."
+  ],
+  "analysis": {
+    "version": "1.0.0",
+    "method": "Análise 1.0.0. Problema = ocorrências de regras avaliativas com a mesma regra, a mesma causa, o mesmo seletor (ou sem seletor) e o mesmo trecho de HTML registrado na evidência, somadas entre páginas, estados e viewports. Seletor igual não basta: elementos diferentes que compartilham seletor (ex.: \"main > p:nth-of-type(2)\" em páginas distintas) só são reunidos se o trecho de HTML da evidência também for idêntico; caso contrário viram problemas separados. Cada ocorrência de origem continua listada no problema. Só entram ocorrências de unidades failed ou needs-review; regras informativas nunca viram problema. Status de origem: failed se alguma ocorrência veio de unidade failed (exceto causas axe \":incomplete\", que contam como needs-review); senão needs-review. Uma ocorrência dentro de unidade reprovada pode ser só um indício: consulte a regra. Prioridade (heurística, não é nota nem severidade WCAG): alta = origem failed com severidade critical/serious em regra WCAG; média = demais origens failed, ou needs-review com severidade critical; baixa = demais needs-review. Boa prática nunca passa de média. IDs estáveis: hash da regra, causa, seletor e trecho de HTML; o mesmo componente recebe o mesmo ID em outra execução se seletor e marcação não mudarem. Seletores e marcação dependem da página: o mesmo componente pode ter seletor ou atributos diferentes em páginas distintas (ou HTML truncado diferente) e não ser reunido; dois elementos idênticos em seletor e marcação são tratados como o mesmo componente.",
+    "issues": [],
+    "byFamily": [
+      {
+        "family": "axe",
+        "assertion": {
+          "passed": 28,
+          "failed": 0,
+          "needs-review": 0,
+          "not-verified": 0,
+          "not-applicable": 0
+        },
+        "informational": {
+          "observed": 0,
+          "not-observed": 0,
+          "not-verified": 0
+        },
+        "issues": 0
+      },
+      {
+        "family": "content",
+        "assertion": {
+          "passed": 30,
+          "failed": 0,
+          "needs-review": 40,
+          "not-verified": 0,
+          "not-applicable": 10
+        },
+        "informational": {
+          "observed": 0,
+          "not-observed": 10,
+          "not-verified": 0
+        },
+        "issues": 0
+      },
+      {
+        "family": "media",
+        "assertion": {
+          "passed": 0,
+          "failed": 0,
+          "needs-review": 0,
+          "not-verified": 0,
+          "not-applicable": 20
+        },
+        "informational": {
+          "observed": 0,
+          "not-observed": 0,
+          "not-verified": 0
+        },
+        "issues": 0
+      }
+    ],
+    "byPriority": {
+      "alta": 0,
+      "media": 0,
+      "baixa": 0
+    },
+    "bySourceStatus": {
+      "failed": 0,
+      "needs-review": 0
+    }
+  }
 }
