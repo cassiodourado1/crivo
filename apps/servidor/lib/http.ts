@@ -3,8 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, normalize, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  ANONYMOUS_SESSION_HOURS,
   criarSessaoAnonima,
+  ANONYMOUS_SESSION_HOURS,
   csrfOk,
   login,
   logout,
@@ -43,7 +43,6 @@ export const PANEL_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 export const REPORT_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
-/** Áreas que um visitante anônimo pode somar à acessibilidade (validadas no servidor). */
 const AREAS_PUBLICAS = new Set([
   'seguranca',
   'privacidade',
@@ -54,6 +53,16 @@ const AREAS_PUBLICAS = new Set([
   'educacao',
   'emag',
 ]);
+
+function auditoriasRecentesLanding(db: DatabaseSync, userId: number) {
+  return listAudits(db, userId)
+    .slice(0, 5)
+    .map(({ id, status, criada }) => ({
+      id,
+      status,
+      criada,
+    }));
+}
 
 const LANDING_IMAGES: Record<string, URL> = {
   '/imagens/crivo-acessibilidade.jpg': new URL(
@@ -286,6 +295,9 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             res.setHeader('Set-Cookie', sidCookie(nova.token, cfg, ANONYMOUS_SESSION_HOURS));
           }
         }
+        const auditoriasRecentes = sessao?.anonimo
+          ? auditoriasRecentesLanding(db, sessao.userId)
+          : [];
         const msg = MSG[url.searchParams.get('msg') ?? ''] ?? null;
         return page(
           res,
@@ -294,6 +306,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
           LandingPagina({
             msg,
             sessao,
+            auditoriasRecentes,
             erro: null,
             limitePorDia: cfg.limiteUsuarioDia,
             limitePorDominio: cfg.limiteDominioDia,
@@ -388,7 +401,8 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
               diagnosticoModulos: modulosGratuitos.map(({ id }) => id),
             },
           });
-          if (!r.ok)
+          if (!r.ok) {
+            const auditoriasRecentes = auditoriasRecentesLanding(db, session.userId);
             return page(
               res,
               400,
@@ -396,15 +410,19 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
               LandingPagina({
                 msg: null,
                 sessao: session,
+                auditoriasRecentes,
                 erro: r.reason,
                 limitePorDia: cfg.limiteUsuarioDia,
                 limitePorDominio: cfg.limiteDominioDia,
+                urlInicial: f.url ?? '',
+                areaInicial: AREAS_PUBLICAS.has(f.areaGratuita ?? '') ? (f.areaGratuita ?? '') : '',
               }),
               NavegacaoLanding(),
               'index,follow',
               undefined,
               'seletor',
             );
+          }
           log('analise_publica_solicitada', { auditoria: r.id, usuario: session.userId });
           return redirect(res, `/auditorias/${r.id}`);
         }

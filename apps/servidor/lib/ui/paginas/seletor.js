@@ -11,6 +11,9 @@
     const progress = form.querySelector('[data-wizard-progress]');
     const indicators = [...form.querySelectorAll('[data-wizard-indicator]')];
     const summary = form.querySelector('[data-wizard-summary]');
+    // Compatível com HTML já servido antes de o atributo data-area-description existir.
+    const areaDescription =
+      form.querySelector('[data-area-description]') || form.querySelector('#ajuda-area-gratuita');
     const url = form.querySelector('#url');
     const areaGratuita = form.querySelector('#areaGratuita');
     const next = form.querySelector('[data-wizard-next]');
@@ -33,6 +36,11 @@
     )
       return;
 
+    if (areaDescription) {
+      areaDescription.setAttribute('aria-live', 'polite');
+      areaDescription.setAttribute('aria-atomic', 'true');
+    }
+
     // Sem animações por padrão; só o foco/rolagem suave é permitido quando não reduzido.
     nav.hidden = false;
     controls.hidden = false;
@@ -43,6 +51,22 @@
     const atualizarResumo = () => {
       const opcaoSelecionada = areaGratuita.selectedOptions[0];
       const nome = areaGratuita.value ? opcaoSelecionada?.textContent?.trim() : '';
+      const descricoes = {
+        '': 'Nenhuma área extra: a análise verifica acessibilidade, que já está incluída.',
+        seguranca: 'Exemplos: HTTPS, cabeçalhos de segurança e configurações de cookies.',
+        privacidade: 'Observa cookies e ferramentas de rastreamento antes de qualquer interação.',
+        email:
+          'E-mail e domínio ainda não estão disponíveis nesta análise porque o serviço não faz consultas DNS.',
+        seo: 'Exemplos: títulos, indexação e sitemap, que ajudam mecanismos de busca a entender o site.',
+        tracking: 'Procura ferramentas de medição, como Google Analytics e pixels de anúncio.',
+        ecommerce: 'Observa sinais da jornada de compra, como preço, busca, frete e pagamento.',
+        desempenho: 'Mede velocidade e carregamento da página em um teste de laboratório.',
+        educacao:
+          'Verifica pontos úteis em páginas de instituições de ensino, como formulários e documentos.',
+        emag: 'Aplica referências eMAG para páginas de órgãos públicos federais.',
+      };
+      if (areaDescription)
+        areaDescription.textContent = descricoes[areaGratuita.value] ?? descricoes[''];
       const vazio = summary.querySelector('[data-summary-empty]');
       summary.querySelectorAll('[data-summary-generated]').forEach((item) => item.remove());
       if (vazio) vazio.hidden = Boolean(nome);
@@ -110,6 +134,7 @@
     });
     back.addEventListener('click', () => exibirEtapa(step - 1));
     areaGratuita.addEventListener('change', atualizarResumo);
+    areaGratuita.addEventListener('input', atualizarResumo);
     form.addEventListener('submit', (evento) => {
       if (step !== panels.length - 1 || !validarEtapa()) {
         evento.preventDefault();
