@@ -1,0 +1,333 @@
+import { h, type VNodeChild } from 'vue';
+import type { Session } from '../../auth.ts';
+import type { Config } from '../../config.ts';
+import type { AuditRow, ShareRow } from '../../db.ts';
+import type { Progresso } from '../../servico.ts';
+import { Botao, CampoCsrf, Faixa, Link, Situacao, Titulo } from '../componentes.ts';
+import { opcoesTexto, STATUS_COR, STATUS_ICONE, STATUS_LABEL } from '../dados.ts';
+import { CAMPO, NOTA, ROTULO, TITULO_SUBSECAO } from '../tokens.ts';
+
+/** Andamento de análise em fila ou execução: contagens reais do worker, sem previsão de término. */
+function Andamento(props: {
+  status: AuditRow['status'];
+  progresso: Progresso | null;
+  parcialDisponivel: boolean;
+  auditId: string;
+}): VNodeChild {
+  const p = props.progresso;
+  return Faixa({
+    tom: 'superficie',
+    espaco: 'py-8',
+    rotuloId: 't-andamento',
+    children: [
+      Titulo({
+        nivel: 2,
+        id: 't-andamento',
+        classes: `${TITULO_SUBSECAO} text-2xl`,
+        children:
+          props.status === 'fila'
+            ? 'Aguardando início da sua análise'
+            : 'Sua análise está em andamento',
+      }),
+      h(
+        'p',
+        { class: 'max-w-3xl text-suave' },
+        props.status === 'fila'
+          ? 'Recebemos o pedido. A análise começa assim que o Crivo liberar a próxima execução.'
+          : 'O Crivo está carregando páginas e executando verificações. Os números abaixo mostram atividade, não uma porcentagem nem previsão de término.',
+      ),
+      p
+        ? h('dl', { class: 'mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-3' }, [
+            h('div', null, [
+              h('dt', { class: 'text-sm text-suave' }, 'Páginas carregadas'),
+              h('dd', { class: 'font-bold' }, String(p.navegacoes)),
+            ]),
+            h('div', null, [
+              h('dt', { class: 'text-sm text-suave' }, 'Verificações executadas'),
+              h('dd', { class: 'font-bold' }, String(p.verificacoes)),
+            ]),
+            h('div', null, [
+              h('dt', { class: 'text-sm text-suave' }, 'Última atualização (UTC)'),
+              h('dd', { class: 'font-bold' }, p.atualizado.slice(11, 19).replace('T', '')),
+            ]),
+          ])
+        : h(
+            'p',
+            { class: 'mt-4 text-suave' },
+            props.status === 'fila'
+              ? 'Ainda sem progresso registrado. Esta página vai se atualizar automaticamente.'
+              : 'A execução começou; o primeiro registro de atividade ainda não chegou.',
+          ),
+      props.parcialDisponivel
+        ? h('div', { class: 'mt-5 rounded-md border border-borda p-4' }, [
+            h('p', { class: 'font-bold' }, 'Primeiros resultados disponíveis: acessibilidade'),
+            h(
+              'p',
+              { class: `mt-1 ${NOTA}` },
+              'Este relatório é parcial e contém verificações automáticas. Os módulos opcionais continuam em execução; alguns pontos ainda precisam de revisão humana.',
+            ),
+            Link({
+              href: `/auditorias/${props.auditId}/parcial/`,
+              children: 'Ver resultado parcial',
+            }),
+          ])
+        : null,
+      h(
+        'p',
+        { class: `mt-4 ${NOTA}` },
+        'Esta página se atualiza sozinha a cada 5 segundos. Quando a análise terminar, o relatório aparece aqui. O tempo total depende do site e não é previsto.',
+      ),
+    ],
+  });
+}
+
+function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeChild {
+  const { audit: a, session } = props;
+  return Faixa({
+    tom: 'superficie',
+    espaco: 'py-10',
+    children: [
+      Titulo({
+        nivel: 1,
+        classes: 'mb-3 text-3xl font-bold tracking-tight',
+        children: 'Auditoria',
+      }),
+      h('p', { class: 'break-all' }, [
+        `${a.url} · versão ${a.versao} · `,
+        Situacao({
+          rotulo: STATUS_LABEL[a.status],
+          icone: STATUS_ICONE[a.status],
+          classes: STATUS_COR[a.status],
+        }),
+      ]),
+      h('p', { class: `mt-2 ${NOTA}` }, `Áreas selecionadas: ${opcoesTexto(a.opcoes)}`),
+      a.status === 'concluida'
+        ? h(
+            'p',
+            { class: 'mt-3 max-w-3xl text-suave' },
+            'A análise terminou. O relatório mostra achados e evidências por área, além do que não pôde ser confirmado e do que precisa de revisão humana.',
+          )
+        : a.status === 'falhou'
+          ? h(
+              'div',
+              { class: 'mt-4 max-w-3xl border-l-4 border-erro bg-erro-fundo px-4 py-3 text-erro' },
+              [
+                h('p', { class: 'font-bold' }, 'A análise não foi concluída.'),
+                a.erro ? h('p', { class: 'mt-1' }, a.erro) : null,
+                h(
+                  'p',
+                  { class: 'mt-2' },
+                  'Confira se o endereço abre sem login e tente novamente. Se o problema continuar, peça ajuda antes de repetir a análise.',
+                ),
+              ],
+            )
+          : null,
+      a.status === 'concluida'
+        ? h('p', { class: 'mt-4 flex flex-wrap gap-x-5 gap-y-2' }, [
+            Link({ href: `/auditorias/${a.id}/relatorio/`, children: 'Abrir relatório completo' }),
+            Link({
+              href: `/auditorias/${a.id}/relatorio/relatorio-executivo.pdf`,
+              children: 'Baixar resumo em PDF',
+            }),
+          ])
+        : null,
+      a.status === 'falhou'
+        ? h('div', { class: 'mt-3 flex flex-wrap gap-x-6 gap-y-3' }, [
+            Link({
+              href: session.anonimo ? '/#analisar' : '/painel',
+              children: session.anonimo
+                ? 'Rever o endereço e iniciar outra análise'
+                : 'Voltar ao painel e iniciar outra análise',
+            }),
+            h(
+              'a',
+              {
+                class: 'font-semibold text-primaria underline underline-offset-4',
+                href: 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/',
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              },
+              'Pedir ajuda com este resultado',
+            ),
+          ])
+        : null,
+    ],
+  });
+}
+
+function Compartilhamento(props: {
+  session: Session;
+  audit: AuditRow;
+  shares: ShareRow[];
+  cfg: Config;
+  now: string;
+}): VNodeChild {
+  const { session, audit, shares, cfg, now } = props;
+  const linhas = shares.map((sh) => {
+    const estado = sh.revogado ? 'Revogado' : sh.expira && sh.expira < now ? 'Expirado' : 'Ativo';
+    const validade = sh.expira ? `expira em ${sh.expira.slice(0, 10)}` : 'sem expiração';
+    const revogar =
+      estado === 'Ativo'
+        ? h(
+            'form',
+            { class: 'inline', method: 'post', action: `/compartilhamentos/${sh.id}/revogar` },
+            [
+              CampoCsrf({ sessao: session }),
+              Botao({
+                variante: 'secundario',
+                tipo: 'submit',
+                classes: 'min-h-9 py-1.5 text-sm',
+                children: 'Revogar',
+              }),
+            ],
+          )
+        : null;
+    return h('li', { class: 'py-3' }, [
+      `Criado em ${sh.criado.slice(0, 10)} · ${validade} · ${estado} `,
+      revogar,
+    ]);
+  });
+  return Faixa({
+    espaco: 'py-12',
+    rotuloId: 't-comp',
+    children: h('div', { class: 'max-w-3xl' }, [
+      Titulo({
+        nivel: 2,
+        id: 't-comp',
+        classes: `${TITULO_SUBSECAO} text-2xl`,
+        children: 'Compartilhamento',
+      }),
+      h(
+        'p',
+        null,
+        'O relatório é privado. Um link individual dá acesso de leitura a quem o receber, até ser revogado ou expirar.',
+      ),
+      h(
+        'form',
+        {
+          method: 'post',
+          action: `/auditorias/${audit.id}/compartilhar`,
+          class: 'mt-4 grid gap-1',
+        },
+        [
+          CampoCsrf({ sessao: session }),
+          h('label', { class: ROTULO, for: 'dias' }, 'Expiração'),
+          h('select', { class: `${CAMPO} max-w-xs`, id: 'dias', name: 'dias' }, [
+            h('option', { value: '7' }, '7 dias'),
+            h(
+              'option',
+              { value: String(cfg.compartilhamentoDiasPadrao), selected: true },
+              `${cfg.compartilhamentoDiasPadrao} dias`,
+            ),
+            h('option', { value: '90' }, '90 dias'),
+            h('option', { value: 'sem' }, 'Sem expiração'),
+          ]),
+          Botao({ tipo: 'submit', classes: 'mt-4 justify-self-start', children: 'Criar link' }),
+        ],
+      ),
+      shares.length
+        ? h('ul', { class: 'mt-6 divide-y divide-borda border-t border-borda' }, linhas)
+        : h('p', { class: 'mt-6' }, 'Nenhum link criado.'),
+    ]),
+  });
+}
+
+function ProximosPassos(): VNodeChild {
+  const linkedin = 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/';
+  return Faixa({
+    tom: 'superficie',
+    espaco: 'py-8',
+    rotuloId: 't-proximos-passos',
+    children: [
+      Titulo({
+        nivel: 2,
+        id: 't-proximos-passos',
+        classes: `${TITULO_SUBSECAO} text-2xl`,
+        children: 'Quer ir além deste resultado gratuito?',
+      }),
+      h(
+        'p',
+        { class: 'max-w-3xl text-suave' },
+        'A análise automática é um primeiro levantamento. Se quiser entender prioridades e contexto, posso fazer um diagnóstico detalhado com revisão humana. Também posso ajudar por hora na correção e conferência das pendências. O escopo e o valor são combinados depois de entender o site.',
+      ),
+      h('div', { class: 'mt-4 flex flex-wrap gap-x-6 gap-y-3' }, [
+        h(
+          'a',
+          {
+            class: 'font-semibold text-primaria underline underline-offset-4',
+            href: linkedin,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+          },
+          'Conversar sobre diagnóstico detalhado',
+        ),
+        h(
+          'a',
+          {
+            class: 'font-semibold text-primaria underline underline-offset-4',
+            href: linkedin,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+          },
+          'Conversar sobre correções por hora',
+        ),
+      ]),
+    ],
+  });
+}
+
+/** Detalhe de uma análise do próprio usuário: compartilhamento (se concluída) e remoção. */
+export function DetalhePagina(props: {
+  session: Session;
+  audit: AuditRow;
+  shares: ShareRow[];
+  cfg: Config;
+  now: string;
+  progresso: Progresso | null;
+  parcialDisponivel: boolean;
+}): VNodeChild[] {
+  const { session, audit } = props;
+  // Visitante anônimo não cria links de compartilhamento: o resultado fica só na sua sessão.
+  const pode = audit.status === 'concluida' && !session.anonimo;
+  const emAndamento = audit.status === 'fila' || audit.status === 'executando';
+  return [
+    CabecalhoDetalhe({ audit, session }),
+    emAndamento
+      ? Andamento({
+          status: audit.status,
+          progresso: props.progresso,
+          parcialDisponivel: props.parcialDisponivel,
+          auditId: audit.id,
+        })
+      : null,
+    audit.status === 'concluida' ? ProximosPassos() : null,
+    pode ? Compartilhamento(props) : null,
+    Faixa({
+      espaco: 'py-12',
+      rotuloId: 't-rem',
+      classes: 'border-t border-borda',
+      children: h('div', { class: 'max-w-3xl' }, [
+        Titulo({
+          nivel: 2,
+          id: 't-rem',
+          classes: `${TITULO_SUBSECAO} text-2xl`,
+          children: 'Remover',
+        }),
+        h('form', { method: 'post', action: `/auditorias/${audit.id}/remover` }, [
+          CampoCsrf({ sessao: session }),
+          Botao({
+            variante: 'perigo',
+            tipo: 'submit',
+            children: 'Remover auditoria, relatório e links',
+          }),
+        ]),
+        h('p', { class: 'mt-6' }, [
+          // Visitante anônimo não tem painel: volta à página de análise.
+          session.anonimo
+            ? Link({ href: '/', children: 'Voltar ao início' })
+            : Link({ href: '/painel', children: 'Voltar ao painel' }),
+        ]),
+      ]),
+    }),
+  ];
+}

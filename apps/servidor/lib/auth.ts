@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
 export const SESSION_HOURS = 8;
+export const ANONYMOUS_SESSION_HOURS = 24;
 export const LOGIN_WINDOW_MIN = 15;
 export const LOGIN_MAX_PER_ACCOUNT = 5;
 export const LOGIN_MAX_GLOBAL = 100;
@@ -57,6 +58,8 @@ export interface Session {
   userId: number;
   email: string;
   csrf: string;
+  /** Visitante sem conta: pode solicitar análises públicas, não acessa o painel. */
+  anonimo: boolean;
 }
 
 /**
@@ -80,15 +83,15 @@ export async function login(
     return { ok: false, reason: 'Muitas tentativas. Aguarde alguns minutos.' };
   }
   const user = db
-    .prepare('SELECT id, email, senha_hash, ativo FROM usuarios WHERE email = ?')
+    .prepare('SELECT id, email, senha_hash, ativo, anonimo FROM usuarios WHERE email = ?')
     .get(normalized) as
-    { id: number; email: string; senha_hash: string; ativo: number } | undefined;
+    { id: number; email: string; senha_hash: string; ativo: number; anonimo: number } | undefined;
   // Mesmo custo para conta inexistente (evita enumeração por tempo).
   const valid = await verifyPassword(
     password,
     user?.senha_hash ?? 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toString('base64'),
   );
-  if (!user || !valid || !user.ativo) {
+  if (!user || !valid || !user.ativo || user.anonimo) {
     db.prepare('INSERT INTO tentativas_login (chave, em) VALUES (?, ?)').run(
       `conta:${hashToken(normalized)}`,
       now.toISOString(),
@@ -103,7 +106,7 @@ export async function login(
     csrf,
     new Date(now.getTime() + SESSION_HOURS * 3_600_000).toISOString(),
   );
-  return { ok: true, token, session: { userId: user.id, email: user.email, csrf } };
+  return { ok: true, token, session: { userId: user.id, email: user.email, csrf, anonimo: false } };
 }
 
 export function sessionFromToken(
@@ -114,12 +117,57 @@ export function sessionFromToken(
   if (!token || token.length > 100) return null;
   const row = db
     .prepare(
-      `SELECT s.user_id, s.csrf, s.expira, u.email, u.ativo FROM sessoes s JOIN usuarios u ON u.id = s.user_id WHERE s.token_hash = ?`,
+      `SELECT s.user_id, s.csrf, s.expira, u.email, u.ativo, u.anonimo FROM sessoes s JOIN usuarios u ON u.id = s.user_id WHERE s.token_hash = ?`,
     )
     .get(hashToken(token)) as
-    { user_id: number; csrf: string; expira: string; email: string; ativo: number } | undefined;
+    | {
+        user_id: number;
+        csrf: string;
+        expira: string;
+        email: string;
+        ativo: number;
+        anonimo: number;
+      }
+    | undefined;
   if (!row || !row.ativo || row.expira < now.toISOString()) return null;
-  return { userId: row.user_id, email: row.email, csrf: row.csrf };
+  return { userId: row.user_id, email: row.email, csrf: row.csrf, anonimo: row.anonimo === 1 };
+}
+
+/** Hash que nunca confere: visitante anônimo não tem senha (mesmo formato do login). */
+const SENHA_INVALIDA = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toString('base64');
+
+/**
+ * Sessão anônima para análises públicas: o visitante não tem senha nem acesso ao painel. O
+ * identificador é um token de 256 bits (só o hash fica no banco) e o limite por hora é o freio
+ * global contra criação em massa. Retorna null quando o limite foi atingido.
+ */
+export function criarSessaoAnonima(
+  db: DatabaseSync,
+  limitePorHora: number,
+  now = new Date(),
+): { token: string; session: Session } | null {
+  const desde = new Date(now.getTime() - 3_600_000).toISOString();
+  const { n } = db
+    .prepare('SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1 AND criado >= ?')
+    .get(desde) as { n: number };
+  if (n >= limitePorHora) return null;
+  const email = `anonimo-${randomBytes(16).toString('hex')}@anonimo.invalid`;
+  const id = Number(
+    db
+      .prepare(
+        'INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, ?, 1, ?, 1)',
+      )
+      .run(email, SENHA_INVALIDA, now.toISOString()).lastInsertRowid,
+  );
+  const { token, hash } = newToken();
+  const csrf = randomBytes(24).toString('base64url');
+  db.prepare('INSERT INTO sessoes (token_hash, user_id, csrf, expira) VALUES (?, ?, ?, ?)').run(
+    hash,
+    id,
+    csrf,
+    new Date(now.getTime() + ANONYMOUS_SESSION_HOURS * 3_600_000).toISOString(),
+  );
+  return { token, session: { userId: id, email, csrf, anonimo: true } };
 }
 
 export function logout(db: DatabaseSync, token: string | undefined): void {

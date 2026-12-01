@@ -1,6 +1,7 @@
 import { promises as dnsp } from 'node:dns';
 import { connect as tlsConnect } from 'node:tls';
 import type { Browser, BrowserContext } from 'playwright';
+import type { Modulo } from './contrato.js';
 
 /**
  * Coleta do diagnóstico ampliado. Só observa: GET/HEAD na origem auditada, consultas DNS e
@@ -595,6 +596,8 @@ export async function coletarPagina(
 export interface SiteOptions {
   dns?: Resolvedor | false;
   certificado?: ((host: string) => Promise<number | null>) | false;
+  /** Áreas selecionadas, para não buscar dados de módulos que não serão executados. */
+  modulos?: readonly Modulo[];
 }
 
 export async function coletarSite(
@@ -605,17 +608,27 @@ export async function coletarSite(
 ): Promise<SiteColetado> {
   const ctx = await browser.newContext();
   const u = new URL(origin);
+  const modulos = new Set(
+    options.modulos ?? ['seguranca', 'email', 'privacidade', 'seo', 'tracking', 'ecommerce'],
+  );
+  const precisaSeguranca = modulos.has('seguranca');
+  const precisaEmail = modulos.has('email');
+  const precisaSeo = modulos.has('seo');
+  const vazio: Arquivo = { status: null, texto: null, location: null };
   try {
-    const robots = await buscarArquivo(ctx, `${origin}/robots.txt`);
-    const sitemapUrl =
-      robots.texto?.match(/^\s*sitemap:\s*(\S+)/im)?.[1] ?? `${origin}/sitemap.xml`;
-    // Sitemap só na mesma origem.
-    const sitemap =
-      new URL(sitemapUrl, origin).origin === origin
-        ? await buscarArquivo(ctx, new URL(sitemapUrl, origin).href, 2_000_000)
-        : { status: null, texto: null, location: null };
+    const robots = precisaSeo ? await buscarArquivo(ctx, `${origin}/robots.txt`) : vazio;
+    const sitemap = precisaSeo
+      ? await (async () => {
+          const sitemapUrl =
+            robots.texto?.match(/^\s*sitemap:\s*(\S+)/im)?.[1] ?? `${origin}/sitemap.xml`;
+          // Sitemap só na mesma origem.
+          return new URL(sitemapUrl, origin).origin === origin
+            ? await buscarArquivo(ctx, new URL(sitemapUrl, origin).href, 2_000_000)
+            : vazio;
+        })()
+      : vazio;
     const canon: Record<string, number | null> = {};
-    for (const c of canonicals.slice(0, 10)) {
+    for (const c of (precisaSeo ? canonicals : []).slice(0, 10)) {
       try {
         if (new URL(c).origin !== origin) continue;
       } catch {
@@ -628,19 +641,25 @@ export async function coletarSite(
       host: u.hostname,
       robots,
       sitemap,
-      llms: await buscarArquivo(ctx, `${origin}/llms.txt`, 20_000),
-      securityTxt: await buscarArquivo(ctx, `${origin}/.well-known/security.txt`, 20_000),
+      llms: precisaSeo ? await buscarArquivo(ctx, `${origin}/llms.txt`, 20_000) : vazio,
+      securityTxt: precisaSeguranca
+        ? await buscarArquivo(ctx, `${origin}/.well-known/security.txt`, 20_000)
+        : vazio,
       httpParaHttps:
-        u.protocol === 'https:' ? await buscarArquivo(ctx, `http://${u.host}/`, 0) : null,
+        precisaSeguranca && u.protocol === 'https:'
+          ? await buscarArquivo(ctx, `http://${u.host}/`, 0)
+          : null,
       canonicals: canon,
       dns:
-        options.dns === false
+        !precisaSeguranca && !precisaEmail
           ? null
-          : hostLocalOuIp(u.hostname)
-            ? semDns(u.hostname, 'host é endereço IP ou local: não há domínio para consultar.')
-            : await coletarDns(u.hostname, options.dns ?? resolvedorSistema),
+          : options.dns === false
+            ? null
+            : hostLocalOuIp(u.hostname)
+              ? semDns(u.hostname, 'host é endereço IP ou local: não há domínio para consultar.')
+              : await coletarDns(u.hostname, options.dns ?? resolvedorSistema),
       certificadoDias:
-        u.protocol !== 'https:' || options.certificado === false
+        !precisaSeguranca || u.protocol !== 'https:' || options.certificado === false
           ? null
           : await (options.certificado ?? diasDoCertificado)(u.hostname),
     };

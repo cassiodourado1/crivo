@@ -166,7 +166,8 @@ Catálogo em `docs/catalogo-diagnostico.md`; detalhes em `docs/entrega-m8.md`.
 
 `apps/servidor`: solicitação autenticada de auditoria, fila, relatórios privados versionados e
 links de compartilhamento revogáveis com expiração. Todo o tráfego de auditoria passa por um
-proxy de saída que recusa endereços não públicos (SSRF). Guia de operação, rede isolada e
+proxy de saída que recusa endereços não públicos (SSRF). Visitantes anônimos têm sessão de
+24 horas. Guia de operação, rede isolada e
 variáveis em `docs/operacao-m7.md`.
 
 Opções por auditoria, todas desligadas por padrão:
@@ -199,11 +200,12 @@ Depois do build, execute:
 pnpm auditar:painel
 ```
 
-O comando sobe o painel real em uma porta local temporária e usa Chromium e o catálogo de produção
-para auditar a landing page, o login e a configuração. A sessão de demonstração só vale no caminho
-do painel. O `findings.json` fica em `auditoria-painel/<data-hora>/`. O comando retorna erro se
-houver reprovações ou unidades não verificadas. Não produz nota nem declara conformidade.
-Itens que exigem revisão humana aparecem separados e precisam ser avaliados à parte.
+O comando audita as respostas do handler real do painel em Chromium e usa o catálogo de produção
+para verificar a landing page, o login e a configuração. A sessão temporária só vale no caminho do
+painel. O `findings.json` fica em `auditoria-painel/<data-hora>/`. O comando retorna erro se houver
+reprovações ou unidades não verificadas. Não produz nota nem declara conformidade. Itens que exigem
+revisão humana aparecem separados e precisam ser avaliados à parte. Em ambientes que permitem
+abrir uma porta local, a aplicação também pode ser auditada pela URL diretamente.
 
 ## Estrutura
 

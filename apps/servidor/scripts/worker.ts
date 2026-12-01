@@ -1,10 +1,12 @@
 // Worker de auditoria (processo filho da fila). Usa o proxy de saída para todo o tráfego,
 // grava findings.json e gera o relatório (HTML e PDF executivo) na pasta da auditoria.
+import { rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { productionChecks } from '@validador/checks';
 import { egressLaunchOptions, runAudit, writeAuditOutput } from '@validador/core';
 import { runDesempenho, writeDesempenho } from '@validador/desempenho';
 import { runDiagnostico, writeDiagnostico } from '@validador/diagnostico';
+import type { Modulo } from '@validador/diagnostico';
 import { createEducacaoChecks } from '@validador/packs';
 import { chromium } from 'playwright';
 import { generateReport } from '../../report/lib/generate.ts';
@@ -20,9 +22,42 @@ const job = JSON.parse(process.argv[2] ?? '{}') as {
     instituicaoFederal?: boolean;
     desempenho?: boolean;
     diagnostico?: boolean;
+    diagnosticoModulos?: Modulo[];
   };
 };
 const proxy = process.env.VALIDADOR_PROXY_SAIDA;
+
+/**
+ * Progresso observável da análise: contagens reais de eventos do core (carregamentos e
+ * verificações concluídos). Não há estimativa de término; isso não vira promessa de prazo.
+ * Grava progresso.json de forma atômica (arquivo temporário e rename), no máximo uma vez por s.
+ */
+function registrarProgresso(dir: string) {
+  const dados = { navegacoes: 0, verificacoes: 0, estado: 'iniciando' };
+  let ultimo = 0;
+  const gravar = async (forcar: boolean) => {
+    const agora = Date.now();
+    if (!forcar && agora - ultimo < 1000) return;
+    ultimo = agora;
+    const tmp = join(dir, 'progresso.json.tmp');
+    await writeFile(tmp, JSON.stringify({ ...dados, atualizado: new Date().toISOString() }));
+    await rename(tmp, join(dir, 'progresso.json'));
+  };
+  return {
+    evento(ev: { kind: string; label: string }) {
+      if (ev.kind === 'navigation') {
+        dados.navegacoes += 1;
+        dados.estado = ev.label;
+      } else if (ev.kind === 'check') {
+        dados.verificacoes += 1;
+      } else {
+        return;
+      }
+      void gravar(false).catch(() => undefined);
+    },
+    final: () => gravar(true).catch(() => undefined),
+  };
+}
 
 async function main(): Promise<void> {
   if (process.getuid?.() === 0 && process.env.VALIDADOR_PERMITIR_ROOT !== '1') {
@@ -39,14 +74,37 @@ async function main(): Promise<void> {
         egressProxy: proxy,
       })
     : [];
+  const progresso = registrarProgresso(job.dir);
   const run = await runAudit({
     urls: [job.url],
     pages: job.paginas,
     checks: [...productionChecks, ...extra],
     artifactsDir: job.dir,
     egressProxy: proxy,
+    onTiming: (ev) => progresso.evento(ev),
   });
+  await progresso.final();
   const findings = await writeAuditOutput(run, job.dir);
+  const temOpcional = o.pacoteEducacao || o.desempenho || o.diagnostico;
+  if (temOpcional) {
+    const parcialTmp = join(job.dir, 'relatorio-parcial.tmp');
+    try {
+      await rm(parcialTmp, { recursive: true, force: true });
+      await generateReport({
+        findingsPath: findings,
+        outDir: parcialTmp,
+        pdf: false,
+        parcial: true,
+      });
+      await rename(parcialTmp, join(job.dir, 'relatorio-parcial'));
+    } catch (error) {
+      await rm(parcialTmp, { recursive: true, force: true });
+      // A prévia é complementar. Uma falha nela não interrompe os módulos restantes.
+      process.stderr.write(
+        `PRÉVIA PARCIAL INDISPONÍVEL: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}\n`,
+      );
+    }
+  }
   let desempenhoPath: string | undefined;
   if (o.desempenho) {
     const urls = run.sampledPages
@@ -73,6 +131,7 @@ async function main(): Promise<void> {
       // proxy: ficam desligados no servidor e aparecem como não verificados.
       const diag = await runDiagnostico({
         urls,
+        ...(o.diagnosticoModulos ? { modulos: o.diagnosticoModulos } : {}),
         dns: false,
         certificado: false,
         launchBrowser: () => chromium.launch({ headless: true, ...egressLaunchOptions(proxy) }),

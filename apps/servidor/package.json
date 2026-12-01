@@ -2,26 +2,30 @@
   "name": "@validador/servidor",
   "version": "0.1.0",
   "private": true,
-  "description": "Publica\u00e7\u00e3o segura de relat\u00f3rios (M7): solicita\u00e7\u00e3o autenticada de auditoria, fila, relat\u00f3rios privados e links compartilh\u00e1veis revog\u00e1veis.",
+  "description": "Publicação segura de relatórios (M7): solicitação autenticada de auditoria, fila, relatórios privados e links compartilháveis revogáveis.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.12.0 <23"
   },
   "scripts": {
+    "build:css": "tailwindcss -i styles/crivo.css -o lib/painel.css --minify",
     "servidor": "node scripts/servidor.ts",
     "admin": "node scripts/admin.ts"
   },
   "dependencies": {
     "@validador/checks": "workspace:*",
     "@validador/core": "workspace:*",
-    "@validador/report": "workspace:*",
-    "playwright": "1.65.1",
     "@validador/desempenho": "workspace:*",
     "@validador/diagnostico": "workspace:*",
-    "@validador/packs": "workspace:*"
+    "@validador/packs": "workspace:*",
+    "@validador/report": "workspace:*",
+    "playwright": "1.65.1",
+    "vue": "3.5.45"
   },
   "devDependencies": {
-    "@validador/fixture-site": "workspace:*"
+    "@tailwindcss/cli": "4.3.5",
+    "@validador/fixture-site": "workspace:*",
+    "tailwindcss": "4.3.5"
   }
 }

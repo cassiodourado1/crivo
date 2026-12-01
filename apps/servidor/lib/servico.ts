@@ -1,18 +1,45 @@
 import { randomUUID } from 'node:crypto';
-import { rm, stat } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { hashToken, newToken } from './auth.ts';
 import type { Config } from './config.ts';
 import type { AuditOpcoes, AuditRow, ShareRow } from './db.ts';
+import type { Modulo } from '@validador/diagnostico';
 import { validateTargetUrl, type NetworkPolicy } from './ssrf.ts';
 
 /** Pasta da auditoria (findings e relatório). IDs são UUID gerados aqui, nunca vindos do site. */
 export const auditDir = (cfg: Config, id: string) => resolve(cfg.dataDir, 'auditorias', id);
 export const reportDir = (cfg: Config, id: string) => join(auditDir(cfg, id), 'relatorio');
+export const partialReportDir = (cfg: Config, id: string) =>
+  join(auditDir(cfg, id), 'relatorio-parcial');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MODULOS_DIAGNOSTICO: Modulo[] = [
+  'seguranca',
+  'email',
+  'privacidade',
+  'seo',
+  'tracking',
+  'ecommerce',
+];
 const dayAgo = (now: Date) => new Date(now.getTime() - 86_400_000).toISOString();
+
+function mensagemDeUrlRecusada(reason: string): string {
+  if (
+    reason === 'Endereço recusado: DNS não resolvido.' ||
+    reason === 'Endereço recusado: DNS sem endereços.'
+  ) {
+    return 'Não foi possível localizar esse domínio no DNS. Confira se o endereço público está correto e tente novamente. Endereços locais, como localhost, não podem ser analisados; informe um site acessível pela internet, por exemplo https://www.exemplo.com.br.';
+  }
+  if (
+    reason.startsWith('Endereço recusado: host interno') ||
+    reason.startsWith('Endereço recusado: endereço não público')
+  ) {
+    return 'Este endereço aponta para uma rede local ou privada e foi bloqueado por segurança. Informe o endereço público de um site acessível pela internet, por exemplo https://www.exemplo.com.br.';
+  }
+  return reason;
+}
 
 export async function requestAudit(
   db: DatabaseSync,
@@ -38,6 +65,12 @@ export async function requestAudit(
     return { ok: false, reason: `Número de páginas deve ser de 1 a ${cfg.maxPaginas}.` };
   }
   const o = input.opcoes ?? {};
+  const diagnosticoModulos =
+    o.diagnosticoModulos !== undefined
+      ? [...new Set(o.diagnosticoModulos.filter((modulo) => MODULOS_DIAGNOSTICO.includes(modulo)))]
+      : o.diagnostico === true
+        ? [...MODULOS_DIAGNOSTICO]
+        : [];
   if ((o.inspecionarPdf || o.instituicaoFederal) && !o.pacoteEducacao) {
     return {
       ok: false,
@@ -49,10 +82,11 @@ export async function requestAudit(
     inspecionarPdf: o.inspecionarPdf === true,
     instituicaoFederal: o.instituicaoFederal === true,
     desempenho: o.desempenho === true,
-    diagnostico: o.diagnostico === true,
+    diagnostico: diagnosticoModulos.length > 0,
+    diagnosticoModulos,
   };
   const valid = await validateTargetUrl(input.url, policy);
-  if (!valid.ok) return valid;
+  if (!valid.ok) return { ok: false, reason: mensagemDeUrlRecusada(valid.reason) };
   const url = valid.url.href;
   const origem = valid.url.origin;
   const since = dayAgo(now);
@@ -192,6 +226,19 @@ export async function applyRetention(
     db.prepare('DELETE FROM auditorias WHERE id = ?').run(id);
     await rm(auditDir(cfg, id), { recursive: true, force: true });
   }
+  // Visitantes anônimos: sessão expirada e nenhuma análise em curso; some com as análises após 1 dia.
+  const anonimos = db
+    .prepare(
+      "SELECT id FROM usuarios WHERE anonimo = 1 AND criado < ? AND id NOT IN (SELECT user_id FROM auditorias WHERE status IN ('fila', 'executando'))",
+    )
+    .all(new Date(now.getTime() - 86_400_000).toISOString()) as { id: number }[];
+  for (const { id } of anonimos) {
+    const dos = db.prepare('SELECT id FROM auditorias WHERE user_id = ?').all(id) as {
+      id: string;
+    }[];
+    for (const a of dos) await rm(auditDir(cfg, a.id), { recursive: true, force: true });
+    db.prepare('DELETE FROM usuarios WHERE id = ?').run(id);
+  }
   db.prepare('DELETE FROM sessoes WHERE expira < ?').run(now.toISOString());
   db.prepare('DELETE FROM compartilhamentos WHERE expira IS NOT NULL AND expira < ?').run(
     now.toISOString(),
@@ -201,4 +248,40 @@ export async function applyRetention(
 
 export async function reportExists(cfg: Config, id: string): Promise<boolean> {
   return !!(await stat(join(reportDir(cfg, id), 'index.html')).catch(() => null));
+}
+
+export async function partialReportExists(cfg: Config, id: string): Promise<boolean> {
+  return !!(await stat(join(partialReportDir(cfg, id), 'index.html')).catch(() => null));
+}
+
+/** Progresso de uma análise em andamento, gravado pelo worker em progresso.json. */
+export interface Progresso {
+  navegacoes: number;
+  verificacoes: number;
+  estado: string;
+  atualizado: string;
+}
+
+/** Lê o progresso com validação: arquivo ausente ou malformado vira null (sem dado inventado). */
+export async function lerProgresso(cfg: Config, id: string): Promise<Progresso | null> {
+  let v: unknown;
+  try {
+    v = JSON.parse(await readFile(join(auditDir(cfg, id), 'progresso.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const contagem = (x: unknown) =>
+    Number.isSafeInteger(x) && (x as number) >= 0 ? (x as number) : null;
+  const navegacoes = contagem(o.navegacoes);
+  const verificacoes = contagem(o.verificacoes);
+  if (navegacoes === null || verificacoes === null) return null;
+  if (typeof o.estado !== 'string' || typeof o.atualizado !== 'string') return null;
+  return {
+    navegacoes,
+    verificacoes,
+    estado: o.estado.slice(0, 60),
+    atualizado: o.atualizado.slice(0, 40),
+  };
 }

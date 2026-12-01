@@ -20,8 +20,10 @@ RUN set -eu; \
 
 ENV PATH=/usr/local/bin:$PATH
 WORKDIR /app
-# A pasta criada pelo WORKDIR é do root; o usuário do serviço precisa escrever nela.
-RUN chown pwuser:pwuser /app
+# O serviço escreve no app e no volume de dados como usuário sem privilégios.
+# Um volume nomeado vazio copia esta posse ao ser montado pela primeira vez.
+RUN chown pwuser:pwuser /app \
+    && install -d -o pwuser -g pwuser -m 0700 /dados
 COPY --chown=pwuser:pwuser . .
 USER pwuser
 RUN pnpm install --frozen-lockfile && pnpm build
