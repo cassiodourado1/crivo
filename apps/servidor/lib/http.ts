@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, normalize, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  ANONYMOUS_SESSION_HOURS,
   criarSessaoAnonima,
   csrfOk,
   login,
@@ -116,8 +117,8 @@ async function page(
 }
 
 /** Cookie de sessão: HttpOnly e SameSite=Strict; Secure conforme a configuração. */
-const sidCookie = (token: string, cfg: Config) =>
-  `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${cfg.cookieSecure ? '; Secure' : ''}`;
+const sidCookie = (token: string, cfg: Config, hours = SESSION_HOURS) =>
+  `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${hours * 3600}${cfg.cookieSecure ? '; Secure' : ''}`;
 
 const redirect = (res: ServerResponse, to: string) => {
   baseHeaders(res, PANEL_CSP);
@@ -271,7 +272,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
           const nova = criarSessaoAnonima(db, cfg.limiteAnonimosHora);
           if (nova) {
             sessao = nova.session;
-            res.setHeader('Set-Cookie', sidCookie(nova.token, cfg));
+            res.setHeader('Set-Cookie', sidCookie(nova.token, cfg, ANONYMOUS_SESSION_HOURS));
           }
         }
         const msg = MSG[url.searchParams.get('msg') ?? ''] ?? null;

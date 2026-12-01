@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
 export const SESSION_HOURS = 8;
+export const ANONYMOUS_SESSION_HOURS = 24;
 export const LOGIN_WINDOW_MIN = 15;
 export const LOGIN_MAX_PER_ACCOUNT = 5;
 export const LOGIN_MAX_GLOBAL = 100;
@@ -164,7 +165,7 @@ export function criarSessaoAnonima(
     hash,
     id,
     csrf,
-    new Date(now.getTime() + SESSION_HOURS * 3_600_000).toISOString(),
+    new Date(now.getTime() + ANONYMOUS_SESSION_HOURS * 3_600_000).toISOString(),
   );
   return { token, session: { userId: id, email, csrf, anonimo: true } };
 }
