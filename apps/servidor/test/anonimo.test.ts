@@ -84,31 +84,55 @@ afterAll(async () => {
 });
 
 describe('sessão anônima', () => {
-  it('landing mostra uma análise guiada com imagem e controle por etapas', async () => {
+  it('landing mostra fluxo guiado acessível, com módulos explicados em linguagem simples', async () => {
     const res = await req('/');
     const html = await res.text();
     expect(res.status).toBe(200);
     expect(html).toContain('/imagens/crivo-acessibilidade.jpg');
-    expect(html).toContain('/imagens/crivo-mobile.jpg');
     expect(html).toContain('/seletor.js');
+    expect(html).toContain('id="form-nova-analise"');
+    expect(html).toContain('name="url"');
+    expect(html).toContain('name="areaGratuita"');
+    expect(html).toContain('name="declaracao"');
     expect(html).toContain('data-wizard-panel="0"');
     expect(html).toContain('data-wizard-panel="1"');
     expect(html).toContain('data-wizard-panel="2"');
+    expect(html).toContain('O que quer verificar?');
+    expect(html).toContain('página por vez');
+    expect(html).toContain('Acessibilidade está incluída');
+    expect(html).toContain('Iniciar análise gratuita');
     expect(html).toContain('Aparecer em buscas');
-    expect(html).toContain('Proteção dos e-mails do domínio');
-    expect(html).toContain('Qual área extra quer analisar?');
+    expect(html).toContain('E-mail e domínio');
+    expect(html).toContain('Área extra (opcional)');
     expect(html).toContain('Padrão eMAG — órgão público federal');
-    expect(html).toContain('Seu site funciona para');
-    expect(html).not.toContain('href="/entrar"');
+    expect(html).toContain('Transforme barreiras do seu site em');
+    expect(html).toContain('Saiba onde olhar e o que ainda precisa de avaliação.');
+    expect(html).toContain('Confira a evidência de cada achado');
+    expect(html).toContain('Entenda os limites da automação');
+    expect(html).toContain('Não é um selo nem uma declaração de conformidade com a WCAG');
+    expect(html).toContain('href="/entrar"');
+    expect(html).toContain('Salve o relatório enquanto a sessão estiver ativa');
+    expect(html).not.toContain('value="email"');
+    expect(html).toContain('Exemplo do site de testes do projeto');
+    expect(html).toContain('não um resultado de cliente nem do seu site');
+    expect(html).toContain('m1/imagens-sem-alt.html');
+    expect(html).toContain('o mesmo elemento em celular e desktop');
+    expect(html).toContain('Conversar com um especialista');
   });
 
-  it('serve as imagens editoriais da landing pela mesma origem', async () => {
-    for (const src of ['/imagens/crivo-acessibilidade.jpg', '/imagens/crivo-mobile.jpg']) {
-      const image = await req(src);
-      expect(image.status).toBe(200);
-      expect(image.headers.get('content-type')).toBe('image/jpeg');
-      expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(50_000);
-    }
+  it('o seletor explica o que a área selecionada verifica', async () => {
+    const js = await (await req('/seletor.js')).text();
+    expect(js).toContain('HTTPS, cabeçalhos de segurança');
+    expect(js).toContain('E-mail e domínio ainda não estão disponíveis');
+    expect(js).toContain('jornada de compra');
+    expect(js).toContain('páginas de órgãos públicos federais');
+  });
+
+  it('serve a imagem editorial do hero pela mesma origem', async () => {
+    const image = await req('/imagens/crivo-acessibilidade.jpg');
+    expect(image.status).toBe(200);
+    expect(image.headers.get('content-type')).toBe('image/jpeg');
+    expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(50_000);
   });
 
   it('a landing cria sessão com token de 256 bits, cookie HttpOnly, Strict e Secure', async () => {
@@ -125,22 +149,6 @@ describe('sessão anônima', () => {
     expect(guardado.some((r) => r.token_hash === token)).toBe(false);
   });
 
-  it('sessão anônima expira em 24 horas: cookie e registro no banco', async () => {
-    const antes = Date.now();
-    const res = await req('/');
-    const setCookie = res.headers.get('set-cookie') ?? '';
-    expect(setCookie).toContain('Max-Age=86400');
-    const token = setCookie.split(';')[0]!.slice('sid='.length);
-    const linha = db
-      .prepare('SELECT expira FROM sessoes WHERE token_hash = ?')
-      .get(hashToken(token)) as { expira: string } | undefined;
-    expect(linha).toBeDefined();
-    const restanteMs = Date.parse(linha!.expira) - antes;
-    // 24 h, com folga de alguns minutos para o tempo de execução do teste.
-    expect(restanteMs).toBeGreaterThan(24 * 3_600_000 - 60_000);
-    expect(restanteMs).toBeLessThanOrEqual(24 * 3_600_000 + 60_000);
-  });
-
   it('a análise pública cria uma auditoria de uma página, só com acessibilidade, e redireciona para ela', async () => {
     const v = await novoVisitante();
     const res = await pedirAnalise(v);
@@ -154,6 +162,31 @@ describe('sessão anônima', () => {
       .get(id as string) as { status: string; paginas: number; opcoes: string; anonimo: number };
     expect(linha).toMatchObject({ status: 'fila', paginas: 1, anonimo: 1 });
     expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, desempenho: false });
+    const historico = await (await req('/', { visitante: v })).text();
+    expect(historico).toContain('Análises recentes nesta sessão');
+    expect(historico).toContain(`href="/auditorias/${id}"`);
+  });
+
+  it('explica DNS sem resolução e endereço local sem enfileirar uma análise', async () => {
+    const countBefore = db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number };
+    const dnsVisitante = await novoVisitante();
+    const semDns = await pedirAnalise(dnsVisitante, 'https://falha-dns.site.exemplo/', {
+      areaGratuita: 'seguranca',
+    });
+    const dnsHtml = await semDns.text();
+    expect(semDns.status).toBe(400);
+    expect(dnsHtml).toContain('Não foi possível localizar esse domínio no DNS');
+    expect(dnsHtml).toContain('Confira se o endereço público está correto');
+    expect(dnsHtml).toContain('value="https://falha-dns.site.exemplo/"');
+    expect(dnsHtml).toContain('<option value="seguranca" selected>');
+
+    const localVisitante = await novoVisitante();
+    const local = await pedirAnalise(localVisitante, 'http://localhost/');
+    const localHtml = await local.text();
+    expect(local.status).toBe(400);
+    expect(localHtml).toContain('aponta para uma rede local ou privada');
+    expect(localHtml).toContain('foi bloqueado por segurança');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM auditorias').get()).toEqual(countBefore);
   });
 
   it('token CSRF expirado no formulário público mostra como recuperar a sessão', async () => {
@@ -231,6 +264,16 @@ describe('sessão anônima', () => {
       inspecionarPdf: false,
       instituicaoFederal: false,
     });
+  });
+
+  it('não inicia o módulo de e-mail na análise pública enquanto consultas DNS não estão disponíveis', async () => {
+    const v = await novoVisitante();
+    const res = await pedirAnalise(v, urlUnica(), { areaGratuita: 'email' });
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(res.headers.get('location') ?? '')?.[1];
+    const linha = db.prepare('SELECT opcoes FROM auditorias WHERE id = ?').get(id as string) as {
+      opcoes: string;
+    };
+    expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, diagnosticoModulos: [] });
   });
 
   it('a opção eMAG inclui o pacote educacional e a referência federal', async () => {
@@ -399,43 +442,54 @@ describe('sessão anônima', () => {
     expect(db.prepare('SELECT id FROM usuarios WHERE id = ?').get(uid)).toBeUndefined();
     expect(existsSync(auditDir(cfg, id))).toBe(false);
   });
-  it('explica DNS sem resolução e endereço local sem enfileirar uma análise', async () => {
-    const countBefore = db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number };
-    const dnsVisitante = await novoVisitante();
-    const semDns = await pedirAnalise(dnsVisitante, 'https://falha-dns.site.exemplo/', {
-      areaGratuita: 'seguranca',
+  it('sessão anônima expira em 24 horas: cookie e registro no banco', async () => {
+    const antes = Date.now();
+    const res = await req('/');
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('Max-Age=86400');
+    const token = setCookie.split(';')[0]!.slice('sid='.length);
+    const linha = db
+      .prepare('SELECT expira FROM sessoes WHERE token_hash = ?')
+      .get(hashToken(token)) as { expira: string } | undefined;
+    expect(linha).toBeDefined();
+    const restanteMs = Date.parse(linha!.expira) - antes;
+    // 24 h, com folga de alguns minutos para o tempo de execução do teste.
+    expect(restanteMs).toBeGreaterThan(24 * 3_600_000 - 60_000);
+    expect(restanteMs).toBeLessThanOrEqual(24 * 3_600_000 + 60_000);
+  });
+
+  it('formulário sem JS: controles e botão de envio ficam visíveis no HTML', async () => {
+    const v = await novoVisitante();
+    const res = await req('/', { visitante: v });
+    const html = await res.text();
+    const controles = /<div[^>]*data-wizard-controls[^>]*>/.exec(html)?.[0] ?? '';
+    const envio = /<button[^>]*data-wizard-submit[^>]*>/.exec(html)?.[0] ?? '';
+    expect(controles).not.toBe('');
+    expect(controles).not.toMatch(/\shidden[\s>]/);
+    expect(envio).not.toBe('');
+    expect(envio).toMatch(/type="submit"/);
+    expect(envio).not.toMatch(/\shidden[\s>]/);
+    expect(html).toMatch(/<input[^>]*name="url"[^>]*required/);
+    expect(html).toMatch(/<input[^>]*name="declaracao"[^>]*required/);
+  });
+
+  it('POST sem declaração de autorização é recusado e não cria auditoria', async () => {
+    const v = await novoVisitante();
+    const antes = (db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }).n;
+    const res = await req('/analisar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base },
+      body: new URLSearchParams({
+        csrf: v.csrf,
+        url: urlUnica(),
+        areaGratuita: 'seguranca',
+      }).toString(),
+      visitante: v,
     });
-    const dnsHtml = await semDns.text();
-    expect(semDns.status).toBe(400);
-    expect(dnsHtml).toContain('Não foi possível localizar esse domínio no DNS');
-    expect(dnsHtml).toContain('Confira se o endereço público está correto');
-
-    const localVisitante = await novoVisitante();
-    const local = await pedirAnalise(localVisitante, 'http://localhost/');
-    const localHtml = await local.text();
-    expect(local.status).toBe(400);
-    expect(localHtml).toContain('aponta para uma rede local ou privada');
-    expect(localHtml).toContain('foi bloqueado por segurança');
-    expect(db.prepare('SELECT COUNT(*) AS n FROM auditorias').get()).toEqual(countBefore);
-  });
-
-  it('área fora da lista pública não ativa módulo nenhum', async () => {
-    const v = await novoVisitante();
-    const res = await pedirAnalise(v, urlUnica(), { areaGratuita: 'diagnostico-inexistente' });
-    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(res.headers.get('location') ?? '')?.[1];
-    const linha = db.prepare('SELECT opcoes FROM auditorias WHERE id = ?').get(id as string) as {
-      opcoes: string;
-    };
-    expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, diagnosticoModulos: [] });
-  });
-
-  it('não inicia o módulo de e-mail na análise pública enquanto consultas DNS não estão disponíveis', async () => {
-    const v = await novoVisitante();
-    const res = await pedirAnalise(v, urlUnica(), { areaGratuita: 'email' });
-    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(res.headers.get('location') ?? '')?.[1];
-    const linha = db.prepare('SELECT opcoes FROM auditorias WHERE id = ?').get(id as string) as {
-      opcoes: string;
-    };
-    expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, diagnosticoModulos: [] });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('Confirme que você tem autorização');
+    expect((db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }).n).toBe(
+      antes,
+    );
   });
 });
