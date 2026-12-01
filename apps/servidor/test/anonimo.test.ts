@@ -438,5 +438,4 @@ describe('sessão anônima', () => {
     };
     expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, diagnosticoModulos: [] });
   });
-
 });
