@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
-import { parseFindingsJson } from '@validador/core';
+import { AuditRunSchemaV020, parseFindingsJson } from '@validador/core';
 import { parseDesempenho, profilesFor } from '@validador/desempenho';
 import { EXIT, runCli, type CliIo } from '../src/cli.js';
 
@@ -151,9 +151,23 @@ describe('validador migrar', () => {
   });
 
   it('converte um findings.json real 0.2.0 → 0.4.0 (análise e prontidão não avaliada)', async () => {
-    const example = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url);
     const source = join(dir, 'exemplo-020.json');
-    await copyFile(example, source);
+    const current = parseFindingsJson(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const { analysis: _analysis, ...withoutAnalysis } = current;
+    const v020 = AuditRunSchemaV020.parse({
+      ...withoutAnalysis,
+      schemaVersion: '0.2.0',
+      sampledPages: current.sampledPages.map(({ loads, ...page }) => ({
+        ...page,
+        loads: loads.map(({ readiness: _readiness, ...load }) => load),
+      })),
+    });
+    await writeFile(source, JSON.stringify(v020));
     const original = JSON.parse(await readFile(source, 'utf8')) as Record<string, unknown>;
     const io = captureIo();
     expect(await runCli(['migrar', source], io)).toBe(EXIT.ok);

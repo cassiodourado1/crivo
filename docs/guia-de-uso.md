@@ -302,8 +302,9 @@ achados ou da prioridade.
 ## 11. Servidor local (opcional, normalmente desnecessário)
 
 O projeto tem um servidor com login, fila e links de compartilhamento (`apps/servidor`). Ele
-**não** é necessário para o uso descrito acima, e a publicação na internet foi descartada. Se um
-dia quiser testá-lo só no próprio computador, as instruções estão em
+**não** é necessário para o uso local descrito acima. A preparação do lançamento público foi
+solicitada em 30/11/2026, mas o serviço ainda não foi publicado e depende das verificações
+operacionais listadas em [estado.md](estado.md). Para execução local do servidor, consulte
 [operacao-m7.md](operacao-m7.md).
 
 ## 12. Para ir além

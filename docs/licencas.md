@@ -1,14 +1,22 @@
 # Licenças de dependências de produção
 
-Verificado com `pnpm licenses list --prod` em 16/11/2026.
+Verificado nas versões instaladas (`node_modules`) de cada pacote do workspace, em 01/12/2026.
+Lista de dependências diretas declaradas em `dependencies` de cada `package.json`. Dependências
+transitivas não foram listadas aqui: para conferir o conjunto completo, rode `pnpm licenses list --prod`
+em cada pacote.
 
-| Pacote               | Versão | Licença    |
-| -------------------- | ------ | ---------- |
-| playwright           | 1.65.1 | Apache-2.0 |
-| playwright-core      | 1.65.1 | Apache-2.0 |
-| zod                  | 4.6.7  | MIT        |
-| axe-core             | 4.14.1 | MPL-2.0    |
-| @axe-core/playwright | 4.14.0 | MPL-2.0    |
+| Pacote               | Versão | Licença    | Usado por                                                      |
+| -------------------- | ------ | ---------- | -------------------------------------------------------------- |
+| playwright           | 1.65.1 | Apache-2.0 | core, checks, desempenho, diagnostico, packs, servidor, report |
+| zod                  | 4.6.7  | MIT        | core, desempenho, diagnostico                                  |
+| axe-core             | 4.14.1 | MPL-2.0    | checks                                                         |
+| @axe-core/playwright | 4.14.0 | MPL-2.0    | checks                                                         |
+| vue                  | 3.5.45 | MIT        | servidor (interface do painel)                                 |
+| vue                  | 3.5.44 | MIT        | report (relatório estático)                                    |
+| nuxt                 | 4.5.2  | MIT        | report (geração do relatório estático)                         |
+
+Observação: `vue` aparece em duas versões (3.5.45 no servidor, 3.5.44 no relatório). Ambas são MIT, e
+a diferença não afeta a licença.
 
 O projeto é MIT. A licença MIT do projeto **não substitui** a das dependências.
 

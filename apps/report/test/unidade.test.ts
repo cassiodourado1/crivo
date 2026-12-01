@@ -3,7 +3,7 @@ import { caminhoDoUsuario } from '../lib/caminhos.ts';
 import { buildDiagnosticoView } from '../lib/diagnostico-view.ts';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { migrateFindingsLegacy } from '@validador/core';
+import { AuditRunSchema } from '@validador/core';
 import { postprocessHtml, REPORT_CSP, securityProblems } from '../lib/postprocess.ts';
 import { contrastRatio, pngSize, safeCapturePath, safeHref } from '../lib/safe.ts';
 import { buildReportView, resolveBranding } from '../lib/view-model.ts';
@@ -119,7 +119,7 @@ describe('linguagem e marca', () => {
   });
 });
 
-describe('modelo de visualização (findings.json real migrado)', () => {
+describe('modelo de visualização (findings.json do contrato atual)', () => {
   it('inventário (só "existe na página") vira checklist na apresentação, não indício', async () => {
     const data = JSON.parse(
       await readFile(
@@ -127,7 +127,7 @@ describe('modelo de visualização (findings.json real migrado)', () => {
         'utf8',
       ),
     ) as unknown;
-    const run = migrateFindingsLegacy(data).run!;
+    const run = AuditRunSchema.parse(data);
     const base = buildReportView(run);
     expect(base.barriers.filter((b) => b.group === 'revisao').every((b) => !b.inventario)).toBe(
       true,
@@ -149,10 +149,9 @@ describe('modelo de visualização (findings.json real migrado)', () => {
         'utf8',
       ),
     ) as unknown;
-    const { run } = migrateFindingsLegacy(data);
-    expect(run).not.toBeNull();
-    const view = buildReportView(run!);
-    expect(view.totals.issues).toBe(run!.analysis.issues.length);
+    const run = AuditRunSchema.parse(data);
+    const view = buildReportView(run);
+    expect(view.totals.issues).toBe(run.analysis.issues.length);
     expect(
       view.totals.byGroup.falha + view.totals.byGroup.revisao + view.totals.byGroup['boa-pratica'],
     ).toBe(view.totals.issues);
@@ -251,7 +250,7 @@ describe('execução parcial', () => {
         'utf8',
       ),
     ) as unknown;
-    const original = migrateFindingsLegacy(data).run!;
+    const original = AuditRunSchema.parse(data);
     // Linha de base completa: todas as unidades executadas.
     const run = {
       ...original,
@@ -430,7 +429,7 @@ describe('seção do diagnóstico ampliado', () => {
         'utf8',
       ),
     ) as unknown;
-    const view = buildReportView(migrateFindingsLegacy(data).run!);
+    const view = buildReportView(AuditRunSchema.parse(data));
     seg.problemas[0]!.titulo = 'HSTS <img src=x onerror=alert(1)><script>x</script>';
     view.diagnostico = v;
     const html = buildApresentacaoHtml(view);

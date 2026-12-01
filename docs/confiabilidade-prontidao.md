@@ -1,5 +1,7 @@
 # Etapa de confiabilidade pré-M4: prontidão de conteúdo
 
+> Registro histórico de 17/11/2026. O estado atual está em [estado.md](estado.md).
+
 Data: 17/11/2026. Branch `fix/prontidao-conteudo` (a partir da `main` em `9b065d5`). PR aberto
 para revisão, **sem merge**. O M4 não foi iniciado.
 

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "0.2.0",
+  "schemaVersion": "0.4.0",
   "runId": "f64fb299-5ef3-4f37-a43f-739f3671fe7a",
   "createdAt": "2026-11-17T00:25:34.531Z",
   "target": {
@@ -64,7 +64,8 @@
           "finalUrl": "http://127.0.0.1:4173/",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -72,7 +73,8 @@
           "finalUrl": "http://127.0.0.1:4173/",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -131,7 +133,8 @@
           "finalUrl": "http://127.0.0.1:4173/menu.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -139,7 +142,8 @@
           "finalUrl": "http://127.0.0.1:4173/menu.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -198,7 +202,8 @@
           "finalUrl": "http://127.0.0.1:4173/modal.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -206,7 +211,8 @@
           "finalUrl": "http://127.0.0.1:4173/modal.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -265,7 +271,8 @@
           "finalUrl": "http://127.0.0.1:4173/formulario.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -273,7 +280,8 @@
           "finalUrl": "http://127.0.0.1:4173/formulario.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -332,7 +340,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/estado-quebrado.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -340,7 +349,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/estado-quebrado.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -399,7 +409,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/interacao/formulario-sem-restricao.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -407,7 +418,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/interacao/formulario-sem-restricao.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -466,7 +478,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/imagens-sem-alt.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -474,7 +487,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/imagens-sem-alt.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -533,7 +547,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/links-genericos.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -541,7 +556,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/links-genericos.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -600,7 +616,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/midia-autoplay.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -608,7 +625,8 @@
           "finalUrl": "http://127.0.0.1:4173/m1/midia-autoplay.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -667,7 +685,8 @@
           "finalUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         },
         {
           "viewportId": "desktop",
@@ -675,7 +694,8 @@
           "finalUrl": "http://127.0.0.1:4173/idioma/sem-lang.html",
           "httpStatus": 200,
           "contentType": "text/html; charset=utf-8",
-          "error": null
+          "error": null,
+          "readiness": null
         }
       ],
       "states": [
@@ -73700,6 +73720,846 @@
     "Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.",
     "Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento \"context\" usam um contexto descartável próprio.",
     "Padrão do Chromium do Playwright, sem flags: reprodução com som sem gesto do usuário é bloqueada e mídia sem som pode iniciar sozinha (verificado em protótipo).",
-    "groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura."
-  ]
+    "groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.",
+    "Prontidão de conteúdo não avaliada (arquivo 0.2.0, anterior à política de prontidão): resultados podem refletir uma tela de carregamento; readiness = null nos carregamentos."
+  ],
+  "analysis": {
+    "version": "1.0.0",
+    "method": "Análise 1.0.0. Problema = ocorrências de regras avaliativas com a mesma regra, a mesma causa, o mesmo seletor (ou sem seletor) e o mesmo trecho de HTML registrado na evidência, somadas entre páginas, estados e viewports. Seletor igual não basta: elementos diferentes que compartilham seletor (ex.: \"main > p:nth-of-type(2)\" em páginas distintas) só são reunidos se o trecho de HTML da evidência também for idêntico; caso contrário viram problemas separados. Cada ocorrência de origem continua listada no problema. Só entram ocorrências de unidades failed ou needs-review; regras informativas nunca viram problema. Status de origem: failed se alguma ocorrência veio de unidade failed (exceto causas axe \":incomplete\", que contam como needs-review); senão needs-review. Uma ocorrência dentro de unidade reprovada pode ser só um indício: consulte a regra. Prioridade (heurística, não é nota nem severidade WCAG): alta = origem failed com severidade critical/serious em regra WCAG; média = demais origens failed, ou needs-review com severidade critical; baixa = demais needs-review. Boa prática nunca passa de média. IDs estáveis: hash da regra, causa, seletor e trecho de HTML; o mesmo componente recebe o mesmo ID em outra execução se seletor e marcação não mudarem. Seletores e marcação dependem da página: o mesmo componente pode ter seletor ou atributos diferentes em páginas distintas (ou HTML truncado diferente) e não ser reunido; dois elementos idênticos em seletor e marcação são tratados como o mesmo componente.",
+    "issues": [
+      {
+        "issueId": "i-32070601b31d",
+        "checkId": "axe-wcag",
+        "family": "axe",
+        "normative": "wcag",
+        "severity": "serious",
+        "wcag": [
+          {
+            "criterion": "1.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.2.2",
+            "level": "A"
+          },
+          {
+            "criterion": "1.3.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.3.5",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.4.2",
+            "level": "A"
+          },
+          {
+            "criterion": "1.4.3",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.4",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.12",
+            "level": "AA"
+          },
+          {
+            "criterion": "2.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.2.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.2.2",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.2",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.4",
+            "level": "A"
+          },
+          {
+            "criterion": "2.5.3",
+            "level": "A"
+          },
+          {
+            "criterion": "2.5.8",
+            "level": "AA"
+          },
+          {
+            "criterion": "3.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "3.1.2",
+            "level": "AA"
+          },
+          {
+            "criterion": "3.3.2",
+            "level": "A"
+          },
+          {
+            "criterion": "4.1.2",
+            "level": "A"
+          }
+        ],
+        "cause": "axe:image-alt",
+        "selector": "html > body > main > img:nth-of-type(1)",
+        "html": "<img src=\"/midia/foto.png\" width=\"40\" height=\"40\">",
+        "message": "axe-core image-alt: violação. Fix any of the following:\n  Element does not have an alt attribute\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute\n  Element's default semantics were not overridden with role=\"none\" or role=\"presentation\"",
+        "sourceStatus": "failed",
+        "priority": "alta",
+        "occurrenceCount": 2,
+        "pages": [
+          "p7"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "axe-wcag::p7::loaded::desktop",
+          "axe-wcag::p7::loaded::mobile"
+        ],
+        "occurrences": [
+          "axe-wcag::p7::loaded::desktop#1",
+          "axe-wcag::p7::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-94007743f7e9",
+        "checkId": "content-image-alternative",
+        "family": "content",
+        "normative": "wcag",
+        "severity": "critical",
+        "wcag": [
+          {
+            "criterion": "1.1.1",
+            "level": "A"
+          }
+        ],
+        "cause": "image-missing-name",
+        "selector": "html > body > main > img:nth-of-type(1)",
+        "html": "<img src=\"/midia/foto.png\" width=\"40\" height=\"40\">",
+        "message": "Imagem: imagem exposta sem alt, aria-label ou aria-labelledby e sem nome calculado.",
+        "sourceStatus": "failed",
+        "priority": "alta",
+        "occurrenceCount": 2,
+        "pages": [
+          "p7"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "content-image-alternative::p7::loaded::desktop",
+          "content-image-alternative::p7::loaded::mobile"
+        ],
+        "occurrences": [
+          "content-image-alternative::p7::loaded::desktop#1",
+          "content-image-alternative::p7::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-9bd3e691a471",
+        "checkId": "content-page-language",
+        "family": "content",
+        "normative": "wcag",
+        "severity": "serious",
+        "wcag": [
+          {
+            "criterion": "3.1.1",
+            "level": "A"
+          }
+        ],
+        "cause": "lang-missing",
+        "selector": "html",
+        "html": "<html>",
+        "message": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+        "sourceStatus": "failed",
+        "priority": "alta",
+        "occurrenceCount": 2,
+        "pages": [
+          "p10"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "content-page-language::p10::loaded::desktop",
+          "content-page-language::p10::loaded::mobile"
+        ],
+        "occurrences": [
+          "content-page-language::p10::loaded::desktop#1",
+          "content-page-language::p10::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-c88e04bf4d22",
+        "checkId": "axe-wcag",
+        "family": "axe",
+        "normative": "wcag",
+        "severity": "serious",
+        "wcag": [
+          {
+            "criterion": "1.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.2.2",
+            "level": "A"
+          },
+          {
+            "criterion": "1.3.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.3.5",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.4.2",
+            "level": "A"
+          },
+          {
+            "criterion": "1.4.3",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.4",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.12",
+            "level": "AA"
+          },
+          {
+            "criterion": "2.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.2.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.2.2",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.2",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.4",
+            "level": "A"
+          },
+          {
+            "criterion": "2.5.3",
+            "level": "A"
+          },
+          {
+            "criterion": "2.5.8",
+            "level": "AA"
+          },
+          {
+            "criterion": "3.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "3.1.2",
+            "level": "AA"
+          },
+          {
+            "criterion": "3.3.2",
+            "level": "A"
+          },
+          {
+            "criterion": "4.1.2",
+            "level": "A"
+          }
+        ],
+        "cause": "axe:html-has-lang",
+        "selector": "html",
+        "html": "<html>",
+        "message": "axe-core html-has-lang: violação. Fix any of the following:\n  The <html> element does not have a lang attribute",
+        "sourceStatus": "failed",
+        "priority": "alta",
+        "occurrenceCount": 2,
+        "pages": [
+          "p10"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "axe-wcag::p10::loaded::desktop",
+          "axe-wcag::p10::loaded::mobile"
+        ],
+        "occurrences": [
+          "axe-wcag::p10::loaded::desktop#1",
+          "axe-wcag::p10::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-5aa7ac5c2f95",
+        "checkId": "axe-best-practice",
+        "family": "axe",
+        "normative": "best-practice",
+        "severity": "moderate",
+        "wcag": [],
+        "cause": "axe:region",
+        "selector": "html > body > form > label",
+        "html": "<label for=\"busca\">Busca</label>",
+        "message": "axe-core region: violação. Fix any of the following:\n  Some page content is not contained by landmarks",
+        "sourceStatus": "failed",
+        "priority": "media",
+        "occurrenceCount": 2,
+        "pages": [
+          "p6"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "axe-best-practice::p6::loaded::desktop",
+          "axe-best-practice::p6::loaded::mobile"
+        ],
+        "occurrences": [
+          "axe-best-practice::p6::loaded::desktop#1",
+          "axe-best-practice::p6::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-81955e0fcc78",
+        "checkId": "media-captions",
+        "family": "media",
+        "normative": "wcag",
+        "severity": "critical",
+        "wcag": [
+          {
+            "criterion": "1.2.2",
+            "level": "A"
+          }
+        ],
+        "cause": "media-video-without-caption-track",
+        "selector": "#mudo",
+        "html": "<video id=\"mudo\" src=\"/midia/tom.wav\" autoplay=\"\" muted=\"\" width=\"120\" height=\"60\">",
+        "message": "Vídeo sem track de legenda. Verifique se há legenda aberta, alternativa ou se o vídeo não tem áudio.",
+        "sourceStatus": "needs-review",
+        "priority": "media",
+        "occurrenceCount": 2,
+        "pages": [
+          "p9"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "media-captions::p9::loaded::desktop",
+          "media-captions::p9::loaded::mobile"
+        ],
+        "occurrences": [
+          "media-captions::p9::loaded::desktop#1",
+          "media-captions::p9::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-ee720c8765ae",
+        "checkId": "axe-best-practice",
+        "family": "axe",
+        "normative": "best-practice",
+        "severity": "moderate",
+        "wcag": [],
+        "cause": "axe:region",
+        "selector": "#busca",
+        "html": "<input id=\"busca\" name=\"q\" type=\"search\">",
+        "message": "axe-core region: violação. Fix any of the following:\n  Some page content is not contained by landmarks",
+        "sourceStatus": "failed",
+        "priority": "media",
+        "occurrenceCount": 2,
+        "pages": [
+          "p6"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "axe-best-practice::p6::loaded::desktop",
+          "axe-best-practice::p6::loaded::mobile"
+        ],
+        "occurrences": [
+          "axe-best-practice::p6::loaded::desktop#2",
+          "axe-best-practice::p6::loaded::mobile#2"
+        ]
+      },
+      {
+        "issueId": "i-667399932f76",
+        "checkId": "content-link-purpose",
+        "family": "content",
+        "normative": "wcag",
+        "severity": "moderate",
+        "wcag": [
+          {
+            "criterion": "2.4.4",
+            "level": "A"
+          },
+          {
+            "criterion": "4.1.2",
+            "level": "A"
+          }
+        ],
+        "cause": "link-generic-name",
+        "selector": "html > body > main > p:nth-of-type(1) > a",
+        "html": "<a href=\"/conteudo.html\">",
+        "message": "Link com nome genérico \"Saiba mais\"; verifique se o contexto deixa o destino claro. Contexto: \"Notícia sobre a biblioteca. Saiba mais\"",
+        "sourceStatus": "needs-review",
+        "priority": "baixa",
+        "occurrenceCount": 2,
+        "pages": [
+          "p8"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "content-link-purpose::p8::loaded::desktop",
+          "content-link-purpose::p8::loaded::mobile"
+        ],
+        "occurrences": [
+          "content-link-purpose::p8::loaded::desktop#1",
+          "content-link-purpose::p8::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-6df157ac7c02",
+        "checkId": "media-autoplay-audio",
+        "family": "media",
+        "normative": "wcag",
+        "severity": "serious",
+        "wcag": [
+          {
+            "criterion": "1.4.2",
+            "level": "A"
+          }
+        ],
+        "cause": "media-autoplay-blocked",
+        "selector": "#trilha",
+        "html": "<audio id=\"trilha\" src=\"/midia/tom.wav\" autoplay=\"\">",
+        "message": "Autoplay com som declarado, bloqueado pela política do navegador de teste (sem atributo controls). Em navegadores que permitem autoplay, o áudio pode iniciar sozinho.",
+        "sourceStatus": "needs-review",
+        "priority": "baixa",
+        "occurrenceCount": 2,
+        "pages": [
+          "p9"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "media-autoplay-audio::p9::loaded::desktop",
+          "media-autoplay-audio::p9::loaded::mobile"
+        ],
+        "occurrences": [
+          "media-autoplay-audio::p9::loaded::desktop#1",
+          "media-autoplay-audio::p9::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-a3962c64abf2",
+        "checkId": "axe-wcag",
+        "family": "axe",
+        "normative": "wcag",
+        "severity": "serious",
+        "wcag": [
+          {
+            "criterion": "1.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.2.2",
+            "level": "A"
+          },
+          {
+            "criterion": "1.3.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.3.5",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.4.2",
+            "level": "A"
+          },
+          {
+            "criterion": "1.4.3",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.4",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.12",
+            "level": "AA"
+          },
+          {
+            "criterion": "2.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.2.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.2.2",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.2",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.4",
+            "level": "A"
+          },
+          {
+            "criterion": "2.5.3",
+            "level": "A"
+          },
+          {
+            "criterion": "2.5.8",
+            "level": "AA"
+          },
+          {
+            "criterion": "3.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "3.1.2",
+            "level": "AA"
+          },
+          {
+            "criterion": "3.3.2",
+            "level": "A"
+          },
+          {
+            "criterion": "4.1.2",
+            "level": "A"
+          }
+        ],
+        "cause": "axe:video-caption:incomplete",
+        "selector": "#mudo",
+        "html": "<video id=\"mudo\" src=\"/midia/tom.wav\" autoplay=\"\" muted=\"\" width=\"120\" height=\"60\"></video>",
+        "message": "axe-core video-caption: resultado inconclusivo (incomplete), exige revisão. Fix all of the following:\n  Check that captions are available for the element",
+        "sourceStatus": "needs-review",
+        "priority": "baixa",
+        "occurrenceCount": 2,
+        "pages": [
+          "p9"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "axe-wcag::p9::loaded::desktop",
+          "axe-wcag::p9::loaded::mobile"
+        ],
+        "occurrences": [
+          "axe-wcag::p9::loaded::desktop#2",
+          "axe-wcag::p9::loaded::mobile#2"
+        ]
+      },
+      {
+        "issueId": "i-ff51859b81de",
+        "checkId": "content-link-purpose",
+        "family": "content",
+        "normative": "wcag",
+        "severity": "moderate",
+        "wcag": [
+          {
+            "criterion": "2.4.4",
+            "level": "A"
+          },
+          {
+            "criterion": "4.1.2",
+            "level": "A"
+          }
+        ],
+        "cause": "link-generic-name",
+        "selector": "html > body > main > p:nth-of-type(2) > a",
+        "html": "<a href=\"/formulario.html\">",
+        "message": "Link com nome genérico \"clique aqui\"; verifique se o contexto deixa o destino claro. Contexto: \"Para o formulário, clique aqui.\"",
+        "sourceStatus": "needs-review",
+        "priority": "baixa",
+        "occurrenceCount": 2,
+        "pages": [
+          "p8"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "content-link-purpose::p8::loaded::desktop",
+          "content-link-purpose::p8::loaded::mobile"
+        ],
+        "occurrences": [
+          "content-link-purpose::p8::loaded::desktop#2",
+          "content-link-purpose::p8::loaded::mobile#2"
+        ]
+      },
+      {
+        "issueId": "i-ff7e72ac572b",
+        "checkId": "axe-wcag",
+        "family": "axe",
+        "normative": "wcag",
+        "severity": "serious",
+        "wcag": [
+          {
+            "criterion": "1.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.2.2",
+            "level": "A"
+          },
+          {
+            "criterion": "1.3.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.3.5",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.1",
+            "level": "A"
+          },
+          {
+            "criterion": "1.4.2",
+            "level": "A"
+          },
+          {
+            "criterion": "1.4.3",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.4",
+            "level": "AA"
+          },
+          {
+            "criterion": "1.4.12",
+            "level": "AA"
+          },
+          {
+            "criterion": "2.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.2.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.2.2",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.1",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.2",
+            "level": "A"
+          },
+          {
+            "criterion": "2.4.4",
+            "level": "A"
+          },
+          {
+            "criterion": "2.5.3",
+            "level": "A"
+          },
+          {
+            "criterion": "2.5.8",
+            "level": "AA"
+          },
+          {
+            "criterion": "3.1.1",
+            "level": "A"
+          },
+          {
+            "criterion": "3.1.2",
+            "level": "AA"
+          },
+          {
+            "criterion": "3.3.2",
+            "level": "A"
+          },
+          {
+            "criterion": "4.1.2",
+            "level": "A"
+          }
+        ],
+        "cause": "axe:no-autoplay-audio:incomplete",
+        "selector": "#trilha",
+        "html": "<audio id=\"trilha\" src=\"/midia/tom.wav\" autoplay=\"\"></audio>",
+        "message": "axe-core no-autoplay-audio: resultado inconclusivo (incomplete), exige revisão. Fix all of the following:\n  <video> or <audio> outputs audio for more than allowed duration and does not have a controls mechanism",
+        "sourceStatus": "needs-review",
+        "priority": "baixa",
+        "occurrenceCount": 2,
+        "pages": [
+          "p9"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "axe-wcag::p9::loaded::desktop",
+          "axe-wcag::p9::loaded::mobile"
+        ],
+        "occurrences": [
+          "axe-wcag::p9::loaded::desktop#1",
+          "axe-wcag::p9::loaded::mobile#1"
+        ]
+      }
+    ],
+    "byFamily": [
+      {
+        "family": "axe",
+        "assertion": {
+          "passed": 44,
+          "failed": 6,
+          "needs-review": 2,
+          "not-verified": 8,
+          "not-applicable": 0
+        },
+        "informational": {
+          "observed": 0,
+          "not-observed": 0,
+          "not-verified": 0
+        },
+        "issues": 6
+      },
+      {
+        "family": "content",
+        "assertion": {
+          "passed": 58,
+          "failed": 4,
+          "needs-review": 80,
+          "not-verified": 0,
+          "not-applicable": 18
+        },
+        "informational": {
+          "observed": 0,
+          "not-observed": 20,
+          "not-verified": 0
+        },
+        "issues": 4
+      },
+      {
+        "family": "media",
+        "assertion": {
+          "passed": 0,
+          "failed": 0,
+          "needs-review": 4,
+          "not-verified": 0,
+          "not-applicable": 36
+        },
+        "informational": {
+          "observed": 0,
+          "not-observed": 0,
+          "not-verified": 0
+        },
+        "issues": 2
+      }
+    ],
+    "byPriority": {
+      "alta": 4,
+      "media": 3,
+      "baixa": 5
+    },
+    "bySourceStatus": {
+      "failed": 6,
+      "needs-review": 6
+    }
+  }
 }
