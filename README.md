@@ -205,8 +205,7 @@ para verificar a landing page, o login e a configuração. A sessão temporária
 painel. O `findings.json` fica em `auditoria-painel/<data-hora>/`. O comando retorna erro se houver
 reprovações ou unidades não verificadas. Não produz nota nem declara conformidade. Itens que exigem
 revisão humana aparecem separados e precisam ser avaliados à parte. Em ambientes que permitem
-abrir uma porta local, a aplicação também pode ser auditada pela URL diretamente; no sandbox do
-Codex, a auditoria intercepta as respostas do handler porque `listen()` em loopback é bloqueado.
+abrir uma porta local, a aplicação também pode ser auditada pela URL diretamente.
 
 ## Estrutura
 
