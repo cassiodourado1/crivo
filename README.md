@@ -166,7 +166,8 @@ Catálogo em `docs/catalogo-diagnostico.md`; detalhes em `docs/entrega-m8.md`.
 
 `apps/servidor`: solicitação autenticada de auditoria, fila, relatórios privados versionados e
 links de compartilhamento revogáveis com expiração. Todo o tráfego de auditoria passa por um
-proxy de saída que recusa endereços não públicos (SSRF). Guia de operação, rede isolada e
+proxy de saída que recusa endereços não públicos (SSRF). Visitantes anônimos têm sessão de
+24 horas. Guia de operação, rede isolada e
 variáveis em `docs/operacao-m7.md`.
 
 Opções por auditoria, todas desligadas por padrão:
