@@ -8,7 +8,7 @@
 .claude
 **/.env
 **/.env.*
-!**/.env.example
+!.env.example
 **/.aws
 **/.ssh
 **/.codex
@@ -16,5 +16,11 @@ auditoria-*
 relatorio-*
 saida-auditoria
 dados-servidor
+**/dados-servidor
+relatorios
+sites
+generated_images
+.pnpm-store
+**/.DS_Store
 desempenho-*
 docs/gate-m1-catalogo.md
