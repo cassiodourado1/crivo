@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createUser, login } from '../lib/auth.ts';
+import { createUser, hashToken, login } from '../lib/auth.ts';
 import { loadConfig, type Config } from '../lib/config.ts';
 import { openDb } from '../lib/db.ts';
 import { createApp } from '../lib/http.ts';
@@ -20,7 +20,10 @@ let server: ReturnType<typeof createApp>;
 
 const policy: NetworkPolicy = {
   ...DEFAULT_POLICY,
-  resolve: async (h) => (h.endsWith('site.exemplo') ? ['93.184.216.34'] : []),
+  resolve: async (h) => {
+    if (h === 'falha-dns.site.exemplo') throw new Error('ENOTFOUND');
+    return h.endsWith('site.exemplo') ? ['93.184.216.34'] : [];
+  },
 };
 
 interface Visitante {
@@ -120,6 +123,22 @@ describe('sessão anônima', () => {
     const token = setCookie.split(';')[0]!.slice('sid='.length);
     const guardado = db.prepare('SELECT token_hash FROM sessoes').all() as { token_hash: string }[];
     expect(guardado.some((r) => r.token_hash === token)).toBe(false);
+  });
+
+  it('sessão anônima expira em 24 horas: cookie e registro no banco', async () => {
+    const antes = Date.now();
+    const res = await req('/');
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('Max-Age=86400');
+    const token = setCookie.split(';')[0]!.slice('sid='.length);
+    const linha = db
+      .prepare('SELECT expira FROM sessoes WHERE token_hash = ?')
+      .get(hashToken(token)) as { expira: string } | undefined;
+    expect(linha).toBeDefined();
+    const restanteMs = Date.parse(linha!.expira) - antes;
+    // 24 h, com folga de alguns minutos para o tempo de execução do teste.
+    expect(restanteMs).toBeGreaterThan(24 * 3_600_000 - 60_000);
+    expect(restanteMs).toBeLessThanOrEqual(24 * 3_600_000 + 60_000);
   });
 
   it('a análise pública cria uma auditoria de uma página, só com acessibilidade, e redireciona para ela', async () => {
@@ -380,4 +399,44 @@ describe('sessão anônima', () => {
     expect(db.prepare('SELECT id FROM usuarios WHERE id = ?').get(uid)).toBeUndefined();
     expect(existsSync(auditDir(cfg, id))).toBe(false);
   });
+  it('explica DNS sem resolução e endereço local sem enfileirar uma análise', async () => {
+    const countBefore = db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number };
+    const dnsVisitante = await novoVisitante();
+    const semDns = await pedirAnalise(dnsVisitante, 'https://falha-dns.site.exemplo/', {
+      areaGratuita: 'seguranca',
+    });
+    const dnsHtml = await semDns.text();
+    expect(semDns.status).toBe(400);
+    expect(dnsHtml).toContain('Não foi possível localizar esse domínio no DNS');
+    expect(dnsHtml).toContain('Confira se o endereço público está correto');
+
+    const localVisitante = await novoVisitante();
+    const local = await pedirAnalise(localVisitante, 'http://localhost/');
+    const localHtml = await local.text();
+    expect(local.status).toBe(400);
+    expect(localHtml).toContain('aponta para uma rede local ou privada');
+    expect(localHtml).toContain('foi bloqueado por segurança');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM auditorias').get()).toEqual(countBefore);
+  });
+
+  it('área fora da lista pública não ativa módulo nenhum', async () => {
+    const v = await novoVisitante();
+    const res = await pedirAnalise(v, urlUnica(), { areaGratuita: 'diagnostico-inexistente' });
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(res.headers.get('location') ?? '')?.[1];
+    const linha = db.prepare('SELECT opcoes FROM auditorias WHERE id = ?').get(id as string) as {
+      opcoes: string;
+    };
+    expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, diagnosticoModulos: [] });
+  });
+
+  it('não inicia o módulo de e-mail na análise pública enquanto consultas DNS não estão disponíveis', async () => {
+    const v = await novoVisitante();
+    const res = await pedirAnalise(v, urlUnica(), { areaGratuita: 'email' });
+    const id = /^\/auditorias\/([0-9a-f-]{36})$/.exec(res.headers.get('location') ?? '')?.[1];
+    const linha = db.prepare('SELECT opcoes FROM auditorias WHERE id = ?').get(id as string) as {
+      opcoes: string;
+    };
+    expect(JSON.parse(linha.opcoes)).toMatchObject({ diagnostico: false, diagnosticoModulos: [] });
+  });
+
 });
