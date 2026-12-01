@@ -43,6 +43,17 @@ export const PANEL_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 export const REPORT_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+/** Áreas que um visitante anônimo pode somar à acessibilidade (validadas no servidor). */
+const AREAS_PUBLICAS = new Set([
+  'seguranca',
+  'privacidade',
+  'seo',
+  'tracking',
+  'ecommerce',
+  'desempenho',
+  'educacao',
+  'emag',
+]);
 
 const LANDING_IMAGES: Record<string, URL> = {
   '/imagens/crivo-acessibilidade.jpg': new URL(
@@ -360,7 +371,9 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         }
         // Visitante anônimo: só solicita análises públicas (página única, acessibilidade).
         if (path === '/analisar') {
-          const areaGratuita = f.areaGratuita ?? '';
+          const areaGratuita = AREAS_PUBLICAS.has(f.areaGratuita ?? '')
+            ? (f.areaGratuita ?? '')
+            : '';
           const modulosGratuitos = DIAGNOSTICO_MODULOS.filter(({ id }) => id === areaGratuita);
           const r = await requestAudit(db, cfg, policy, session.userId, {
             url: f.url ?? '',
