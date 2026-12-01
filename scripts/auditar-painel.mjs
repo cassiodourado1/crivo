@@ -26,6 +26,10 @@ const db = openDb(join(tempDir, 'painel.db'));
 const config = loadConfig({
   VALIDADOR_DADOS: tempDir,
   VALIDADOR_COOKIE_INSEGURO: '1',
+  // Cada contexto de auditoria sem cookie abre uma sessão anônima. Com o limite padrão de 30/h,
+  // as últimas unidades veem a landing sem formulário e os gatilhos somem ("gatilho não
+  // encontrado"). Limite alto só nesta instância temporária; o padrão de produção não muda.
+  VALIDADOR_LIMITE_ANONIMOS_HORA: '100000',
 });
 const app = createApp({ db, cfg: config, policy: DEFAULT_POLICY });
 let browser;
