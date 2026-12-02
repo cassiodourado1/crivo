@@ -1,7 +1,18 @@
 import { h, type VNodeChild } from 'vue';
 import { ANONYMOUS_SESSION_HOURS, type Session } from '../../auth.ts';
 import { IconeLucide } from '../icones.ts';
-import { Botao, Etiqueta, Faixa, Mensagem, Titulo } from '../componentes.ts';
+import {
+  ATRIBUTOS_EXTERNOS,
+  AvisoNovaAba,
+  Botao,
+  Etiqueta,
+  Faixa,
+  MockFoco,
+  Mensagem,
+  SituacaoAvaliacao,
+  type SituacaoChave,
+  Titulo,
+} from '../componentes.ts';
 import { LEDE, NOTA, TITULO_SECAO } from '../tokens.ts';
 import { SeletorAnalise } from './seletor.ts';
 
@@ -22,7 +33,7 @@ export function NavegacaoLanding(): VNodeChild {
         'a',
         {
           class:
-            'inline-flex min-h-11 items-center gap-1 rounded-md bg-primaria px-4 py-2 text-white no-underline hover:bg-primaria-forte',
+            'hidden min-h-11 items-center gap-1 rounded-md bg-primaria px-4 py-2 text-white no-underline hover:bg-primaria-forte md:inline-flex',
           href: '#analisar',
         },
         'Analisar grátis',
@@ -31,40 +42,60 @@ export function NavegacaoLanding(): VNodeChild {
   );
 }
 
-/** Foto editorial de pessoas testando uma interface com diferentes formas de navegação. */
-function FotoHero(): VNodeChild {
-  return h('figure', { class: 'relative mx-auto w-full max-w-[36rem]' }, [
-    h('img', {
-      src: '/imagens/crivo-acessibilidade.jpg',
-      alt: 'Imagem ilustrativa de duas pessoas observando uma interface em um notebook.',
-      width: 1536,
-      height: 1024,
-      fetchpriority: 'high',
-      class: 'aspect-[4/3] w-full object-cover',
-    }),
-    h(
-      'figcaption',
-      {
-        class:
-          'absolute bottom-5 left-5 flex max-w-[calc(100%-2.5rem)] items-center gap-3 bg-superficie px-4 py-3 text-tinta shadow-lg',
-      },
-      [
-        h(
-          'span',
-          { class: 'grid size-10 shrink-0 place-items-center bg-menta text-primaria-escura' },
-          [IconeLucide({ nome: 'acessibilidade' })],
-        ),
-        h('span', null, [
-          h('b', { class: 'block text-sm' }, 'A acessibilidade faz parte da experiência.'),
-          h(
-            'span',
-            { class: 'block text-xs text-suave' },
-            'A análise mostra barreiras que merecem atenção.',
-          ),
+/**
+ * Prévia do relatório no hero: a prova do produto no lugar de uma foto de stock.
+ * Mostra um achado real do fixture (foco encoberto por barra fixa) e os quatro estados.
+ */
+function PreviaRelatorio(): VNodeChild {
+  const estados: [SituacaoChave, string][] = [
+    ['passou', 'Atende ao que foi testado.'],
+    ['falhou', 'Barreira observada, com evidência.'],
+    ['revisao', 'Indício que precisa de julgamento humano.'],
+    ['nao-verificado', 'Não foi possível testar nesta análise.'],
+  ];
+  return h(
+    'section',
+    {
+      class: 'mx-auto w-full max-w-[36rem] bg-superficie text-tinta shadow-2xl',
+      'aria-label': 'Exemplo de relatório do Crivo',
+    },
+    [
+      h(
+        'div',
+        {
+          class:
+            'flex flex-wrap items-center justify-between gap-2 border-b border-borda px-5 py-3',
+        },
+        [
+          h('p', { class: 'text-xs font-bold text-suave' }, [
+            'Relatório · ',
+            h('span', { class: 'font-mono text-tinta' }, 'm2/teclado/foco-encoberto.html'),
+          ]),
+          h('p', { class: 'text-xs font-semibold text-suave' }, 'Teclado'),
+        ],
+      ),
+      h('div', { class: 'grid gap-4 p-5 sm:grid-cols-[1fr_auto]' }, [
+        h('div', null, [
+          h('p', { class: 'mb-3 text-sm font-bold' }, 'Foco do teclado encoberto'),
+          MockFoco({ encoberto: true }),
         ]),
-      ],
-    ),
-  ]);
+        h('div', { class: 'grid content-start gap-2 text-sm sm:w-44' }, [
+          SituacaoAvaliacao({ situacao: 'falhou' }),
+          h('p', { class: 'text-suave' }, 'Critério WCAG 2.4.11: foco não encoberto.'),
+        ]),
+      ]),
+      h(
+        'ul',
+        { class: 'grid gap-px border-t border-borda bg-borda', 'aria-label': 'Estados possíveis' },
+        estados.map(([situacao, texto]) =>
+          h('li', { class: 'flex items-center gap-3 bg-superficie px-5 py-3 text-sm' }, [
+            h('span', { class: 'w-40 shrink-0' }, [SituacaoAvaliacao({ situacao })]),
+            h('span', { class: 'text-suave' }, texto),
+          ]),
+        ),
+      ),
+    ],
+  );
 }
 
 interface AuditoriaRecente {
@@ -154,7 +185,7 @@ function Apresentacao(auditoriasRecentes: AuditoriaRecente[]): VNodeChild {
             ])
           : null,
       ]),
-      h('div', { class: 'grid place-items-center' }, [FotoHero()]),
+      h('div', { class: 'grid place-items-center' }, [PreviaRelatorio()]),
     ]),
   });
 }
@@ -243,6 +274,7 @@ function ChamadaFinal(): VNodeChild {
       Botao({
         variante: 'menta',
         href: linkedin,
+        externo: true,
         children: 'Conversar com um especialista',
       }),
     ]),
@@ -250,103 +282,124 @@ function ChamadaFinal(): VNodeChild {
 }
 
 function ExemploAchado(): VNodeChild {
+  const quadro = (encoberto: boolean, rotulo: string, situacao: SituacaoChave) =>
+    h(
+      'figure',
+      { class: 'm-0 flex min-w-0 flex-col gap-3 border border-borda bg-superficie p-4' },
+      [
+        h('div', { class: 'flex flex-wrap items-center justify-between gap-2' }, [
+          h('figcaption', { class: 'text-sm font-bold' }, rotulo),
+          SituacaoAvaliacao({ situacao }),
+        ]),
+        MockFoco({ encoberto }),
+      ],
+    );
+  const bloco = (titulo: string, corpo: VNodeChild) =>
+    h('div', { class: 'min-w-0 border-t-2 border-primaria pt-4' }, [
+      h('p', { class: 'text-sm font-extrabold uppercase tracking-wide text-primaria' }, titulo),
+      h('div', { class: 'mt-2 leading-relaxed text-suave' }, [corpo]),
+    ]);
   return Faixa({
     id: 'exemplo',
     rotuloId: 't-exemplo',
     espaco: 'py-14 md:py-20',
-    children: h(
-      'div',
-      {
-        class: 'grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-8 md:grid-cols-2 md:gap-14',
-      },
-      [
+    children: [
+      h('div', { class: 'grid gap-6 md:grid-cols-[1fr_1fr] md:items-end md:gap-14' }, [
         h('div', { class: 'min-w-0' }, [
           Etiqueta({ children: 'Exemplo do site de testes do projeto' }),
           Titulo({
             nivel: 2,
             id: 't-exemplo',
+            foco: true,
             classes: TITULO_SECAO,
-            children: 'Uma imagem sem alternativa textual.',
+            children: 'Um foco que some atrás de uma barra fixa.',
           }),
-          h(
-            'p',
-            { class: LEDE },
-            'Este achado vem do fixture de acessibilidade incluído no repositório. É um exemplo de teste, não um resultado de cliente nem do seu site.',
-          ),
         ]),
-        h('div', { class: 'min-w-0 border-l-4 border-primaria pl-5' }, [
+        h(
+          'p',
+          { class: `${LEDE} md:pb-4` },
+          'Ao navegar com o teclado, o botão recebe o foco, mas a barra fixa da parte inferior o cobre. Esse tipo de barreira só aparece medindo a página aberta no navegador. Este é um exemplo de teste do repositório, não um resultado de cliente.',
+        ),
+      ]),
+      h('div', { class: 'mt-10 grid gap-6 md:grid-cols-2' }, [
+        quadro(true, 'Foco encoberto', 'falhou'),
+        quadro(false, 'Foco visível', 'passou'),
+      ]),
+      h('div', { class: 'mt-12 grid gap-10 md:grid-cols-3' }, [
+        bloco(
+          'O que o relatório registra',
+          'O elemento focado, a fração dele coberta e o conteúdo fixo que o encobre, na página m2/teclado/foco-encoberto.html.',
+        ),
+        bloco(
+          'Trecho do fixture',
           h(
-            'p',
-            { class: 'text-sm font-bold uppercase tracking-wide text-primaria' },
-            'O que o relatório registrou',
-          ),
-          h(
-            'p',
-            { class: 'mt-2 leading-relaxed text-suave' },
-            'Na página m1/imagens-sem-alt.html, o relatório sinalizou o mesmo elemento em celular e desktop: uma imagem exposta sem nome acessível.',
-          ),
-          h(
-            'pre',
+            'code',
             {
-              class: 'mt-4 overflow-x-auto border border-borda bg-fundo p-4 text-sm text-tinta',
-              tabindex: '0',
-              role: 'region',
-              'aria-label': 'Exemplo de código do relatório, com rolagem horizontal',
+              class:
+                'block overflow-x-auto border border-borda bg-fundo p-3 font-mono text-sm text-tinta',
             },
-            [h('code', null, '<img src="/midia/foto.png" width="40" height="40">')],
+            '.fixo { position: fixed; bottom: 0; height: 120px; }',
           ),
-          h(
-            'p',
-            { class: 'mt-3 leading-relaxed text-suave' },
-            'A sugestão registrada é adicionar um texto que descreva o conteúdo ou a função; se a imagem for decorativa, usar alt vazio. A adequação do texto ainda precisa de revisão humana.',
-          ),
-        ]),
-      ],
-    ),
+        ),
+        bloco(
+          'Como corrigir',
+          'Deixe a área do foco livre de conteúdo fixo ou role a página até o elemento. A variante parcialmente livre (foco-encoberto-parcial.html) é aprovada. O resultado ainda precisa de revisão humana.',
+        ),
+      ]),
+    ],
   });
 }
 
-/** Escada comercial: análise gratuita, diagnóstico aprofundado e correção especializada. */
+/** Caminho de contratação em três passos: a análise gratuita é o ponto de partida. */
 function Ofertas(): VNodeChild {
   const linkedin = 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/';
-  const acao = (texto: string, href: string) =>
+  const passo = (props: {
+    numero: string;
+    rotulo: string;
+    titulo: string;
+    texto: string;
+    destaque?: boolean;
+    acao: VNodeChild;
+  }): VNodeChild =>
+    h(
+      'li',
+      {
+        class: `flex flex-col gap-4 p-6 md:p-8 ${props.destaque ? 'bg-primaria-escura text-white' : 'border border-borda bg-superficie'}`,
+      },
+      [
+        h('div', { class: 'flex items-center justify-between gap-3' }, [
+          h(
+            'span',
+            {
+              class: `font-mono text-sm font-bold ${props.destaque ? 'text-menta' : 'text-primaria'}`,
+              'aria-hidden': 'true',
+            },
+            props.numero,
+          ),
+          h(
+            'span',
+            {
+              class: `text-xs font-extrabold uppercase tracking-[0.12em] ${props.destaque ? 'text-menta' : 'text-suave'}`,
+            },
+            props.rotulo,
+          ),
+        ]),
+        h('h3', { class: 'text-2xl font-bold tracking-tight' }, props.titulo),
+        h('p', { class: props.destaque ? 'text-claro' : 'text-suave' }, props.texto),
+        h('div', { class: 'mt-auto pt-2' }, [props.acao]),
+      ],
+    );
+  const linkSecundario = (texto: string) =>
     h(
       'a',
       {
         class:
-          'mt-4 inline-flex min-h-11 items-center gap-2 font-bold text-primaria underline underline-offset-4 hover:text-primaria-forte',
-        href,
+          'inline-flex min-h-11 items-center gap-2 font-bold text-primaria underline underline-offset-4 hover:text-primaria-forte',
+        href: linkedin,
+        ...ATRIBUTOS_EXTERNOS,
       },
-      [texto, IconeLucide({ nome: 'seta', tamanho: 18 })],
+      [texto, IconeLucide({ nome: 'seta', tamanho: 18 }), AvisoNovaAba()],
     );
-  const etapa = (props: {
-    numero: string;
-    tipo: string;
-    icone: 'busca' | 'dados' | 'escudo';
-    titulo: string;
-    descricao: string;
-    acao: VNodeChild;
-  }): VNodeChild =>
-    h('li', { class: 'border-t border-borda py-8 md:py-10' }, [
-      h('div', { class: 'flex items-center gap-4' }, [
-        h(
-          'span',
-          {
-            class: 'grid size-12 shrink-0 place-items-center bg-lilas text-primaria md:size-14',
-            'aria-hidden': 'true',
-          },
-          [IconeLucide({ nome: props.icone, tamanho: 26 })],
-        ),
-        h('p', { class: 'text-sm font-extrabold uppercase tracking-[0.12em] text-primaria' }, [
-          `${props.numero} · ${props.tipo}`,
-        ]),
-      ]),
-      h('div', { class: 'mt-4 max-w-3xl' }, [
-        h('h3', { class: 'text-2xl font-bold tracking-tight md:text-3xl' }, props.titulo),
-        h('p', { class: 'mt-2 text-lg leading-relaxed text-suave' }, props.descricao),
-        props.acao,
-      ]),
-    ]);
   return Faixa({
     id: 'ofertas',
     rotuloId: 't-ofertas',
@@ -357,32 +410,39 @@ function Ofertas(): VNodeChild {
       Titulo({
         nivel: 2,
         id: 't-ofertas',
+        foco: true,
         classes: TITULO_SECAO,
-        children: 'Comece pelo diagnóstico. Continue se fizer sentido.',
+        children: 'Comece pelo diagnóstico.',
       }),
       h(
         'p',
         { class: `${LEDE} mb-10` },
-        'Você recebe uma primeira leitura gratuita. Depois, pode aprofundar os achados com revisão humana ou partir para as correções com acompanhamento.',
+        'Você decide o próximo passo depois de ver a primeira leitura.',
       ),
-      h('ol', { class: 'border-b border-borda' }, [
-        etapa({
+      h('ol', { class: 'grid gap-4 md:grid-cols-3', 'aria-label': 'Caminho de contratação' }, [
+        passo({
           numero: '01',
-          tipo: 'Diagnóstico humano',
-          icone: 'dados',
-          titulo: 'Saiba o que resolver primeiro.',
-          descricao:
-            'Uma revisão humana considera o contexto do site, confere os achados e organiza um plano de ação por prioridade. O escopo é combinado conforme as necessidades da empresa.',
-          acao: acao('Falar sobre diagnóstico detalhado', linkedin),
+          rotulo: 'Gratuito · agora',
+          titulo: 'Leitura automática',
+          texto: 'Uma página pública, sem cadastro, com evidências para a equipe revisar.',
+          destaque: true,
+          acao: Botao({ variante: 'menta', href: '#analisar', children: 'Analisar uma página' }),
         }),
-        etapa({
+        passo({
           numero: '02',
-          tipo: 'Correções por hora',
-          icone: 'escudo',
-          titulo: 'Implemente as melhorias com apoio técnico.',
-          descricao:
-            'O trabalho por hora apoia a implementação e a conferência das correções acordadas. As horas são combinadas conforme as prioridades do projeto.',
-          acao: acao('Falar sobre correções por hora', linkedin),
+          rotulo: 'Diagnóstico humano',
+          titulo: 'Plano por prioridade',
+          texto:
+            'Revisão humana do contexto do site, conferência dos achados e um plano ordenado por prioridade.',
+          acao: linkSecundario('Falar sobre o diagnóstico'),
+        }),
+        passo({
+          numero: '03',
+          rotulo: 'Correções por hora',
+          titulo: 'Implementação com apoio',
+          texto:
+            'Apoio na implementação e na conferência das correções combinadas, com horas acordadas.',
+          acao: linkSecundario('Falar sobre correções'),
         }),
       ]),
     ],
@@ -409,6 +469,7 @@ function AnaliseRapida(props: {
       Titulo({
         nivel: 2,
         id: 't-analisar',
+        foco: true,
         classes: TITULO_SECAO,
         children: 'Encontre seu próximo passo.',
       }),

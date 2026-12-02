@@ -88,7 +88,8 @@ describe('sessão anônima', () => {
     const res = await req('/');
     const html = await res.text();
     expect(res.status).toBe(200);
-    expect(html).toContain('/imagens/crivo-acessibilidade.jpg');
+    expect(html).toContain('Exemplo de relatório do Crivo');
+    expect(html).toContain('Foco do teclado encoberto');
     expect(html).toContain('/seletor.js');
     expect(html).toContain('id="form-nova-analise"');
     expect(html).toContain('name="url"');
@@ -114,9 +115,9 @@ describe('sessão anônima', () => {
     expect(html).toContain('Salve o relatório enquanto a sessão estiver ativa');
     expect(html).not.toContain('value="email"');
     expect(html).toContain('Exemplo do site de testes do projeto');
-    expect(html).toContain('não um resultado de cliente nem do seu site');
-    expect(html).toContain('m1/imagens-sem-alt.html');
-    expect(html).toContain('o mesmo elemento em celular e desktop');
+    expect(html).toContain('Este é um exemplo de teste do repositório');
+    expect(html).toContain('m2/teclado/foco-encoberto.html');
+    expect(html).toContain('a barra fixa da parte inferior o cobre');
     expect(html).toContain('Conversar com um especialista');
   });
 
