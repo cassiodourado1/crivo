@@ -23,23 +23,23 @@ import { contrastRatio, safeCapturePath, safeHexColor, safeHref } from './safe.t
  */
 export const REPORT_VERSION = '2.0.0';
 
-/** Fundo do tema (azul-noite). As cores da marca precisam de contraste 4,5:1 com ele. */
-export const THEME_BACKGROUND = '#0b1026';
+/** Fundo do relatório na tela. As cores da marca precisam de contraste 4,5:1 com ele. */
+export const THEME_BACKGROUND = '#ffffff';
 
 export interface Branding {
   nome: string;
   subtitulo: string;
-  /** Acento principal (violeta por padrão). */
+  /** Acento principal (roxo Crivo por padrão). */
   corPrimaria: string;
-  /** Acento secundário (menta por padrão). */
+  /** Acento secundário (verde escuro por padrão). */
   corDestaque: string;
 }
 
 export const DEFAULT_BRANDING: Branding = {
   nome: 'CRIVO',
   subtitulo: 'Diagnóstico de acessibilidade digital',
-  corPrimaria: '#9d8cff',
-  corDestaque: '#5ce0b8',
+  corPrimaria: '#4a35c9',
+  corDestaque: '#1d5c3a',
 };
 
 export interface BrandingResult {

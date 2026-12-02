@@ -124,6 +124,14 @@ try {
   const pdf = await req(`/auditorias/${id}/relatorio/relatorio-executivo.pdf`);
   const pdfBuf = Buffer.from(await pdf.arrayBuffer());
   ok(pdf.status === 200 && pdfBuf.subarray(0, 5).toString() === '%PDF-', 'PDF executivo');
+  const pdfTecnico = await req(`/auditorias/${id}/relatorio/relatorio-tecnico.pdf`);
+  const tecnicoBuf = Buffer.from(await pdfTecnico.arrayBuffer());
+  ok(
+    pdfTecnico.status === 200 &&
+      tecnicoBuf.subarray(0, 5).toString() === '%PDF-' &&
+      tecnicoBuf.length > pdfBuf.length,
+    'PDF técnico (achados completos) acessível pela rota da auditoria',
+  );
 
   const share = await post(`/auditorias/${id}/compartilhar`, { csrf, dias: '7' });
   const link = /<code>(\/r\/[^<]+)<\/code>/.exec(await share.text())?.[1] ?? '';

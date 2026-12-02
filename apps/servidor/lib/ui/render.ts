@@ -17,7 +17,7 @@ export interface Pagina {
   /** Itens do cabeçalho à direita (ex.: navegação da landing). */
   navegacao?: VNodeChild;
   /** Script opcional de interação progressiva da página. */
-  script?: 'seletor';
+  script?: 'seletor' | 'progresso';
   corpo: VNodeChild;
 }
 
@@ -29,12 +29,19 @@ export async function renderPagina(pagina: Pagina): Promise<string> {
       h('meta', { name: 'viewport', content: 'width=device-width, initial-scale=1' }),
       h('meta', { name: 'robots', content: pagina.robots }),
       ...(pagina.atualizarEm
-        ? [h('meta', { 'http-equiv': 'refresh', content: String(pagina.atualizarEm) })]
+        ? [
+            h('noscript', null, [
+              h('meta', { 'http-equiv': 'refresh', content: String(pagina.atualizarEm) }),
+            ]),
+          ]
         : []),
       h('title', `${pagina.titulo} · CRIVO`),
       h('link', { rel: 'stylesheet', href: `/estilo.css?v=${CSS_VERSAO}` }),
       ...(pagina.script === 'seletor'
         ? [h('script', { src: `/seletor.js?v=${CSS_VERSAO}`, defer: true })]
+        : []),
+      ...(pagina.script === 'progresso'
+        ? [h('script', { src: `/progresso.js?v=${CSS_VERSAO}`, defer: true })]
         : []),
     ]),
     h('body', [

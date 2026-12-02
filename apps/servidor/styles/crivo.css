@@ -57,3 +57,101 @@
     outline-offset: 3px;
   }
 }
+
+/* Estado de execução: atividade visível sem porcentagem ou previsão inventada. */
+.andamento-cartao {
+  overflow: hidden;
+  padding: clamp(1.1rem, 3vw, 1.75rem);
+  border: 1px solid var(--color-borda);
+  border-radius: 1rem;
+  background: linear-gradient(125deg, var(--color-lilas), var(--color-superficie) 72%);
+}
+.andamento-cabecalho {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.andamento-cabecalho h2 {
+  margin-top: 0;
+}
+.andamento-cabecalho p {
+  margin-bottom: 0;
+}
+.andamento-loader {
+  width: 3rem;
+  height: 3rem;
+  margin-top: 0.15rem;
+  border: 3px solid var(--color-primaria);
+  border-right-color: transparent;
+  border-radius: 50%;
+  position: relative;
+  animation: crivo-gira 1.2s linear infinite;
+}
+.andamento-loader::after {
+  content: '';
+  position: absolute;
+  inset: 0.45rem;
+  border-radius: 50%;
+  background: var(--color-menta);
+}
+.andamento-loader.em-fila {
+  animation: none;
+  border-color: var(--color-borda-forte);
+}
+.andamento-loader.em-fila::after {
+  inset: 0.65rem;
+  background: var(--color-borda-forte);
+}
+@keyframes crivo-gira {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.andamento-barra {
+  max-width: 36rem;
+  margin-top: 1.5rem;
+}
+.andamento-metricas > div {
+  border-radius: 0.75rem;
+  background: var(--color-superficie);
+}
+.progresso-barra {
+  position: relative;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-claro);
+}
+.progresso-faixa {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -35%;
+  width: 35%;
+  border-radius: 999px;
+  background: var(--color-primaria);
+  animation: progresso-avanca 1.6s ease-in-out infinite;
+}
+.progresso-barra[data-status='fila'] .progresso-faixa {
+  left: 0;
+  width: 28%;
+  animation: none;
+  opacity: 0.45;
+}
+@keyframes progresso-avanca {
+  to {
+    left: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .andamento-loader {
+    animation: none;
+  }
+  .progresso-faixa {
+    left: 0;
+    width: 100%;
+    opacity: 0.35;
+    animation: none;
+  }
+}

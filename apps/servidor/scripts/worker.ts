@@ -143,6 +143,7 @@ async function main(): Promise<void> {
     findingsPath: findings,
     outDir: join(job.dir, 'relatorio'),
     pdf: true,
+    pdfTecnico: true,
     ...(desempenhoPath ? { desempenhoPath } : {}),
     ...(diagnosticoPath ? { diagnosticoPath } : {}),
   });

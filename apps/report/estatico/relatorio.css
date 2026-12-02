@@ -1,17 +1,15 @@
-/* Relatório CRIVO (M4). Tema azul-noite com acentos configuráveis (marca.css define
-   --cor-primaria e --cor-destaque, validadas em 4,5:1 com o fundo). Sem estilos inline (CSP).
-   Tela: tema escuro. PDF: capa escura de página inteira e páginas internas claras. */
+/* Relatório CRIVO. Tema claro alinhado ao fluxo de auditoria; capa do PDF segue escura. */
 :root {
-  --fundo: #0b1026;
-  --superficie: #131a3a;
-  --superficie-2: #1a2350;
-  --borda: #34407a;
-  --texto: #f2f4ff;
-  --suave: #c6cbe8;
-  --cor-primaria: #9d8cff;
-  --cor-destaque: #5ce0b8;
-  --alerta: #ff9eb8;
-  --raio: 14px;
+  --fundo: #f6f4ee;
+  --superficie: #ffffff;
+  --superficie-2: #ebe7ff;
+  --borda: #d9d6cd;
+  --texto: #1b1d28;
+  --suave: #54565f;
+  --cor-primaria: #4a35c9;
+  --cor-destaque: #1d5c3a;
+  --alerta: #9b1b43;
+  --raio: 12px;
 }
 * {
   box-sizing: border-box;
@@ -23,12 +21,11 @@ html {
 body {
   margin: 0;
   font-family:
+    Inter,
+    ui-sans-serif,
     system-ui,
     -apple-system,
     'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    Arial,
     sans-serif;
   line-height: 1.55;
   color: var(--texto);
@@ -37,17 +34,17 @@ body {
   overflow-wrap: anywhere;
 }
 .faixa {
-  max-width: 76rem;
+  max-width: 77.5rem;
   margin: 0 auto;
   padding: 0 1.25rem;
 }
 a {
-  color: var(--cor-destaque);
+  color: var(--cor-primaria);
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
 :focus-visible {
-  outline: 3px solid var(--cor-destaque);
+  outline: 3px solid var(--cor-primaria);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -75,10 +72,15 @@ a {
 
 /* Barra superior */
 .barra {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   border-bottom: 1px solid var(--borda);
+  background: var(--superficie);
+  box-shadow: 0 2px 12px rgb(27 29 40 / 6%);
 }
 .barra-interna {
-  max-width: 76rem;
+  max-width: 77.5rem;
   margin: 0 auto;
   padding: 0.75rem 1.25rem;
   display: flex;
@@ -110,8 +112,8 @@ a {
   font-size: 0.92rem;
 }
 .barra a {
-  color: var(--texto);
-  text-decoration-color: var(--borda);
+  color: var(--cor-primaria);
+  text-decoration-color: transparent;
   display: inline-block;
   padding: 0.3rem 0;
 }
@@ -145,10 +147,8 @@ h4 {
 
 /* Capa */
 .capa {
-  padding: clamp(2.5rem, 7vw, 5.5rem) 0 clamp(2.5rem, 6vw, 4.5rem);
-  background:
-    radial-gradient(60rem 30rem at 0% 100%, rgba(108, 76, 255, 0.28), transparent 70%),
-    radial-gradient(40rem 22rem at 100% 0%, rgba(92, 224, 184, 0.1), transparent 70%), var(--fundo);
+  padding: clamp(2rem, 4vw, 3.5rem) 0;
+  background: var(--fundo);
   border-bottom: 1px solid var(--borda);
 }
 .execucao-parcial {
@@ -181,9 +181,9 @@ h4 {
   display: inline-block;
   margin: 0 0 1.25rem;
   padding: 0.35rem 0.8rem;
-  border: 1px dashed #ffd28a;
+  border: 1px dashed #7a4a00;
   border-radius: 8px;
-  color: #ffd28a;
+  color: #7a4a00;
   font-size: 0.92rem;
 }
 .impactos {
@@ -226,10 +226,10 @@ h4 {
   margin: 0 0 0.75rem;
 }
 .capa h1 {
-  font-size: clamp(1.9rem, 8vw, 4.75rem);
+  font-size: clamp(1.9rem, 5vw, 3.25rem);
   /* O domínio quebra só após os pontos (<wbr>), nunca no meio de uma parte. */
   overflow-wrap: normal;
-  margin: 0 0 1.25rem;
+  margin: 0 0 0.75rem;
   font-weight: 800;
 }
 .conclusao {
@@ -299,7 +299,7 @@ h4 {
 
 /* Blocos */
 .bloco {
-  padding: clamp(2.5rem, 6vw, 4.5rem) 0;
+  padding: clamp(2rem, 4vw, 3rem) 0;
   border-bottom: 1px solid var(--borda);
 }
 .lista-barreiras {
@@ -351,8 +351,8 @@ h4 {
   color: var(--alerta);
 }
 .prioridade-media {
-  border-color: #ffd28a;
-  color: #ffd28a;
+  border-color: #7a4a00;
+  color: #7a4a00;
 }
 .prioridade-baixa {
   border-color: var(--cor-destaque);
@@ -425,8 +425,8 @@ h4 {
   color: var(--alerta);
 }
 .status-revisao {
-  border-color: #ffd28a;
-  color: #ffd28a;
+  border-color: #7a4a00;
+  color: #7a4a00;
 }
 .evidencia .legenda {
   color: var(--texto);
@@ -553,23 +553,76 @@ select {
 }
 button {
   padding: 0.4rem 1.1rem;
-  border: 2px solid var(--cor-destaque);
+  border: 2px solid var(--cor-primaria);
   border-radius: 8px;
   background: transparent;
-  color: var(--cor-destaque);
+  color: var(--cor-primaria);
   font-weight: 700;
   cursor: pointer;
 }
 .problema {
   background: var(--superficie);
   border: 1px solid var(--borda);
+  border-left: 3px solid var(--cor-primaria);
   border-radius: var(--raio);
-  padding: 1.1rem 1.25rem;
-  margin: 0 0 1rem;
+  padding: 0 0.9rem;
+  margin: 0 0 0.45rem;
 }
 .problema[hidden],
 .vazio-filtro[hidden] {
   display: none;
+}
+.problema-resumo {
+  color: var(--texto);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem 1rem;
+  min-height: 0;
+  padding: 0.65rem 0;
+  line-height: 1.35;
+  list-style: none;
+}
+.problema-resumo::-webkit-details-marker {
+  display: none;
+}
+.problema-resumo::after {
+  content: '＋';
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--cor-primaria);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.problema-detalhe[open] > .problema-resumo::after {
+  content: '−';
+}
+.problema-resumo .problema-titulo {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+  font-size: 1rem;
+}
+.problema-resumo .chips {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  gap: 0.3rem;
+}
+.problema-resumo .chip {
+  padding: 0.08rem 0.55rem;
+  font-size: 0.78rem;
+}
+.problema-conteudo {
+  border-top: 1px solid var(--borda);
+  padding: 0.8rem 0 0.2rem;
+}
+.problema-detalhe {
+  margin-top: 0;
+}
+.problema-detalhe > summary {
+  color: var(--texto);
 }
 details {
   margin-top: 0.75rem;
@@ -635,9 +688,18 @@ thead th {
 
 /* Celular: síntese primeiro, sem pilha de metadados. */
 @media (max-width: 40rem) {
+  .barra-interna {
+    gap: 0.25rem 0.75rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.4rem;
+  }
   .barra ul {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: calc(100vw - 2.5rem);
     font-size: 0.85rem;
     gap: 0 0.85rem;
+    scrollbar-width: thin;
   }
   .marca-sub {
     display: block;
@@ -648,6 +710,9 @@ thead th {
   }
   .indicadores {
     grid-template-columns: 1fr;
+  }
+  .problema-resumo {
+    gap: 0.35rem 0.5rem;
   }
 }
 
@@ -797,6 +862,14 @@ thead th {
     padding: 4mm 5mm;
     font-size: 9.5pt;
   }
+  .problema:not([open]) > :not(summary),
+  .problema details:not([open]) > :not(summary) {
+    display: block !important;
+  }
+  .problema-detalhe > summary {
+    list-style: none;
+    font-weight: 700;
+  }
   .problema .par {
     grid-template-columns: repeat(4, 1fr);
   }
@@ -892,7 +965,38 @@ thead th {
 }
 
 .diagnostico-modulo {
-  margin-top: 1.5rem;
+  margin-top: 1rem;
+  padding: 1rem 1.25rem;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+}
+.diagnostico-modulo h3 {
+  margin-top: 0;
+}
+.diagnostico-estado {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  color: var(--suave);
+  font-size: 0.76em;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.diagnostico-estado[data-estado='com-achados'] {
+  color: var(--alerta);
+  border-color: var(--alerta);
+}
+.diagnostico-estado[data-estado='sem-achados'] {
+  color: var(--cor-destaque);
+  border-color: var(--cor-destaque);
+}
+.diagnostico-estado[data-estado='nao-verificado'],
+.diagnostico-estado[data-estado='nao-executado'] {
+  color: #725100;
+  border-color: #8a6500;
 }
 .diagnostico-lista > li {
   border-left: 3px solid currentColor;
@@ -901,4 +1005,23 @@ thead th {
 }
 .diagnostico-lista p {
   margin: 0.25rem 0;
+}
+
+/* Navegação por âncora com a mesma rolagem suave da landing. Respeita reduzir movimento. */
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 7rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+[id] {
+  scroll-margin-top: 7rem;
+}
+@media print {
+  html {
+    scroll-behavior: auto;
+  }
 }

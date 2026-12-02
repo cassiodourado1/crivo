@@ -40,7 +40,7 @@ import {
 import type { NetworkPolicy } from './ssrf.ts';
 
 export const PANEL_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 export const REPORT_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 const AREAS_PUBLICAS = new Set([
@@ -240,11 +240,42 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         return;
       }
 
+      if (path === '/progresso.js' && method === 'GET') {
+        baseHeaders(res, PANEL_CSP);
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+        res.end(await readFile(new URL('./ui/paginas/progresso.js', import.meta.url)));
+        return;
+      }
+
       if (path === '/seletor.js' && method === 'GET') {
         baseHeaders(res, PANEL_CSP);
         res.setHeader('Cache-Control', 'public, max-age=3600');
         res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
         res.end(await readFile(new URL('./ui/paginas/seletor.js', import.meta.url)));
+        return;
+      }
+
+      const apiProgresso = /^\/auditorias\/([0-9a-f-]{36})\/progresso\.json$/.exec(path);
+      if (apiProgresso && method === 'GET') {
+        if (!session) {
+          baseHeaders(res, PANEL_CSP);
+          res.writeHead(404).end();
+          return;
+        }
+        const audit = ownAudit(db, session.userId, apiProgresso[1] as string);
+        if (!audit) {
+          baseHeaders(res, PANEL_CSP);
+          res.writeHead(404).end();
+          return;
+        }
+        const emAndamento = audit.status === 'fila' || audit.status === 'executando';
+        const progresso = emAndamento ? await lerProgresso(cfg, audit.id) : null;
+        const parcialDisponivel = emAndamento && (await partialReportExists(cfg, audit.id));
+        baseHeaders(res, PANEL_CSP);
+        res.setHeader('Cache-Control', 'no-store');
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ status: audit.status, progresso, parcialDisponivel }));
         return;
       }
 
@@ -619,6 +650,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
           undefined,
           'noindex',
           emAndamento ? 5 : undefined,
+          emAndamento ? 'progresso' : undefined,
         );
       }
 
