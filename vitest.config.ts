@@ -21,6 +21,8 @@ export default defineConfig({
       'fixtures/site/test/**/*.test.ts',
     ],
     testTimeout: 60_000,
-    hookTimeout: 60_000,
+    // Hooks executam auditorias reais de várias páginas com Chromium; sob carga da suíte
+    // paralela, 60 s não bastam (page-language levou >60 s; isolado leva ~25 s).
+    hookTimeout: 180_000,
   },
 });
