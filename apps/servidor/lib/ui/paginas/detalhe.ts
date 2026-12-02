@@ -164,6 +164,64 @@ function Andamento(props: {
   });
 }
 
+/** Resultado pronto: o relatório é a ação principal; os PDFs são saídas para públicos diferentes. */
+function ResultadoConcluido(props: { audit: AuditRow }): VNodeChild {
+  const a = props.audit;
+  const opcao = (titulo: string, texto: string, acao: VNodeChild) =>
+    h('li', { class: 'flex flex-col gap-3 border border-borda bg-superficie p-5' }, [
+      h('h3', { class: 'text-lg font-bold' }, titulo),
+      h('p', { class: 'text-sm leading-relaxed text-suave' }, texto),
+      h('div', { class: 'mt-auto pt-2' }, [acao]),
+    ]);
+  return h(
+    'section',
+    {
+      class: 'mt-6 border-t-4 border-ok bg-fundo p-6',
+      'aria-labelledby': 'titulo-resultado',
+    },
+    [
+      h(
+        'p',
+        { class: 'text-xs font-extrabold uppercase tracking-[0.12em] text-ok' },
+        'Resultado pronto',
+      ),
+      h(
+        'h2',
+        { id: 'titulo-resultado', class: 'mt-2 text-2xl font-bold tracking-tight' },
+        'Leia o relatório e escolha o formato para compartilhar',
+      ),
+      h(
+        'p',
+        { class: 'mt-2 max-w-3xl text-suave' },
+        `Solicitado em ${a.criada.slice(0, 16).replace('T', ' ')} UTC. O resultado é automático e parcial: os pontos de revisão humana precisam ser conferidos antes de qualquer conclusão.`,
+      ),
+      h('ul', { class: 'mt-6 grid gap-4 md:grid-cols-3' }, [
+        opcao(
+          'Relatório completo',
+          'Achados por área, evidências e o que precisa de revisão humana. Abre no navegador.',
+          Botao({ href: `/auditorias/${a.id}/relatorio/`, children: 'Abrir relatório' }),
+        ),
+        opcao(
+          'PDF executivo',
+          'Resumo para compartilhar com quem decide. Sem o detalhe de cada achado.',
+          Link({
+            href: `/auditorias/${a.id}/relatorio/relatorio-executivo.pdf`,
+            children: 'Baixar PDF executivo',
+          }),
+        ),
+        opcao(
+          'PDF técnico',
+          'Todos os achados, com seletores e trechos de HTML, para quem vai corrigir.',
+          Link({
+            href: `/auditorias/${a.id}/relatorio/relatorio-tecnico.pdf`,
+            children: 'Baixar PDF técnico',
+          }),
+        ),
+      ]),
+    ],
+  );
+}
+
 function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeChild {
   const { audit: a, session } = props;
   return Faixa({
@@ -186,40 +244,22 @@ function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeCh
         ]),
       ]),
       h('p', { class: `mt-2 ${NOTA}` }, `Áreas selecionadas: ${opcoesTexto(a.opcoes)}`),
-      a.status === 'concluida'
+      a.status === 'falhou'
         ? h(
-            'p',
-            { class: 'mt-3 max-w-3xl text-suave' },
-            'A análise terminou. O relatório mostra achados e evidências por área, além do que não pôde ser confirmado e do que precisa de revisão humana.',
+            'div',
+            { class: 'mt-4 max-w-3xl border-l-4 border-erro bg-erro-fundo px-4 py-3 text-erro' },
+            [
+              h('p', { class: 'font-bold' }, 'A análise não foi concluída.'),
+              a.erro ? h('p', { class: 'mt-1' }, a.erro) : null,
+              h(
+                'p',
+                { class: 'mt-2' },
+                'Confira se o endereço abre sem login e tente novamente. Se o problema continuar, peça ajuda antes de repetir a análise.',
+              ),
+            ],
           )
-        : a.status === 'falhou'
-          ? h(
-              'div',
-              { class: 'mt-4 max-w-3xl border-l-4 border-erro bg-erro-fundo px-4 py-3 text-erro' },
-              [
-                h('p', { class: 'font-bold' }, 'A análise não foi concluída.'),
-                a.erro ? h('p', { class: 'mt-1' }, a.erro) : null,
-                h(
-                  'p',
-                  { class: 'mt-2' },
-                  'Confira se o endereço abre sem login e tente novamente. Se o problema continuar, peça ajuda antes de repetir a análise.',
-                ),
-              ],
-            )
-          : null,
-      a.status === 'concluida'
-        ? h('p', { class: 'mt-5 flex flex-wrap items-center gap-4' }, [
-            Botao({ href: `/auditorias/${a.id}/relatorio/`, children: 'Abrir relatório completo' }),
-            Link({
-              href: `/auditorias/${a.id}/relatorio/relatorio-executivo.pdf`,
-              children: 'PDF executivo (resumo)',
-            }),
-            Link({
-              href: `/auditorias/${a.id}/relatorio/relatorio-tecnico.pdf`,
-              children: 'PDF técnico (achados completos)',
-            }),
-          ])
         : null,
+      a.status === 'concluida' ? ResultadoConcluido({ audit: a }) : null,
       a.status === 'falhou'
         ? h('div', { class: 'mt-3 flex flex-wrap gap-x-6 gap-y-3' }, [
             Link({
