@@ -40,6 +40,7 @@ const pages = [
   'sem-texto.html',
   'arraste-herdado.html',
   'espacamento-quase-total.html',
+  'csp-estilo.html',
 ];
 /** Texto visualmente oculto: execução separada (limite de 10 URLs por execução), só reflow. */
 const hiddenPages = [
@@ -161,6 +162,11 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
   ];
   it.each(cases)('%s em %s → %s', (id, file, status, viewport) => {
     expect(result(id, file, viewport)?.status, result(id, file, viewport)?.reason).toBe(status);
+  });
+  it('aplica espaçamento de texto em página com style-src sem unsafe-inline', () => {
+    const r = result('layout-text-spacing', 'csp-estilo.html')!;
+    expect(r.status, r.reason).toBe('passed');
+    expect(r.reason).toMatch(/aplicado em 3 de 3 bloco\(s\) de texto/);
   });
   it('planeja somente os viewports permitidos, inclusive quando o navegador falha', async () => {
     const r = await runAudit({
