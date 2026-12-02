@@ -20,15 +20,18 @@ export const textSpacingCheck: AssertionCheck = {
       'text-spacing',
       'Aplica line-height 1.5, margem após parágrafos 2em, letter-spacing .12em e word-spacing .16em. Compara cortes de texto antes/depois e verifica aplicação real. Corte novo em texto comum sem alternativa é falha; truncamento deliberado, scripts e aplicação incompleta são revisão. Até 1500 blocos; até 5% dos blocos sem os valores (estilo do site com prioridade) não invalidam a medição.',
     ),
-    version: '1.1.0',
+    version: '1.1.1',
   },
   async run(ctx) {
     const before = await ctx.page.evaluate(inspectVisualPage);
     const shotBefore = await pairShot(ctx, 'antes', 'estilos do autor, sem a folha de espaçamento');
-    await ctx.page.addStyleTag({
-      content:
-        '* { line-height:1.5 !important; letter-spacing:.12em !important; word-spacing:.16em !important } p { margin-bottom:2em !important }',
-    });
+    // Folha construída via CSSOM (adoptedStyleSheets): aplica as mesmas declarações sem
+    // <style> nem atributo style, que páginas com style-src restritiva bloqueiam.
+    await ctx.page.evaluate((css) => {
+      const folha = new CSSStyleSheet();
+      folha.replaceSync(css);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, folha];
+    }, '* { line-height:1.5 !important; letter-spacing:.12em !important; word-spacing:.16em !important } p { margin-bottom:2em !important }');
     await settle(ctx);
     const after = await ctx.page.evaluate(inspectVisualPage);
     const shotAfter = await pairShot(

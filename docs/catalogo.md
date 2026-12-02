@@ -50,7 +50,7 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `layout-reduced-motion` | Redução de movimento (revisão) | assertion | human-review-required | wcag | 2.3.3 (AAA) | 1.0.0 |
 | `layout-reflow` | Reflow a 320 CSS px | assertion | conclusive-capable | wcag | 1.4.10 (AA) | 1.1.0 |
 | `layout-text-resize` | Redimensionamento: aproximação de layout (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.1.0 |
-| `layout-text-spacing` | Espaçamento de texto | assertion | conclusive-capable | wcag | 1.4.12 (AA) | 1.1.0 |
+| `layout-text-spacing` | Espaçamento de texto | assertion | conclusive-capable | wcag | 1.4.12 (AA) | 1.1.1 |
 | `media-autoplay-audio` | Áudio que inicia automaticamente (revisão) | assertion | human-review-required | wcag | 1.4.2 (A) | 1.0.0 |
 | `media-captions` | Legendas em mídia pré-gravada (revisão) | assertion | human-review-required | wcag | 1.2.2 (A) | 1.0.0 |
 | `pointer-drag-alternative` | Alternativas ao arrastar (revisão) | assertion | human-review-required | wcag | 2.5.7 (AA) | 1.1.0 |
@@ -1523,7 +1523,7 @@ Espaçamento de texto
 - **Família:** layout
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** 5.12.1, 5.12.2, 5.12.3, 5.12.4
-- **Versão da regra:** 1.1.0
+- **Versão da regra:** 1.1.1
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
