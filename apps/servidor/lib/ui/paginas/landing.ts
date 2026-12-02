@@ -351,7 +351,7 @@ function ExemploAchado(): VNodeChild {
 
 /** Caminho de contratação em três passos: a análise gratuita é o ponto de partida. */
 function Ofertas(): VNodeChild {
-  const linkedin = 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/';
+  const linkedin = 'https://www.linkedin.com/in/cassio-dourado/';
   const passo = (props: {
     numero: string;
     rotulo: string;
