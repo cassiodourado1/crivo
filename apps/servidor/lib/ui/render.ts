@@ -7,7 +7,7 @@ import { filhos } from './componentes.ts';
  * Versão do CSS compilado, usada na URL de /estilo.css para invalidar o cache do navegador.
  * Atualize junto com a recompilação de lib/painel.css (pnpm build:css).
  */
-export const CSS_VERSAO = '20261202-1';
+export const CSS_VERSAO = '20261202-3';
 
 export interface Pagina {
   titulo: string;

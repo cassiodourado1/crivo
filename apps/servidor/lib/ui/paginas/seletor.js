@@ -4,6 +4,8 @@
     const form = doc.querySelector('[data-wizard]');
     if (!form || form.dataset.wizardReady === 'true') return;
     form.dataset.wizardReady = 'true';
+    // Com JavaScript, a validação passa pela caixa de erros da página; sem JS, vale a nativa.
+    form.noValidate = true;
 
     const panels = [...form.querySelectorAll('[data-wizard-panel]')];
     const nav = form.querySelector('[data-wizard-nav]');
@@ -79,6 +81,7 @@
     };
 
     const exibirEtapa = (indice, moverFoco = true) => {
+      limparErros();
       step = Math.max(0, Math.min(indice, panels.length - 1));
       panels.forEach((panel, index) => {
         panel.hidden = index !== step;
@@ -103,7 +106,57 @@
       }
     };
 
+    const erros = doc.getElementById('erros-formulario');
+
+    const limparErros = () => {
+      if (!erros) return;
+      erros.hidden = true;
+      erros.replaceChildren();
+      form
+        .querySelectorAll('[aria-invalid="true"]')
+        .forEach((campo) => campo.removeAttribute('aria-invalid'));
+    };
+
+    const mensagemCampo = (campo) => {
+      if (campo.validity.valueMissing && campo.id === 'url') return 'Informe o endereço do site.';
+      if (campo.validity.valueMissing && campo.type === 'checkbox')
+        return 'Confirme que tem autorização para analisar este site.';
+      return campo.validationMessage || 'Verifique este campo.';
+    };
+
+    // Erros ficam na própria página (role="alert"), não só no balão nativo do navegador.
+    const mostrarErros = (lista) => {
+      if (!erros) return;
+      erros.replaceChildren();
+      const titulo = doc.createElement('p');
+      titulo.className = 'font-bold';
+      titulo.textContent =
+        lista.length === 1
+          ? 'Corrija este campo para continuar:'
+          : 'Corrija os campos abaixo para continuar:';
+      const itens = doc.createElement('ul');
+      itens.className = 'mt-2 list-disc pl-6';
+      for (const { campo, mensagem } of lista) {
+        campo.setAttribute('aria-invalid', 'true');
+        const item = doc.createElement('li');
+        const link = doc.createElement('a');
+        link.href = `#${campo.id}`;
+        link.className = 'font-semibold underline underline-offset-4';
+        link.textContent = mensagem;
+        link.addEventListener('click', (evento) => {
+          evento.preventDefault();
+          campo.focus();
+        });
+        item.append(link);
+        itens.append(item);
+      }
+      erros.append(titulo, itens);
+      erros.hidden = false;
+      lista[0].campo.focus();
+    };
+
     const validarEtapa = () => {
+      limparErros();
       const current = panels[step];
       if (step === 0 && url.value.trim()) {
         let mensagem = '';
@@ -118,12 +171,12 @@
       } else {
         url.setCustomValidity('');
       }
-      for (const campo of current.querySelectorAll('input, select, textarea')) {
-        if (!campo.checkValidity()) {
-          campo.reportValidity();
-          campo.focus();
-          return false;
-        }
+      const invalidos = [...current.querySelectorAll('input, select, textarea')]
+        .filter((campo) => !campo.checkValidity())
+        .map((campo) => ({ campo, mensagem: mensagemCampo(campo) }));
+      if (invalidos.length) {
+        mostrarErros(invalidos);
+        return false;
       }
       return true;
     };
