@@ -12,6 +12,14 @@ type Filhos = VNodeChild | VNodeChild[];
 /** h() aceita array de filhos; normaliza um filho único (que pode ser nulo) para array. */
 export const filhos = (x: Filhos): VNodeArrayChildren => (Array.isArray(x) ? x : [x]);
 
+/** Links para sites externos: abrem em nova aba, sem entregar a página de origem ao destino. */
+export const ATRIBUTOS_EXTERNOS = { target: '_blank', rel: 'noopener noreferrer' } as const;
+
+/** Aviso lido por leitores de tela quando um link abre em nova aba (boa prática, WCAG 3.2.5). */
+export function AvisoNovaAba(): VNodeChild {
+  return h('span', { class: 'sr-only' }, ' (abre em nova aba)');
+}
+
 export type Variante = 'primario' | 'secundario' | 'menta' | 'claro' | 'perigo';
 
 const VARIANTES: Record<Variante, string> = {
@@ -26,21 +34,35 @@ const VARIANTES: Record<Variante, string> = {
 export function Botao(props: {
   variante?: Variante;
   href?: string;
+  externo?: boolean;
   tipo?: 'button' | 'submit';
   classes?: string;
   children: Filhos;
 }): VNodeChild {
   const classe = `${VARIANTES[props.variante ?? 'primario']} ${props.classes ?? ''}`.trim();
   return props.href !== undefined
-    ? h('a', { class: classe, href: props.href }, filhos(props.children))
+    ? h(
+        'a',
+        { class: classe, href: props.href, ...(props.externo ? ATRIBUTOS_EXTERNOS : {}) },
+        props.externo ? [...filhos(props.children), AvisoNovaAba()] : filhos(props.children),
+      )
     : h('button', { class: classe, type: props.tipo ?? 'button' }, filhos(props.children));
 }
 
-export function Link(props: { href: string; claro?: boolean; children: Filhos }): VNodeChild {
+export function Link(props: {
+  href: string;
+  claro?: boolean;
+  externo?: boolean;
+  children: Filhos;
+}): VNodeChild {
   return h(
     'a',
-    { class: props.claro ? t.LINK_CLARO : t.LINK, href: props.href },
-    filhos(props.children),
+    {
+      class: props.claro ? t.LINK_CLARO : t.LINK,
+      href: props.href,
+      ...(props.externo ? ATRIBUTOS_EXTERNOS : {}),
+    },
+    props.externo ? [...filhos(props.children), AvisoNovaAba()] : filhos(props.children),
   );
 }
 
@@ -84,11 +106,17 @@ export function Mensagem(props: { tipo: 'ok' | 'erro'; children: Filhos }): VNod
 export function Titulo(props: {
   nivel: 1 | 2 | 3;
   id?: string;
+  /** Recebe o foco ao ser alvo de âncora, para o teclado e leitores de tela começarem ali. */
+  foco?: boolean;
   classes?: string;
   children: Filhos;
 }): VNodeChild {
   const classe = props.classes ?? (props.nivel === 1 ? t.TITULO_SECAO : t.TITULO_SUBSECAO);
-  return h(`h${props.nivel}`, { id: props.id, class: classe }, filhos(props.children));
+  return h(
+    `h${props.nivel}`,
+    { id: props.id, class: classe, ...(props.foco ? { tabindex: '-1' } : {}) },
+    filhos(props.children),
+  );
 }
 
 const TOM_FAIXA = {
@@ -132,6 +160,91 @@ export function Etiqueta(props: { claro?: boolean; children: Filhos }): VNodeChi
         : t.ETIQUETA,
     },
     filhos(props.children),
+  );
+}
+
+/**
+ * Vocabulário de avaliação da ferramenta: cada estado tem cor, ícone e rótulo próprios,
+ * para que o significado não dependa só da cor. Os nomes seguem o contrato de resultado.
+ */
+export const SITUACOES = {
+  passou: {
+    rotulo: 'Passou',
+    icone: '✓',
+    classes: 'border-ok bg-ok-fundo text-ok',
+  },
+  falhou: {
+    rotulo: 'Falhou',
+    icone: '✕',
+    classes: 'border-erro bg-erro-fundo text-erro',
+  },
+  revisao: {
+    rotulo: 'Revisão humana',
+    icone: '◐',
+    classes: 'border-alerta bg-alerta-fundo text-alerta',
+  },
+  'nao-verificado': {
+    rotulo: 'Não verificado',
+    icone: '○',
+    classes: 'border-borda-forte bg-fundo text-suave',
+  },
+} as const;
+
+export type SituacaoChave = keyof typeof SITUACOES;
+
+/** Etiqueta de situação a partir do vocabulário comum. */
+export function SituacaoAvaliacao(props: { situacao: SituacaoChave }): VNodeChild {
+  const s = SITUACOES[props.situacao];
+  return Situacao({ rotulo: s.rotulo, icone: s.icone, classes: s.classes });
+}
+
+/**
+ * Página simulada, desenhada só com caixas: cabeçalho, um botão focado e uma barra fixa inferior.
+ * Decorativa (aria-hidden); a explicação fica ao lado, em HTML real.
+ */
+export function MockFoco(props: { encoberto: boolean }): VNodeChild {
+  return h(
+    'div',
+    {
+      class: 'relative h-64 overflow-hidden border border-borda bg-superficie',
+      'aria-hidden': 'true',
+    },
+    [
+      h('div', { class: 'flex items-center justify-between bg-tinta/90 px-4 py-3' }, [
+        h('div', { class: 'h-2 w-16 bg-white/80' }),
+        h('div', { class: 'flex gap-2' }, [
+          h('div', { class: 'h-2 w-6 bg-white/40' }),
+          h('div', { class: 'h-2 w-6 bg-white/40' }),
+          h('div', { class: 'h-2 w-6 bg-white/40' }),
+        ]),
+      ]),
+      h('div', { class: 'space-y-3 p-4' }, [
+        h('div', { class: 'h-3 w-2/5 bg-tinta/70' }),
+        h('div', { class: 'h-2 w-11/12 bg-borda' }),
+        h('div', { class: 'h-2 w-4/5 bg-borda' }),
+      ]),
+      h('div', {
+        class: `absolute left-4 h-8 w-32 bg-primaria outline-3 outline-offset-3 outline-tinta ${props.encoberto ? 'top-[11.5rem]' : 'top-[6.5rem]'}`,
+      }),
+      props.encoberto
+        ? h(
+            'span',
+            {
+              class:
+                'absolute left-[8.75rem] top-[10.5rem] grid size-6 place-items-center rounded-full bg-erro text-xs font-extrabold text-white',
+            },
+            '1',
+          )
+        : null,
+      h(
+        'div',
+        {
+          class:
+            'absolute inset-x-0 bottom-0 flex h-14 items-center justify-between bg-tinta px-4 text-xs font-bold text-white',
+        },
+        [h('span', null, 'Barra fixa'), h('span', { class: 'font-mono text-claro' }, 'fixed')],
+      ),
+    ],
   );
 }
 

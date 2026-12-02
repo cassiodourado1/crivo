@@ -3,7 +3,16 @@ import type { Session } from '../../auth.ts';
 import type { Config } from '../../config.ts';
 import type { AuditRow, ShareRow } from '../../db.ts';
 import type { Progresso } from '../../servico.ts';
-import { Botao, CampoCsrf, Faixa, Link, Situacao, Titulo } from '../componentes.ts';
+import {
+  ATRIBUTOS_EXTERNOS,
+  AvisoNovaAba,
+  Botao,
+  CampoCsrf,
+  Faixa,
+  Link,
+  Situacao,
+  Titulo,
+} from '../componentes.ts';
 import { opcoesTexto, STATUS_COR, STATUS_ICONE, STATUS_LABEL } from '../dados.ts';
 import { CAMPO, NOTA, ROTULO, TITULO_SUBSECAO } from '../tokens.ts';
 
@@ -144,10 +153,9 @@ function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeCh
               {
                 class: 'font-semibold text-primaria underline underline-offset-4',
                 href: 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/',
-                target: '_blank',
-                rel: 'noopener noreferrer',
+                ...ATRIBUTOS_EXTERNOS,
               },
-              'Pedir ajuda com este resultado',
+              ['Pedir ajuda com este resultado', AvisoNovaAba()],
             ),
           ])
         : null,
@@ -256,20 +264,18 @@ function ProximosPassos(): VNodeChild {
           {
             class: 'font-semibold text-primaria underline underline-offset-4',
             href: linkedin,
-            target: '_blank',
-            rel: 'noopener noreferrer',
+            ...ATRIBUTOS_EXTERNOS,
           },
-          'Conversar sobre diagnóstico detalhado',
+          ['Conversar sobre diagnóstico detalhado', AvisoNovaAba()],
         ),
         h(
           'a',
           {
             class: 'font-semibold text-primaria underline underline-offset-4',
             href: linkedin,
-            target: '_blank',
-            rel: 'noopener noreferrer',
+            ...ATRIBUTOS_EXTERNOS,
           },
-          'Conversar sobre correções por hora',
+          ['Conversar sobre correções por hora', AvisoNovaAba()],
         ),
       ]),
     ],
