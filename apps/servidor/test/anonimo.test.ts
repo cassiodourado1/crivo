@@ -343,7 +343,10 @@ describe('sessão anônima', () => {
     )?.[1] as string;
     const html = await (await req(`/auditorias/${id}`, { visitante: v })).text();
     expect(html).toContain('Aguardando início');
-    expect(html).toContain('http-equiv="refresh" content="5"');
+    // Atualização sem recarregar: script próprio e recarga só como fallback sem JavaScript.
+    expect(html).toContain('/progresso.js');
+    expect(html).toMatch(/data-progresso-url="\/auditorias\/[0-9a-f-]{36}\/progresso\.json"/);
+    expect(html).toMatch(/<noscript><meta http-equiv="refresh" content="5"><\/noscript>/);
   });
 
   it('o progresso gravado pelo worker aparece na página; arquivo malformado não quebra', async () => {

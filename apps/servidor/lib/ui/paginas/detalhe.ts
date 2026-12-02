@@ -29,62 +29,136 @@ function Andamento(props: {
     espaco: 'py-8',
     rotuloId: 't-andamento',
     children: [
-      Titulo({
-        nivel: 2,
-        id: 't-andamento',
-        classes: `${TITULO_SUBSECAO} text-2xl`,
-        children:
-          props.status === 'fila'
-            ? 'Aguardando início da sua análise'
-            : 'Sua análise está em andamento',
-      }),
       h(
-        'p',
-        { class: 'max-w-3xl text-suave' },
-        props.status === 'fila'
-          ? 'Recebemos o pedido. A análise começa assim que o Crivo liberar a próxima execução.'
-          : 'O Crivo está carregando páginas e executando verificações. Os números abaixo mostram atividade, não uma porcentagem nem previsão de término.',
-      ),
-      p
-        ? h('dl', { class: 'mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-3' }, [
+        'div',
+        {
+          class: 'andamento-cartao',
+          'data-progresso-url': `/auditorias/${props.auditId}/progresso.json`,
+          'data-parcial-url': `/auditorias/${props.auditId}/parcial/`,
+          'data-status': props.status,
+        },
+        [
+          h('div', { class: 'andamento-cabecalho' }, [
+            h('span', {
+              class: `andamento-loader${props.status === 'fila' ? ' em-fila' : ''}`,
+              'aria-hidden': 'true',
+            }),
             h('div', null, [
-              h('dt', { class: 'text-sm text-suave' }, 'Páginas carregadas'),
-              h('dd', { class: 'font-bold' }, String(p.navegacoes)),
+              Titulo({
+                nivel: 2,
+                id: 't-andamento',
+                classes: `${TITULO_SUBSECAO} text-2xl`,
+                children:
+                  props.status === 'fila'
+                    ? 'Aguardando início da sua análise'
+                    : 'Sua análise está em andamento',
+              }),
+              h(
+                'p',
+                { class: 'max-w-3xl text-suave', 'data-andamento-descricao': '' },
+                props.status === 'fila'
+                  ? 'Recebemos o pedido. A análise começa assim que o Crivo liberar a próxima execução.'
+                  : 'O Crivo está carregando páginas e executando verificações. Os números abaixo mostram atividade, não uma porcentagem nem previsão de término.',
+              ),
             ]),
-            h('div', null, [
-              h('dt', { class: 'text-sm text-suave' }, 'Verificações executadas'),
-              h('dd', { class: 'font-bold' }, String(p.verificacoes)),
-            ]),
-            h('div', null, [
-              h('dt', { class: 'text-sm text-suave' }, 'Última atualização (UTC)'),
-              h('dd', { class: 'font-bold' }, p.atualizado.slice(11, 19).replace('T', '')),
-            ]),
-          ])
-        : h(
-            'p',
-            { class: 'mt-4 text-suave' },
-            props.status === 'fila'
-              ? 'Ainda sem progresso registrado. Esta página vai se atualizar automaticamente.'
-              : 'A execução começou; o primeiro registro de atividade ainda não chegou.',
-          ),
-      props.parcialDisponivel
-        ? h('div', { class: 'mt-5 rounded-md border border-borda p-4' }, [
-            h('p', { class: 'font-bold' }, 'Primeiros resultados disponíveis: acessibilidade'),
+          ]),
+          // Barra indeterminada: mostra que o trabalho acontece sem inventar porcentagem.
+          h('div', { class: 'andamento-barra' }, [
+            h(
+              'div',
+              {
+                class: 'progresso-barra',
+                'data-status': props.status,
+                role: 'progressbar',
+                'aria-label': props.status === 'fila' ? 'Análise na fila' : 'Análise em andamento',
+                'aria-valuetext':
+                  props.status === 'fila'
+                    ? 'Na fila, aguardando início'
+                    : 'Em execução, sem percentual: a duração depende do site',
+              },
+              [h('span', { class: 'progresso-faixa', 'aria-hidden': 'true' })],
+            ),
             h(
               'p',
-              { class: `mt-1 ${NOTA}` },
-              'Este relatório é parcial e contém verificações automáticas. Os módulos opcionais continuam em execução; alguns pontos ainda precisam de revisão humana.',
+              { class: 'mt-2 text-sm text-suave', 'data-andamento-status': '' },
+              props.status === 'fila'
+                ? 'Na fila, aguardando a próxima execução.'
+                : 'Em execução agora.',
             ),
-            Link({
-              href: `/auditorias/${props.auditId}/parcial/`,
-              children: 'Ver resultado parcial',
-            }),
-          ])
+          ]),
+        ],
+      ),
+      h(
+        'div',
+        { class: 'andamento-dados' },
+        p
+          ? h('dl', { class: 'andamento-metricas mt-5 grid gap-3 sm:grid-cols-3' }, [
+              h('div', { class: 'rounded-md border border-borda bg-fundo px-4 py-3' }, [
+                h('dt', { class: 'text-sm text-suave' }, 'Páginas carregadas'),
+                h(
+                  'dd',
+                  { class: 'mt-1 text-2xl font-bold tabular-nums', 'data-contador': 'navegacoes' },
+                  String(p.navegacoes),
+                ),
+              ]),
+              h('div', { class: 'rounded-md border border-borda bg-fundo px-4 py-3' }, [
+                h('dt', { class: 'text-sm text-suave' }, 'Verificações executadas'),
+                h(
+                  'dd',
+                  {
+                    class: 'mt-1 text-2xl font-bold tabular-nums',
+                    'data-contador': 'verificacoes',
+                  },
+                  String(p.verificacoes),
+                ),
+              ]),
+              h('div', { class: 'rounded-md border border-borda bg-fundo px-4 py-3' }, [
+                h('dt', { class: 'text-sm text-suave' }, 'Última atualização (UTC)'),
+                h(
+                  'dd',
+                  { class: 'mt-1 text-2xl font-bold tabular-nums', 'data-campo': 'atualizado' },
+                  p.atualizado.slice(11, 19).replace('T', ''),
+                ),
+              ]),
+            ])
+          : h(
+              'p',
+              { class: 'mt-4 text-suave', 'data-sem-progresso': '' },
+              props.status === 'fila'
+                ? 'Ainda sem progresso registrado. Esta página vai se atualizar automaticamente.'
+                : 'A execução começou; o primeiro registro de atividade ainda não chegou.',
+            ),
+      ),
+      props.parcialDisponivel
+        ? h(
+            'div',
+            {
+              class: 'mt-5 rounded-md border border-borda p-4',
+              'data-resultados-parciais': '',
+            },
+            [
+              h('p', { class: 'font-bold' }, 'Primeiros resultados disponíveis: acessibilidade'),
+              h(
+                'p',
+                { class: `mt-1 ${NOTA}` },
+                'Este relatório é parcial e contém verificações automáticas. Os módulos opcionais continuam em execução; alguns pontos ainda precisam de revisão humana.',
+              ),
+              Link({
+                href: `/auditorias/${props.auditId}/parcial/`,
+                children: 'Ver resultado parcial',
+              }),
+            ],
+          )
         : null,
       h(
         'p',
         { class: `mt-4 ${NOTA}` },
-        'Esta página se atualiza sozinha a cada 5 segundos. Quando a análise terminar, o relatório aparece aqui. O tempo total depende do site e não é previsto.',
+        'Os dados são atualizados em segundo plano a cada 5 segundos. Quando a análise terminar, o relatório aparece aqui. O tempo total depende do site e não é previsto.',
+      ),
+      h(
+        'noscript',
+        { class: `mt-4 ${NOTA}` },
+        'Sem JavaScript, esta página recarrega automaticamente a cada 5 segundos.',
       ),
     ],
   });
@@ -103,11 +177,13 @@ function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeCh
       }),
       h('p', { class: 'break-all' }, [
         `${a.url} · versão ${a.versao} · `,
-        Situacao({
-          rotulo: STATUS_LABEL[a.status],
-          icone: STATUS_ICONE[a.status],
-          classes: STATUS_COR[a.status],
-        }),
+        h('span', { 'data-status-auditoria': '' }, [
+          Situacao({
+            rotulo: STATUS_LABEL[a.status],
+            icone: STATUS_ICONE[a.status],
+            classes: STATUS_COR[a.status],
+          }),
+        ]),
       ]),
       h('p', { class: `mt-2 ${NOTA}` }, `Áreas selecionadas: ${opcoesTexto(a.opcoes)}`),
       a.status === 'concluida'
@@ -132,11 +208,15 @@ function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeCh
             )
           : null,
       a.status === 'concluida'
-        ? h('p', { class: 'mt-4 flex flex-wrap gap-x-5 gap-y-2' }, [
-            Link({ href: `/auditorias/${a.id}/relatorio/`, children: 'Abrir relatório completo' }),
+        ? h('p', { class: 'mt-5 flex flex-wrap items-center gap-4' }, [
+            Botao({ href: `/auditorias/${a.id}/relatorio/`, children: 'Abrir relatório completo' }),
             Link({
               href: `/auditorias/${a.id}/relatorio/relatorio-executivo.pdf`,
-              children: 'Baixar resumo em PDF',
+              children: 'PDF executivo (resumo)',
+            }),
+            Link({
+              href: `/auditorias/${a.id}/relatorio/relatorio-tecnico.pdf`,
+              children: 'PDF técnico (achados completos)',
             }),
           ])
         : null,
@@ -152,7 +232,7 @@ function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeCh
               'a',
               {
                 class: 'font-semibold text-primaria underline underline-offset-4',
-                href: 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/',
+                href: 'https://www.linkedin.com/in/cassio-dourado/',
                 ...ATRIBUTOS_EXTERNOS,
               },
               ['Pedir ajuda com este resultado', AvisoNovaAba()],
@@ -241,7 +321,7 @@ function Compartilhamento(props: {
 }
 
 function ProximosPassos(): VNodeChild {
-  const linkedin = 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/';
+  const linkedin = 'https://www.linkedin.com/in/cassio-dourado/';
   return Faixa({
     tom: 'superficie',
     espaco: 'py-8',

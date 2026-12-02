@@ -54,6 +54,7 @@ describe('worker real com proxy de saída', () => {
     expect(run.sampledPages[0]!.loads.every((l) => l.status === 'loaded')).toBe(true);
     expect(existsSync(join(out, 'relatorio', 'index.html'))).toBe(true);
     expect(existsSync(join(out, 'relatorio', 'relatorio-executivo.pdf'))).toBe(true);
+    expect(existsSync(join(out, 'relatorio', 'relatorio-tecnico.pdf'))).toBe(true);
     // O tráfego passou pelo proxy.
     expect(proxy.stats.allowed).toBeGreaterThan(0);
   }, 300_000);

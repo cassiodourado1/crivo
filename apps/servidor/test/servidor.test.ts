@@ -40,6 +40,8 @@ const fakeRunner: Runner = async (job) => {
     '<!doctype html><title>Relatório</title><p>RELATORIO-OK</p>',
   );
   await writeFile(join(rel, 'relatorio.css'), 'p{}');
+  await writeFile(join(rel, 'relatorio-executivo.pdf'), '%PDF-1.4 executivo');
+  await writeFile(join(rel, 'relatorio-tecnico.pdf'), '%PDF-1.4 tecnico completo');
   return job.url.includes('falha') ? { ok: false, erro: 'falha simulada' } : { ok: true };
 };
 
@@ -159,6 +161,7 @@ describe('solicitação, fila e relatório', () => {
     const res = await req('/painel', { client: ana });
     expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(res.headers.get('content-security-policy')).toContain("connect-src 'self'");
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     expect(res.headers.get('cache-control')).toBe('no-store');
@@ -277,10 +280,25 @@ describe('solicitação, fila e relatório', () => {
 
   it('relatório do dono: CSP do relatório; outro usuário e travessia de caminho não acessam', async () => {
     const id = auditIds()[0]!.id;
+    const andamento = await req(`/auditorias/${id}/progresso.json`, { client: ana });
+    expect(andamento.status).toBe(200);
+    expect(andamento.headers.get('content-type')).toContain('application/json');
+    expect(andamento.headers.get('cache-control')).toBe('no-store');
+    expect(await andamento.json()).toMatchObject({
+      status: expect.stringMatching(/^(fila|executando|concluida|falhou)$/),
+    });
     const res = await req(`/auditorias/${id}/relatorio/`, { client: ana });
     expect(res.status).toBe(200);
     expect(res.headers.get('content-security-policy')).toBe(REPORT_CSP);
     expect(await res.text()).toContain('RELATORIO-OK');
+    // Os dois PDFs têm rota própria, do dono; o técnico traz os achados completos.
+    const pdfs = ['relatorio-executivo.pdf', 'relatorio-tecnico.pdf'];
+    for (const nome of pdfs) {
+      const pdf = await req(`/auditorias/${id}/relatorio/${nome}`, { client: ana });
+      expect(pdf.status, nome).toBe(200);
+      expect(pdf.headers.get('content-type'), nome).toBe('application/pdf');
+      expect(await pdf.text(), nome).toMatch(/^%PDF-/);
+    }
     for (const p of [
       '..%2F..%2Fservidor.db',
       '..%2Ffindings.json',
@@ -290,8 +308,12 @@ describe('solicitação, fila e relatório', () => {
       expect((await req(`/auditorias/${id}/relatorio/${p}`, { client: ana })).status, p).toBe(404);
     }
     const bia = await signIn('bia@exemplo.com', 'senha-muito-segura-2');
+    expect(
+      (await req(`/auditorias/${id}/relatorio/relatorio-tecnico.pdf`, { client: bia })).status,
+    ).toBe(404);
     expect((await req(`/auditorias/${id}/relatorio/`, { client: bia })).status).toBe(404);
     expect((await req(`/auditorias/${id}`, { client: bia })).status).toBe(404);
+    expect((await req(`/auditorias/${id}/progresso.json`, { client: bia })).status).toBe(404);
     const rv = await post(`/auditorias/${id}/remover`, { csrf: bia.csrf }, bia);
     expect(rv.status).toBe(404);
   });
