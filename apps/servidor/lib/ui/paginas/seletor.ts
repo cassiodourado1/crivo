@@ -24,6 +24,14 @@ export function SeletorAnalise(props: {
     },
     [
       h('input', { id: 'csrf', type: 'hidden', name: 'csrf', value: props.csrf }),
+      h('div', {
+        id: 'erros-formulario',
+        class: 'border-l-4 border-erro bg-erro-fundo px-4 py-3 text-erro',
+        hidden: true,
+        role: 'alert',
+        tabindex: '-1',
+        'data-erros': '',
+      }),
       h(
         'nav',
         {
@@ -75,9 +83,13 @@ export function SeletorAnalise(props: {
           h(
             'p',
             { class: AJUDA },
-            'Informe uma página pública que você tem autorização para analisar.',
+            'Informe uma página pública que você tem autorização para analisar. Campos marcados com * são obrigatórios.',
           ),
-          h('label', { class: 'font-semibold', for: 'url' }, 'Endereço do site'),
+          h('label', { class: 'font-semibold', for: 'url' }, [
+            'Endereço do site',
+            h('span', { class: 'text-erro', 'aria-hidden': 'true' }, ' *'),
+            h('span', { class: 'sr-only' }, ' (obrigatório)'),
+          ]),
           h('input', {
             id: 'url',
             class: CAMPO,
@@ -189,8 +201,6 @@ export function SeletorAnalise(props: {
                 'ul',
                 {
                   class: 'mt-2 list-disc pl-6',
-                  'aria-live': 'polite',
-                  'aria-relevant': 'additions removals text',
                   'data-wizard-summary': '',
                 },
                 [
@@ -214,11 +224,11 @@ export function SeletorAnalise(props: {
                 'aria-describedby': 'ajuda-declaracao',
               }),
               h('div', null, [
-                h(
-                  'label',
-                  { class: 'cursor-pointer font-semibold', for: 'declaracao' },
+                h('label', { class: 'cursor-pointer font-semibold', for: 'declaracao' }, [
                   'Confirmo que tenho autorização para analisar este site.',
-                ),
+                  h('span', { class: 'text-erro', 'aria-hidden': 'true' }, ' *'),
+                  h('span', { class: 'sr-only' }, ' (obrigatório)'),
+                ]),
                 h(
                   'p',
                   { id: 'ajuda-declaracao', class: AJUDA },

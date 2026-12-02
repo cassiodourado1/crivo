@@ -91,6 +91,9 @@ describe('sessão anônima', () => {
     expect(html).toContain('Exemplo de relatório do Crivo');
     expect(html).toContain('Foco do teclado encoberto');
     expect(html).toContain('/seletor.js');
+    expect(html).toContain('id="erros-formulario"');
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('(obrigatório)');
     expect(html).toContain('id="form-nova-analise"');
     expect(html).toContain('name="url"');
     expect(html).toContain('name="areaGratuita"');

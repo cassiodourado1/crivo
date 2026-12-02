@@ -253,7 +253,6 @@ function VantagensCrivo(): VNodeChild {
 }
 
 function ChamadaFinal(): VNodeChild {
-  const linkedin = 'https://www.linkedin.com/in/cassio-dourado-b8a3ba15/';
   return Faixa({
     tom: 'escuro',
     espaco: 'py-14',
@@ -273,7 +272,7 @@ function ChamadaFinal(): VNodeChild {
       ]),
       Botao({
         variante: 'menta',
-        href: linkedin,
+        href: 'https://wa.me/5511964222209',
         externo: true,
         children: 'Conversar com um especialista',
       }),
