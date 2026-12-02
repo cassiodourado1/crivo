@@ -238,10 +238,12 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
               </figcaption>
             </figure>
           </div>
-          <p v-else>
-            Nesta análise nenhum recorte de tela foi gerado. Os elementos encontrados aparecem com
-            seletor e trecho de HTML nos detalhes técnicos.
-          </p>
+          <div v-else class="estado-vazio">
+            <p>
+              Nesta análise nenhum recorte de tela foi gerado. Os elementos encontrados aparecem com
+              seletor e trecho de HTML nos detalhes técnicos.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -489,7 +491,7 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
           >
             <h3 :id="`t-${g.id}`">{{ g.title }} ({{ byGroup(g.id).length }})</h3>
             <p>{{ g.intro }}</p>
-            <p v-if="!byGroup(g.id).length">Nenhum item nesta categoria.</p>
+            <p v-if="!byGroup(g.id).length" class="estado-vazio">Nenhum item nesta categoria.</p>
             <p class="vazio-filtro" hidden>Nenhum item desta categoria corresponde aos filtros.</p>
             <IssueCard v-for="issue in byGroup(g.id)" :key="issue.id" :issue="issue" />
           </section>
