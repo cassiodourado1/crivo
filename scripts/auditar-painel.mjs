@@ -104,6 +104,8 @@ try {
   if (!checksPassed) process.exitCode = 1;
 } finally {
   await browser?.close().catch(() => undefined);
+  // O servidor local precisa ser fechado, senão o processo fica vivo após o resultado.
+  if (app.listening) await new Promise((resolve) => app.close(() => resolve(undefined)));
   db.close();
   await rm(tempDir, { recursive: true, force: true });
 }

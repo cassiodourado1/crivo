@@ -23,17 +23,24 @@ const sonda: AssertionCheck = {
   },
 };
 
-let server: FixtureServer;
+let server: FixtureServer | undefined;
 beforeEach(async () => {
   server = await startFixtureServer();
 });
 afterEach(async () => {
-  await server.close();
+  if (server) await server.close();
+  server = undefined;
 });
 
-const audit = (path: string, checks: AssertionCheck[] = [sonda]): Promise<AuditRun> =>
-  runAudit({ urls: [`${server.url}m1/interacao/${path}`], checks });
-const received = () => server.requests.map((r) => `${r.method} ${r.path.split('?')[0]}`);
+const fixture = (): FixtureServer => {
+  if (!server) throw new Error('Servidor fixture não foi iniciado.');
+  return server;
+};
+const audit = (path: string, checks: AssertionCheck[] = [sonda]): Promise<AuditRun> => {
+  const current = fixture();
+  return runAudit({ urls: [`${current.url}m1/interacao/${path}`], checks });
+};
+const received = () => fixture().requests.map((r) => `${r.method} ${r.path.split('?')[0]}`);
 const measured = (run: AuditRun, stateId: string, viewportId = 'desktop') =>
   run.results.find((r) => r.stateId === stateId && r.viewportId === viewportId)?.evidence[0]
     ?.measurement?.value;
@@ -222,7 +229,7 @@ describe('regras interativas e somente leitura no estado loaded', () => {
       },
     };
     const run = await runAudit({
-      urls: [`${server.url}m1/interacao/link-unico.html`],
+      urls: [`${fixture().url}m1/interacao/link-unico.html`],
       checks: [tecla],
     });
     expect(received()).not.toContain('GET /m1/interacao/destino-tecla.html');
@@ -253,7 +260,7 @@ describe('regras interativas e somente leitura no estado loaded', () => {
       run: () => new Promise(() => undefined),
     };
     const run = await runAudit({
-      urls: [`${server.url}m1/interacao/link-unico.html`],
+      urls: [`${fixture().url}m1/interacao/link-unico.html`],
       checks: [
         marca,
         { ...marca, meta: { ...marca.meta, id: 'teste-marca-2' } },
@@ -298,7 +305,7 @@ describe('regras interativas e somente leitura no estado loaded', () => {
         },
       };
       const run = await runAudit({
-        urls: [`${server.url}m1/interacao/link-unico.html`],
+        urls: [`${fixture().url}m1/interacao/link-unico.html`],
         checks: [fotos],
         artifactsDir: dir,
       });
