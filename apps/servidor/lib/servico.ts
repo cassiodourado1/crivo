@@ -32,6 +32,9 @@ function mensagemDeUrlRecusada(reason: string): string {
   ) {
     return 'Não foi possível localizar esse domínio no DNS. Confira se o endereço público está correto e tente novamente. Endereços locais, como localhost, não podem ser analisados; informe um site acessível pela internet, por exemplo https://www.exemplo.com.br.';
   }
+  if (/^Endereço recusado: porta \d+ não permitida\.$/.test(reason)) {
+    return 'Este endereço usa uma porta que não é aceita na análise pública. Informe a página no endereço padrão do site, por exemplo https://www.exemplo.com.br.';
+  }
   if (
     reason.startsWith('Endereço recusado: host interno') ||
     reason.startsWith('Endereço recusado: endereço não público')

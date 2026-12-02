@@ -287,7 +287,7 @@ describe('execução parcial', () => {
     const view = buildReportView(partial as typeof run);
     expect(view.summary.execution.partial).toBe(true);
     expect(view.summary.execution.text).toMatch(
-      /^Execução parcial: \d+ de \d+ verificações planejadas foram executadas; 2 não chegaram a rodar \(motivo mais frequente: Página não carregada: tempo esgotado\.\)/,
+      /^Execução parcial: \d+ de \d+ verificações foram executadas; 2 não puderam ser feitas porque a página demorou demais para carregar\. Elas não são aprovações\./,
     );
     expect(view.keyLimits[0]).toBe(view.summary.execution.text);
     expect(view.summary.indicators[2]!.detail).toMatch(/verificações executadas/);

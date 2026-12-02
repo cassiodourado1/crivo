@@ -553,7 +553,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
   if (confirmed.length > 0) {
     plan.push({
       id: 'fase-1',
-      title: 'Fase 1 · Corrigir as barreiras confirmadas',
+      title: 'Corrigir as barreiras confirmadas',
       why: 'Itens reprovados pelo teste automatizado na amostra; confirmar na revisão e corrigir.',
       items: confirmed.map((b) => ({
         title: b.title,
@@ -566,11 +566,11 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
   if (review.length > 0) {
     plan.push({
       id: 'fase-2',
-      title: 'Fase 2 · Confirmar os indícios com revisão humana',
+      title: 'Confirmar os indícios com revisão humana',
       why: 'Sinais que as regras não conseguem concluir sozinhas; a revisão decide o que corrigir.',
       items: review.map((b) => ({
         title: b.title,
-        deliverable: `Revisar e decidir: ${b.deliverable.charAt(0).toLowerCase()}${b.deliverable.slice(1)}`,
+        deliverable: `Ação sugerida: ${b.deliverable.charAt(0).toLowerCase()}${b.deliverable.slice(1)}`,
         benefit: b.benefit,
         scope: scope(b),
       })),
@@ -578,7 +578,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
   }
   plan.push({
     id: 'fase-3',
-    title: 'Fase 3 · Completar a verificação',
+    title: 'Completar a verificação',
     why: 'O que o teste automatizado não alcançou ou não pode concluir.',
     items: [
       {
@@ -592,7 +592,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
   if (practice.length > 0) {
     plan.push({
       id: 'fase-4',
-      title: 'Fase 4 · Boas práticas recomendadas',
+      title: 'Boas práticas recomendadas',
       why: 'Melhorias que não são requisitos WCAG, mas facilitam o uso.',
       items: practice.map((b) => ({
         title: b.title,
@@ -667,11 +667,20 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     notExecReasons.set(key, (notExecReasons.get(key) ?? 0) + 1);
   }
   const mainReason = [...notExecReasons].sort((a, b) => b[1] - a[1])[0];
+  // Motivo técnico traduzido para quem lê o relatório; o texto original fica nos detalhes técnicos.
+  const motivoSimples = (motivo: string | undefined) => {
+    if (!motivo) return 'por limitações da análise automática';
+    if (/form-empty-validated|gatilho/.test(motivo))
+      return 'porque não encontramos um formulário nesta página para testar';
+    if (/tempo esgotado|não carregada/i.test(motivo))
+      return 'porque a página demorou demais para carregar';
+    return 'por limitações da análise automática';
+  };
   const execution =
     units.notExecuted > 0
       ? {
           partial: true,
-          text: `Execução parcial: ${units.executed} de ${units.planned} verificações planejadas foram executadas; ${units.notExecuted} não chegaram a rodar${mainReason ? ` (motivo mais frequente: ${mainReason[0]})` : ''}. Elas não são aprovações.`,
+          text: `Execução parcial: ${units.executed} de ${units.planned} verificações foram executadas; ${units.notExecuted} não puderam ser feitas ${motivoSimples(mainReason?.[0])}. Elas não são aprovações.`,
         }
       : {
           partial: false,
@@ -696,7 +705,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
   const conclusion =
     confirmed.length > 0
       ? `O teste automatizado confirmou ${plural(confirmed.length, 'tipo de barreira', 'tipos de barreira')} em ${failPages} de ${plural(pagesTotal, 'página analisada', 'páginas analisadas')}. Outros ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana antes de qualquer conclusão.`
-      : `O teste automatizado não confirmou barreiras nas verificações conclusivas executadas. ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana e ${plural(nvTotal, 'verificação não pôde ser concluída', 'verificações não puderam ser concluídas')}.`;
+      : `Nenhuma barreira foi confirmada automaticamente, mas isso não significa que o site esteja acessível. ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana e ${plural(nvTotal, 'verificação não pôde ser concluída', 'verificações não puderam ser concluídas')}.`;
   const vpLabels = run.executionPlan.viewports.map((v) => v.label.split(' ')[0]?.toLowerCase());
   const method = `Análise automatizada feita de fora, sem login e sem envio de formulários, em ${vpLabels.join(' e ')}: ${plural(run.summary.units.planned, 'verificação planejada', 'verificações planejadas')} com ${cat.totalChecks} regras.`;
 
@@ -741,8 +750,8 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       ],
       nextStep:
         confirmed.length > 0
-          ? 'Aprovar a fase 1 (correção das barreiras confirmadas) junto com a revisão humana da fase 2. Horas e investimento serão estimados por uma pessoa depois de definido o escopo.'
-          : 'Aprovar a revisão humana dos indícios e a verificação manual (fases 2 e 3). Horas e investimento serão estimados por uma pessoa depois de definido o escopo.',
+          ? 'Começar pela correção das barreiras confirmadas e confirmar os indícios com revisão humana. O esforço será estimado por uma pessoa depois de definido o escopo.'
+          : 'Confirmar os indícios com revisão humana e completar os testes com leitor de tela e teclado. O esforço será estimado por uma pessoa depois de definido o escopo.',
     },
     site: {
       origin: link(run.target.origin),
