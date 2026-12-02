@@ -2,9 +2,17 @@
 // Dados já saneados por lib/view-model.ts. Tudo é renderizado como texto ({{ }}): o relatório
 // nunca usa v-html nem atributos de evento com dados do site.
 import type { IssueGroup, ReportView, ViewBarrier } from '../lib/view-model';
+import type { EstadoModulo } from '../lib/diagnostico-view';
 import data from '../.gerado/relatorio.json';
 
 const view = data as unknown as ReportView;
+// Rótulos dos estados de módulo: cada um diz o que aconteceu, sem zeros.
+const rotuloEstado: Record<EstadoModulo, string> = {
+  'com-achados': 'Com achados',
+  'sem-achados': 'Sem achados',
+  'nao-verificado': 'Não verificado',
+  'nao-executado': 'Não executado',
+};
 const groups: { id: IssueGroup; title: string; intro: string }[] = [
   {
     id: 'falha',
@@ -41,6 +49,7 @@ const PLAN_LIMIT = 6;
 // Partes do domínio terminadas em ponto, para quebrar só após os pontos.
 const domainParts = view.summary.domain.split(/(?<=\.)/);
 const shortDate = view.site.createdAt.split(' às ')[0];
+const acaoSemRotuloDuplicado = (texto: string) => texto.replace(/^ação sugerida:\s*/i, '');
 useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
 </script>
 
@@ -142,7 +151,7 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                   </div>
                 </dl>
                 <p class="ir">
-                  <a :href="`#${b.issueIds[0]}`">Ver detalhes técnicos de {{ b.title }}</a>
+                  <a :href="`#${b.issueIds[0]}-t`">Ver detalhes técnicos de {{ b.title }}</a>
                 </p>
               </div>
             </li>
@@ -254,7 +263,10 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                   class="item-plano"
                 >
                   <p class="item-titulo">{{ item.title }}</p>
-                  <p><span class="rotulo-inline">Ação sugerida:</span> {{ item.deliverable }}</p>
+                  <p>
+                    <span class="rotulo-inline">Ação sugerida:</span>
+                    {{ acaoSemRotuloDuplicado(item.deliverable) }}
+                  </p>
                   <p><span class="rotulo-inline">Benefício:</span> {{ item.benefit }}</p>
                   <p class="escopo">{{ item.scope }}</p>
                 </li>
@@ -356,24 +368,48 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             class="diagnostico-modulo"
             :aria-labelledby="`t-diag-${m.id}`"
           >
-            <h3 :id="`t-diag-${m.id}`">{{ m.nome }}</h3>
+            <h3 :id="`t-diag-${m.id}`">
+              {{ m.nome }}
+              <span class="diagnostico-estado" :data-estado="m.estado">{{
+                rotuloEstado[m.estado]
+              }}</span>
+            </h3>
             <p class="nota-desempenho">{{ m.resumo }}</p>
-            <ul v-if="m.problemas.length" class="diagnostico-lista">
-              <li v-for="(i, n) in m.problemas" :key="`${m.id}-${n}`">
-                <p>
-                  <strong>{{ i.titulo }}</strong> · {{ i.status }} · {{ i.severidade }} ·
-                  <span class="quebra">{{ i.pagina }}</span>
-                </p>
-                <p>{{ i.mensagem }}</p>
-                <p v-if="i.evidencia" class="quebra">
-                  <span class="vh">Evidência: </span>{{ i.evidencia }}
-                </p>
-                <p v-if="i.sugestao">Sugestão: {{ i.sugestao }}</p>
-              </li>
-            </ul>
-            <p v-else>Nenhum item reprovado ou para revisar.</p>
+            <p v-if="m.motivo" class="nota-desempenho">Motivo registrado: {{ m.motivo }}</p>
+            <template v-if="m.estado === 'com-achados' || m.estado === 'sem-achados'">
+              <ul v-if="m.problemas.length" class="diagnostico-lista">
+                <li v-for="(i, n) in m.problemas" :key="`${m.id}-${n}`">
+                  <p>
+                    <strong>{{ i.titulo }}</strong> · {{ i.status }} · {{ i.severidade }} ·
+                    <span class="quebra">{{ i.pagina }}</span>
+                  </p>
+                  <p>{{ i.mensagem }}</p>
+                  <p v-if="i.evidencia" class="quebra">
+                    <span class="vh">Evidência: </span>{{ i.evidencia }}
+                  </p>
+                  <p v-if="i.sugestao">Sugestão: {{ i.sugestao }}</p>
+                </li>
+              </ul>
+              <details v-if="m.informacoes.length">
+                <summary>Informações descritivas ({{ m.informacoes.length }})</summary>
+                <p class="nota-desempenho">Não são aprovações nem falhas.</p>
+                <ul>
+                  <li v-for="(i, n) in m.informacoes" :key="`${m.id}-o-${n}`">
+                    {{ i.titulo }}: {{ i.mensagem }}
+                  </li>
+                </ul>
+              </details>
+            </template>
+            <details v-if="m.naoVerificados.length">
+              <summary>Não verificadas ({{ m.naoVerificados.length }})</summary>
+              <ul>
+                <li v-for="(i, n) in m.naoVerificados" :key="`${m.id}-nv-${n}`">
+                  {{ i.titulo }}: {{ i.mensagem }}
+                </li>
+              </ul>
+            </details>
             <details v-if="m.demais.length">
-              <summary>Demais verificações deste módulo ({{ m.demais.length }})</summary>
+              <summary>Verificações aprovadas ou não aplicáveis ({{ m.demais.length }})</summary>
               <ul>
                 <li v-for="(i, n) in m.demais" :key="`${m.id}-d-${n}`">
                   {{ i.titulo }}: {{ i.status }}. {{ i.mensagem }}

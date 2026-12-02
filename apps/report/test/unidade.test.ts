@@ -47,17 +47,17 @@ describe('saneamento', () => {
     }
   });
 
-  it('marca: cor sem contraste 4,5:1 com o fundo azul-noite ou fora de #rrggbb é recusada', () => {
+  it('marca: cor sem contraste 4,5:1 com o fundo claro ou fora de #rrggbb é recusada', () => {
     expect(resolveBranding({}).branding).toMatchObject({ nome: 'CRIVO' });
-    expect(resolveBranding({ nome: 'Agência', corPrimaria: '#ffcc00' }).branding).toMatchObject({
+    expect(resolveBranding({ nome: 'Agência', corPrimaria: '#888888' }).branding).toMatchObject({
       nome: 'Agência',
-      corPrimaria: '#ffcc00',
+      corPrimaria: '#4a35c9',
     });
-    const fraca = resolveBranding({ corPrimaria: '#1d4f91' });
-    expect(fraca.branding.corPrimaria).toBe('#9d8cff');
+    const fraca = resolveBranding({ corPrimaria: '#bbbbbb' });
+    expect(fraca.branding.corPrimaria).toBe('#4a35c9');
     expect(fraca.warnings[0]).toMatch(/contraste/);
     const injecao = resolveBranding({ corDestaque: 'red;}body{display:none' });
-    expect(injecao.branding.corDestaque).toBe('#5ce0b8');
+    expect(injecao.branding.corDestaque).toBe('#1d5c3a');
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 0);
   });
 
@@ -449,5 +449,185 @@ describe('seção do diagnóstico ampliado', () => {
       'medidoEm',
       'modulos',
     ]);
+  });
+});
+
+describe('estados dos módulos do diagnóstico ampliado', () => {
+  interface Check {
+    id: string;
+    modulo: string;
+  }
+  interface Res {
+    checkId: string;
+    modulo: string;
+    pageId: string | null;
+    status: string;
+    severidade: string;
+    confianca: string;
+    mensagem: string;
+    evidencia: string[];
+    sugestao: string | null;
+  }
+  const verif = (id: string, modulo: string) => ({
+    id,
+    modulo,
+    titulo: `Título ${id}`,
+    metodo: 'm',
+    impacto: 'i',
+    versao: '0.1.0',
+    somenteBrasil: false,
+    referencias: [],
+  });
+  const res = (
+    checkId: string,
+    modulo: string,
+    status: string,
+    mensagem = 'msg',
+    pageId = 'p1',
+  ): Res => ({
+    checkId,
+    modulo,
+    pageId,
+    status,
+    severidade: status === 'reprovado' ? 'importante' : 'informativo',
+    confianca: 'confirmado',
+    mensagem,
+    evidencia: [],
+    sugestao: null,
+  });
+  const run = (
+    verificacoes: Check[],
+    resultados: Res[],
+    paginas: { status: string; motivo: string | null }[] = [],
+  ) =>
+    ({
+      schemaVersion: 'diagnostico-0.1.0',
+      runId: 'r',
+      createdAt: '2026-12-02T00:00:00.000Z',
+      tool: { name: 't', version: '0', browser: 'c' },
+      target: { origin: 'https://site.exemplo' },
+      contexto: { pais: 'outro', sinais: [], plataforma: null },
+      paginas: paginas.length
+        ? paginas.map((p, i) => ({
+            pageId: `p${i + 1}`,
+            url: 'https://site.exemplo/',
+            finalUrl: null,
+            status: p.status,
+            motivo: p.motivo,
+            tipo: 'outra',
+          }))
+        : [
+            {
+              pageId: 'p1',
+              url: 'https://site.exemplo/',
+              finalUrl: null,
+              status: 'carregada',
+              motivo: null,
+              tipo: 'outra',
+            },
+          ],
+      verificacoes: verificacoes.map((v) => verif(v.id, v.modulo)),
+      resultados,
+      limitacoes: ['l'],
+    }) as never;
+
+  it('não lista módulo não solicitado, mesmo que o catálogo tenha outros', () => {
+    const v = buildDiagnosticoView(
+      run([{ id: 'seo-title', modulo: 'seo' }], [res('seo-title', 'seo', 'aprovado')]),
+    );
+    expect(v.modulos.map((m) => m.id)).toEqual(['seo']);
+    expect(JSON.stringify(v)).not.toMatch(/Segurança|E-mail|Privacidade/);
+  });
+
+  it('solicitado sem nenhum resultado vira "não executado", com o motivo da página', () => {
+    const v = buildDiagnosticoView(
+      run(
+        [{ id: 'seo-title', modulo: 'seo' }],
+        [],
+        [{ status: 'falhou', motivo: 'Página não carregada: tempo esgotado.' }],
+      ),
+    );
+    const seo = v.modulos[0]!;
+    expect(seo.estado).toBe('nao-executado');
+    expect(seo.motivo).toBe('Página não carregada: tempo esgotado.');
+    expect(seo.verificacoes).toMatchObject({ planejadas: 1, executadas: 0, naoExecutadas: 1 });
+    expect(seo.resumo).toMatch(/não rodou/);
+    expect(seo.problemas).toEqual([]);
+  });
+
+  it('só resultados "não verificado" viram "não verificado", com o motivo registrado', () => {
+    const v = buildDiagnosticoView(
+      run(
+        [{ id: 'seo-title', modulo: 'seo' }],
+        [res('seo-title', 'seo', 'nao-verificado', 'Pedido bloqueado pelo servidor (429).')],
+      ),
+    );
+    const seo = v.modulos[0]!;
+    expect(seo.estado).toBe('nao-verificado');
+    expect(seo.motivo).toBe('Pedido bloqueado pelo servidor (429).');
+    expect(seo.verificacoes).toMatchObject({ executadas: 0, naoVerificadas: 1 });
+    expect(seo.naoVerificados).toHaveLength(1);
+  });
+
+  it('executado sem achados informa a quantidade de verificações; observação não é achado', () => {
+    const v = buildDiagnosticoView(
+      run(
+        [
+          { id: 'seo-title', modulo: 'seo' },
+          { id: 'seo-canonical', modulo: 'seo' },
+        ],
+        [res('seo-title', 'seo', 'aprovado'), res('seo-canonical', 'seo', 'observado')],
+      ),
+    );
+    const seo = v.modulos[0]!;
+    expect(seo.estado).toBe('sem-achados');
+    expect(seo.resumo).toBe('Nenhum achado em 2 de 2 verificações executadas.');
+    expect(seo.problemas).toEqual([]);
+    expect(seo.informacoes).toHaveLength(1);
+    expect(seo.demais).toHaveLength(1);
+  });
+
+  it('com achados mostra reprovados e para revisar, e conta verificações não medidas', () => {
+    const v = buildDiagnosticoView(
+      run(
+        [
+          { id: 'seo-title', modulo: 'seo' },
+          { id: 'seo-canonical', modulo: 'seo' },
+        ],
+        [res('seo-title', 'seo', 'reprovado'), res('seo-canonical', 'seo', 'revisar')],
+      ),
+    );
+    expect(v.modulos[0]!.estado).toBe('com-achados');
+    expect(v.modulos[0]!.problemas).toHaveLength(2);
+    const misto = buildDiagnosticoView(
+      run(
+        [
+          { id: 'seo-title', modulo: 'seo' },
+          { id: 'seo-canonical', modulo: 'seo' },
+        ],
+        [res('seo-title', 'seo', 'reprovado')],
+      ),
+    );
+    expect(misto.modulos[0]!.resumo).toBe(
+      '1 achado em 1 de 2 verificações executadas. 1 verificação não pôde ser medida.',
+    );
+  });
+
+  it('identifica uma verificação com resultado parcial entre páginas', () => {
+    const v = buildDiagnosticoView(
+      run(
+        [{ id: 'seo-title', modulo: 'seo' }],
+        [
+          res('seo-title', 'seo', 'aprovado', 'Título presente.', 'p1'),
+          res('seo-title', 'seo', 'nao-verificado', 'Página bloqueada.', 'p2'),
+        ],
+        [
+          { status: 'carregada', motivo: null },
+          { status: 'falhou', motivo: 'Página bloqueada.' },
+        ],
+      ),
+    );
+    expect(v.modulos[0]!.verificacoes).toMatchObject({ planejadas: 1, executadas: 1, parciais: 1 });
+    expect(v.modulos[0]!.resumo).toContain('1 verificação teve resultado parcial entre páginas.');
   });
 });
