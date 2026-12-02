@@ -104,11 +104,9 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             <p>{{ view.summary.nextStep }}</p>
           </div>
           <p class="cobertura">
-            Cobertura de execução: {{ view.coverage.numerator }} de
-            {{ view.coverage.denominator }} testes conclusivos concluídos ({{
-              view.coverage.percent
-            }}). Mede a execução dos testes, não é nota de acessibilidade.
-            <a href="#metodologia">Ver metodologia e limites</a>.
+            Testes automáticos executados: {{ view.coverage.numerator }} de
+            {{ view.coverage.denominator }}. Isso mede quanto da análise rodou, não o nível de
+            acessibilidade do site. <a href="#metodologia">Ver metodologia e limites</a>.
           </p>
         </div>
       </section>
@@ -232,8 +230,8 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             </figure>
           </div>
           <p v-else>
-            As regras que detectaram estas barreiras não registram captura. O seletor e o trecho de
-            HTML de cada item estão nos detalhes técnicos.
+            Nesta análise nenhum recorte de tela foi gerado. Os elementos encontrados aparecem com
+            seletor e trecho de HTML nos detalhes técnicos.
           </p>
         </div>
       </section>
@@ -256,7 +254,7 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                   class="item-plano"
                 >
                   <p class="item-titulo">{{ item.title }}</p>
-                  <p><span class="rotulo-inline">Entrega:</span> {{ item.deliverable }}</p>
+                  <p><span class="rotulo-inline">Ação sugerida:</span> {{ item.deliverable }}</p>
                   <p><span class="rotulo-inline">Benefício:</span> {{ item.benefit }}</p>
                   <p class="escopo">{{ item.scope }}</p>
                 </li>
