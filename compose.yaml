@@ -1,0 +1,51 @@
+name: crivo
+
+services:
+  crivo:
+    build:
+      context: .
+      dockerfile: apps/servidor/Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      VALIDADOR_DADOS: /dados
+      VALIDADOR_HOST: 0.0.0.0
+      VALIDADOR_PORTA: '8080'
+      VALIDADOR_COOKIE_INSEGURO: '0'
+      VALIDADOR_PERMITIR_REDE_PRIVADA: '0'
+      VALIDADOR_PERMITIR_ROOT: '0'
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - dados:/dados
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m
+    shm_size: 512m
+    mem_limit: 2g
+    pids_limit: 512
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/estilo.css').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - saida-publica
+
+volumes:
+  dados:
+    name: crivo_dados
+
+networks:
+  saida-publica:
+    driver: bridge
