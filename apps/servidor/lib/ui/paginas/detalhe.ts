@@ -16,152 +16,204 @@ import {
 import { opcoesTexto, STATUS_COR, STATUS_ICONE, STATUS_LABEL } from '../dados.ts';
 import { CAMPO, NOTA, ROTULO, TITULO_SUBSECAO } from '../tokens.ts';
 
-/** Andamento de análise em fila ou execução: contagens reais do worker, sem previsão de término. */
+/** Estado de cada etapa da análise. As regras são espelhadas em progresso.js (atualização ao vivo). */
+export type EstadoEtapa = 'feito' | 'atual' | 'pendente';
+
+export const ETAPAS_ANDAMENTO = [
+  { rotulo: 'Pedido recebido', detalhe: 'O endereço foi validado.' },
+  { rotulo: 'Lendo as páginas do site', detalhe: 'As páginas pedidas estão sendo carregadas.' },
+  {
+    rotulo: 'Verificando a acessibilidade',
+    detalhe: 'Cada item é conferido e a evidência é registrada.',
+  },
+  { rotulo: 'Relatório pronto', detalhe: 'Aparece nesta página quando a análise terminar.' },
+] as const;
+
+/** Etapa atual (1 a 4) e o estado de cada uma, a partir do que o worker registrou. */
+export function etapasDoAndamento(
+  status: AuditRow['status'],
+  p: Pick<Progresso, 'navegacoes' | 'verificacoes'> | null,
+): { atual: number; estados: EstadoEtapa[] } {
+  const fila = status === 'fila';
+  const carregando = p !== null && p.navegacoes > 0;
+  const verificando = p !== null && p.verificacoes > 0;
+  const estados: EstadoEtapa[] = [
+    'feito',
+    fila ? 'pendente' : verificando ? 'feito' : 'atual',
+    fila || !carregando ? 'pendente' : verificando ? 'atual' : 'pendente',
+    'pendente',
+  ];
+  const idx = estados.indexOf('atual');
+  const atual = idx >= 0 ? idx + 1 : estados.filter((e) => e === 'feito').length;
+  return { atual, estados };
+}
+
+/** Classes de cada etapa (linha e marca). Espelhadas em progresso.js. */
+const classeLinha = (e: EstadoEtapa) =>
+  `flex items-start gap-3 border-t-2 pt-3 ${e === 'atual' ? 'border-primaria' : 'border-borda'}`;
+const classeMarca = (e: EstadoEtapa) =>
+  `grid size-7 shrink-0 place-items-center rounded-full border-2 text-xs font-extrabold ${
+    e === 'feito'
+      ? 'border-ok bg-ok text-white'
+      : e === 'atual'
+        ? 'border-primaria bg-superficie text-primaria'
+        : 'border-borda bg-superficie text-suave'
+  }`;
+
+/**
+ * Andamento de análise em fila ou execução. Etapas em linguagem de quem espera; sem percentual
+ * nem previsão, porque o total de trabalho depende do site. Contagens técnicas ficam recolhidas.
+ */
 function Andamento(props: {
   status: AuditRow['status'];
   progresso: Progresso | null;
   parcialDisponivel: boolean;
   auditId: string;
+  paginas: number;
 }): VNodeChild {
   const p = props.progresso;
+  const fila = props.status === 'fila';
+  const { atual, estados } = etapasDoAndamento(props.status, p);
+  const detalhes = ETAPAS_ANDAMENTO.map((e, i) =>
+    i === 1
+      ? `${props.paginas} ${props.paginas === 1 ? 'página pedida' : 'páginas pedidas'} nesta análise.`
+      : e.detalhe,
+  );
   return Faixa({
     tom: 'superficie',
     espaco: 'py-8',
     rotuloId: 't-andamento',
     children: [
-      h(
-        'div',
-        {
-          class: 'andamento-cartao',
-          'data-progresso-url': `/auditorias/${props.auditId}/progresso.json`,
-          'data-parcial-url': `/auditorias/${props.auditId}/parcial/`,
-          'data-status': props.status,
-        },
-        [
-          h('div', { class: 'andamento-cabecalho' }, [
-            h('span', {
-              class: `andamento-loader${props.status === 'fila' ? ' em-fila' : ''}`,
-              'aria-hidden': 'true',
-            }),
-            h('div', null, [
-              Titulo({
-                nivel: 2,
-                id: 't-andamento',
-                classes: `${TITULO_SUBSECAO} text-2xl`,
-                children:
-                  props.status === 'fila'
-                    ? 'Aguardando início da sua análise'
-                    : 'Sua análise está em andamento',
-              }),
-              h(
-                'p',
-                { class: 'max-w-3xl text-suave', 'data-andamento-descricao': '' },
-                props.status === 'fila'
-                  ? 'Recebemos o pedido. A análise começa assim que o Crivo liberar a próxima execução.'
-                  : 'O Crivo está carregando páginas e executando verificações. Os números abaixo mostram atividade, não uma porcentagem nem previsão de término.',
-              ),
-            ]),
-          ]),
-          // Barra indeterminada: mostra que o trabalho acontece sem inventar porcentagem.
-          h('div', { class: 'andamento-barra' }, [
-            h(
-              'div',
-              {
-                class: 'progresso-barra',
-                'data-status': props.status,
-                role: 'progressbar',
-                'aria-label': props.status === 'fila' ? 'Análise na fila' : 'Análise em andamento',
-                'aria-valuetext':
-                  props.status === 'fila'
-                    ? 'Na fila, aguardando início'
-                    : 'Em execução, sem percentual: a duração depende do site',
-              },
-              [h('span', { class: 'progresso-faixa', 'aria-hidden': 'true' })],
-            ),
-            h(
-              'p',
-              { class: 'mt-2 text-sm text-suave', 'data-andamento-status': '' },
-              props.status === 'fila'
-                ? 'Na fila, aguardando a próxima execução.'
-                : 'Em execução agora.',
-            ),
-          ]),
-        ],
-      ),
-      h(
-        'div',
-        { class: 'andamento-dados' },
-        p
-          ? h('dl', { class: 'andamento-metricas mt-5 grid gap-3 sm:grid-cols-3' }, [
-              h('div', { class: 'rounded-md border border-borda bg-fundo px-4 py-3' }, [
-                h('dt', { class: 'text-sm text-suave' }, 'Páginas carregadas'),
-                h(
-                  'dd',
-                  { class: 'mt-1 text-2xl font-bold tabular-nums', 'data-contador': 'navegacoes' },
-                  String(p.navegacoes),
-                ),
-              ]),
-              h('div', { class: 'rounded-md border border-borda bg-fundo px-4 py-3' }, [
-                h('dt', { class: 'text-sm text-suave' }, 'Verificações executadas'),
-                h(
-                  'dd',
-                  {
-                    class: 'mt-1 text-2xl font-bold tabular-nums',
-                    'data-contador': 'verificacoes',
-                  },
-                  String(p.verificacoes),
-                ),
-              ]),
-              h('div', { class: 'rounded-md border border-borda bg-fundo px-4 py-3' }, [
-                h('dt', { class: 'text-sm text-suave' }, 'Última atualização (UTC)'),
-                h(
-                  'dd',
-                  { class: 'mt-1 text-2xl font-bold tabular-nums', 'data-campo': 'atualizado' },
-                  p.atualizado.slice(11, 19).replace('T', ''),
-                ),
-              ]),
-            ])
-          : h(
-              'p',
-              { class: 'mt-4 text-suave', 'data-sem-progresso': '' },
-              props.status === 'fila'
-                ? 'Ainda sem progresso registrado. Esta página vai se atualizar automaticamente.'
-                : 'A execução começou; o primeiro registro de atividade ainda não chegou.',
-            ),
-      ),
-      props.parcialDisponivel
-        ? h(
-            'div',
-            {
-              class: 'mt-5 rounded-md border border-borda p-4',
-              'data-resultados-parciais': '',
-            },
-            [
-              h('p', { class: 'font-bold' }, 'Primeiros resultados disponíveis: acessibilidade'),
-              h(
-                'p',
-                { class: `mt-1 ${NOTA}` },
-                'Este relatório é parcial e contém verificações automáticas. Os módulos opcionais continuam em execução; alguns pontos ainda precisam de revisão humana.',
-              ),
-              Link({
-                href: `/auditorias/${props.auditId}/parcial/`,
-                children: 'Ver resultado parcial',
-              }),
-            ],
-          )
-        : null,
+      Titulo({
+        nivel: 2,
+        id: 't-andamento',
+        classes: `${TITULO_SUBSECAO} text-2xl`,
+        children: fila ? 'Sua análise está na fila' : 'Sua análise está em andamento',
+      }),
       h(
         'p',
-        { class: `mt-4 ${NOTA}` },
-        'Os dados são atualizados em segundo plano a cada 5 segundos. Quando a análise terminar, o relatório aparece aqui. O tempo total depende do site e não é previsto.',
+        { class: 'max-w-3xl text-suave' },
+        fila
+          ? 'Recebemos o pedido. Ela começa quando o Crivo liberar a próxima execução.'
+          : 'Não há porcentagem nem previsão de término: o tempo depende do site analisado.',
+      ),
+      h('div', { class: 'mt-5 max-w-xl' }, [
+        h(
+          'div',
+          {
+            class: 'progresso-barra',
+            'data-status': props.status,
+            'data-progresso-url': `/auditorias/${props.auditId}/progresso.json`,
+            role: 'progressbar',
+            'aria-label': fila ? 'Análise na fila' : 'Análise em andamento',
+            'aria-valuetext': fila
+              ? 'Na fila, aguardando início'
+              : 'Em execução, sem percentual: a duração depende do site',
+          },
+          [h('span', { class: 'progresso-faixa', 'aria-hidden': 'true' })],
+        ),
+      ]),
+      h(
+        'p',
+        { class: 'mt-6 text-sm font-bold text-tinta', 'data-etapa-resumo': '' },
+        `Etapa ${atual} de ${ETAPAS_ANDAMENTO.length}: ${ETAPAS_ANDAMENTO[atual - 1]?.rotulo ?? ''}`,
       ),
       h(
-        'noscript',
-        { class: `mt-4 ${NOTA}` },
-        'Sem JavaScript, esta página recarrega automaticamente a cada 5 segundos.',
+        'ol',
+        { class: 'mt-3 grid gap-4 md:grid-cols-4', 'aria-label': 'Etapas da análise' },
+        ETAPAS_ANDAMENTO.map((e, i) =>
+          h(
+            'li',
+            {
+              class: classeLinha(estados[i] ?? 'pendente'),
+              'data-etapa': String(i),
+              ...(estados[i] === 'atual' ? { 'aria-current': 'step' } : {}),
+            },
+            [
+              h(
+                'span',
+                {
+                  class: classeMarca(estados[i] ?? 'pendente'),
+                  'data-marca': '',
+                  'aria-hidden': 'true',
+                },
+                estados[i] === 'feito' ? '✓' : estados[i] === 'atual' ? '•' : '',
+              ),
+              h('div', { class: 'min-w-0' }, [
+                h(
+                  'p',
+                  {
+                    class: `font-bold ${estados[i] === 'pendente' ? 'text-suave' : 'text-tinta'}`,
+                    'data-rotulo': '',
+                  },
+                  e.rotulo,
+                ),
+                h('p', { class: 'mt-1 text-sm text-suave' }, detalhes[i]),
+              ]),
+            ],
+          ),
+        ),
       ),
+      p
+        ? h('p', { class: 'mt-5 text-sm text-suave' }, [
+            'Última atividade registrada ',
+            h(
+              'span',
+              { 'data-campo': 'atualizado', 'data-iso': p.atualizado },
+              tempoDesde(p.atualizado),
+            ),
+            '. A página se atualiza sozinha, sem recarregar.',
+          ])
+        : h(
+            'p',
+            { class: 'mt-5 text-sm text-suave' },
+            'Ainda sem registros de atividade. A página se atualiza sozinha, sem recarregar.',
+          ),
+      p
+        ? h('details', { class: 'mt-4 text-sm text-suave' }, [
+            h(
+              'summary',
+              { class: 'cursor-pointer font-semibold text-primaria' },
+              'Detalhes técnicos',
+            ),
+            h('ul', { class: 'mt-2 grid gap-1' }, [
+              h('li', null, [
+                'Eventos de navegação registrados: ',
+                h('span', { 'data-contador': 'navegacoes' }, String(p.navegacoes)),
+                '.',
+              ]),
+              h('li', null, [
+                'Verificações registradas: ',
+                h('span', { 'data-contador': 'verificacoes' }, String(p.verificacoes)),
+                '.',
+              ]),
+            ]),
+          ])
+        : null,
+      props.parcialDisponivel
+        ? h('div', { class: 'mt-5 border border-borda bg-superficie p-4' }, [
+            h('p', { class: 'font-bold' }, 'Primeiros resultados disponíveis: acessibilidade'),
+            h(
+              'p',
+              { class: `mt-1 ${NOTA}` },
+              'Este resultado é parcial. Os módulos opcionais continuam em execução, e alguns pontos ainda precisam de revisão humana.',
+            ),
+            Link({
+              href: `/auditorias/${props.auditId}/parcial/`,
+              children: 'Ver resultado parcial',
+            }),
+          ])
+        : null,
     ],
   });
+}
+
+/** Tempo desde um registro, em linguagem simples (ex.: "há 12 s", "há 3 min"). */
+export function tempoDesde(iso: string, agora: number = Date.now()): string {
+  const segundos = Math.max(0, Math.round((agora - Date.parse(iso)) / 1000));
+  if (!Number.isFinite(segundos)) return 'há pouco';
+  if (segundos < 60) return `há ${segundos} s`;
+  return `há ${Math.round(segundos / 60)} min`;
 }
 
 /** Resultado pronto: o relatório é a ação principal; os PDFs são saídas para públicos diferentes. */
@@ -243,7 +295,7 @@ function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeCh
           }),
         ]),
       ]),
-      h('p', { class: `mt-2 ${NOTA}` }, `Áreas selecionadas: ${opcoesTexto(a.opcoes)}`),
+      h('p', { class: `mt-2 ${NOTA}` }, `Área extra: ${opcoesTexto(a.opcoes)}`),
       a.status === 'falhou'
         ? h(
             'div',
@@ -424,6 +476,7 @@ export function DetalhePagina(props: {
           progresso: props.progresso,
           parcialDisponivel: props.parcialDisponivel,
           auditId: audit.id,
+          paginas: audit.paginas,
         })
       : null,
     audit.status === 'concluida' ? ProximosPassos() : null,

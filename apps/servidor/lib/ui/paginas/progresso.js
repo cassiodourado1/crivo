@@ -1,22 +1,39 @@
-// Atualiza o andamento em segundo plano para a animação não ser interrompida por recargas.
-// O servidor retorna apenas contagens e estado; o HTML do site auditado nunca é executado aqui.
+// Tela de andamento da análise: atualiza números, etapa e tempo sem recarregar a página. Os
+// valores vêm de GET /auditorias/:id/progresso.json (só o dono). Quando um número sobe, ele cresce
+// do valor anterior até o atual. Ao terminar (ou mudar de estado), a página recarrega uma vez para
+// mostrar o resultado. Sem JavaScript, a página continua com o fallback de recarga em <noscript>.
 (() => {
-  const DURACAO_MS = 700;
   const INTERVALO_MS = 5000;
-  const estadosAtivos = new Set(['fila', 'executando']);
-  const reduzir = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const DURACAO_MS = 700;
+  const EM_ANDAMENTO = new Set(['fila', 'executando']);
+  const ETAPAS = [
+    'Pedido recebido',
+    'Lendo as páginas do site',
+    'Verificando a acessibilidade',
+    'Relatório pronto',
+  ];
+  // Classes espelhadas de classeLinha/classeMarca em detalhe.ts.
+  const CLASSE_LINHA = {
+    feito: 'border-borda',
+    atual: 'border-primaria',
+    pendente: 'border-borda',
+  };
+  const CLASSE_MARCA = {
+    feito: 'border-ok bg-ok text-white',
+    atual: 'border-primaria bg-superficie text-primaria',
+    pendente: 'border-borda bg-superficie text-suave',
+  };
   const doc = globalThis.document;
-  const root = doc.querySelector('[data-progresso-url]');
-  if (!root) return;
+  const reduzir = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   const chave = (nome) => `crivo:contador:${globalThis.location.pathname}:${nome}`;
 
-  const ler = (nome) => {
+  const lerGuardado = (nome) => {
     try {
       const v = globalThis.sessionStorage.getItem(chave(nome));
       return v === null ? null : Number(v);
     } catch {
-      return null; // armazenamento bloqueado: segue sem animação de transição
+      return null;
     }
   };
 
@@ -24,29 +41,32 @@
     try {
       globalThis.sessionStorage.setItem(chave(nome), String(valor));
     } catch {
-      // sem armazenamento: a atualização dos dados continua normalmente
+      // armazenamento indisponível: segue sem memória
     }
   };
 
   const animar = (el, de, para) => {
+    if (reduzir || de === para) {
+      el.textContent = String(para);
+      return;
+    }
     const inicio = globalThis.performance.now();
     const passo = (agora) => {
       const t = Math.min(1, (agora - inicio) / DURACAO_MS);
       const eased = 1 - Math.pow(1 - t, 3);
       el.textContent = String(Math.round(de + (para - de) * eased));
-      if (t < 1) globalThis.requestAnimationFrame(passo);
+      if (t < 1) globalThis.setTimeout(() => passo(globalThis.performance.now()), 16);
     };
-    globalThis.requestAnimationFrame(passo);
+    passo(inicio);
   };
 
-  const atualizarContador = (el, nome, valor) => {
+  const aplicar = (nome, valor) => {
+    const el = doc.querySelector(`[data-contador="${nome}"]`);
+    if (!el || !Number.isFinite(valor)) return;
     const atual = Number(el.textContent);
+    if (Number.isFinite(atual) && valor > atual) animar(el, atual, valor);
+    else el.textContent = String(valor);
     gravar(nome, valor);
-    if (!Number.isFinite(atual) || reduzir || atual >= valor) {
-      el.textContent = String(valor);
-      return;
-    }
-    animar(el, atual, valor);
   };
 
   const iniciarContadores = () => {
@@ -54,7 +74,7 @@
       const nome = el.getAttribute('data-contador');
       const atual = Number(el.textContent);
       if (!Number.isFinite(atual)) continue;
-      const anterior = ler(nome);
+      const anterior = lerGuardado(nome);
       gravar(nome, atual);
       if (!reduzir && anterior !== null && Number.isFinite(anterior) && anterior < atual) {
         animar(el, anterior, atual);
@@ -62,168 +82,101 @@
     }
   };
 
-  const criarMetricas = (progresso) => {
-    const alvo = doc.querySelector('.andamento-dados');
-    if (!alvo) return;
-
-    const dl = doc.createElement('dl');
-    dl.className = 'andamento-metricas mt-5 grid gap-3 sm:grid-cols-3';
-    const itens = [
-      { rotulo: 'Páginas carregadas', nome: 'navegacoes', valor: progresso.navegacoes },
-      { rotulo: 'Verificações executadas', nome: 'verificacoes', valor: progresso.verificacoes },
-      {
-        rotulo: 'Última atualização (UTC)',
-        nome: 'atualizado',
-        valor: progresso.atualizado.slice(11, 19).replace('T', ''),
-      },
+  // Mesmas regras de etapasDoAndamento() em detalhe.ts. Manter as duas iguais.
+  const estadosDoAndamento = (status, p) => {
+    const fila = status === 'fila';
+    const carregando = p !== null && p.navegacoes > 0;
+    const verificando = p !== null && p.verificacoes > 0;
+    const estados = [
+      'feito',
+      fila ? 'pendente' : verificando ? 'feito' : 'atual',
+      fila || !carregando ? 'pendente' : verificando ? 'atual' : 'pendente',
+      'pendente',
     ];
-
-    for (const item of itens) {
-      const card = doc.createElement('div');
-      card.className = 'rounded-md border border-borda bg-fundo px-4 py-3';
-      const dt = doc.createElement('dt');
-      dt.className = 'text-sm text-suave';
-      dt.textContent = item.rotulo;
-      const dd = doc.createElement('dd');
-      dd.className = 'mt-1 text-2xl font-bold tabular-nums';
-      if (item.nome !== 'atualizado') dd.dataset.contador = item.nome;
-      else dd.dataset.campo = item.nome;
-      dd.textContent = String(item.valor);
-      card.append(dt, dd);
-      dl.append(card);
-    }
-    alvo.replaceChildren(dl);
-    iniciarContadores();
+    const idx = estados.indexOf('atual');
+    const atual = idx >= 0 ? idx + 1 : estados.filter((e) => e === 'feito').length;
+    return { atual, estados };
   };
 
-  const aplicarProgresso = (progresso) => {
-    if (!progresso) return;
-    const dados = [progresso.navegacoes, progresso.verificacoes];
-    if (!dados.every((valor) => Number.isSafeInteger(valor) && valor >= 0)) return;
-    if (typeof progresso.atualizado !== 'string') return;
-
-    const existentes = new Map(
-      [...doc.querySelectorAll('[data-contador]')].map((el) => [el.dataset.contador, el]),
-    );
-    if (existentes.size === 0) criarMetricas(progresso);
-    else {
-      const navegacoes = existentes.get('navegacoes');
-      const verificacoes = existentes.get('verificacoes');
-      if (navegacoes) atualizarContador(navegacoes, 'navegacoes', progresso.navegacoes);
-      if (verificacoes) atualizarContador(verificacoes, 'verificacoes', progresso.verificacoes);
-      const atualizado = doc.querySelector('[data-campo="atualizado"]');
-      if (atualizado) atualizado.textContent = progresso.atualizado.slice(11, 19).replace('T', '');
-    }
-    const vazio = doc.querySelector('[data-sem-progresso]');
-    if (vazio) vazio.remove();
-  };
-
-  const atualizarEstado = (estado) => {
-    if (estado !== 'fila' && estado !== 'executando') return false;
-    const anterior = root.dataset.status;
-    root.dataset.status = estado;
-    const barra = root.querySelector('.progresso-barra');
-    if (barra) barra.dataset.status = estado;
-    const loader = root.querySelector('.andamento-loader');
-    if (loader) loader.classList.toggle('em-fila', estado === 'fila');
-
-    if (anterior !== estado) {
-      const rotuloSituacao = doc.querySelector('[data-status-auditoria] > span');
-      const situacao = rotuloSituacao?.querySelector('span[aria-hidden="true"]');
-      if (situacao) situacao.textContent = estado === 'fila' ? '◷' : '◐';
-      const textoSituacao = rotuloSituacao
-        ? [...rotuloSituacao.childNodes].find((node) => node.nodeType === globalThis.Node.TEXT_NODE)
-        : null;
-      if (textoSituacao) textoSituacao.nodeValue = estado === 'fila' ? ' Na fila' : ' Executando';
-      const titulo = root.querySelector('.andamento-cabecalho h2');
-      const descricao = root.querySelector('[data-andamento-descricao]');
-      const rotulo = root.querySelector('[data-andamento-status]');
-      if (titulo)
-        titulo.textContent =
-          estado === 'fila' ? 'Aguardando início da sua análise' : 'Sua análise está em andamento';
-      if (descricao)
-        descricao.textContent =
-          estado === 'fila'
-            ? 'Recebemos o pedido. A análise começa assim que o Crivo liberar a próxima execução.'
-            : 'O Crivo está carregando páginas e executando verificações. Os números abaixo mostram atividade, não uma porcentagem nem previsão de término.';
-      if (rotulo)
-        rotulo.textContent =
-          estado === 'fila' ? 'Na fila, aguardando a próxima execução.' : 'Em execução agora.';
-      if (barra) {
-        barra.setAttribute(
-          'aria-label',
-          estado === 'fila' ? 'Análise na fila' : 'Análise em andamento',
-        );
-        barra.setAttribute(
-          'aria-valuetext',
-          estado === 'fila'
-            ? 'Na fila, aguardando início'
-            : 'Em execução, sem percentual: a duração depende do site',
-        );
+  const aplicarEtapas = (status, p) => {
+    const { atual, estados } = estadosDoAndamento(status, p);
+    const resumo = doc.querySelector('[data-etapa-resumo]');
+    if (resumo)
+      resumo.textContent = `Etapa ${atual} de ${ETAPAS.length}: ${ETAPAS[atual - 1] ?? ''}`;
+    doc.querySelectorAll('[data-etapa]').forEach((li) => {
+      const e = estados[Number(li.getAttribute('data-etapa'))] ?? 'pendente';
+      li.className = `flex items-start gap-3 border-t-2 pt-3 ${CLASSE_LINHA[e]}`;
+      if (e === 'atual') li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+      const marca = li.querySelector('[data-marca]');
+      if (marca) {
+        marca.className = `grid size-7 shrink-0 place-items-center rounded-full border-2 text-xs font-extrabold ${CLASSE_MARCA[e]}`;
+        marca.textContent = e === 'feito' ? '✓' : e === 'atual' ? '•' : '';
       }
-    }
-    return true;
-  };
-
-  const consultar = async () => {
-    if (doc.visibilityState === 'hidden') return;
-    const resposta = await fetch(root.dataset.progressoUrl, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { accept: 'application/json' },
+      const rotulo = li.querySelector('[data-rotulo]');
+      if (rotulo) rotulo.className = `font-bold ${e === 'pendente' ? 'text-suave' : 'text-tinta'}`;
     });
-    if (!resposta.ok) throw new Error('Falha ao consultar andamento');
-    const estado = await resposta.json();
-    if (!estado || typeof estado.status !== 'string') throw new Error('Resposta inválida');
-    if (!estadosAtivos.has(estado.status)) {
-      globalThis.location.reload();
-      return false;
-    }
-    atualizarEstado(estado.status);
-    aplicarProgresso(estado.progresso);
-    if (estado.parcialDisponivel === true && !doc.querySelector('[data-resultados-parciais]')) {
-      const cartao = doc.createElement('div');
-      cartao.className = 'mt-5 rounded-md border border-borda p-4';
-      const titulo = doc.createElement('p');
-      titulo.className = 'font-bold';
-      titulo.textContent = 'Primeiros resultados disponíveis: acessibilidade';
-      const descricao = doc.createElement('p');
-      descricao.className = 'mt-1 text-sm text-suave';
-      descricao.textContent =
-        'Este relatório é parcial e contém verificações automáticas. Os módulos opcionais continuam em execução; alguns pontos ainda precisam de revisão humana.';
-      const link = doc.createElement('a');
-      link.href = root.dataset.parcialUrl;
-      link.className = 'font-semibold text-primaria underline underline-offset-4';
-      link.textContent = 'Ver resultado parcial';
-      cartao.dataset.resultadosParciais = '';
-      cartao.append(titulo, descricao, link);
-      root.after(cartao);
-    }
-    return true;
   };
 
-  iniciarContadores();
-  let timer;
-  let consultando = false;
-  const agendar = () => {
-    globalThis.clearTimeout(timer);
-    timer = globalThis.setTimeout(poll, INTERVALO_MS);
-  };
-  const poll = async () => {
-    if (consultando || doc.visibilityState === 'hidden') return agendar();
-    consultando = true;
-    try {
-      if ((await consultar()) === false) return;
-    } catch {
-      // Falhas temporárias não apagam o progresso já visível; a próxima consulta tenta de novo.
-    } finally {
-      consultando = false;
-    }
-    agendar();
+  // "há 12 s" / "há 3 min" desde o último registro.
+  const tempoDesde = (iso) => {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return 'há pouco';
+    const segundos = Math.max(0, Math.round((globalThis.Date.now() - t) / 1000));
+    if (segundos < 60) return `há ${segundos} s`;
+    return `há ${Math.round(segundos / 60)} min`;
   };
 
-  doc.addEventListener('visibilitychange', () => {
-    if (doc.visibilityState === 'visible') poll();
-  });
-  agendar();
+  const atualizarTempo = () => {
+    const el = doc.querySelector('[data-campo="atualizado"]');
+    const iso = el?.getAttribute('data-iso');
+    if (el && iso) el.textContent = tempoDesde(iso);
+  };
+
+  const atualizar = (dados) => {
+    const p = dados.progresso ?? null;
+    if (p) {
+      aplicar('navegacoes', p.navegacoes);
+      aplicar('verificacoes', p.verificacoes);
+      const el = doc.querySelector('[data-campo="atualizado"]');
+      if (el && typeof p.atualizado === 'string') el.setAttribute('data-iso', p.atualizado);
+      atualizarTempo();
+    }
+    aplicarEtapas(dados.status, p);
+  };
+
+  const agendar = (url, estadoInicial) =>
+    globalThis.setTimeout(() => sondar(url, estadoInicial), INTERVALO_MS);
+
+  const sondar = (url, estadoInicial) => {
+    globalThis
+      .fetch(url, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { accept: 'application/json' },
+      })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((dados) => {
+        if (!dados) return agendar(url, estadoInicial);
+        if (!EM_ANDAMENTO.has(dados.status) || dados.status !== estadoInicial) {
+          // Terminou (ou mudou de estado): recarrega uma vez para mostrar o resultado.
+          return globalThis.location.reload();
+        }
+        atualizar(dados);
+        return agendar(url, estadoInicial);
+      })
+      .catch(() => agendar(url, estadoInicial));
+  };
+
+  const iniciar = () => {
+    iniciarContadores();
+    globalThis.setInterval(atualizarTempo, 1000);
+    const barra = doc.querySelector('[data-progresso-url]');
+    if (!barra) return;
+    agendar(barra.getAttribute('data-progresso-url'), barra.getAttribute('data-status'));
+  };
+
+  if (doc.readyState === 'loading')
+    doc.addEventListener('DOMContentLoaded', iniciar, { once: true });
+  else iniciar();
 })();
