@@ -342,7 +342,8 @@ describe('sessão anônima', () => {
       (await pedirAnalise(v)).headers.get('location') ?? '',
     )?.[1] as string;
     const html = await (await req(`/auditorias/${id}`, { visitante: v })).text();
-    expect(html).toContain('Aguardando início');
+    expect(html).toContain('Sua análise está na fila');
+    expect(html).toContain('Etapa 1 de 4: Pedido recebido');
     // Atualização sem recarregar: script próprio e recarga só como fallback sem JavaScript.
     expect(html).toContain('/progresso.js');
     expect(html).toMatch(/data-progresso-url="\/auditorias\/[0-9a-f-]{36}\/progresso\.json"/);
@@ -367,11 +368,12 @@ describe('sessão anônima', () => {
     );
     const bom = await (await req(`/auditorias/${id}`, { visitante: v })).text();
     expect(bom).toContain('>137<');
+    expect(bom).toContain('data-iso="2026-11-30T12:00:00.000Z"');
     expect(bom).toContain('>4<');
     await writeFile(join(pasta, 'progresso.json'), '{não é json');
     const ruim = await req(`/auditorias/${id}`, { visitante: v });
     expect(ruim.status).toBe(200);
-    expect(await ruim.text()).toContain('Ainda sem progresso registrado.');
+    expect(await ruim.text()).toContain('Ainda sem registros de atividade.');
   });
 
   it('mostra o resultado parcial somente ao dono enquanto os módulos opcionais rodam', async () => {

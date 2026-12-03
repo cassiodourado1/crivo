@@ -1025,3 +1025,54 @@ html {
     scroll-behavior: auto;
   }
 }
+
+/* Estados vazios: dizem o que foi verificado, em vez de deixar a área em branco. */
+.estado-vazio {
+  margin: 0.5rem 0 1rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px dashed var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--suave);
+}
+.estado-vazio p {
+  margin: 0;
+}
+/* Resumos de detalhes: mesma cor de link da landing, para o leitor reconhecer o que é clicável. */
+summary {
+  color: var(--cor-primaria);
+}
+/* Preferência por movimento reduzido: sem transições nem rolagem animada. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Navegação do topo: links inteiros (sem quebrar palavra) e alvo de toque de 44 px. */
+.barra a {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.barra nav {
+  width: 100%;
+}
+@media (min-width: 48rem) {
+  .barra nav {
+    width: auto;
+  }
+}
+/* No celular, o menu quebra em linhas (sem faixa rolável escondendo seções). */
+@media (max-width: 47.99rem) {
+  .barra ul {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
