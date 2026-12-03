@@ -73,5 +73,5 @@ export function opcoesTexto(raw: string): string {
       ({ nome }) => nome,
     ),
   ].filter(Boolean);
-  return ativos.length ? ativos.join(', ') : 'nenhuma (catálogo de produção)';
+  return ativos.length ? ativos.join(', ') : 'nenhuma (só acessibilidade)';
 }
