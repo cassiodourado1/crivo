@@ -1248,3 +1248,17 @@ summary {
     overflow: visible;
   }
 }
+
+/* Celular (até 640 px): quatro âncoras principais; as demais ficam em "Mais seções". Nenhuma seção
+   sai da navegação: as extras continuam no menu recolhido. */
+.nav-mais {
+  display: none;
+}
+@media (max-width: 39.99rem) {
+  .barra .nav-extra {
+    display: none;
+  }
+  .barra .nav-mais {
+    display: list-item;
+  }
+}

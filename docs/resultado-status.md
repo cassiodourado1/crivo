@@ -62,6 +62,16 @@ Plano: `docs/claude-plano-tela-resultados.md`. Spec visual: `docs/resultado-spec
 - `IssueCard.vue` substituído por `OcorrenciaCard.vue`; `view.plan` removido (`verificacaoManual` no lugar).
 - Suíte completa: 39 arquivos / 673 testes verdes. Autoauditoria do relatório (dentro do teste de relatório): 0 reprovações.
 
+## Lote 4: acabamento (concluído, com um risco aberto)
+
+- 4.1 Filtros no hash: `#detalhes?prioridade=alta&tipo=falha` recria o filtro ao abrir e é atualizado ao mudar. Sem JS, nada muda.
+- 4.2 Celular (até 640 px): 4 âncoras (Resumo, Barreiras e plano, Detalhes técnicos, Metodologia) e "Mais seções" com Desempenho e Diagnóstico. Testado em 320 px sem rolagem horizontal.
+- 4.3 Flat na landing e no painel: **não feito**. Depende de decisão do Cassio sobre a demo (ver spec, seção 6).
+- 4.4 Exemplos regenerados em `relatorios/2026-12-08_redesenho/` (16 relatórios, pasta ignorada pelo git). Originais preservados.
+- **Risco aberto (medido):** a autoauditoria do relatório da Tramontina regenerado tem 0 reprovações, mas duas unidades de `axe-wcag` (desktop e mobile) estouraram o tempo de 30 s e passaram de "aprovadas" para "não verificadas". Causa provável: DOM maior (1347 cartões, cada um com `<details>` focável). Também `keyboard-traversal` (desktop) estourou o tempo. Nenhuma regra ganhou aprovação nova. Caminhos para decidir: tirar o `<details>` de "Como reproduzir" de cada cartão, ou carregar o texto por regra. Não alterei o auditor nem o tempo limite.
+- Auditoria da Tramontina regenerada (catálogo de produção): reprovadas 0; aprovadas 12 (antes 14); revisão 34 (antes 35); não verificadas 22 (antes 19); não aplicáveis 10.
+- Suíte completa: 39 arquivos / 674 testes verdes.
+
 ## Pendências e decisões em aberto
 
 - `pnpm lint` falha no `prettier --check` por causa de `docs/claude-plano-tela-resultados.md`, um
@@ -74,5 +84,4 @@ Plano: `docs/claude-plano-tela-resultados.md`. Spec visual: `docs/resultado-spec
 
 ## Próximos lotes
 
-- Lote 4: filtros no hash, navegação mobile, regenerar exemplos (a fazer).
 - Lote 5: higiene de docs (a fazer).

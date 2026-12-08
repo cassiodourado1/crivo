@@ -65,12 +65,58 @@
     });
   }
 
+  // Filtros na URL (Lote 4.1): #detalhes?prioridade=alta&tipo=falha&busca=texto. Ao abrir, o
+  // mesmo filtro é recriado; ao mudar, o hash é atualizado sem recarregar a página.
+  var FILTROS = ['prioridade', 'tipo', 'pagina', 'familia', 'criterio'];
+  var PREFIXO = '#detalhes?';
+
+  function lerHash() {
+    var h = location.hash || '';
+    if (h.indexOf(PREFIXO) !== 0) return false;
+    var params = new URLSearchParams(h.slice(PREFIXO.length));
+    selects.forEach(function (select) {
+      var nome = select.getAttribute('data-filtro');
+      var v = params.get(nome);
+      if (!v || FILTROS.indexOf(nome) === -1) return;
+      for (const opt of select.options) {
+        if (opt.value === v) select.value = v;
+      }
+    });
+    if (busca) busca.value = params.get('busca') || '';
+    return true;
+  }
+
+  function escreverHash() {
+    var params = new URLSearchParams();
+    selects.forEach(function (select) {
+      var nome = select.getAttribute('data-filtro');
+      if (select.value) params.set(nome, select.value);
+    });
+    if (busca && busca.value.trim()) params.set('busca', busca.value.trim());
+    var txt = params.toString();
+    history.replaceState(
+      null,
+      '',
+      location.pathname + location.search + (txt ? PREFIXO + txt : '#detalhes'),
+    );
+  }
+
+  function mudou() {
+    apply();
+    escreverHash();
+  }
+
   form.hidden = false;
-  form.addEventListener('change', apply);
-  if (busca) busca.addEventListener('input', apply);
+  form.addEventListener('change', mudou);
+  if (busca) busca.addEventListener('input', mudou);
   form.addEventListener('reset', function () {
-    setTimeout(apply, 0);
+    setTimeout(mudou, 0);
   });
+  if (lerHash()) {
+    apply();
+    var detalhes = document.getElementById('detalhes');
+    if (detalhes) detalhes.scrollIntoView();
+  }
   form.addEventListener('click', function (e) {
     var alvo = e.target && e.target.closest ? e.target.closest('button[data-acao]') : null;
     if (!alvo) return;

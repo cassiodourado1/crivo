@@ -231,6 +231,34 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     await page.close();
   });
 
+  it('Lote 4: filtros na URL recriam o filtro; celular mostra 4 âncoras sem rolagem horizontal em 320 px', async () => {
+    const alta = generated.view.filters.priority.find((p) => p.value === 'alta')!.count;
+    const page = await browser.newPage();
+    await page.goto(`${report.url}#detalhes?prioridade=alta`);
+    expect(await page.locator('article.ocorrencia:visible').count()).toBe(alta);
+    expect(await page.locator('#f-prioridade').inputValue()).toBe('alta');
+    await page.selectOption('#f-tipo', 'falha');
+    expect(await page.evaluate(() => location.hash)).toBe('#detalhes?prioridade=alta&tipo=falha');
+    await page.close();
+
+    const movel = await browser.newPage({ viewport: { width: 320, height: 800 } });
+    await movel.goto(report.url);
+    expect(
+      await movel.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    expect(await movel.locator('.barra nav > ul > li:visible > a').count()).toBe(4);
+    expect(await movel.locator('.barra nav details summary').isVisible()).toBe(true);
+    await movel.close();
+
+    const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await desktop.goto(report.url);
+    const extras = (generated.view.desempenho ? 1 : 0) + (generated.view.diagnostico ? 1 : 0);
+    expect(await desktop.locator('.barra nav > ul > li:visible > a').count()).toBe(4 + extras);
+    await desktop.close();
+  });
+
   it('auditoria do próprio relatório: nenhuma reprovação no catálogo de produção', () => {
     const failed = selfAudit.results.filter((r) => r.status === 'failed');
     expect(

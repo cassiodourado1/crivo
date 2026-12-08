@@ -126,10 +126,21 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
           <ul>
             <li><a href="#resumo">Resumo</a></li>
             <li><a href="#barreiras">Barreiras e plano</a></li>
-            <li v-if="view.desempenho"><a href="#desempenho">Desempenho</a></li>
-            <li v-if="view.diagnostico"><a href="#diagnostico">Diagnóstico ampliado</a></li>
+            <li v-if="view.desempenho" class="nav-extra"><a href="#desempenho">Desempenho</a></li>
+            <li v-if="view.diagnostico" class="nav-extra">
+              <a href="#diagnostico">Diagnóstico ampliado</a>
+            </li>
             <li><a href="#detalhes">Detalhes técnicos</a></li>
             <li><a href="#metodologia">Metodologia e limites</a></li>
+            <li v-if="view.desempenho || view.diagnostico" class="nav-mais">
+              <details>
+                <summary>Mais seções</summary>
+                <ul>
+                  <li v-if="view.desempenho"><a href="#desempenho">Desempenho</a></li>
+                  <li v-if="view.diagnostico"><a href="#diagnostico">Diagnóstico ampliado</a></li>
+                </ul>
+              </details>
+            </li>
           </ul>
         </nav>
       </div>
