@@ -1,0 +1,61 @@
+# Status: redesenho da tela de resultados
+
+Branch: `feat/resultado-redesenho` (a partir de `main` em `a9bd7d5`).
+Plano: `docs/claude-plano-tela-resultados.md`. Spec visual: `docs/resultado-spec-visual.md`.
+
+## Lote 0: pré-requisitos (concluído)
+
+- `git pull`: main já estava atualizada com o remoto (`a9bd7d5`).
+- Protótipo de referência `docs/exemplos/prototipo-tela-resultados.html`: **não estava no repositório**.
+  Seguido apenas o plano, as decisões travadas e os tokens existentes. Ver a spec, seção 0.
+- Ambiente: `pnpm` não estava no PATH e o Node padrão é 25; a suíte roda com Node 22.22.0 e
+  `pnpm@10.34.9` (via npx).
+- Baseline de testes (antes de qualquer mudança): 38 arquivos, 665 testes, todos verdes.
+- Baseline do relatório da Tramontina (código atual, sem alteração):
+  - `index.html`: 3.244.368 bytes; 20 `<section>`; 8 `<h2>`.
+  - Capa: 6 barreiras confirmadas, 237 elementos reprovados, 23 revisões humanas, 675 indícios,
+    929 problemas no total, 1584 ocorrências, 252 resultados.
+  - Cobertura exibida: "32 de 75" testes conclusivos na capa, com percentual solto na metodologia.
+  - Autoauditoria do relatório (catálogo de produção): aprovadas 14 · reprovadas **0** · revisão 35 ·
+    não verificadas 19 · não aplicáveis 10.
+- O relatório de referência fica em `relatorios/2026-11-18_tramontina/`, que é ignorado pelo git.
+  Cópia "antes" e relatório da linha de base fora do repositório.
+
+## Lote R: spec visual (concluído, sujeito à aprovação do PR)
+
+- `docs/resultado-spec-visual.md`: tokens existentes, quatro camadas, componentes, navegação,
+  acessibilidade e desvios do plano declarados.
+- Pendência: a aprovação visual se faz sobre o relatório renderizado no PR, não sobre um protótipo
+  separado (o do Sol não existe no repositório).
+
+## Lote 1: P0, capa e barreiras (concluído)
+
+- Capa: "Próximo passo sugerido" genérico substituído por `summary.primeiraAcao`, derivada da barreira nº 1
+  com escala. Sem barreira confirmada: "Confirme o indício nº 1". Sem nada: texto que não promete aprovação.
+- Indicadores da capa: barreiras confirmadas · elementos reprovados · pontos em revisão humana.
+  Impactos e método saíram da capa (o método segue na metodologia).
+- Cobertura: só "X de Y" (campo `percent` removido do modelo e dos limites).
+- Barreiras: numeração única (`numero`, `key = b-N`), ordenadas por alcance (ocorrências × páginas),
+  escala com texto e barra decorativa, link "Ver os N itens" para a âncora da barreira nos detalhes.
+- Detalhes agrupados por barreira (`section#b-N`), com link de volta à lista.
+- CSP: a barra de escala usa classes `data-faixa` (a CSP bloqueia `style` inline).
+- Testes: `unidade.test.ts` atualizado; 3 testes novos (primeira ação, numeração, X de Y).
+- Verificação: `pnpm test` 38 arquivos / 668 testes verdes; typecheck ok; prettier ok nos arquivos alterados.
+  A autoauditoria do relatório roda dentro do teste de relatório: 0 reprovações.
+
+## Pendências e decisões em aberto
+
+- `pnpm lint` falha no `prettier --check` por causa de `docs/claude-plano-tela-resultados.md`, um
+  arquivo não versionado do usuário. Não foi reformatado.
+- Não há `.github/workflows` no repositório: não existem checks de CI para o PR. "Checks verdes"
+  será tratado como a suíte local verde, declarado no PR.
+- `apps/servidor/lib/painel.css` é regenerado pelo `pnpm build` e não é versionado nas mudanças.
+- Item 4.3 (flat na landing e no painel) depende de decisão do Cassio. Não será feito neste PR.
+- Relatórios gerados antes deste PR não terão `resumo.json` (Lote 2) até serem regenerados.
+
+## Próximos lotes
+
+- Lote 2: resumo no detalhe do servidor (a fazer).
+- Lote 3: fundir evidências nas barreiras, plano sem repetição, cartões por ocorrência e busca (a fazer).
+- Lote 4: filtros no hash, navegação mobile, regenerar exemplos (a fazer).
+- Lote 5: higiene de docs (a fazer).

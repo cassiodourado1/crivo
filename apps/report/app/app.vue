@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Dados já saneados por lib/view-model.ts. Tudo é renderizado como texto ({{ }}): o relatório
 // nunca usa v-html nem atributos de evento com dados do site.
-import type { IssueGroup, ReportView, ViewBarrier } from '../lib/view-model';
+import type { IssueGroup, ReportView, ViewBarrier, ViewIssue } from '../lib/view-model';
 import type { EstadoModulo } from '../lib/diagnostico-view';
 import data from '../.gerado/relatorio.json';
 
@@ -34,6 +34,16 @@ const byGroup = (g: IssueGroup) => view.issues.filter((i) => i.group === g);
 const issueById = new Map(view.issues.map((i) => [i.id, i]));
 const barrierByKey = new Map(view.barriers.map((b) => [b.key, b]));
 const top = view.topBarriers.map((k) => barrierByKey.get(k)).filter((b): b is ViewBarrier => !!b);
+// Barras de escala: proporcionais ao maior alcance entre as barreiras confirmadas (decorativas;
+// o número e o texto dizem a escala).
+const maxAlcance = Math.max(1, ...top.map((b) => b.alcance));
+// Degrau de 1 a 10 para a barra (a CSP do relatório proíbe style inline; o degrau vira classe CSS).
+const faixaEscala = (b: ViewBarrier) =>
+  Math.min(10, Math.max(1, Math.ceil((b.alcance / maxAlcance) * 10)));
+// Detalhes agrupados por barreira: cada barreira tem âncora própria (#b-N) e reúne os seus itens.
+const barriersOf = (g: IssueGroup) => view.barriers.filter((b) => b.group === g);
+const issuesOf = (b: ViewBarrier) =>
+  b.issueIds.map((id) => issueById.get(id)).filter((i): i is ViewIssue => !!i);
 const reviewTop = view.barriers.filter((b) => b.group === 'revisao').slice(0, 5);
 // Evidência útil: recorte em torno do elemento, ou captura de item confirmado. Capturas de
 // página inteira sem destaque de itens em revisão ficam só nos detalhes técnicos.
@@ -91,16 +101,6 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
           <p v-if="view.summary.execution.partial" class="execucao-parcial">
             {{ view.summary.execution.text }}
           </p>
-          <div v-if="view.summary.impacts.length" class="impactos">
-            <h2 class="impactos-titulo">{{ view.summary.impactIntro }}</h2>
-            <ul>
-              <li v-for="imp in view.summary.impacts" :key="imp.title">
-                <strong>{{ imp.task }}</strong>
-                <span>{{ imp.title }} · {{ imp.affected }}</span>
-              </li>
-            </ul>
-          </div>
-          <p class="metodo">{{ view.summary.method }}</p>
           <ul class="indicadores">
             <li v-for="ind in view.summary.indicators" :key="ind.label">
               <span class="valor">{{ ind.value }}</span>
@@ -109,8 +109,8 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             </li>
           </ul>
           <div class="decisao">
-            <h2 class="decisao-titulo">Próximo passo sugerido</h2>
-            <p>{{ view.summary.nextStep }}</p>
+            <h2 class="decisao-titulo">Primeira ação</h2>
+            <p>{{ view.summary.primeiraAcao }}</p>
           </div>
           <p class="cobertura">
             Testes automáticos executados: {{ view.coverage.numerator }} de
@@ -128,16 +128,21 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             reúne os elementos com o mesmo problema.
           </p>
           <ol v-if="top.length" class="lista-barreiras">
-            <li v-for="(b, n) in top" :key="b.key" class="barreira">
-              <span class="numero" aria-hidden="true">{{ n + 1 }}</span>
+            <li v-for="b in top" :key="b.key" :id="`barreira-${b.key}`" class="barreira">
+              <span class="numero" aria-hidden="true">{{ b.numero }}</span>
               <div>
                 <h3>{{ b.title }}</h3>
+                <p class="escala">
+                  <span class="escala-barra" aria-hidden="true" :data-faixa="faixaEscala(b)"></span>
+                  <span
+                    >{{ b.occurrences }} {{ b.occurrences === 1 ? 'ocorrência' : 'ocorrências' }} em
+                    {{ b.elements }} {{ b.elements === 1 ? 'elemento' : 'elementos' }} ·
+                    {{ b.pages.length }} {{ b.pages.length === 1 ? 'página' : 'páginas' }}</span
+                  >
+                </p>
                 <p class="chips">
                   <span :class="`chip prioridade-${b.priority}`"
                     >Prioridade {{ b.priorityLabel.toLowerCase() }}</span
-                  >
-                  <span class="chip"
-                    >{{ b.elements }} elemento(s) · {{ b.pages.length }} página(s)</span
                   >
                 </p>
                 <dl class="par">
@@ -151,7 +156,10 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                   </div>
                 </dl>
                 <p class="ir">
-                  <a :href="`#${b.issueIds[0]}-t`">Ver detalhes técnicos de {{ b.title }}</a>
+                  <a :href="`#${b.key}`"
+                    >Ver os {{ b.occurrences }} {{ b.occurrences === 1 ? 'item' : 'itens' }} desta
+                    barreira nos detalhes técnicos</a
+                  >
                 </p>
               </div>
             </li>
@@ -493,7 +501,25 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             <p>{{ g.intro }}</p>
             <p v-if="!byGroup(g.id).length" class="estado-vazio">Nenhum item nesta categoria.</p>
             <p class="vazio-filtro" hidden>Nenhum item desta categoria corresponde aos filtros.</p>
-            <IssueCard v-for="issue in byGroup(g.id)" :key="issue.id" :issue="issue" />
+            <section
+              v-for="b in barriersOf(g.id)"
+              :id="b.key"
+              :key="b.key"
+              class="barreira-detalhe"
+              :aria-labelledby="`${b.key}-t`"
+            >
+              <h4 :id="`${b.key}-t`" tabindex="-1">
+                Barreira {{ b.numero }}: {{ b.title }}
+                <span class="contagem"
+                  >· {{ b.occurrences }} {{ b.occurrences === 1 ? 'ocorrência' : 'ocorrências' }} em
+                  {{ b.elements }} {{ b.elements === 1 ? 'elemento' : 'elementos' }}</span
+                >
+              </h4>
+              <p class="ir">
+                <a :href="`#barreira-${b.key}`">Voltar à lista de barreiras</a>
+              </p>
+              <IssueCard v-for="issue in issuesOf(b)" :key="issue.id" :issue="issue" />
+            </section>
           </section>
         </div>
       </section>

@@ -1026,6 +1026,74 @@ html {
   }
 }
 
+/* Escala da barreira: texto com a contagem e barra proporcional ao alcance (decorativa). */
+.escala {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  margin: 0 0 0.6rem;
+  font-weight: 600;
+}
+.escala-barra {
+  position: relative;
+  display: block;
+  width: min(14rem, 100%);
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--superficie-2);
+}
+.escala-barra::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--cor-primaria);
+}
+.escala-barra[data-faixa='1']::before {
+  width: 10%;
+}
+.escala-barra[data-faixa='2']::before {
+  width: 20%;
+}
+.escala-barra[data-faixa='3']::before {
+  width: 30%;
+}
+.escala-barra[data-faixa='4']::before {
+  width: 40%;
+}
+.escala-barra[data-faixa='5']::before {
+  width: 50%;
+}
+.escala-barra[data-faixa='6']::before {
+  width: 60%;
+}
+.escala-barra[data-faixa='7']::before {
+  width: 70%;
+}
+.escala-barra[data-faixa='8']::before {
+  width: 80%;
+}
+.escala-barra[data-faixa='9']::before {
+  width: 90%;
+}
+.escala-barra[data-faixa='10']::before {
+  width: 100%;
+}
+/* Detalhes agrupados por barreira: a âncora da barreira cai no título do grupo. */
+.barreira-detalhe {
+  margin: 2rem 0 0;
+}
+.barreira-detalhe h4 {
+  font-size: 1.15rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--borda);
+}
+.contagem {
+  font-weight: 400;
+  color: var(--suave);
+}
+
 /* Estados vazios: dizem o que foi verificado, em vez de deixar a área em branco. */
 .estado-vazio {
   margin: 0.5rem 0 1rem;
