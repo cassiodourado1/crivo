@@ -52,18 +52,27 @@ Plano: `docs/claude-plano-tela-resultados.md`. Spec visual: `docs/resultado-spec
 - `apps/servidor/lib/painel.css` regenerado: o commitado não tinha `list-decimal` nem `pl-5` (usados aqui); também continha três classes sem uso (`tabular-nums`, `visible`, `sm:grid-cols-3`), que saíram.
 - Testes: `apps/servidor/test/resumo.test.ts` (5 testes). Suíte completa: 39 arquivos / 673 testes verdes; eslint dos apps limpo.
 
+## Lote 3: evidências, plano e detalhes (concluído)
+
+- 3.1 Evidências: a seção própria saiu. A miniatura do recorte fica no cartão da barreira; sem captura, o cartão diz o motivo. Revisões com recorte mantêm a miniatura (5 evidências, como na linha de base).
+- 3.2 Plano: a fila de barreiras é o plano (primeiro passo + escopo + link). Seção "Plano" removida; a fase "Completar a verificação" foi para o apêndice (metodologia).
+- 3.3 Detalhes: um cartão por ocorrência (`article.ocorrencia`), com seletor e trecho de HTML visíveis. Dados das regras uma vez por barreira. Filtros: prioridade, tipo, página, família, critério WCAG e busca no texto. Expandir/recolher tudo. Sem JS, tudo visível. Ordem grupo → prioridade → ocorrências mantida.
+- Totais e indicadores continuam por achado (929 problemas); filtros contam cartões (1347 ocorrências nos grupos).
+- Tamanho do `index.html` da Tramontina: 3.244.368 → 2.219.114 bytes (−32%).
+- `IssueCard.vue` substituído por `OcorrenciaCard.vue`; `view.plan` removido (`verificacaoManual` no lugar).
+- Suíte completa: 39 arquivos / 673 testes verdes. Autoauditoria do relatório (dentro do teste de relatório): 0 reprovações.
+
 ## Pendências e decisões em aberto
 
 - `pnpm lint` falha no `prettier --check` por causa de `docs/claude-plano-tela-resultados.md`, um
   arquivo não versionado do usuário. Não foi reformatado.
 - Não há `.github/workflows` no repositório: não existem checks de CI para o PR. "Checks verdes"
   será tratado como a suíte local verde, declarado no PR.
-- `apps/servidor/lib/painel.css` é regenerado pelo `pnpm build` e não é versionado nas mudanças.
+- `apps/servidor/lib/painel.css` é regenerado pelo `pnpm build`; a versão regenerada foi commitada no Lote 2.
 - Item 4.3 (flat na landing e no painel) depende de decisão do Cassio. Não será feito neste PR.
 - Relatórios gerados antes deste PR não terão `resumo.json` (Lote 2) até serem regenerados.
 
 ## Próximos lotes
 
-- Lote 3: fundir evidências nas barreiras, plano sem repetição, cartões por ocorrência e busca (a fazer).
 - Lote 4: filtros no hash, navegação mobile, regenerar exemplos (a fazer).
 - Lote 5: higiene de docs (a fazer).

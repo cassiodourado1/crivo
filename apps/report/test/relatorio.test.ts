@@ -83,7 +83,7 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     expect(html).toContain('Core Web Vitals não são requisitos da WCAG');
     expect(generated.view.coverage).toEqual(semDesempenho.view.coverage);
     expect(generated.view.barriers).toEqual(semDesempenho.view.barriers);
-    expect(generated.view.plan).toEqual(semDesempenho.view.plan);
+    expect(generated.view.verificacaoManual).toEqual(semDesempenho.view.verificacaoManual);
     expect(semDesempenho.view.desempenho).toBeNull();
   });
 
@@ -109,12 +109,13 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
   it('PDF executivo: omite o anexo por elemento e diz onde ele está; o HTML continua completo', async () => {
     const page = await browser.newPage();
     await page.goto(report.url);
-    expect(await page.locator('article.problema').count()).toBe(generated.view.totals.issues);
+    const cartoes = generated.view.issues.reduce((n, i) => n + i.ocorrencias.length, 0);
+    expect(await page.locator('article.ocorrencia').count()).toBe(cartoes);
     await page.evaluate(() => (document.documentElement.dataset.pdf = 'executivo'));
     await page.emulateMedia({ media: 'print' });
     expect(await page.locator('#detalhes').isVisible()).toBe(false);
     expect(await page.locator('.metodologia-completa').isVisible()).toBe(false);
-    for (const sel of ['#resumo', '#barreiras', '#evidencias', '#plano', '.limites', '.anexo']) {
+    for (const sel of ['#resumo', '#barreiras', '.limites', '.anexo']) {
       expect(await page.locator(sel).first().isVisible(), sel).toBe(true);
     }
     expect(await page.locator('.anexo').textContent()).toMatch(
@@ -167,14 +168,29 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
   it('filtros: contadores consistentes e itens filtrados removidos da árvore de acessibilidade', async () => {
     const page = await browser.newPage();
     await page.goto(report.url);
-    const total = await page.locator('article.problema').count();
+    const total = await page.locator('article.ocorrencia').count();
     expect(await page.locator('#filtro-status').textContent()).toContain(`${total} de ${total}`);
     const alta = generated.view.filters.priority.find((p) => p.value === 'alta')!.count;
     await page.selectOption('#f-prioridade', 'alta');
-    expect(await page.locator('article.problema:visible').count()).toBe(alta);
+    expect(await page.locator('article.ocorrencia:visible').count()).toBe(alta);
     expect(await page.locator('#filtro-status').textContent()).toBe(
-      `Mostrando ${alta} de ${total} problemas.`,
+      `Mostrando ${alta} de ${total} ocorrências.`,
     );
+    // Busca por texto e critério WCAG (Lote 3.3): mesmo critério que a contagem do filtro.
+    await page.click('button[type=reset]');
+    const criterio = generated.view.filters.criterio[0]!;
+    await page.selectOption('#f-criterio', criterio.value);
+    expect(await page.locator('article.ocorrencia:visible').count()).toBe(criterio.count);
+    await page.click('button[type=reset]');
+    await page.fill('#f-busca', 'onerror');
+    expect(await page.locator('article.ocorrencia:visible').count()).toBeGreaterThan(0);
+    expect(await page.locator('article.ocorrencia:visible').count()).toBeLessThan(total);
+    await page.fill('#f-busca', '');
+    // Expandir e recolher tudo (Lote 3.3).
+    await page.click('button[data-acao=expandir]');
+    expect(await page.locator('article.ocorrencia details[open]').count()).toBe(total);
+    await page.click('button[data-acao=recolher]');
+    expect(await page.locator('article.ocorrencia details[open]').count()).toBe(0);
     await page.click('button[type=reset]');
     await page.waitForFunction(
       (t) => document.getElementById('filtro-status')?.textContent?.includes(`${t} de ${t}`),
@@ -200,7 +216,7 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
         const el = document.activeElement;
         if (!el) return '';
         // summary dentro de um item dos detalhes técnicos (não o "Dados da captura").
-        if (el.localName === 'summary' && el.closest('article.problema')) return 'summary-item';
+        if (el.localName === 'summary' && el.closest('article.ocorrencia')) return 'summary-item';
         return `${el.localName}${el.id ? `#${el.id}` : ''}`;
       });
       reached.add(id);

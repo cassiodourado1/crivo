@@ -1,14 +1,16 @@
-// Filtros do relatório (M4). Melhoria progressiva: sem JavaScript, todos os problemas ficam
-// visíveis e o formulário permanece oculto. Só lê atributos data-* gerados pelo relatório;
-// nunca insere HTML.
+// Filtros do relatório (M4/Lote 3). Melhoria progressiva: sem JavaScript, todos os cartões de
+// ocorrência ficam visíveis e o formulário permanece oculto. Só lê atributos data-* gerados pelo
+// relatório e o texto já renderizado; nunca insere HTML.
 (function () {
   'use strict';
   var form = document.getElementById('filtros');
   if (!form) return;
   var status = document.getElementById('filtro-status');
-  var items = Array.prototype.slice.call(document.querySelectorAll('article.problema'));
+  var cards = Array.prototype.slice.call(document.querySelectorAll('article.ocorrencia'));
   var groups = Array.prototype.slice.call(document.querySelectorAll('section.grupo'));
+  var barreiras = Array.prototype.slice.call(document.querySelectorAll('section.barreira-detalhe'));
   var selects = Array.prototype.slice.call(form.querySelectorAll('select[data-filtro]'));
+  var busca = form.querySelector('input[data-filtro="busca"]');
 
   function value(name) {
     for (const select of selects) {
@@ -22,32 +24,57 @@
     var tipo = value('tipo');
     var pagina = value('pagina');
     var familia = value('familia');
+    var criterio = value('criterio');
+    var texto = busca ? busca.value.trim().toLowerCase() : '';
     var shown = 0;
-    items.forEach(function (el) {
-      var paginas = (el.getAttribute('data-paginas') || '').split(' ');
+    cards.forEach(function (el) {
+      var criterios = (el.getAttribute('data-criterios') || '').split(' ');
       var ok =
         (!prioridade || el.getAttribute('data-prioridade') === prioridade) &&
         (!tipo || el.getAttribute('data-tipo') === tipo) &&
         (!familia || el.getAttribute('data-familia') === familia) &&
-        (!pagina || paginas.indexOf(pagina) !== -1);
+        (!pagina || el.getAttribute('data-paginas') === pagina) &&
+        (!criterio || criterios.indexOf(criterio) !== -1) &&
+        (!texto || el.textContent.toLowerCase().indexOf(texto) !== -1);
       el.hidden = !ok;
+      if (el.parentElement && el.parentElement.tagName === 'LI') el.parentElement.hidden = !ok;
       if (ok) shown += 1;
     });
+    barreiras.forEach(function (b) {
+      var visible = b.querySelectorAll('article.ocorrencia:not([hidden])').length;
+      var total = b.querySelectorAll('article.ocorrencia').length;
+      b.hidden = total > 0 && visible === 0;
+    });
     groups.forEach(function (g) {
-      var total = g.querySelectorAll('article.problema').length;
-      var visible = g.querySelectorAll('article.problema:not([hidden])').length;
-      var empty = g.querySelector('.vazio-filtro');
+      var total = g.querySelectorAll('article.ocorrencia').length;
+      var visible = g.querySelectorAll('article.ocorrencia:not([hidden])').length;
+      var empty = g.querySelector(':scope > .vazio-filtro');
       if (empty) empty.hidden = !(total > 0 && visible === 0);
     });
     if (status) {
-      status.textContent = 'Mostrando ' + shown + ' de ' + items.length + ' problemas.';
+      status.textContent = 'Mostrando ' + shown + ' de ' + cards.length + ' ocorrências.';
     }
+  }
+
+  function setAll(open) {
+    var details = document.querySelectorAll(
+      'article.ocorrencia details, section.barreira-detalhe > details',
+    );
+    Array.prototype.forEach.call(details, function (d) {
+      d.open = open;
+    });
   }
 
   form.hidden = false;
   form.addEventListener('change', apply);
+  if (busca) busca.addEventListener('input', apply);
   form.addEventListener('reset', function () {
     setTimeout(apply, 0);
+  });
+  form.addEventListener('click', function (e) {
+    var alvo = e.target && e.target.closest ? e.target.closest('button[data-acao]') : null;
+    if (!alvo) return;
+    setAll(alvo.getAttribute('data-acao') === 'expandir');
   });
   form.addEventListener('submit', function (e) {
     e.preventDefault();

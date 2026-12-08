@@ -1094,6 +1094,110 @@ html {
   color: var(--suave);
 }
 
+/* Fila de barreiras: corpo do item, evidência e aviso sem captura. */
+.barreira-corpo {
+  min-width: 0;
+}
+.evidencia-barreira {
+  margin: 1rem 0 0;
+  max-width: 40rem;
+}
+.evidencia-barreira img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 22rem;
+  object-fit: contain;
+  object-position: top left;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--superficie);
+}
+.evidencia-barreira figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.92rem;
+  color: var(--suave);
+}
+.sem-captura {
+  margin: 0.9rem 0 0;
+  font-size: 0.92rem;
+  color: var(--suave);
+}
+.lista-plano {
+  padding-left: 1.4rem;
+  margin: 0 0 1.5rem;
+}
+.lista-plano li {
+  margin-bottom: 0.9rem;
+}
+.lista-plano p {
+  margin: 0;
+}
+
+/* Detalhes por barreira: dados da barreira uma vez; depois um cartão por ocorrência. */
+.dados-regra {
+  margin: 1rem 0;
+}
+.regra {
+  padding: 0.6rem 0 0.2rem;
+  border-top: 1px dashed var(--borda);
+}
+.regra h5 {
+  margin: 0.4rem 0;
+  font-size: 1rem;
+}
+.cartoes {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  display: grid;
+  gap: 0.9rem;
+}
+.ocorrencia {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1rem 1.1rem;
+}
+.ocorrencia-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 0 0 0.4rem;
+}
+.ocorrencia-cabecalho .chip {
+  margin: 0;
+}
+.ocorrencia-onde {
+  color: var(--suave);
+  font-size: 0.95rem;
+}
+.ocorrencia-url {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.ocorrencia pre {
+  margin: 0.4rem 0 0.7rem;
+}
+.ocorrencia p {
+  margin: 0.35rem 0;
+}
+.seletor {
+  overflow-wrap: anywhere;
+}
+.rotulo-codigo {
+  font-size: 0.92rem;
+  color: var(--suave);
+}
+.acoes-filtro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
 /* Estados vazios: dizem o que foi verificado, em vez de deixar a área em branco. */
 .estado-vazio {
   margin: 0.5rem 0 1rem;

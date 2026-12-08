@@ -176,8 +176,7 @@ describe('modelo de visualização (findings.json do contrato atual)', () => {
       'elementos reprovados',
       'pontos em revisão humana',
     ]);
-    expect(view.plan.at(-1)?.id).not.toBe(undefined);
-    expect(view.plan.some((f) => f.id === 'fase-3')).toBe(true);
+    expect(view.verificacaoManual.titulo).toMatch(/Testes manuais/);
     for (const i of view.issues) {
       // Exemplo antigo: nenhuma regra tinha item da NBR registrado.
       expect(i.nbr).toBe(
@@ -197,9 +196,12 @@ describe('modelo de visualização (findings.json do contrato atual)', () => {
     );
     // Contadores dos filtros consistentes com a lista.
     const sum = (xs: { count: number }[]) => xs.reduce((n, x) => n + x.count, 0);
-    expect(sum(view.filters.priority)).toBe(view.totals.issues);
-    expect(sum(view.filters.group)).toBe(view.totals.issues);
-    expect(sum(view.filters.family)).toBe(view.totals.issues);
+    // Filtros contam cartões (ocorrências), não achados agrupados.
+    const cartoes = view.issues.reduce((n, i) => n + i.ocorrencias.length, 0);
+    expect(sum(view.filters.priority)).toBe(cartoes);
+    expect(sum(view.filters.group)).toBe(cartoes);
+    expect(sum(view.filters.family)).toBe(cartoes);
+    expect(sum(view.filters.criterio)).toBeGreaterThan(0);
     // Sem frases de certificação; limitações do arquivo migrado preservadas.
     expect(view.disclaimers.join(' ')).toMatch(/Não é certificação/);
     expect(view.limitations.some((l) => /Prontidão de conteúdo não avaliada/.test(l))).toBe(true);
