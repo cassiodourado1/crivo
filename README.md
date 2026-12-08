@@ -1,5 +1,7 @@
 # Validador de Acessibilidade
 
+[![CI](https://github.com/cassiodourado1/crivo/actions/workflows/ci.yml/badge.svg)](https://github.com/cassiodourado1/crivo/actions/workflows/ci.yml)
+
 Validador open source de acessibilidade para sites de qualquer tecnologia. Executa
 verificações determinísticas em navegador (Chromium, via Playwright) e registra
 evidências reproduzíveis em `findings.json`.
