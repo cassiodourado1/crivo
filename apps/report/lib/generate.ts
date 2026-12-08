@@ -14,7 +14,12 @@ import { pngSize } from './safe.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
 import { withLock } from './trava.ts';
-import { buildReportView, resolveBranding, type ReportView } from './view-model.ts';
+import {
+  buildReportView,
+  resolveBranding,
+  resumoDoRelatorio,
+  type ReportView,
+} from './view-model.ts';
 
 const run = promisify(execFile);
 
@@ -155,6 +160,8 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
     if (problems.length > 0) throw new Error(`HTML do relatório recusado: ${problems.join('; ')}`);
 
     await writeFile(join(outDir, 'index.html'), html);
+    // Resumo para a página de detalhe do servidor (Lote 2): contagens e três títulos principais.
+    await writeFile(join(outDir, 'resumo.json'), JSON.stringify(resumoDoRelatorio(view)));
     const css = await readFile(join(APP_DIR, 'estatico/relatorio.css'), 'utf8');
     await writeFile(
       join(outDir, 'relatorio.css'),

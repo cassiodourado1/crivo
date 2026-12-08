@@ -288,3 +288,39 @@ export async function lerProgresso(cfg: Config, id: string): Promise<Progresso |
     atualizado: o.atualizado.slice(0, 40),
   };
 }
+
+/** Resumo do relatório (gravado pelo gerador em resumo.json), para o cabeçalho do resultado. */
+export interface ResumoResultado {
+  barreirasConfirmadas: number;
+  pontosRevisao: number;
+  principais: string[];
+}
+
+/**
+ * Lê o resumo com validação estrita. Arquivo ausente ou malformado (inclusive relatórios
+ * gerados antes deste resumo existir) vira null: a página mostra só os formatos, sem número inventado.
+ */
+export async function lerResumo(cfg: Config, id: string): Promise<ResumoResultado | null> {
+  let v: unknown;
+  try {
+    v = JSON.parse(await readFile(join(reportDir(cfg, id), 'resumo.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const contagem = (x: unknown) =>
+    Number.isSafeInteger(x) && (x as number) >= 0 ? (x as number) : null;
+  const barreirasConfirmadas = contagem(o.barreirasConfirmadas);
+  const pontosRevisao = contagem(o.pontosRevisao);
+  if (o.versao !== 1 || barreirasConfirmadas === null || pontosRevisao === null) return null;
+  if (!Array.isArray(o.principais) || o.principais.length > 3) return null;
+  if (!o.principais.every((t) => typeof t === 'string' && t.length > 0 && t.length <= 200)) {
+    return null;
+  }
+  return {
+    barreirasConfirmadas,
+    pontosRevisao,
+    principais: (o.principais as string[]).slice(0, 3),
+  };
+}

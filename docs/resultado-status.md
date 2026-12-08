@@ -43,6 +43,15 @@ Plano: `docs/claude-plano-tela-resultados.md`. Spec visual: `docs/resultado-spec
 - Verificação: `pnpm test` 38 arquivos / 668 testes verdes; typecheck ok; prettier ok nos arquivos alterados.
   A autoauditoria do relatório roda dentro do teste de relatório: 0 reprovações.
 
+## Lote 2: resumo no detalhe do servidor (concluído)
+
+- O gerador grava `resumo.json` ao lado do `index.html` (barreiras confirmadas, pontos de revisão e até três títulos).
+- O servidor lê esse arquivo com validação estrita (`lerResumo`); ausente ou malformado vira null.
+- A página de detalhe mostra o bloco "Resumo do resultado" antes dos três formatos; o contato comercial fica depois (D4).
+- Relatórios gerados antes deste lote não têm `resumo.json` e mostram só os formatos.
+- `apps/servidor/lib/painel.css` regenerado: o commitado não tinha `list-decimal` nem `pl-5` (usados aqui); também continha três classes sem uso (`tabular-nums`, `visible`, `sm:grid-cols-3`), que saíram.
+- Testes: `apps/servidor/test/resumo.test.ts` (5 testes). Suíte completa: 39 arquivos / 673 testes verdes; eslint dos apps limpo.
+
 ## Pendências e decisões em aberto
 
 - `pnpm lint` falha no `prettier --check` por causa de `docs/claude-plano-tela-resultados.md`, um
@@ -55,7 +64,6 @@ Plano: `docs/claude-plano-tela-resultados.md`. Spec visual: `docs/resultado-spec
 
 ## Próximos lotes
 
-- Lote 2: resumo no detalhe do servidor (a fazer).
 - Lote 3: fundir evidências nas barreiras, plano sem repetição, cartões por ocorrência e busca (a fazer).
 - Lote 4: filtros no hash, navegação mobile, regenerar exemplos (a fazer).
 - Lote 5: higiene de docs (a fazer).

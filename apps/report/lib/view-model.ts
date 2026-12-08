@@ -889,3 +889,26 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     ],
   };
 }
+
+/**
+ * Resumo curto do relatório para a página de detalhe do servidor (Lote 2). É calculado uma vez,
+ * na geração, e gravado como resumo.json: o servidor só lê esse arquivo, sem recalcular nem
+ * acessar o site.
+ */
+export interface ResumoRelatorio {
+  versao: 1;
+  barreirasConfirmadas: number;
+  pontosRevisao: number;
+  /** Até três títulos simples das barreiras confirmadas, na ordem da fila. */
+  principais: string[];
+}
+
+export function resumoDoRelatorio(view: ReportView): ResumoRelatorio {
+  const confirmadas = view.barriers.filter((b) => b.group === 'falha');
+  return {
+    versao: 1,
+    barreirasConfirmadas: confirmadas.length,
+    pontosRevisao: view.barriers.filter((b) => b.group === 'revisao').length,
+    principais: confirmadas.slice(0, 3).map((b) => b.title),
+  };
+}
