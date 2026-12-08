@@ -23,7 +23,7 @@ A tarefa cita 674 testes, que é o número da branch `feat/resultado-redesenho` 
 
 ## Pendências
 
-- Execução do CI no GitHub: anotar o link da execução verde aqui depois que o PR abrir.
+- Execução do CI no GitHub: verde (job `Verificar`, ubuntu-24.04), https://github.com/cassiodourado1/crivo/actions/runs/48188674246
 - Aprovação: esperar `docs/aprovacao-sol.md` com "APROVADO" antes do merge deste PR. O PR #44 **não** será mergeado nesta tarefa.
 - Rebase do `feat/resultado-redesenho` sobre a `main` só depois do merge deste PR.
 - Ambiente: a verificação local foi no macOS. O CI roda em `ubuntu-24.04`; a execução do GitHub é a verificação real para Linux.
