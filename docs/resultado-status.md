@@ -82,6 +82,12 @@ Plano: `docs/claude-plano-tela-resultados.md`. Spec visual: `docs/resultado-spec
 - Item 4.3 (flat na landing e no painel) depende de decisão do Cassio. Não será feito neste PR.
 - Relatórios gerados antes deste PR não terão `resumo.json` (Lote 2) até serem regenerados.
 
+## Lote 5: higiene de docs (concluído)
+
+- `docs/entrega-m4.md`: descrição de cores corrigida (fundo claro do relatório; capa dos slides verde-azulada, não azul-noite; foco em roxo).
+- `docs/estado.md`: "o visual está aprovado e não foi refeito" substituído pelo estado atual; seção do redesenho com sincronização com o remoto.
+- Não tocado: `docs/planejamento/` (documentos de origem) e o CV (fora do repositório).
+
 ## Próximos lotes
 
-- Lote 5: higiene de docs (a fazer).
+- Nenhum lote pendente de código. Falta: aprovação visual, PR e decisão sobre o risco do axe e o item 4.3.
