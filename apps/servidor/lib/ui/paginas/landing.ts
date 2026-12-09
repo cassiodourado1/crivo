@@ -56,7 +56,7 @@ function PreviaRelatorio(): VNodeChild {
   return h(
     'section',
     {
-      class: 'mx-auto w-full max-w-[36rem] bg-superficie text-tinta shadow-2xl',
+      class: 'mx-auto w-full max-w-[36rem] border border-borda bg-superficie text-tinta',
       'aria-label': 'Exemplo de relatório do Crivo',
     },
     [
