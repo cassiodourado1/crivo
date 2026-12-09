@@ -36,7 +36,7 @@ O status detalhado de cada lote continua em `docs/resultado-status.md`.
 
 Node 22.22.0, pnpm 10.34.9.
 
-- `pnpm run lint`: **falhou** só por `prettier --check`, no arquivo `docs/claude-plano-tela-resultados.md`. É um arquivo sem rastreamento do usuário, que não foi versionado nem reformatado, como combinado antes. O `eslint` passou. Os demais arquivos do repositório estão formatados.
+- `pnpm run lint`: na primeira execução do CI da PR, falhou por `prettier --check` no próprio `docs/lote2-status.md`, que eu tinha criado sem formatar. Corrigido no commit `522ff86`. O aviso do `docs/claude-plano-tela-resultados.md` (arquivo sem rastreamento do usuário, não versionado nem reformatado) só aparece no checkout local, onde esse arquivo existe; no CI ele não existe.
 - `pnpm run typecheck`: passou (rc=0).
 - `pnpm run build`: passou (rc=0), incluindo `build:css` do servidor.
 - `pnpm run test`: **674 testes passaram** (rc=0).
