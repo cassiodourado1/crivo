@@ -18,17 +18,17 @@ Possível causa da divergência: a verificação de 08/12 23:54 pode ter sido fe
 
 ## Itens 3.1–3.3, 4.1, 4.2, 4.4 e Lote 5 (conferidos no código da `main`)
 
-| Item | Situação | Onde está |
-|---|---|---|
-| 3.1 Evidências fundidas nas barreiras | Feito. Não há seção própria de Evidências em `app.vue`. | `apps/report/app/app.vue` |
-| 3.2 Plano sem repetição literal | Feito. Fase 3 aparece em Metodologia. | `apps/report/app/app.vue` (`#metodologia`) |
-| 3.3 Detalhes usáveis | Feito: contagem, busca por texto, filtro por critério WCAG, expandir/recolher tudo. | `apps/report/app/app.vue` (`#f-busca`, `#f-criterio`, `data-acao="expandir"`) |
-| 4.1 Filtros refletidos na URL | Feito (hash `#detalhes?…`). | `apps/report/estatico/filtros.js` |
-| 4.2 Navegação mobile com 4–5 âncoras | Feito (`nav-extra` / `nav-mais`). | `apps/report/app/app.vue`, `apps/report/estatico/relatorio.css` |
-| 4.3 Flat na landing e no painel | **Não feito.** Depende de decisão do Cassio sobre a demo (ver `docs/resultado-spec-visual.md`, seção 6). | — |
-| 4.4 Exemplos regenerados | Feito: 16 `index.html` em `relatorios/2026-12-08_redesenho/` (pasta ignorada pelo git). | local |
-| Lote 5: `docs/entrega-m4.md` | Feito: descrição corrigida para tema claro. | `docs/entrega-m4.md` |
-| Lote 5: `docs/estado.md` | Feito: seção do redesenho. | `docs/estado.md` |
+| Item                                  | Situação                                                                                                 | Onde está                                                                     |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 3.1 Evidências fundidas nas barreiras | Feito. Não há seção própria de Evidências em `app.vue`.                                                  | `apps/report/app/app.vue`                                                     |
+| 3.2 Plano sem repetição literal       | Feito. Fase 3 aparece em Metodologia.                                                                    | `apps/report/app/app.vue` (`#metodologia`)                                    |
+| 3.3 Detalhes usáveis                  | Feito: contagem, busca por texto, filtro por critério WCAG, expandir/recolher tudo.                      | `apps/report/app/app.vue` (`#f-busca`, `#f-criterio`, `data-acao="expandir"`) |
+| 4.1 Filtros refletidos na URL         | Feito (hash `#detalhes?…`).                                                                              | `apps/report/estatico/filtros.js`                                             |
+| 4.2 Navegação mobile com 4–5 âncoras  | Feito (`nav-extra` / `nav-mais`).                                                                        | `apps/report/app/app.vue`, `apps/report/estatico/relatorio.css`               |
+| 4.3 Flat na landing e no painel       | **Não feito.** Depende de decisão do Cassio sobre a demo (ver `docs/resultado-spec-visual.md`, seção 6). | —                                                                             |
+| 4.4 Exemplos regenerados              | Feito: 16 `index.html` em `relatorios/2026-12-08_redesenho/` (pasta ignorada pelo git).                  | local                                                                         |
+| Lote 5: `docs/entrega-m4.md`          | Feito: descrição corrigida para tema claro.                                                              | `docs/entrega-m4.md`                                                          |
+| Lote 5: `docs/estado.md`              | Feito: seção do redesenho.                                                                               | `docs/estado.md`                                                              |
 
 O status detalhado de cada lote continua em `docs/resultado-status.md`.
 
