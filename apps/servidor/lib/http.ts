@@ -34,6 +34,7 @@ import {
   reportExists,
   requestAudit,
   lerProgresso,
+  lerResumo,
   resolveShare,
   revokeShare,
 } from './servico.ts';
@@ -634,6 +635,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         const emAndamento = audit.status === 'fila' || audit.status === 'executando';
         const progresso = emAndamento ? await lerProgresso(cfg, audit.id) : null;
         const parcialDisponivel = emAndamento && (await partialReportExists(cfg, audit.id));
+        const resumo = audit.status === 'concluida' ? await lerResumo(cfg, audit.id) : null;
         return page(
           res,
           200,
@@ -646,6 +648,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             now: new Date().toISOString(),
             progresso,
             parcialDisponivel,
+            resumo,
           }),
           undefined,
           'noindex',

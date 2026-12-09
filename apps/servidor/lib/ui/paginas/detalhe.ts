@@ -2,7 +2,7 @@ import { h, type VNodeChild } from 'vue';
 import type { Session } from '../../auth.ts';
 import type { Config } from '../../config.ts';
 import type { AuditRow, ShareRow } from '../../db.ts';
-import type { Progresso } from '../../servico.ts';
+import type { Progresso, ResumoResultado } from '../../servico.ts';
 import {
   ATRIBUTOS_EXTERNOS,
   AvisoNovaAba,
@@ -216,8 +216,46 @@ export function tempoDesde(iso: string, agora: number = Date.now()): string {
   return `há ${Math.round(segundos / 60)} min`;
 }
 
+/**
+ * Resumo do resultado (Lote 2): contagens e os principais títulos, antes dos formatos. Só usa o
+ * resumo gravado na geração; sem resumo (relatório antigo), a seção não aparece.
+ */
+function ResumoDoResultado(props: { resumo: ResumoResultado }): VNodeChild {
+  const r = props.resumo;
+  return h(
+    'div',
+    { class: 'mt-6 border border-borda bg-superficie p-5', 'aria-labelledby': 'titulo-resumo' },
+    [
+      h('h3', { id: 'titulo-resumo', class: 'text-lg font-bold' }, 'Resumo do resultado'),
+      h('p', { class: 'mt-2' }, [
+        `${r.barreirasConfirmadas} ${r.barreirasConfirmadas === 1 ? 'barreira confirmada' : 'barreiras confirmadas'} pelo teste automatizado · `,
+        `${r.pontosRevisao} ${r.pontosRevisao === 1 ? 'ponto de revisão humana' : 'pontos de revisão humana'}`,
+      ]),
+      r.principais.length
+        ? h(
+            'ol',
+            { class: 'mt-3 grid list-decimal gap-1 pl-5' },
+            r.principais.map((t) => h('li', null, t)),
+          )
+        : h(
+            'p',
+            { class: 'mt-3 text-suave' },
+            'Nenhuma barreira confirmada pelo teste automatizado.',
+          ),
+      h(
+        'p',
+        { class: 'mt-3 text-sm text-suave' },
+        'Os pontos de revisão humana precisam ser conferidos antes de qualquer conclusão.',
+      ),
+    ],
+  );
+}
+
 /** Resultado pronto: o relatório é a ação principal; os PDFs são saídas para públicos diferentes. */
-function ResultadoConcluido(props: { audit: AuditRow }): VNodeChild {
+function ResultadoConcluido(props: {
+  audit: AuditRow;
+  resumo: ResumoResultado | null;
+}): VNodeChild {
   const a = props.audit;
   const opcao = (titulo: string, texto: string, acao: VNodeChild) =>
     h('li', { class: 'flex flex-col gap-3 border border-borda bg-superficie p-5' }, [
@@ -247,6 +285,7 @@ function ResultadoConcluido(props: { audit: AuditRow }): VNodeChild {
         { class: 'mt-2 max-w-3xl text-suave' },
         `Solicitado em ${a.criada.slice(0, 16).replace('T', ' ')} UTC. O resultado é automático e parcial: os pontos de revisão humana precisam ser conferidos antes de qualquer conclusão.`,
       ),
+      props.resumo ? ResumoDoResultado({ resumo: props.resumo }) : null,
       h('ul', { class: 'mt-6 grid gap-4 md:grid-cols-3' }, [
         opcao(
           'Relatório completo',
@@ -274,7 +313,11 @@ function ResultadoConcluido(props: { audit: AuditRow }): VNodeChild {
   );
 }
 
-function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeChild {
+function CabecalhoDetalhe(props: {
+  audit: AuditRow;
+  session: Session;
+  resumo: ResumoResultado | null;
+}): VNodeChild {
   const { audit: a, session } = props;
   return Faixa({
     tom: 'superficie',
@@ -311,7 +354,7 @@ function CabecalhoDetalhe(props: { audit: AuditRow; session: Session }): VNodeCh
             ],
           )
         : null,
-      a.status === 'concluida' ? ResultadoConcluido({ audit: a }) : null,
+      a.status === 'concluida' ? ResultadoConcluido({ audit: a, resumo: props.resumo }) : null,
       a.status === 'falhou'
         ? h('div', { class: 'mt-3 flex flex-wrap gap-x-6 gap-y-3' }, [
             Link({
@@ -463,13 +506,14 @@ export function DetalhePagina(props: {
   now: string;
   progresso: Progresso | null;
   parcialDisponivel: boolean;
+  resumo: ResumoResultado | null;
 }): VNodeChild[] {
   const { session, audit } = props;
   // Visitante anônimo não cria links de compartilhamento: o resultado fica só na sua sessão.
   const pode = audit.status === 'concluida' && !session.anonimo;
   const emAndamento = audit.status === 'fila' || audit.status === 'executando';
   return [
-    CabecalhoDetalhe({ audit, session }),
+    CabecalhoDetalhe({ audit, session, resumo: props.resumo }),
     emAndamento
       ? Andamento({
           status: audit.status,

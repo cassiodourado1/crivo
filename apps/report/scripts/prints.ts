@@ -14,9 +14,8 @@ const errors: string[] = [];
 const sections: [string, string][] = [
   ['capa', '#resumo'],
   ['barreiras', '#barreiras'],
-  ['evidencias', '#evidencias'],
-  ['plano', '#plano'],
-  ['problema', 'article.problema'],
+  ['detalhes', '#detalhes'],
+  ['cartao', 'article.ocorrencia'],
 ];
 for (const [name, viewport] of [
   ['desktop', { width: 1366, height: 900 }],

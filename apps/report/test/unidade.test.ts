@@ -167,15 +167,16 @@ describe('modelo de visualização (findings.json do contrato atual)', () => {
       expect(i.technical.find((t) => t.label === 'Mensagem da regra')?.value).toBeTruthy();
     }
     // Síntese factual: números da execução, sem nota, horas, preço, receita ou risco jurídico.
-    const capa = [view.summary.conclusion, view.summary.nextStep, view.summary.method].join(' ');
+    const capa = [view.summary.conclusion, view.summary.primeiraAcao, view.summary.method].join(
+      ' ',
+    );
     expect(capa).not.toMatch(/nota|R\$|receita|multa|processo|risco legal|\d+\s?h\b/i);
     expect(view.summary.indicators.map((i) => i.label)).toEqual([
       'barreiras confirmadas',
+      'elementos reprovados',
       'pontos em revisão humana',
-      view.site.pages.length === 1 ? 'página analisada' : 'páginas analisadas',
     ]);
-    expect(view.plan.at(-1)?.id).not.toBe(undefined);
-    expect(view.plan.some((f) => f.id === 'fase-3')).toBe(true);
+    expect(view.verificacaoManual.titulo).toMatch(/Testes manuais/);
     for (const i of view.issues) {
       // Exemplo antigo: nenhuma regra tinha item da NBR registrado.
       expect(i.nbr).toBe(
@@ -195,9 +196,12 @@ describe('modelo de visualização (findings.json do contrato atual)', () => {
     );
     // Contadores dos filtros consistentes com a lista.
     const sum = (xs: { count: number }[]) => xs.reduce((n, x) => n + x.count, 0);
-    expect(sum(view.filters.priority)).toBe(view.totals.issues);
-    expect(sum(view.filters.group)).toBe(view.totals.issues);
-    expect(sum(view.filters.family)).toBe(view.totals.issues);
+    // Filtros contam cartões (ocorrências), não achados agrupados.
+    const cartoes = view.issues.reduce((n, i) => n + i.ocorrencias.length, 0);
+    expect(sum(view.filters.priority)).toBe(cartoes);
+    expect(sum(view.filters.group)).toBe(cartoes);
+    expect(sum(view.filters.family)).toBe(cartoes);
+    expect(sum(view.filters.criterio)).toBeGreaterThan(0);
     // Sem frases de certificação; limitações do arquivo migrado preservadas.
     expect(view.disclaimers.join(' ')).toMatch(/Não é certificação/);
     expect(view.limitations.some((l) => /Prontidão de conteúdo não avaliada/.test(l))).toBe(true);
@@ -290,7 +294,55 @@ describe('execução parcial', () => {
       /^Execução parcial: \d+ de \d+ verificações foram executadas; 2 não puderam ser feitas porque a página demorou demais para carregar\. Elas não são aprovações\./,
     );
     expect(view.keyLimits[0]).toBe(view.summary.execution.text);
-    expect(view.summary.indicators[2]!.detail).toMatch(/verificações executadas/);
+  });
+});
+
+describe('tela de resultados: capa, numeração e escala (Lote 1)', () => {
+  async function fixtureRun() {
+    const data = JSON.parse(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as unknown;
+    return AuditRunSchema.parse(data);
+  }
+
+  it('primeira ação nomeada: derivada da barreira nº 1, com escala; nunca o texto genérico antigo', async () => {
+    const view = buildReportView(await fixtureRun());
+    const b1 = view.barriers.find((b) => b.numero === 1)!;
+    expect(b1).toBeDefined();
+    expect(view.summary.primeiraAcao).toContain(b1.title);
+    expect(view.summary.primeiraAcao).toContain(
+      `${b1.elements} ${b1.elements === 1 ? 'elemento' : 'elementos'} em ${b1.pages.length} ${b1.pages.length === 1 ? 'página' : 'páginas'}`,
+    );
+    if (b1.group === 'falha') expect(view.summary.primeiraAcao).toMatch(/^Comece por: /);
+    else expect(view.summary.primeiraAcao).toMatch(/^Confirme o indício nº 1: /);
+    expect(view.summary.primeiraAcao).not.toMatch(/Próximo passo|Começar pela correção/);
+  });
+
+  it('numeração única: número e âncora de cada barreira são estáveis e sequenciais', async () => {
+    const view = buildReportView(await fixtureRun());
+    view.barriers.forEach((b, n) => {
+      expect(b.numero).toBe(n + 1);
+      expect(b.key).toBe(`b-${n + 1}`);
+    });
+    // Barreiras confirmadas vêm antes; dentro delas, por alcance (ocorrências × páginas) decrescente.
+    const falhas = view.barriers.filter((b) => b.group === 'falha');
+    for (let n = 1; n < falhas.length; n += 1) {
+      expect(falhas[n - 1]!.alcance).toBeGreaterThanOrEqual(falhas[n]!.alcance);
+    }
+    expect(view.barriers.slice(0, falhas.length).every((b) => b.group === 'falha')).toBe(true);
+    expect(view.topBarriers).toEqual(falhas.slice(0, 5).map((b) => b.key));
+  });
+
+  it('cobertura só como X de Y: sem campo de percentual e sem percentual nos limites', async () => {
+    const view = buildReportView(await fixtureRun());
+    expect(view.coverage).not.toHaveProperty('percent');
+    expect(view.keyLimits.join(' ')).not.toMatch(/\d\s?%/);
+    expect(view.keyLimits.join(' ')).toMatch(
+      new RegExp(`${view.coverage.numerator} de ${view.coverage.denominator}`),
+    );
   });
 });
 

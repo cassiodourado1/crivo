@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Dados já saneados por lib/view-model.ts. Tudo é renderizado como texto ({{ }}): o relatório
 // nunca usa v-html nem atributos de evento com dados do site.
-import type { IssueGroup, ReportView, ViewBarrier } from '../lib/view-model';
+import type { IssueGroup, ReportView, ViewBarrier, ViewIssue } from '../lib/view-model';
 import type { EstadoModulo } from '../lib/diagnostico-view';
 import data from '../.gerado/relatorio.json';
 
@@ -30,26 +30,87 @@ const groups: { id: IssueGroup; title: string; intro: string }[] = [
     intro: 'Melhorias recomendadas que não são requisitos da WCAG.',
   },
 ];
-const byGroup = (g: IssueGroup) => view.issues.filter((i) => i.group === g);
 const issueById = new Map(view.issues.map((i) => [i.id, i]));
-const barrierByKey = new Map(view.barriers.map((b) => [b.key, b]));
-const top = view.topBarriers.map((k) => barrierByKey.get(k)).filter((b): b is ViewBarrier => !!b);
-const reviewTop = view.barriers.filter((b) => b.group === 'revisao').slice(0, 5);
-// Evidência útil: recorte em torno do elemento, ou captura de item confirmado. Capturas de
-// página inteira sem destaque de itens em revisão ficam só nos detalhes técnicos.
-const evidence = view.barriers
-  .filter((b) => {
-    if (!b.evidenceIssueId || b.group === 'boa-pratica') return false;
-    const shot = issueById.get(b.evidenceIssueId)?.screenshot;
-    return !!shot && (!!shot.crop || b.group === 'falha');
-  })
-  .slice(0, 6)
-  .map((b) => ({ barrier: b, issue: issueById.get(b.evidenceIssueId as string)! }));
-const PLAN_LIMIT = 6;
+const paginaPorId = new Map(view.site.pages.map((p) => [p.pageId, p.link.text]));
+const barriersOf = (g: IssueGroup) => view.barriers.filter((b) => b.group === g);
+const issuesOf = (b: ViewBarrier): ViewIssue[] =>
+  b.issueIds.map((id) => issueById.get(id)).filter((i): i is ViewIssue => !!i);
+const cartoesDe = (b: ViewBarrier) =>
+  issuesOf(b).flatMap((issue) => issue.ocorrencias.map((o) => ({ o, issue })));
+const totalCartoes = view.issues.reduce((n, i) => n + i.ocorrencias.length, 0);
+const totalCartoesDe = (g: IssueGroup) =>
+  view.issues.filter((i) => i.group === g).reduce((n, i) => n + i.ocorrencias.length, 0);
+const confirmadas = barriersOf('falha');
+const revisao = barriersOf('revisao');
+const praticas = barriersOf('boa-pratica');
+// Barra de escala: degrau de 1 a 10 (a CSP do relatório proíbe style inline; o degrau vira classe).
+const maxAlcance = Math.max(1, ...confirmadas.map((b) => b.alcance));
+const faixaEscala = (b: ViewBarrier) =>
+  Math.min(10, Math.max(1, Math.ceil((b.alcance / maxAlcance) * 10)));
+// Prioridade com símbolo: a severidade nunca depende só da cor.
+const simbolo = (p: string) => (p === 'alta' ? '▲' : p === 'media' ? '◆' : '●');
+const paginasDe = (b: ViewBarrier) => b.pages.map((id) => paginaPorId.get(id) ?? id).join(', ');
+// Dados de cada regra da barreira, uma vez por regra (não por achado): reduz o HTML sem perder dados.
+const regrasDe = (b: ViewBarrier) => {
+  const porRegra = new Map<
+    string,
+    {
+      ruleTitle: string;
+      explanation: string;
+      wcagNote: string | null;
+      nbr: string;
+      itens: number;
+      technical: { label: string; value: string }[];
+    }
+  >();
+  for (const i of issuesOf(b)) {
+    const atual = porRegra.get(i.ruleTitle);
+    if (atual) {
+      atual.itens += i.occurrenceCount;
+      continue;
+    }
+    porRegra.set(i.ruleTitle, {
+      ruleTitle: i.ruleTitle,
+      explanation: i.explanation,
+      wcagNote: i.wcagNote,
+      nbr: i.nbr,
+      itens: i.occurrenceCount,
+      technical: i.technical.filter((t) =>
+        ['Regra', 'Causa', 'Regra do axe-core'].includes(t.label),
+      ),
+    });
+  }
+  return [...porRegra.values()];
+};
+// Critérios WCAG da barreira, sem repetição (um link por critério).
+const wcagDe = (b: ViewBarrier) => {
+  const vistos = new Map<string, ViewIssue['wcag'][number]>();
+  for (const i of issuesOf(b))
+    for (const w of i.wcag) if (!vistos.has(w.criterion)) vistos.set(w.criterion, w);
+  return [...vistos.values()];
+};
+// Evidência visual de uma barreira confirmada (ou revisão com recorte): recorte se houver.
+const miniatura = (b: ViewBarrier) => {
+  const i = b.evidenceIssueId ? issueById.get(b.evidenceIssueId) : undefined;
+  const shot = i?.screenshot;
+  if (!i || !shot) return null;
+  if (!shot.crop && b.group !== 'falha') return null;
+  const src = shot.crop ? shot.crop.src : shot.src;
+  const width = shot.crop ? shot.crop.width : shot.width;
+  const height = shot.crop ? shot.crop.height : shot.height;
+  return {
+    src,
+    width,
+    height,
+    alt: shot.alt,
+    pageShort: shot.pageShort,
+    condition: shot.condition,
+    original: shot.src,
+  };
+};
 // Partes do domínio terminadas em ponto, para quebrar só após os pontos.
 const domainParts = view.summary.domain.split(/(?<=\.)/);
 const shortDate = view.site.createdAt.split(' às ')[0];
-const acaoSemRotuloDuplicado = (texto: string) => texto.replace(/^ação sugerida:\s*/i, '');
 useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
 </script>
 
@@ -64,13 +125,22 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
         <nav aria-label="Seções do relatório">
           <ul>
             <li><a href="#resumo">Resumo</a></li>
-            <li><a href="#barreiras">Barreiras</a></li>
-            <li><a href="#evidencias">Evidências</a></li>
-            <li><a href="#plano">Plano</a></li>
-            <li v-if="view.desempenho"><a href="#desempenho">Desempenho</a></li>
-            <li v-if="view.diagnostico"><a href="#diagnostico">Diagnóstico ampliado</a></li>
+            <li><a href="#barreiras">Barreiras e plano</a></li>
+            <li v-if="view.desempenho" class="nav-extra"><a href="#desempenho">Desempenho</a></li>
+            <li v-if="view.diagnostico" class="nav-extra">
+              <a href="#diagnostico">Diagnóstico ampliado</a>
+            </li>
             <li><a href="#detalhes">Detalhes técnicos</a></li>
             <li><a href="#metodologia">Metodologia e limites</a></li>
+            <li v-if="view.desempenho || view.diagnostico" class="nav-mais">
+              <details>
+                <summary>Mais seções</summary>
+                <ul>
+                  <li v-if="view.desempenho"><a href="#desempenho">Desempenho</a></li>
+                  <li v-if="view.diagnostico"><a href="#diagnostico">Diagnóstico ampliado</a></li>
+                </ul>
+              </details>
+            </li>
           </ul>
         </nav>
       </div>
@@ -91,16 +161,6 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
           <p v-if="view.summary.execution.partial" class="execucao-parcial">
             {{ view.summary.execution.text }}
           </p>
-          <div v-if="view.summary.impacts.length" class="impactos">
-            <h2 class="impactos-titulo">{{ view.summary.impactIntro }}</h2>
-            <ul>
-              <li v-for="imp in view.summary.impacts" :key="imp.title">
-                <strong>{{ imp.task }}</strong>
-                <span>{{ imp.title }} · {{ imp.affected }}</span>
-              </li>
-            </ul>
-          </div>
-          <p class="metodo">{{ view.summary.method }}</p>
           <ul class="indicadores">
             <li v-for="ind in view.summary.indicators" :key="ind.label">
               <span class="valor">{{ ind.value }}</span>
@@ -109,8 +169,8 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             </li>
           </ul>
           <div class="decisao">
-            <h2 class="decisao-titulo">Próximo passo sugerido</h2>
-            <p>{{ view.summary.nextStep }}</p>
+            <h2 class="decisao-titulo">Primeira ação</h2>
+            <p>{{ view.summary.primeiraAcao }}</p>
           </div>
           <p class="cobertura">
             Testes automáticos executados: {{ view.coverage.numerator }} de
@@ -122,171 +182,130 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
 
       <section id="barreiras" class="bloco" aria-labelledby="t-barreiras">
         <div class="faixa">
-          <h2 id="t-barreiras">Principais barreiras</h2>
+          <h2 id="t-barreiras">Barreiras e plano de correção</h2>
           <p class="lead">
-            Confirmadas pelo teste automatizado, em ordem de prioridade e alcance. Cada barreira
-            reúne os elementos com o mesmo problema.
+            Em ordem de alcance. Cada barreira mostra o primeiro passo e, quando há, a evidência. Os
+            itens completos, um cartão por ocorrência, estão nos detalhes técnicos.
           </p>
-          <ol v-if="top.length" class="lista-barreiras">
-            <li v-for="(b, n) in top" :key="b.key" class="barreira">
-              <span class="numero" aria-hidden="true">{{ n + 1 }}</span>
-              <div>
-                <h3>{{ b.title }}</h3>
-                <p class="chips">
-                  <span :class="`chip prioridade-${b.priority}`"
-                    >Prioridade {{ b.priorityLabel.toLowerCase() }}</span
-                  >
-                  <span class="chip"
-                    >{{ b.elements }} elemento(s) · {{ b.pages.length }} página(s)</span
-                  >
-                </p>
-                <dl class="par">
-                  <div>
-                    <dt>Quem é afetado</dt>
-                    <dd>{{ b.affected }}</dd>
-                  </div>
-                  <div>
-                    <dt>Tarefa prejudicada</dt>
-                    <dd>{{ b.task }}</dd>
-                  </div>
-                </dl>
-                <p class="ir">
-                  <a :href="`#${b.issueIds[0]}-t`">Ver detalhes técnicos de {{ b.title }}</a>
-                </p>
-              </div>
-            </li>
-          </ol>
-          <template v-else>
-            <p class="destaque-texto">
-              Nenhuma barreira foi confirmada pelas verificações conclusivas executadas.
-            </p>
-            <template v-if="reviewTop.length">
-              <h3>Pontos prioritários para revisão humana</h3>
-              <p>Indícios, não falhas confirmadas.</p>
-              <ul class="lista-simples">
-                <li v-for="b in reviewTop" :key="b.key">
-                  <strong>{{ b.title }}</strong> — {{ b.task }}
-                </li>
-              </ul>
-            </template>
+          <template v-if="confirmadas.length">
+            <h3>Corrigir primeiro: barreiras confirmadas</h3>
+            <ol class="lista-barreiras">
+              <li v-for="b in confirmadas" :id="`barreira-${b.key}`" :key="b.key" class="barreira">
+                <span class="numero" aria-hidden="true">{{ b.numero }}</span>
+                <div class="barreira-corpo">
+                  <h4>{{ b.title }}</h4>
+                  <p class="escala">
+                    <span
+                      class="escala-barra"
+                      aria-hidden="true"
+                      :data-faixa="faixaEscala(b)"
+                    ></span>
+                    <span
+                      >{{ b.occurrences }}
+                      {{ b.occurrences === 1 ? 'ocorrência' : 'ocorrências' }} em {{ b.elements }}
+                      {{ b.elements === 1 ? 'elemento' : 'elementos' }} · {{ b.pages.length }}
+                      {{ b.pages.length === 1 ? 'página' : 'páginas' }}</span
+                    >
+                  </p>
+                  <p class="chips">
+                    <span :class="`chip prioridade-${b.priority}`"
+                      ><span aria-hidden="true">{{ simbolo(b.priority) }}</span> Prioridade
+                      {{ b.priorityLabel.toLowerCase() }}</span
+                    >
+                    <span class="chip">Confirmado no teste automatizado</span>
+                  </p>
+                  <dl class="par">
+                    <div>
+                      <dt>Quem é afetado</dt>
+                      <dd>{{ b.affected }}</dd>
+                    </div>
+                    <div>
+                      <dt>Tarefa prejudicada</dt>
+                      <dd>{{ b.task }}</dd>
+                    </div>
+                    <div>
+                      <dt>Primeiro passo</dt>
+                      <dd>{{ b.primeiroPasso }}</dd>
+                    </div>
+                  </dl>
+                  <figure v-if="miniatura(b)" class="evidencia-barreira">
+                    <img
+                      :src="`./${miniatura(b)?.src}`"
+                      :alt="miniatura(b)?.alt"
+                      :width="miniatura(b)?.width"
+                      :height="miniatura(b)?.height"
+                      loading="lazy"
+                    />
+                    <figcaption>
+                      <span class="meta"
+                        >Evidência: {{ miniatura(b)?.pageShort }} ·
+                        {{ miniatura(b)?.condition }}</span
+                      >
+                      <a class="link-captura" :href="`./${miniatura(b)?.original}`"
+                        >Abrir captura original</a
+                      >
+                    </figcaption>
+                  </figure>
+                  <p v-else class="sem-captura">
+                    Sem captura registrada para esta barreira nesta análise.
+                  </p>
+                  <p class="ir">
+                    <a :href="`#${b.key}`">Ver as {{ b.occurrences }} ocorrências nos detalhes</a>
+                    · Páginas: {{ paginasDe(b) }}
+                  </p>
+                </div>
+              </li>
+            </ol>
           </template>
-        </div>
-      </section>
-
-      <section id="evidencias" class="bloco" aria-labelledby="t-evidencias">
-        <div class="faixa">
-          <h2 id="t-evidencias">Evidências</h2>
-          <p class="lead">
-            Recortes das capturas feitas durante o teste, centrados no elemento contornado. A
-            captura original completa está disponível em cada legenda.
+          <p v-else class="destaque-texto">
+            Nenhuma barreira foi confirmada pelas verificações conclusivas executadas.
           </p>
-          <div v-if="evidence.length" class="grade-evidencias">
-            <figure v-for="e in evidence" :key="e.barrier.key" class="evidencia">
-              <img
-                v-if="e.issue.screenshot?.crop"
-                :src="`./${e.issue.screenshot.crop.src}`"
-                :alt="e.issue.screenshot.alt"
-                :width="e.issue.screenshot.crop.width"
-                :height="e.issue.screenshot.crop.height"
-                loading="lazy"
-              />
-              <img
-                v-else-if="e.issue.screenshot"
-                :src="`./${e.issue.screenshot.src}`"
-                :alt="e.issue.screenshot.alt"
-                :width="e.issue.screenshot.width"
-                :height="e.issue.screenshot.height"
-                loading="lazy"
-              />
-              <figcaption>
-                <span :class="`chip status-${e.barrier.group}`">{{
-                  e.barrier.group === 'falha' ? 'Confirmada' : 'Indício para revisão'
-                }}</span>
-                <strong>{{ e.barrier.title }}</strong>
-                <span class="legenda"
-                  >{{ e.barrier.group === 'falha' ? 'Dificulta' : 'Pode dificultar' }}:
-                  {{ e.barrier.task.charAt(0).toLowerCase() + e.barrier.task.slice(1) }}
-                  {{
-                    e.issue.screenshot?.crop ? 'O contorno marca o elemento analisado.' : ''
-                  }}</span
-                >
-                <span class="meta"
-                  >{{ e.issue.screenshot?.pageShort }} · {{ e.issue.screenshot?.condition }}</span
-                >
-                <a
-                  v-if="e.issue.screenshot"
-                  class="link-captura"
-                  :href="`./${e.issue.screenshot.src}`"
-                  >Abrir captura original</a
-                >
-                <span v-if="e.issue.screenshot" class="so-pdf"
-                  >Captura original: {{ e.issue.screenshot.src }} (na pasta do relatório)</span
-                >
-                <details v-if="e.issue.screenshot" class="dados-captura">
-                  <summary>Dados da captura de “{{ e.barrier.title }}”</summary>
-                  <p>{{ e.issue.screenshot.caption }}</p>
-                  <p>
-                    Captura original de {{ e.issue.screenshot.width }} ×
-                    {{ e.issue.screenshot.height }} px<template v-if="e.issue.screenshot.crop"
-                      >; recorte de {{ e.issue.screenshot.crop.width }} ×
-                      {{ e.issue.screenshot.crop.height }} px a partir de ({{
-                        e.issue.screenshot.crop.x
-                      }}, {{ e.issue.screenshot.crop.y }})</template
-                    >.
-                  </p>
-                </details>
-              </figcaption>
-            </figure>
-          </div>
-          <div v-else class="estado-vazio">
-            <p>
-              Nesta análise nenhum recorte de tela foi gerado. Os elementos encontrados aparecem com
-              seletor e trecho de HTML nos detalhes técnicos.
-            </p>
-          </div>
-        </div>
-      </section>
 
-      <section id="plano" class="bloco" aria-labelledby="t-plano">
-        <div class="faixa">
-          <h2 id="t-plano">Plano de melhorias</h2>
-          <p class="lead">
-            Priorizado a partir dos achados desta análise. Não é orçamento: horas e investimento são
-            estimados por uma pessoa depois de definido o escopo.
-          </p>
-          <div class="fases">
-            <section v-for="f in view.plan" :key="f.id" class="fase" :aria-labelledby="f.id">
-              <h3 :id="f.id">{{ f.title }}</h3>
-              <p class="fase-porque">{{ f.why }}</p>
-              <ul class="lista-simples">
-                <li
-                  v-for="item in f.items.slice(0, PLAN_LIMIT)"
-                  :key="item.title + item.scope"
-                  class="item-plano"
-                >
-                  <p class="item-titulo">{{ item.title }}</p>
-                  <p>
-                    <span class="rotulo-inline">Ação sugerida:</span>
-                    {{ acaoSemRotuloDuplicado(item.deliverable) }}
-                  </p>
-                  <p><span class="rotulo-inline">Benefício:</span> {{ item.benefit }}</p>
-                  <p class="escopo">{{ item.scope }}</p>
-                </li>
-              </ul>
-              <p v-if="f.items.length > PLAN_LIMIT" class="escopo">
-                E mais {{ f.items.length - PLAN_LIMIT }} item(ns) desta fase no anexo técnico (seção
-                Detalhes técnicos do relatório HTML e PDF técnico).
-              </p>
-            </section>
-          </div>
-          <template v-if="view.approved.length">
-            <h3>O que já passou nos testes conclusivos</h3>
+          <template v-if="revisao.length">
+            <h3>Indícios para revisão humana ({{ revisao.length }})</h3>
             <p>
-              Aprovação só do procedimento automatizado descrito em cada regra, não do critério
-              inteiro.
+              Sinais que as regras não concluem sozinhas. Não são falhas confirmadas nem aprovações.
             </p>
-            <ul class="aprovados">
-              <li v-for="a in view.approved" :key="a.title">{{ a.title }} · {{ a.wcag }}</li>
+            <ol class="lista-plano" :start="revisao[0]?.numero ?? 1">
+              <li v-for="b in revisao" :id="`barreira-${b.key}`" :key="b.key">
+                <p>
+                  <strong>{{ b.title }}</strong> · {{ b.occurrences }}
+                  {{ b.occurrences === 1 ? 'ocorrência' : 'ocorrências' }} em {{ b.elements }}
+                  {{ b.elements === 1 ? 'elemento' : 'elementos' }} · {{ b.pages.length }}
+                  {{ b.pages.length === 1 ? 'página' : 'páginas' }}
+                </p>
+                <p>Primeiro passo: {{ b.primeiroPasso }}</p>
+                <figure v-if="miniatura(b)" class="evidencia-barreira">
+                  <img
+                    :src="`./${miniatura(b)?.src}`"
+                    :alt="miniatura(b)?.alt"
+                    :width="miniatura(b)?.width"
+                    :height="miniatura(b)?.height"
+                    loading="lazy"
+                  />
+                  <figcaption>
+                    <span class="meta"
+                      >Evidência: {{ miniatura(b)?.pageShort }} ·
+                      {{ miniatura(b)?.condition }}</span
+                    >
+                    <a class="link-captura" :href="`./${miniatura(b)?.original}`"
+                      >Abrir captura original</a
+                    >
+                  </figcaption>
+                </figure>
+                <p><a :href="`#${b.key}`">Ver as ocorrências nos detalhes</a></p>
+              </li>
+            </ol>
+          </template>
+
+          <template v-if="praticas.length">
+            <h3>Boas práticas recomendadas ({{ praticas.length }})</h3>
+            <p>Melhorias que não são requisitos WCAG, mas facilitam o uso.</p>
+            <ul class="lista-simples">
+              <li v-for="b in praticas" :key="b.key">
+                <strong>{{ b.title }}</strong> · {{ b.primeiroPasso }} ·
+                <a :href="`#${b.key}`">ver os itens</a>
+              </li>
             </ul>
           </template>
         </div>
@@ -430,19 +449,19 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
 
       <section id="detalhes" class="bloco claro" aria-labelledby="t-detalhes">
         <div class="faixa">
-          <h2 id="t-detalhes">Detalhes técnicos</h2>
+          <h2 id="t-detalhes">Detalhes técnicos por ocorrência</h2>
           <p class="lead">
-            Todos os itens por elemento, com critério WCAG, páginas, seletor, captura e dados de
-            reprodução. {{ view.disclaimers[2] }}
+            Um cartão por ocorrência, com a página, o viewport e o código encontrado. Os dados de
+            cada barreira aparecem uma vez, no topo do seu grupo. {{ view.disclaimers[2] }}
           </p>
 
           <form id="filtros" class="filtros" hidden aria-labelledby="t-filtros">
-            <h3 id="t-filtros">Filtrar itens</h3>
+            <h3 id="t-filtros">Filtrar ocorrências</h3>
             <div class="campos">
               <div>
                 <label for="f-prioridade">Prioridade</label>
                 <select id="f-prioridade" data-filtro="prioridade">
-                  <option value="">Todas ({{ view.totals.issues }})</option>
+                  <option value="">Todas ({{ totalCartoes }})</option>
                   <option v-for="o in view.filters.priority" :key="o.value" :value="o.value">
                     {{ o.label }} ({{ o.count }})
                   </option>
@@ -451,7 +470,7 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
               <div>
                 <label for="f-tipo">Tipo</label>
                 <select id="f-tipo" data-filtro="tipo">
-                  <option value="">Todos ({{ view.totals.issues }})</option>
+                  <option value="">Todos ({{ totalCartoes }})</option>
                   <option v-for="o in view.filters.group" :key="o.value" :value="o.value">
                     {{ o.label }} ({{ o.count }})
                   </option>
@@ -469,16 +488,33 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
               <div>
                 <label for="f-familia">Família</label>
                 <select id="f-familia" data-filtro="familia">
-                  <option value="">Todas ({{ view.totals.issues }})</option>
+                  <option value="">Todas ({{ totalCartoes }})</option>
                   <option v-for="o in view.filters.family" :key="o.value" :value="o.value">
                     {{ o.label }} ({{ o.count }})
                   </option>
                 </select>
               </div>
+              <div>
+                <label for="f-criterio">Critério WCAG</label>
+                <select id="f-criterio" data-filtro="criterio">
+                  <option value="">Todos</option>
+                  <option v-for="o in view.filters.criterio" :key="o.value" :value="o.value">
+                    {{ o.label }} ({{ o.count }})
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label for="f-busca">Buscar no texto</label>
+                <input id="f-busca" type="search" data-filtro="busca" autocomplete="off" />
+              </div>
             </div>
-            <button type="reset">Limpar filtros</button>
+            <div class="acoes-filtro">
+              <button type="reset">Limpar filtros</button>
+              <button type="button" data-acao="expandir">Expandir todos os detalhes</button>
+              <button type="button" data-acao="recolher">Recolher todos os detalhes</button>
+            </div>
             <p id="filtro-status" role="status">
-              Mostrando {{ view.totals.issues }} de {{ view.totals.issues }} problemas.
+              Mostrando {{ totalCartoes }} de {{ totalCartoes }} ocorrências.
             </p>
           </form>
 
@@ -489,11 +525,82 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             class="grupo"
             :data-grupo="g.id"
           >
-            <h3 :id="`t-${g.id}`">{{ g.title }} ({{ byGroup(g.id).length }})</h3>
+            <h3 :id="`t-${g.id}`">{{ g.title }} ({{ totalCartoesDe(g.id) }} ocorrências)</h3>
             <p>{{ g.intro }}</p>
-            <p v-if="!byGroup(g.id).length" class="estado-vazio">Nenhum item nesta categoria.</p>
+            <p v-if="!barriersOf(g.id).length" class="estado-vazio">Nenhum item nesta categoria.</p>
             <p class="vazio-filtro" hidden>Nenhum item desta categoria corresponde aos filtros.</p>
-            <IssueCard v-for="issue in byGroup(g.id)" :key="issue.id" :issue="issue" />
+            <section
+              v-for="b in barriersOf(g.id)"
+              :id="b.key"
+              :key="b.key"
+              class="barreira-detalhe"
+              :aria-labelledby="`${b.key}-t`"
+            >
+              <h4 :id="`${b.key}-t`" tabindex="-1">
+                Barreira {{ b.numero }}: {{ b.title }}
+                <span class="contagem"
+                  >· {{ b.occurrences }} {{ b.occurrences === 1 ? 'ocorrência' : 'ocorrências' }} em
+                  {{ b.elements }} {{ b.elements === 1 ? 'elemento' : 'elementos' }}</span
+                >
+              </h4>
+              <p class="ir">
+                <a :href="`#barreira-${b.key}`">Voltar à lista de barreiras</a>
+              </p>
+              <dl class="par">
+                <div>
+                  <dt>Quem é afetado</dt>
+                  <dd>{{ b.affected }}</dd>
+                </div>
+                <div>
+                  <dt>Tarefa prejudicada</dt>
+                  <dd>{{ b.task }}</dd>
+                </div>
+                <div>
+                  <dt>Primeiro passo</dt>
+                  <dd>{{ b.primeiroPasso }}</dd>
+                </div>
+                <div>
+                  <dt>Páginas</dt>
+                  <dd>{{ paginasDe(b) }}</dd>
+                </div>
+                <div v-if="wcagDe(b).length">
+                  <dt>Critérios WCAG 2.2</dt>
+                  <dd>
+                    <ul class="lista-simples">
+                      <li v-for="w in wcagDe(b)" :key="w.criterion">
+                        <a :href="w.href">{{ w.criterion }} {{ w.title }}</a> (nível {{ w.level }})
+                      </li>
+                    </ul>
+                  </dd>
+                </div>
+              </dl>
+              <details class="dados-regra">
+                <summary>Dados das regras desta barreira ({{ regrasDe(b).length }})</summary>
+                <div v-for="r in regrasDe(b)" :key="r.ruleTitle" class="regra">
+                  <h5>
+                    {{ r.ruleTitle }} · {{ r.itens }}
+                    {{ r.itens === 1 ? 'ocorrência' : 'ocorrências' }}
+                  </h5>
+                  <p>{{ r.explanation }}</p>
+                  <p v-if="r.wcagNote" class="nota">{{ r.wcagNote }}</p>
+                  <p>{{ r.nbr }}</p>
+                  <dl class="tecnico">
+                    <div v-for="t in r.technical" :key="t.label">
+                      <dt>{{ t.label }}</dt>
+                      <dd>{{ t.value }}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </details>
+              <p v-if="!cartoesDe(b).length" class="estado-vazio">
+                Sem ocorrências detalhadas nesta barreira.
+              </p>
+              <ul v-else class="cartoes" :aria-label="`Ocorrências da barreira ${b.numero}`">
+                <li v-for="c in cartoesDe(b)" :key="c.o.id">
+                  <OcorrenciaCard :ocorrencia="c.o" :issue="c.issue" />
+                </li>
+              </ul>
+            </section>
           </section>
         </div>
       </section>
@@ -522,6 +629,24 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
           </p>
 
           <div class="metodologia-completa">
+            <h3>Verificação manual pendente</h3>
+            <p>
+              <strong>{{ view.verificacaoManual.titulo }}.</strong>
+              {{ view.verificacaoManual.acao }} {{ view.verificacaoManual.beneficio }} Escopo:
+              {{ view.verificacaoManual.escopo }}
+            </p>
+
+            <details v-if="view.approved.length" class="aprovados-detalhe">
+              <summary>O que já passou nos testes conclusivos ({{ view.approved.length }})</summary>
+              <p>
+                Aprovação só do procedimento automatizado descrito em cada regra, não do critério
+                inteiro.
+              </p>
+              <ul class="aprovados">
+                <li v-for="a in view.approved" :key="a.title">{{ a.title }} · {{ a.wcag }}</li>
+              </ul>
+            </details>
+
             <h3>Como a análise foi feita</h3>
             <p>{{ view.summary.method }} Estados: {{ view.site.states.join(' ') }}</p>
             <p>{{ view.coverage.catalog }}</p>

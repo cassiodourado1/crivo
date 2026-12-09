@@ -106,6 +106,32 @@ export interface ViewScreenshot {
   /** Página curta (caminho) e condição da captura, para a vitrine de evidências. */
   pageShort: string;
   condition: string;
+  /** Ocorrência da qual a captura foi tirada (só ela ganha o link para a captura original). */
+  ocorrenciaId: string;
+}
+
+/** Ocorrência (cartão): um elemento ou condição concreta, com o código encontrado. */
+export interface ViewOcorrencia {
+  id: string;
+  pageId: string;
+  pageUrl: ViewLink;
+  pageShort: string;
+  viewport: string;
+  state: string;
+  selector: string | null;
+  /** Trecho de HTML do site: texto escapado, nunca executado. */
+  html: string | null;
+  htmlTruncated: boolean;
+  /** Mensagem da ocorrência; null quando a regra é do axe (mensagens em inglês ficam nos dados técnicos). */
+  message: string | null;
+  suggestion: string | null;
+  measurement: string | null;
+  threshold: string | null;
+  reproduction: string;
+  /** Critérios WCAG da regra, para filtro. */
+  criterios: string[];
+  /** Caminho da captura original, só na ocorrência que tem a captura. */
+  screenshotSrc: string | null;
 }
 
 export interface ViewIssue {
@@ -136,6 +162,8 @@ export interface ViewIssue {
   states: string[];
   viewports: string[];
   occurrenceCount: number;
+  /** Uma por ocorrência detectada (cartão), na ordem do findings.json. */
+  ocorrencias: ViewOcorrencia[];
   screenshot: ViewScreenshot | null;
   technical: { label: string; value: string }[];
   suggestion: string;
@@ -144,6 +172,8 @@ export interface ViewIssue {
 /** Barreira = problemas com o mesmo título simples, somados (elementos, páginas, ocorrências). */
 export interface ViewBarrier {
   key: string;
+  /** Numeração única (1..N) usada na capa, na fila de trabalho e nos detalhes. */
+  numero: number;
   group: IssueGroup;
   title: string;
   affected: string;
@@ -155,19 +185,16 @@ export interface ViewBarrier {
   elements: number;
   occurrences: number;
   pages: string[];
+  /** Alcance para ordenar a fila: ocorrências × páginas afetadas. */
+  alcance: number;
+  /** Primeiro passo concreto (ação sugerida da regra), sem o rótulo "Ação sugerida:". */
+  primeiroPasso: string;
   wcag: string[];
   issueIds: string[];
   /** Problema com evidência visual (para a seção de evidências). */
   evidenceIssueId: string | null;
   /** Só inventário (existe na página, sem suspeita): checklist de revisão, não indício. */
   inventario: boolean;
-}
-
-export interface PlanPhase {
-  id: string;
-  title: string;
-  why: string;
-  items: { title: string; deliverable: string; benefit: string; scope: string }[];
 }
 
 export interface ReportView {
@@ -178,13 +205,12 @@ export interface ReportView {
     notice: string | null;
     /** Execução parcial (unidades planejadas não executadas), explícita na capa e nos limites. */
     execution: { partial: boolean; text: string };
-    impactIntro: string;
-    impacts: { title: string; task: string; affected: string }[];
     domain: string;
     conclusion: string;
     method: string;
     indicators: { value: string; label: string; detail: string }[];
-    nextStep: string;
+    /** Primeira ação nomeada, derivada da barreira nº 1 (nunca um texto fixo). */
+    primeiraAcao: string;
   };
   site: {
     origin: ViewLink;
@@ -199,9 +225,9 @@ export interface ReportView {
     viewports: string[];
   };
   coverage: {
+    /** Único enquadramento da cobertura (D1): X de Y, sem percentual. */
     numerator: number;
     denominator: number;
-    percent: string;
     notVerified: number;
     needsReview: number;
     catalog: string;
@@ -218,12 +244,14 @@ export interface ReportView {
   barriers: ViewBarrier[];
   /** Até 5 barreiras confirmadas (só falhas WCAG), por prioridade e alcance. */
   topBarriers: string[];
-  plan: PlanPhase[];
+  /** Verificação manual pendente (apêndice): não é correção, por isso não entra na fila. */
+  verificacaoManual: { titulo: string; acao: string; beneficio: string; escopo: string };
   approved: { title: string; wcag: string; units: number }[];
   issues: ViewIssue[];
   informational: { title: string; units: number; pages: string[]; examples: string[] }[];
   notVerified: { total: number; reasons: { reason: string; units: number }[] };
   filters: {
+    criterio: FilterOption[];
     priority: FilterOption[];
     group: FilterOption[];
     page: FilterOption[];
@@ -329,6 +357,16 @@ function wcagInfo(criterion: string): { title: string; href: string } {
     : { title: 'critério não encontrado na tabela WCAG 2.2', href: WCAG22_SOURCE.url };
 }
 
+/** Caminho curto da página para o cartão ("Página inicial" na raiz). */
+function shortPage(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.pathname === '/' ? 'Página inicial' : decodeURIComponent(u.pathname);
+  } catch {
+    return url;
+  }
+}
+
 function formatDate(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
@@ -350,11 +388,27 @@ const PRIORITY_ORDER = { alta: 0, media: 1, baixa: 2 } as const;
 const GROUP_ORDER: Record<IssueGroup, number> = { falha: 0, revisao: 1, 'boa-pratica': 2 };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/**
+ * Primeira ação nomeada (1.1 do plano): a barreira nº 1 com a escala. Sem barreira confirmada,
+ * a ação é confirmar o indício nº 1. Sem nenhum falha ou indício, diz isso sem prometer aprovação.
+ */
+function primeiraAcaoDe(barriers: ViewBarrier[]): string {
+  const alvo = barriers.find((b) => b.group !== 'boa-pratica');
+  if (!alvo) {
+    return 'Nenhum item foi reprovado nem sinalizado para revisão nas verificações executadas. Isso não é aprovação: veja os limites na metodologia.';
+  }
+  const escala = `${plural(alvo.elements, 'elemento', 'elementos')} em ${plural(alvo.pages.length, 'página', 'páginas')}`;
+  return alvo.group === 'falha'
+    ? `Comece por: ${alvo.title} — ${escala}`
+    : `Confirme o indício nº ${alvo.numero}: ${alvo.title} — ${escala}`;
+}
+
 export function buildReportView(run: AuditRun, options: BuildOptions = {}): ReportView {
   const metas = new Map<string, CheckMeta>(run.checks.map((c) => [c.id, c]));
   const occurrences = new Map<string, Occurrence>();
   for (const r of run.results) for (const o of r.occurrences) occurrences.set(o.occurrenceId, o);
   const pageUrl = new Map(run.sampledPages.map((p) => [p.pageId, p.requestedUrl]));
+  const pageIdByUrl = new Map(run.sampledPages.map((p) => [p.requestedUrl, p.pageId]));
   const viewportLabel = new Map(run.executionPlan.viewports.map((v) => [v.viewportId, v.label]));
   const stateLabel = new Map(run.executionPlan.states.map((s) => [s.stateId, s.description]));
   const link = (url: string): ViewLink => ({ text: url, href: safeHref(url) });
@@ -393,6 +447,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         );
         screenshot = {
           src,
+          ocorrenciaId: shotOcc.occurrenceId,
           width: size.width,
           height: size.height,
           highlight: h ? { x: h.x, y: h.y, width: h.width, height: h.height } : null,
@@ -440,8 +495,32 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       ...(ev?.threshold ? [{ label: 'Limiar', value: ev.threshold }] : []),
       ...(ev ? [{ label: 'Como reproduzir', value: ev.reproduction }] : []),
     ];
+    const ocorrencias: ViewOcorrencia[] = occs.map((o) => {
+      const e = o.evidence;
+      const m = e.measurement;
+      return {
+        id: o.occurrenceId,
+        pageId: pageIdByUrl.get(e.requestedUrl) ?? e.requestedUrl,
+        pageUrl: link(e.requestedUrl),
+        pageShort: shortPage(e.requestedUrl),
+        viewport: viewportLabel.get(e.viewportId) ?? e.viewportId,
+        state: stateLabel.get(e.stateId) ?? e.stateId,
+        selector: e.selector ?? null,
+        html: e.htmlSnippet ?? null,
+        htmlTruncated: e.htmlTruncated ?? false,
+        message: axeRule ? null : o.message,
+        suggestion: e.suggestion ?? null,
+        measurement: m ? `${m.name}: ${String(m.value)}${m.unit ? ` ${m.unit}` : ''}` : null,
+        threshold: e.threshold ?? null,
+        reproduction: e.reproduction,
+        criterios: wcag.map((w) => w.criterion),
+        screenshotSrc:
+          screenshot && screenshot.ocorrenciaId === o.occurrenceId ? screenshot.src : null,
+      };
+    });
     return {
       id: issue.issueId,
+      ocorrencias,
       group,
       checkId: issue.checkId,
       family: issue.family,
@@ -500,6 +579,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     if (!b) {
       b = {
         key: `b-${barrierMap.size + 1}`,
+        numero: 0,
         group: i.group,
         title: i.title,
         affected: i.affected,
@@ -511,6 +591,8 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         elements: 0,
         occurrences: 0,
         pages: [],
+        alcance: 0,
+        primeiroPasso: i.deliverable,
         wcag: [],
         issueIds: [],
         evidenceIssueId: null,
@@ -533,75 +615,33 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       b.priorityLabel = i.priorityLabel;
     }
   }
+  // Eixo da fila: alcance (ocorrências × páginas), não o chip de prioridade (R.3 do plano).
+  for (const b of barrierMap.values()) b.alcance = b.occurrences * b.pages.length;
   const barriers = [...barrierMap.values()].sort(
     (a, b) =>
       GROUP_ORDER[a.group] - GROUP_ORDER[b.group] ||
-      PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
-      b.pages.length - a.pages.length ||
+      b.alcance - a.alcance ||
       b.elements - a.elements ||
       a.title.localeCompare(b.title),
   );
+  // Numeração única: a mesma barreira tem o mesmo número na capa, na fila e nos detalhes.
+  barriers.forEach((b, n) => {
+    b.numero = n + 1;
+    b.key = `b-${n + 1}`;
+  });
   const confirmed = barriers.filter((b) => b.group === 'falha');
   const review = barriers.filter((b) => b.group === 'revisao');
-  const practice = barriers.filter((b) => b.group === 'boa-pratica');
   const topBarriers = confirmed.slice(0, 5).map((b) => b.key);
 
-  const scope = (b: ViewBarrier) =>
-    `${plural(b.elements, 'elemento', 'elementos')} em ${plural(b.pages.length, 'página', 'páginas')} (${b.pages.join(', ')})`;
   const nvTotal = run.results.filter((r) => r.status === 'not-verified').length;
-  const plan: PlanPhase[] = [];
-  if (confirmed.length > 0) {
-    plan.push({
-      id: 'fase-1',
-      title: 'Corrigir as barreiras confirmadas',
-      why: 'Itens reprovados pelo teste automatizado na amostra; confirmar na revisão e corrigir.',
-      items: confirmed.map((b) => ({
-        title: b.title,
-        deliverable: b.deliverable,
-        benefit: b.benefit,
-        scope: scope(b),
-      })),
-    });
-  }
-  if (review.length > 0) {
-    plan.push({
-      id: 'fase-2',
-      title: 'Confirmar os indícios com revisão humana',
-      why: 'Sinais que as regras não conseguem concluir sozinhas; a revisão decide o que corrigir.',
-      items: review.map((b) => ({
-        title: b.title,
-        deliverable: `Ação sugerida: ${b.deliverable.charAt(0).toLowerCase()}${b.deliverable.slice(1)}`,
-        benefit: b.benefit,
-        scope: scope(b),
-      })),
-    });
-  }
-  plan.push({
-    id: 'fase-3',
-    title: 'Completar a verificação',
-    why: 'O que o teste automatizado não alcançou ou não pode concluir.',
-    items: [
-      {
-        title: 'Testes manuais e com tecnologia assistiva',
-        deliverable: `Avaliar com leitor de tela e teclado as ${plural(run.coverage.humanReview.applicableUnits, 'verificação', 'verificações')} que exigem julgamento humano e as ${plural(nvTotal, 'verificação não concluída', 'verificações não concluídas')}.`,
-        benefit: 'Diagnóstico completo antes de declarar qualquer adequação.',
-        scope: `${run.sampledPages.length} página(s) da amostra; ampliar a amostra se o site tiver outros modelos de página.`,
-      },
-    ],
-  });
-  if (practice.length > 0) {
-    plan.push({
-      id: 'fase-4',
-      title: 'Boas práticas recomendadas',
-      why: 'Melhorias que não são requisitos WCAG, mas facilitam o uso.',
-      items: practice.map((b) => ({
-        title: b.title,
-        deliverable: b.deliverable,
-        benefit: b.benefit,
-        scope: scope(b),
-      })),
-    });
-  }
+  // A fila de barreiras é o plano (R.3): não há seção de plano repetida. A verificação manual
+  // não é correção e fica no apêndice.
+  const verificacaoManual = {
+    titulo: 'Testes manuais e com tecnologia assistiva',
+    acao: `Avaliar com leitor de tela e teclado as ${plural(run.coverage.humanReview.applicableUnits, 'verificação', 'verificações')} que exigem julgamento humano e as ${plural(nvTotal, 'verificação não concluída', 'verificações não concluídas')}.`,
+    beneficio: 'Diagnóstico completo antes de declarar qualquer adequação.',
+    escopo: `${run.sampledPages.length} página(s) da amostra; ampliar a amostra se o site tiver outros modelos de página.`,
+  };
 
   // Aspectos aprovados: regras conclusivas com unidades aprovadas e nenhuma pendente.
   const approved: ReportView['approved'] = [];
@@ -649,10 +689,15 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
     return m;
   };
-  const byPriority = count(issues.map((i) => i.priority));
-  const byGroup = count(issues.map((i) => i.group));
-  const byFamily = count(issues.map((i) => i.family));
-  const byPage = count(issues.flatMap((i) => i.pages.map((p) => p.pageId)));
+  // Filtros contam ocorrências (cartões), não achados agrupados.
+  const byPriority = count(issues.flatMap((i) => i.ocorrencias.map(() => i.priority)));
+  const byGroup = count(issues.flatMap((i) => i.ocorrencias.map(() => i.group)));
+  const byFamily = count(issues.flatMap((i) => i.ocorrencias.map(() => i.family)));
+  const byPage = count(issues.flatMap((i) => i.ocorrencias.map((o) => o.pageId)));
+  const byCriterio = count(issues.flatMap((i) => i.ocorrencias.flatMap((o) => o.criterios)));
+  // Totais e indicadores contam achados agrupados (um por problema), como antes.
+  const porGrupoAchado = count(issues.map((i) => i.group));
+  const porPrioridadeAchado = count(issues.map((i) => i.priority));
   const c = run.coverage.conclusiveAutomatable;
   const cat = run.coverage.catalog;
   const env = run.environment;
@@ -689,11 +734,6 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
 
   // Síntese: só números da execução.
   const pagesTotal = run.sampledPages.length;
-  const readyPages = run.sampledPages.filter((p) =>
-    p.loads.some(
-      (l) => l.status === 'loaded' && (l.readiness === null || l.readiness.status !== 'not-ready'),
-    ),
-  ).length;
   const failPages = new Set(confirmed.flatMap((b) => b.pages)).size;
   const domain = (() => {
     try {
@@ -717,15 +757,6 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         ? 'Demonstração de teste: dados do site de teste local do validador, não de um cliente real.'
         : null,
       execution,
-      impactIntro:
-        confirmed.length > 0
-          ? 'O que as barreiras confirmadas dificultam'
-          : 'O que precisa ser verificado primeiro',
-      impacts: (confirmed.length > 0 ? confirmed : review).slice(0, 3).map((b) => ({
-        title: b.title,
-        task: b.task,
-        affected: b.affected,
-      })),
       domain,
       conclusion,
       method,
@@ -733,25 +764,24 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         {
           value: String(confirmed.length),
           label: 'barreiras confirmadas',
-          detail: `${plural(byGroup.get('falha') ?? 0, 'elemento', 'elementos')} reprovados no teste automatizado`,
+          detail: `${plural(porGrupoAchado.get('falha') ?? 0, 'elemento', 'elementos')} reprovados no teste automatizado`,
+        },
+        {
+          value: String(porGrupoAchado.get('falha') ?? 0),
+          label: 'elementos reprovados',
+          detail: `${plural(
+            confirmed.reduce((n, b) => n + b.occurrences, 0),
+            'ocorrência',
+            'ocorrências',
+          )} nas ${plural(failPages, 'página', 'páginas')} com barreira confirmada`,
         },
         {
           value: String(review.length),
           label: 'pontos em revisão humana',
-          detail: `${plural(byGroup.get('revisao') ?? 0, 'indício', 'indícios')} que as regras não concluem sozinhas`,
-        },
-        {
-          value: String(pagesTotal),
-          label: pagesTotal === 1 ? 'página analisada' : 'páginas analisadas',
-          detail: execution.partial
-            ? `${readyPages} de ${pagesTotal} carregadas; ${units.executed} de ${units.planned} verificações executadas`
-            : `${readyPages} de ${pagesTotal} com conteúdo carregado e pronto`,
+          detail: `${plural(porGrupoAchado.get('revisao') ?? 0, 'indício', 'indícios')} que as regras não concluem sozinhas`,
         },
       ],
-      nextStep:
-        confirmed.length > 0
-          ? 'Começar pela correção das barreiras confirmadas e confirmar os indícios com revisão humana. O esforço será estimado por uma pessoa depois de definido o escopo.'
-          : 'Confirmar os indícios com revisão humana e completar os testes com leitor de tela e teclado. O esforço será estimado por uma pessoa depois de definido o escopo.',
+      primeiraAcao: primeiraAcaoDe(barriers),
     },
     site: {
       origin: link(run.target.origin),
@@ -780,10 +810,6 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     coverage: {
       numerator: c.numerator,
       denominator: c.denominator,
-      percent:
-        c.denominator === 0
-          ? 'não calculável (nenhuma unidade conclusiva aplicável)'
-          : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format((c.numerator / c.denominator) * 100)}%`,
       notVerified: c.notVerifiedUnits,
       needsReview: c.needsReviewUnits,
       catalog: `${cat.totalChecks} regras no catálogo: ${cat.wcagConclusiveCapable} WCAG conclusivas, ${cat.wcagHumanReviewRequired} WCAG de revisão humana, ${cat.bestPractice} de boa prática e ${cat.informational} informativas.`,
@@ -795,19 +821,19 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       issues: issues.length,
       occurrences: issues.reduce((n, i) => n + i.occurrenceCount, 0),
       byGroup: {
-        falha: byGroup.get('falha') ?? 0,
-        revisao: byGroup.get('revisao') ?? 0,
-        'boa-pratica': byGroup.get('boa-pratica') ?? 0,
+        falha: porGrupoAchado.get('falha') ?? 0,
+        revisao: porGrupoAchado.get('revisao') ?? 0,
+        'boa-pratica': porGrupoAchado.get('boa-pratica') ?? 0,
       },
       byPriority: {
-        alta: byPriority.get('alta') ?? 0,
-        media: byPriority.get('media') ?? 0,
-        baixa: byPriority.get('baixa') ?? 0,
+        alta: porPrioridadeAchado.get('alta') ?? 0,
+        media: porPrioridadeAchado.get('media') ?? 0,
+        baixa: porPrioridadeAchado.get('baixa') ?? 0,
       },
     },
     barriers,
     topBarriers,
-    plan,
+    verificacaoManual,
     approved,
     issues,
     informational,
@@ -819,6 +845,11 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         .slice(0, 15),
     },
     filters: {
+      criterio: [...byCriterio.keys()].sort().map((c) => ({
+        value: c,
+        label: `${c} ${wcagInfo(c).title}`,
+        count: byCriterio.get(c) ?? 0,
+      })),
       priority: (['alta', 'media', 'baixa'] as const).map((p) => ({
         value: p,
         label: PRIORITY_LABEL[p],
@@ -852,7 +883,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     keyLimits: [
       ...(execution.partial ? [execution.text] : []),
       'Auditoria automatizada parcial: não é certificação, laudo nem declaração de conformidade com a WCAG, a NBR 17225 ou qualquer norma.',
-      `Cobertura de execução dos testes conclusivos: ${c.numerator} de ${c.denominator} verificações concluídas (${c.denominator === 0 ? 'não calculável' : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format((c.numerator / c.denominator) * 100)}%`}). Mede execução de testes, não é nota de acessibilidade.`,
+      `Testes automáticos executados: ${c.numerator} de ${c.denominator} verificações conclusivas. Isso mede quanto da análise rodou, não o nível de acessibilidade do site.`,
       `${plural(run.coverage.humanReview.applicableUnits, 'verificação exige', 'verificações exigem')} julgamento humano e ${plural(nvTotal, 'não foi concluída', 'não foram concluídas')}; ausência de achado nelas não é aprovação.`,
       `Amostra de ${plural(pagesTotal, 'página', 'páginas')}, sem login, sem envio de formulários e sem interação além da descrita em cada regra; outras páginas e fluxos não foram avaliados.`,
       'NBR 17225: correspondências não verificadas na fonte oficial.',
@@ -877,5 +908,28 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       'Indícios para revisão e recomendações de boa prática não são violações. Aspectos aprovados valem só para o procedimento automatizado descrito em cada regra.',
       'A cobertura mede a execução dos testes conclusivos: não é nota de acessibilidade, nem cobertura da WCAG, nem percentual de conformidade.',
     ],
+  };
+}
+
+/**
+ * Resumo curto do relatório para a página de detalhe do servidor (Lote 2). É calculado uma vez,
+ * na geração, e gravado como resumo.json: o servidor só lê esse arquivo, sem recalcular nem
+ * acessar o site.
+ */
+export interface ResumoRelatorio {
+  versao: 1;
+  barreirasConfirmadas: number;
+  pontosRevisao: number;
+  /** Até três títulos simples das barreiras confirmadas, na ordem da fila. */
+  principais: string[];
+}
+
+export function resumoDoRelatorio(view: ReportView): ResumoRelatorio {
+  const confirmadas = view.barriers.filter((b) => b.group === 'falha');
+  return {
+    versao: 1,
+    barreirasConfirmadas: confirmadas.length,
+    pontosRevisao: view.barriers.filter((b) => b.group === 'revisao').length,
+    principais: confirmadas.slice(0, 3).map((b) => b.title),
   };
 }

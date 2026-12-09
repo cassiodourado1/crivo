@@ -30,12 +30,12 @@ para avançar não representa aceite retroativo do M1 ao M3: as pendências cont
 
 - **Marca local configurável:** a identidade padrão é CRIVO. `marca.json` aceita `nome`,
   `subtitulo`, `corPrimaria` e `corDestaque`. Uma cor fora de `#rrggbb` ou com contraste menor
-  que 4,5:1 com o fundo azul-noite é recusada, com aviso. Não há logotipo de terceiros.
+  que 4,5:1 com o fundo claro do relatório (`#ffffff`) é recusada, com aviso. Não há logotipo de terceiros.
 
 ## 2. Apresentação (refeita após a revisão do Cassio)
 
 Referência visual: `raio_x_slides.pdf`, usado só como referência, sem copiar marca nem nota.
-Tema azul-noite com acentos violeta e menta, tipografia grande e espaçamento generoso.
+Capa escura verde-azulada (`#123039`) com destaque lima (`#cde58a`) e páginas claras, tipografia grande e espaçamento generoso. Esta descrição foi corrigida no redesenho da tela de resultados: o texto anterior (azul-noite, violeta e menta) não correspondia ao CSS.
 
 1. **Capa e resumo:**
    - marca (na barra da tela e na capa do PDF), domínio e conclusão factual curta, gerada só dos
@@ -148,7 +148,7 @@ O PDF tem composição própria em A4 paisagem:
   - landmarks, link de salto e hierarquia h1 → h4;
   - tabelas com cabeçalhos;
   - `details`/`summary` nativos;
-  - foco visível de 3 px (menta).
+  - foco visível de 3 px (roxo, `--cor-primaria`).
 - **Visual:**
   - cores com contraste ≥ 4,5:1 na tela e no PDF;
   - controles com 44 px de altura;

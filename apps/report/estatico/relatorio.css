@@ -1026,6 +1026,178 @@ html {
   }
 }
 
+/* Escala da barreira: texto com a contagem e barra proporcional ao alcance (decorativa). */
+.escala {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  margin: 0 0 0.6rem;
+  font-weight: 600;
+}
+.escala-barra {
+  position: relative;
+  display: block;
+  width: min(14rem, 100%);
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--superficie-2);
+}
+.escala-barra::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--cor-primaria);
+}
+.escala-barra[data-faixa='1']::before {
+  width: 10%;
+}
+.escala-barra[data-faixa='2']::before {
+  width: 20%;
+}
+.escala-barra[data-faixa='3']::before {
+  width: 30%;
+}
+.escala-barra[data-faixa='4']::before {
+  width: 40%;
+}
+.escala-barra[data-faixa='5']::before {
+  width: 50%;
+}
+.escala-barra[data-faixa='6']::before {
+  width: 60%;
+}
+.escala-barra[data-faixa='7']::before {
+  width: 70%;
+}
+.escala-barra[data-faixa='8']::before {
+  width: 80%;
+}
+.escala-barra[data-faixa='9']::before {
+  width: 90%;
+}
+.escala-barra[data-faixa='10']::before {
+  width: 100%;
+}
+/* Detalhes agrupados por barreira: a âncora da barreira cai no título do grupo. */
+.barreira-detalhe {
+  margin: 2rem 0 0;
+}
+.barreira-detalhe h4 {
+  font-size: 1.15rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--borda);
+}
+.contagem {
+  font-weight: 400;
+  color: var(--suave);
+}
+
+/* Fila de barreiras: corpo do item, evidência e aviso sem captura. */
+.barreira-corpo {
+  min-width: 0;
+}
+.evidencia-barreira {
+  margin: 1rem 0 0;
+  max-width: 40rem;
+}
+.evidencia-barreira img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 22rem;
+  object-fit: contain;
+  object-position: top left;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--superficie);
+}
+.evidencia-barreira figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.92rem;
+  color: var(--suave);
+}
+.sem-captura {
+  margin: 0.9rem 0 0;
+  font-size: 0.92rem;
+  color: var(--suave);
+}
+.lista-plano {
+  padding-left: 1.4rem;
+  margin: 0 0 1.5rem;
+}
+.lista-plano li {
+  margin-bottom: 0.9rem;
+}
+.lista-plano p {
+  margin: 0;
+}
+
+/* Detalhes por barreira: dados da barreira uma vez; depois um cartão por ocorrência. */
+.dados-regra {
+  margin: 1rem 0;
+}
+.regra {
+  padding: 0.6rem 0 0.2rem;
+  border-top: 1px dashed var(--borda);
+}
+.regra h5 {
+  margin: 0.4rem 0;
+  font-size: 1rem;
+}
+.cartoes {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  display: grid;
+  gap: 0.9rem;
+}
+.ocorrencia {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1rem 1.1rem;
+}
+.ocorrencia-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 0 0 0.4rem;
+}
+.ocorrencia-cabecalho .chip {
+  margin: 0;
+}
+.ocorrencia-onde {
+  color: var(--suave);
+  font-size: 0.95rem;
+}
+.ocorrencia-url {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.ocorrencia pre {
+  margin: 0.4rem 0 0.7rem;
+}
+.ocorrencia p {
+  margin: 0.35rem 0;
+}
+.seletor {
+  overflow-wrap: anywhere;
+}
+.rotulo-codigo {
+  font-size: 0.92rem;
+  color: var(--suave);
+}
+.acoes-filtro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
 /* Estados vazios: dizem o que foi verificado, em vez de deixar a área em branco. */
 .estado-vazio {
   margin: 0.5rem 0 1rem;
@@ -1074,5 +1246,19 @@ summary {
   .barra ul {
     flex-wrap: wrap;
     overflow: visible;
+  }
+}
+
+/* Celular (até 640 px): quatro âncoras principais; as demais ficam em "Mais seções". Nenhuma seção
+   sai da navegação: as extras continuam no menu recolhido. */
+.nav-mais {
+  display: none;
+}
+@media (max-width: 39.99rem) {
+  .barra .nav-extra {
+    display: none;
+  }
+  .barra .nav-mais {
+    display: list-item;
   }
 }
