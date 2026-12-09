@@ -258,7 +258,7 @@ function ResultadoConcluido(props: {
 }): VNodeChild {
   const a = props.audit;
   const opcao = (titulo: string, texto: string, acao: VNodeChild) =>
-    h('li', { class: 'flex flex-col gap-3 border border-borda bg-superficie p-5' }, [
+    h('li', { class: 'flex flex-col gap-3 bg-superficie p-5' }, [
       h('h3', { class: 'text-lg font-bold' }, titulo),
       h('p', { class: 'text-sm leading-relaxed text-suave' }, texto),
       h('div', { class: 'mt-auto pt-2' }, [acao]),
@@ -286,7 +286,7 @@ function ResultadoConcluido(props: {
         `Solicitado em ${a.criada.slice(0, 16).replace('T', ' ')} UTC. O resultado é automático e parcial: os pontos de revisão humana precisam ser conferidos antes de qualquer conclusão.`,
       ),
       props.resumo ? ResumoDoResultado({ resumo: props.resumo }) : null,
-      h('ul', { class: 'mt-6 grid gap-4 md:grid-cols-3' }, [
+      h('ul', { class: 'mt-6 grid gap-px border border-borda bg-borda md:grid-cols-3' }, [
         opcao(
           'Relatório completo',
           'Achados por área, evidências e o que precisa de revisão humana. Abre no navegador.',
