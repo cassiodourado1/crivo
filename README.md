@@ -25,7 +25,11 @@ o resultado é uma lista de barreiras com evidências, não um veredito.
 
 ## Demonstração em vídeo
 
-[![Demonstração em vídeo do Crivo: landing e relatório de exemplo](docs/assets/crivo-relatorio-navegacao-poster.png)](docs/assets/crivo-relatorio-navegacao.mp4)
+
+
+https://github.com/user-attachments/assets/484721c0-9028-44f6-b0ed-616449841d8d
+
+
 
 Vídeo de 38 s: a landing do Crivo e o relatório de uma auditoria real, com o site anonimizado.
 
