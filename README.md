@@ -1,17 +1,34 @@
-# Validador de Acessibilidade
+# Crivo
 
 [![CI](https://github.com/cassiodourado1/crivo/actions/workflows/ci.yml/badge.svg)](https://github.com/cassiodourado1/crivo/actions/workflows/ci.yml)
 
-Validador open source de acessibilidade para sites de qualquer tecnologia. Executa
-verificações determinísticas em navegador (Chromium, via Playwright) e registra
-evidências reproduzíveis em `findings.json`.
+Validador open source de sites de qualquer tecnologia. Audita acessibilidade
+(WCAG 2.2, eMAG e ABNT NBR 17225), SEO técnico, segurança, desempenho e
+e-commerce, com verificações determinísticas em navegador (Chromium, via
+Playwright) e evidências reproduzíveis em `findings.json`.
 
-> **Estado:** marcos M0 a M8 implementados localmente, com 42 regras de produção, contrato
-> `findings.json` 0.4.0 e axe-core 4.14.1. Itens da ABNT NBR 17225:2025 relacionados às regras
-> em [`docs/mapeamento-nbr.md`](docs/mapeamento-nbr.md) (relação, não conformidade). Os aceites e
-> a validação externa ampla continuam pendentes. O resumo do que está implementado, testado e pendente fica em
+O Crivo é feito para quem precisa corrigir um site — desenvolvedores, agências e
+equipes de produto — e para quem precisa cobrar a correção com provas: cada
+achado traz o elemento, o trecho de código e o critério. Não há nota nem selo:
+o resultado é uma lista de barreiras com evidências, não um veredito.
+
+> **Estado:** marcos M0 a M8 implementados localmente, com 42 regras de produção
+> (15 conclusivas, 24 de revisão humana, 3 informativas), contrato
+> `findings.json` 0.4.0 e axe-core 4.14.1. As 2 regras agregadoras do axe se
+> expandem em 91 checagens (64 WCAG A/AA e 27 de boa prática) — cerca de 131
+> verificações por auditoria. Suíte: 674 testes em 39 arquivos. Itens da ABNT
+> NBR 17225:2025 relacionados às regras em
+> [`docs/mapeamento-nbr.md`](docs/mapeamento-nbr.md) (relação, não conformidade).
+> Os aceites e a validação externa ampla continuam pendentes. O resumo do que está
+> implementado, testado e pendente fica em
 > [`docs/estado.md`](docs/estado.md).
->
+
+## Demonstração em vídeo
+
+[![Demonstração em vídeo do Crivo: landing e relatório de exemplo](docs/assets/crivo-relatorio-navegacao-poster.png)](docs/assets/crivo-relatorio-navegacao.mp4)
+
+Vídeo de 38 s: a landing do Crivo e o relatório de uma auditoria real, com o site anonimizado.
+
 > **Para usar no dia a dia:** [`docs/guia-de-uso.md`](docs/guia-de-uso.md) (passo a passo no
 > Mac, auditoria, relatório e checklist para reunião com cliente).
 >
@@ -134,6 +151,21 @@ Opções:
 - `--pdf-tecnico`: gera também `relatorio-tecnico.pdf`, o anexo completo por elemento;
 - `--desempenho desempenho.json`: inclui a seção de desempenho (módulo separado, ver abaixo);
 - `--diagnostico diagnostico.json`: inclui a seção de diagnóstico ampliado (M8, ver abaixo).
+
+### O que o relatório mostra
+
+A tela de resultados é pensada para quem vai corrigir, não para quem audita:
+
+- **Capa com a primeira ação:** a ação concreta derivada da barreira nº 1, sem
+  precisar ler o relatório inteiro para saber por onde começar.
+- **Barreiras numeradas e ordenadas por alcance:** cada barreira traz escala,
+  evidência e os critérios afetados; a cobertura aparece só como "X de Y".
+- **Um cartão por ocorrência, com o código visível:** cada ocorrência mostra o
+  elemento e o trecho de código, para localizar e corrigir sem adivinhar.
+- **Plano unificado com a fila de barreiras:** as ações de correção seguem a
+  mesma ordem das barreiras.
+- **Filtros por critério e busca,** refletidos no hash da URL — dá para
+  compartilhar o relatório já filtrado.
 
 O `index.html` é sempre completo, e o `relatorio-executivo.pdf` é o resumo para o cliente. Para
 usar os filtros, sirva a pasta por HTTP local: aberto direto do disco, o conteúdo aparece
