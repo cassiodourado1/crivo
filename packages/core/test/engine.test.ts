@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
+import type { Browser } from 'playwright';
 import {
+  BrowserUnavailableError,
   parseAuditRun,
   parseFindingsJson,
   runAudit,
@@ -232,6 +234,64 @@ describe('motor de execução com Chromium', () => {
 });
 
 describe('falhas de infraestrutura', () => {
+  it('requireBrowser: navegador ausente lança BrowserUnavailableError com a execução parcial válida', async () => {
+    const error = await runAudit({
+      urls: ['http://127.0.0.1:9/'],
+      checks: [viewportCheck],
+      launchBrowser: () =>
+        Promise.reject(
+          new Error(
+            "browserType.launch: Failed to launch chromium because executable doesn't exist at /x",
+          ),
+        ),
+      requireBrowser: true,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BrowserUnavailableError);
+    const unavailable = error as BrowserUnavailableError;
+    expect(unavailable.diagnosis.kind).toBe('ausente');
+    expect(unavailable.message).toBe(
+      'O navegador não pôde ser iniciado: o Chromium do Playwright não está instalado neste ambiente.',
+    );
+    expect(() => parseAuditRun(unavailable.run)).not.toThrow();
+    expect(unavailable.run.executionPlan.units.every((u) => !u.executed)).toBe(true);
+    expect(unavailable.run.results.every((u) => u.status === 'not-verified')).toBe(true);
+    expect(unavailable.run.limitations.at(-1)).toMatch(
+      /^O navegador não pôde ser iniciado: browserType\.launch: Failed to launch/,
+    );
+  });
+
+  it('requireBrowser: navegador que trava na inicialização vira falha de tempo no prazo configurado', async () => {
+    let closed = 0;
+    const travado = {
+      version: () => '1.0',
+      newContext: () => new Promise(() => undefined),
+      close: async () => {
+        closed += 1;
+      },
+    } as unknown as Browser;
+    const t0 = Date.now();
+    const error = await runAudit({
+      urls: ['http://127.0.0.1:9/'],
+      checks: [viewportCheck],
+      launchBrowser: () => Promise.resolve(travado),
+      startupTimeoutMs: 200,
+      requireBrowser: true,
+    }).catch((e: unknown) => e);
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(error).toBeInstanceOf(BrowserUnavailableError);
+    expect((error as BrowserUnavailableError).diagnosis.kind).toBe('tempo');
+    expect(closed).toBe(1);
+  });
+
+  it('sem requireBrowser, navegador ausente devolve a execução (comportamento do servidor)', async () => {
+    const r = await runAudit({
+      urls: ['http://127.0.0.1:9/'],
+      checks: [viewportCheck],
+      launchBrowser: () => Promise.reject(new Error('sem navegador')),
+    });
+    expect(r.limitations.at(-1)).toBe('O navegador não pôde ser iniciado: sem navegador');
+  });
+
   it('navegador que não inicia: todas as unidades not-verified, execução válida', async () => {
     const r = await runAudit({
       urls: ['http://127.0.0.1:9/'],

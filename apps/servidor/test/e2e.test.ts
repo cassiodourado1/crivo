@@ -179,3 +179,46 @@ describe('todo o tráfego da auditoria passa pelo proxy (inclusive a descoberta)
     }
   }, 120_000);
 });
+
+describe('falha de navegador no worker: a análise falha, sem relatório concluído', () => {
+  it('Chromium ausente: devolve falha, grava findings.json parcial com o motivo e não gera relatório', async () => {
+    const semChromium = mkdtempSync(join(tmpdir(), 'sem-chromium-'));
+    const dirJob = mkdtempSync(join(tmpdir(), 'job-sem-chromium-'));
+    const anterior = process.env.PLAYWRIGHT_BROWSERS_PATH;
+    process.env.PLAYWRIGHT_BROWSERS_PATH = semChromium;
+    try {
+      const cfg = loadConfig({});
+      const r = await childRunner(
+        cfg,
+        proxy.url,
+      )({
+        id: 'sem-chromium',
+        url: `${fixture.url}m6/tabelas.html`,
+        paginas: 1,
+        dir: dirJob,
+        opcoes: {
+          pacoteEducacao: false,
+          inspecionarPdf: false,
+          instituicaoFederal: false,
+          desempenho: false,
+          diagnostico: false,
+          diagnosticoModulos: [],
+        },
+      });
+      expect(r.ok).toBe(false);
+      if (r.ok) return;
+      expect(r.erro).toMatch(
+        /^O navegador não pôde ser iniciado: o Chromium do Playwright não está instalado/,
+      );
+      const run = parseFindingsJson(readFileSync(join(dirJob, 'findings.json'), 'utf8'));
+      expect(run.executionPlan.units.every((u) => !u.executed)).toBe(true);
+      expect(run.results.every((x) => x.status === 'not-verified')).toBe(true);
+      expect(existsSync(join(dirJob, 'relatorio'))).toBe(false);
+    } finally {
+      if (anterior === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH;
+      else process.env.PLAYWRIGHT_BROWSERS_PATH = anterior;
+      rmSync(semChromium, { recursive: true, force: true });
+      rmSync(dirJob, { recursive: true, force: true });
+    }
+  }, 120_000);
+});

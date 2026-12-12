@@ -8,6 +8,7 @@ export * from './contracts/nbr17225-table.js';
 export * from './contracts/migrate.js';
 export * from './browser/element.js';
 export * from './browser/ax.js';
+export * from './browser/startup.js';
 export * from './engine/check-api.js';
 export * from './engine/targets.js';
 export * from './engine/state-specs.js';
