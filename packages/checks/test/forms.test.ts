@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import { parseAuditRun, runAudit, type AuditRun } from '@validador/core';
+import { chromium } from 'playwright';
 import {
   axeWcagCheck,
   formAccessibleNameCheck,
@@ -58,6 +59,13 @@ const CASES: [string, string, string, string[]][] = [
     'needs-review',
     ['form-name-placeholder-only', 'form-name-title-only'],
   ],
+  // IDs duplicados (caso da FAI): a cópia visível fica sem rótulo associado.
+  [
+    'form-accessible-name',
+    'nome-id-duplicado.html',
+    'failed',
+    ['form-missing-name', 'form-name-placeholder-only'],
+  ],
   ['form-accessible-name', 'sem-senha.html', 'not-applicable', []],
   ['form-autocomplete', 'nome-ok.html', 'needs-review', []],
   ['form-autocomplete', 'autocomplete-ausente.html', 'needs-review', ['form-autocomplete-missing']],
@@ -94,6 +102,50 @@ describe('regras de formulário (M2, entrega 2) no fixture', () => {
       expect(outcome(checkId, page, viewportId)).toEqual({ status, causes });
     });
   }
+
+  it('IDs duplicados: o navegador associa o label à cópia oculta; a visível fica sem labels', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${server.url}m2/formularios/nome-id-duplicado.html`);
+      const copias = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('[id="campo-dup"]')).map((el) => ({
+          copia: el.getAttribute('data-copia'),
+          renderizada: el.getClientRects().length > 0,
+          labels: Array.from((el as HTMLInputElement).labels ?? []).map((l) =>
+            (l.textContent ?? '').trim(),
+          ),
+        })),
+      );
+      const oculta = copias.find((c) => c.copia === 'oculta');
+      const visivel = copias.find((c) => c.copia === 'visivel');
+      expect(oculta).toMatchObject({ renderizada: false });
+      expect(oculta?.labels).toContain('Nome');
+      expect(visivel).toEqual({ copia: 'visivel', renderizada: true, labels: [] });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  it('IDs duplicados: as evidências apontam para a cópia visível, nunca para a oculta', () => {
+    const p = run.sampledPages.find((x) =>
+      x.requestedUrl.endsWith('/m2/formularios/nome-id-duplicado.html'),
+    );
+    for (const viewportId of ['mobile', 'desktop']) {
+      const r = run.results.find(
+        (x) =>
+          x.checkId === 'form-accessible-name' &&
+          x.pageId === p?.pageId &&
+          x.viewportId === viewportId,
+      );
+      expect(r?.occurrences.length).toBeGreaterThan(0);
+      for (const o of r?.occurrences ?? []) {
+        const html = o.evidence.htmlSnippet ?? '';
+        expect(html).toContain('data-copia="visivel"');
+        expect(html).not.toContain('data-copia="oculta"');
+      }
+    }
+  });
 
   it('regras humanas nunca aprovam nem reprovam', () => {
     const human = [
