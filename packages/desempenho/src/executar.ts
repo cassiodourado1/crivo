@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright';
-import { resolveTargets, TOOL_NAME, TOOL_VERSION, type AuditRun } from '@validador/core';
+import {
+  DEFAULT_BROWSER_STARTUP_TIMEOUT_MS,
+  resolveTargets,
+  startBrowserWithDiagnosis,
+  TOOL_NAME,
+  TOOL_VERSION,
+  type AuditRun,
+} from '@validador/core';
 import {
   DESEMPENHO_SCHEMA_VERSION,
   DesempenhoRunSchema,
@@ -30,6 +37,8 @@ export interface DesempenhoOptions {
   profiles?: readonly LabProfile[];
   fetch?: FetchLike;
   launchBrowser?: () => Promise<Browser>;
+  /** Prazo para o Chromium iniciar, abrir uma página e responder (padrão: 60 s). */
+  startupTimeoutMs?: number;
 }
 
 export const BASE_LIMITATIONS = [
@@ -88,16 +97,27 @@ export function cooccurrences(pages: readonly DesempenhoPage[], findings: AuditR
 export async function runDesempenho(options: DesempenhoOptions): Promise<DesempenhoRun> {
   const runs = Math.min(5, Math.max(1, options.runs ?? 3));
   const resolved = resolveTargets(options.urls, MAX_DESEMPENHO_PAGES);
-  const browser = await (options.launchBrowser ?? (() => chromium.launch({ headless: true })))();
+  const started = await startBrowserWithDiagnosis(
+    options.startupTimeoutMs ?? DEFAULT_BROWSER_STARTUP_TIMEOUT_MS,
+    async (track) => {
+      const browser = await (
+        options.launchBrowser ?? (() => chromium.launch({ headless: true }))
+      )();
+      track(browser);
+      const browserVersion = browser.version();
+      const page = await browser.newPage();
+      try {
+        const userAgent = await page.evaluate(() => navigator.userAgent);
+        return { browser, browserVersion, userAgent };
+      } finally {
+        await page.close();
+      }
+    },
+  );
+  const { browser, browserVersion, userAgent: ua } = started;
   const limitations = [...BASE_LIMITATIONS];
   const pages: DesempenhoPage[] = [];
   try {
-    const ua = await (async () => {
-      const p = await browser.newPage();
-      const v = await p.evaluate(() => navigator.userAgent);
-      await p.close();
-      return v;
-    })();
     for (const target of resolved.pages) {
       const lab = await measureLab(browser, target.url, resolved.origin, {
         runs,
@@ -152,7 +172,7 @@ export async function runDesempenho(options: DesempenhoOptions): Promise<Desempe
       environment: {
         tool: { name: TOOL_NAME, version: TOOL_VERSION },
         node: process.version,
-        browser: `chromium ${browser.version()}`,
+        browser: `chromium ${browserVersion}`,
         runsPerViewport: runs,
       },
       pages,

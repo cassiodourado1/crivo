@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import { AuditRunSchemaV020, parseFindingsJson } from '@validador/core';
 import { parseDesempenho, profilesFor } from '@validador/desempenho';
-import { EXIT, runCli, type CliIo } from '../src/cli.js';
+import { EXIT, runCli, type CliIo, type CliOverrides } from '../src/cli.js';
 
 function captureIo(): CliIo & { stdout: string[]; stderr: string[] } {
   const stdout: string[] = [];
@@ -264,4 +264,143 @@ describe('validador auditar --pacote educacao', () => {
     expect(await runCli(['auditar', server.url, '--pacote', 'ecommerce'], unknown)).toBe(EXIT.uso);
     expect(unknown.stderr[0]).toMatch(/pacote desconhecido "ecommerce"/);
   }, 180_000);
+});
+
+describe('falha de inicialização do navegador', () => {
+  // Mensagens reais do Playwright 1.65.1 (reproduzidas no macOS e em contêiner Linux).
+  const AUSENTE =
+    "browserType.launch: Executable doesn't exist at /pasta/vazia/chromium_headless_shell-1255/chrome-headless-shell";
+  const SOMENTE_LEITURA =
+    "browserType.launch: EROFS: read-only file system, mkdtemp '/tmp/playwright-artifacts-MBSIW1'";
+
+  /** Navegador que abre mas não responde ao primeiro contexto (travamento observado em sandbox). */
+  const navegadorTravado = () =>
+    Promise.resolve({
+      version: () => '1.0',
+      newContext: () => new Promise(() => undefined),
+      close: async () => undefined,
+    } as never);
+
+  async function falhaComo(saida: string, audit: NonNullable<CliOverrides['audit']>) {
+    const io = captureIo();
+    const code = await runCli(['auditar', server.url, '--saida', join(dir, saida)], io, { audit });
+    return { io, code, file: join(dir, saida, 'findings.json') };
+  }
+
+  async function expectarFalhaGravada(
+    io: ReturnType<typeof captureIo>,
+    code: number,
+    file: string,
+  ) {
+    expect(code).toBe(EXIT.erro);
+    expect(io.stdout.join('\n')).not.toContain('Auditoria concluída');
+    expect(io.stdout.join('\n')).not.toContain('Cobertura automatizável');
+    expect(io.stderr[0]).toBe(
+      'Erro: o navegador não pôde ser iniciado, então nenhuma verificação foi executada.',
+    );
+    expect(io.stderr.join('\n')).toContain(`Resultado parcial gravado em ${file}`);
+    const run = parseFindingsJson(await readFile(file, 'utf8'));
+    expect(run.executionPlan.units.length).toBeGreaterThan(0);
+    expect(run.executionPlan.units.every((u) => !u.executed)).toBe(true);
+    expect(run.results.every((r) => r.status === 'not-verified')).toBe(true);
+    expect(run.summary.units.executed).toBe(0);
+    return run;
+  }
+
+  it('Chromium ausente: sai com erro, diz como instalar e grava o motivo no findings.json', async () => {
+    const { io, code, file } = await falhaComo('ausente', {
+      launchBrowser: () => Promise.reject(new Error(AUSENTE)),
+    });
+    const run = await expectarFalhaGravada(io, code, file);
+    expect(io.stderr).toContain(
+      'Motivo: o Chromium do Playwright não está instalado neste ambiente.',
+    );
+    expect(io.stderr.join('\n')).toMatch(/playwright install chromium/);
+    expect(run.limitations.at(-1)).toBe(`O navegador não pôde ser iniciado: ${AUSENTE}`);
+  });
+
+  it('ambiente restrito (sistema de arquivos somente leitura): explica a causa e sugere tmpfs', async () => {
+    const { io, code, file } = await falhaComo('restrito', {
+      launchBrowser: () => Promise.reject(new Error(SOMENTE_LEITURA)),
+    });
+    await expectarFalhaGravada(io, code, file);
+    expect(io.stderr.join('\n')).toContain('somente leitura');
+    expect(io.stderr.join('\n')).toContain('tmpfs');
+  });
+
+  it('navegador que não responde no prazo: sai com erro de tempo, sem travar a CLI', async () => {
+    const t0 = Date.now();
+    const { io, code, file } = await falhaComo('travado', {
+      launchBrowser: navegadorTravado,
+      startupTimeoutMs: 300,
+    });
+    expect(Date.now() - t0).toBeLessThan(20_000);
+    const run = await expectarFalhaGravada(io, code, file);
+    expect(io.stderr).toContain('Motivo: o navegador não respondeu em 300 ms.');
+    expect(run.limitations.at(-1)).toMatch(/^O navegador não pôde ser iniciado: Tempo esgotado/);
+  }, 30_000);
+});
+
+describe('falha de inicialização nos módulos opcionais', () => {
+  const ausente = () =>
+    Promise.reject(new Error("browserType.launch: Executable doesn't exist at /cache/chromium"));
+
+  it('desempenho: explica a falha do Chromium e retorna código de erro', async () => {
+    const io = captureIo();
+    const code = await runCli(['desempenho', server.url], io, {
+      desempenho: { launchBrowser: ausente },
+    });
+    expect(code).toBe(EXIT.erro);
+    expect(io.stderr.join('\n')).toContain('o Chromium do Playwright não está instalado');
+    expect(io.stderr.join('\n')).toContain('Como resolver:');
+    expect(io.stdout.join('\n')).not.toContain('Desempenho concluído');
+  });
+
+  it('diagnóstico: explica a falha do Chromium e retorna código de erro', async () => {
+    const io = captureIo();
+    const code = await runCli(['diagnostico', server.url], io, {
+      diagnostico: { launchBrowser: ausente },
+    });
+    expect(code).toBe(EXIT.erro);
+    expect(io.stderr.join('\n')).toContain('o Chromium do Playwright não está instalado');
+    expect(io.stderr.join('\n')).toContain('Como resolver:');
+    expect(io.stdout.join('\n')).not.toContain('Diagnóstico concluído');
+  });
+
+  /** Navegador que abre e nunca responde (travamento observado em sandbox). */
+  const travado = () =>
+    Promise.resolve({
+      version: () => '1.0',
+      newPage: () => new Promise(() => undefined),
+      newContext: () => new Promise(() => undefined),
+      close: async () => undefined,
+    } as never);
+
+  it('desempenho: navegador que não responde termina no prazo com erro de tempo', async () => {
+    const io = captureIo();
+    const t0 = Date.now();
+    const code = await runCli(['desempenho', server.url], io, {
+      desempenho: { launchBrowser: travado, startupTimeoutMs: 300 },
+    });
+    expect(Date.now() - t0).toBeLessThan(20_000);
+    expect(code).toBe(EXIT.erro);
+    expect(io.stderr).toContain(
+      'Erro: O navegador não pôde ser iniciado: o navegador não respondeu em 300 ms.',
+    );
+    expect(io.stdout.join('\n')).not.toContain('Desempenho medido');
+  }, 30_000);
+
+  it('diagnóstico: navegador que não responde termina no prazo com erro de tempo', async () => {
+    const io = captureIo();
+    const t0 = Date.now();
+    const code = await runCli(['diagnostico', server.url], io, {
+      diagnostico: { launchBrowser: travado, startupTimeoutMs: 300 },
+    });
+    expect(Date.now() - t0).toBeLessThan(20_000);
+    expect(code).toBe(EXIT.erro);
+    expect(io.stderr).toContain(
+      'Erro: O navegador não pôde ser iniciado: o navegador não respondeu em 300 ms.',
+    );
+    expect(io.stdout.join('\n')).not.toContain('Diagnóstico ampliado');
+  }, 30_000);
 });

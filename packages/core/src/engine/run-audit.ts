@@ -45,6 +45,13 @@ import {
   type EvidenceInput,
   type OccurrenceInput,
 } from './check-api.js';
+import {
+  BrowserUnavailableError,
+  DEFAULT_BROWSER_STARTUP_TIMEOUT_MS,
+  diagnoseBrowserStartupError,
+  startBrowserWithDeadline,
+  type BrowserStartupDiagnosis,
+} from '../browser/startup.js';
 import { discoverPages, MAX_DISCOVERED_PAGES, readMenuLinks } from './discovery.js';
 import { groupFindings } from './grouping.js';
 import {
@@ -112,6 +119,17 @@ export interface AuditOptions {
   limits?: Partial<AuditLimits>;
   /** Permite substituir o lançamento do navegador (usado em testes). */
   launchBrowser?: () => Promise<Browser>;
+  /**
+   * Prazo para o navegador lançar e responder (padrão: 60 s). Vencido o prazo, a execução
+   * não espera: o navegador é fechado e o caso vira falha de inicialização.
+   */
+  startupTimeoutMs?: number;
+  /**
+   * Quando verdadeiro, lança BrowserUnavailableError se o navegador não iniciar; a execução
+   * parcial (todas as unidades não verificadas, com o motivo) vai junto no erro. Padrão: falso,
+   * a execução é devolvida normalmente, com o motivo em `limitations`.
+   */
+  requireBrowser?: boolean;
   /**
    * Proxy de saída obrigatório (ex.: servidor do M7): todo o tráfego do Chromium, inclusive
    * redirecionamentos, subrecursos e loopback, e as requisições da descoberta passam por ele.
@@ -258,20 +276,31 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   let browser: Browser | undefined;
   let browserVersion = 'indisponível';
   let userAgent: string | null = null;
+  let browserFailure: BrowserStartupDiagnosis | null = null;
   try {
-    browser = await (
-      options.launchBrowser ??
-      (() =>
-        chromium.launch({
-          headless: true,
-          ...(options.egressProxy ? egressLaunchOptions(options.egressProxy) : {}),
-        }))
-    )();
-    browserVersion = browser.version();
-    userAgent = await identifiableUserAgent(browser);
+    const started = await startBrowserWithDeadline(
+      options.startupTimeoutMs ?? DEFAULT_BROWSER_STARTUP_TIMEOUT_MS,
+      async (track) => {
+        const launched = await (
+          options.launchBrowser ??
+          (() =>
+            chromium.launch({
+              headless: true,
+              ...(options.egressProxy ? egressLaunchOptions(options.egressProxy) : {}),
+            }))
+        )();
+        track(launched);
+        const version = launched.version();
+        const ua = await identifiableUserAgent(launched);
+        return { launched, version, ua };
+      },
+    );
+    browser = started.launched;
+    browserVersion = started.version;
+    userAgent = started.ua;
   } catch (error) {
+    browserFailure = diagnoseBrowserStartupError(error);
     limitations.push(`O navegador não pôde ser iniciado: ${errorMessage(error)}`);
-    await browser?.close().catch(() => undefined);
     browser = undefined;
   }
 
@@ -729,7 +758,11 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     analysis: computeAnalysis(resultList, metas),
     limitations,
   };
-  return AuditRunSchema.parse(run);
+  const parsed = AuditRunSchema.parse(run);
+  if (browserFailure && options.requireBrowser) {
+    throw new BrowserUnavailableError(browserFailure, parsed);
+  }
+  return parsed;
 }
 
 /**

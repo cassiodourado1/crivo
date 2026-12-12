@@ -3,7 +3,12 @@
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { productionChecks } from '@validador/checks';
-import { egressLaunchOptions, runAudit, writeAuditOutput } from '@validador/core';
+import {
+  BrowserUnavailableError,
+  egressLaunchOptions,
+  runAudit,
+  writeAuditOutput,
+} from '@validador/core';
 import { runDesempenho, writeDesempenho } from '@validador/desempenho';
 import { runDiagnostico, writeDiagnostico } from '@validador/diagnostico';
 import type { Modulo } from '@validador/diagnostico';
@@ -75,13 +80,22 @@ async function main(): Promise<void> {
       })
     : [];
   const progresso = registrarProgresso(job.dir);
+  // Sem navegador nenhuma verificação roda: a análise falha (não vira concluída, sem relatório).
+  // O findings.json parcial fica na pasta, com o motivo, para diagnóstico.
   const run = await runAudit({
     urls: [job.url],
     pages: job.paginas,
     checks: [...productionChecks, ...extra],
     artifactsDir: job.dir,
     egressProxy: proxy,
+    requireBrowser: true,
     onTiming: (ev) => progresso.evento(ev),
+  }).catch(async (error: unknown) => {
+    if (error instanceof BrowserUnavailableError) {
+      await progresso.final();
+      await writeAuditOutput(error.run, job.dir);
+    }
+    throw error;
   });
   await progresso.final();
   const findings = await writeAuditOutput(run, job.dir);

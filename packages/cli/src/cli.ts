@@ -4,6 +4,8 @@ import { parseArgs } from 'node:util';
 import { productionChecks } from '@validador/checks';
 import { createEducacaoChecks, PACKS } from '@validador/packs';
 import {
+  BrowserStartupFailureError,
+  BrowserUnavailableError,
   MAX_DISCOVERED_PAGES,
   migrateFindings010To020,
   migrateFindingsLegacy,
@@ -56,10 +58,15 @@ function progresso(io: CliIo): (line: string) => void {
 
 export interface CliOverrides {
   /** Substitui opções do motor (usado em testes). */
-  audit?: Partial<Pick<AuditOptions, 'checks' | 'limits' | 'launchBrowser'>>;
-  desempenho?: Partial<Pick<DesempenhoOptions, 'profiles' | 'fetch' | 'launchBrowser'>>;
+  audit?: Partial<Pick<AuditOptions, 'checks' | 'limits' | 'launchBrowser' | 'startupTimeoutMs'>>;
+  desempenho?: Partial<
+    Pick<DesempenhoOptions, 'profiles' | 'fetch' | 'launchBrowser' | 'startupTimeoutMs'>
+  >;
   diagnostico?: Partial<
-    Pick<DiagnosticoOptions, 'launchBrowser' | 'dns' | 'certificado' | 'coleta'>
+    Pick<
+      DiagnosticoOptions,
+      'launchBrowser' | 'dns' | 'certificado' | 'coleta' | 'startupTimeoutMs'
+    >
   >;
   env?: Readonly<Record<string, string | undefined>>;
   now?: () => Date;
@@ -380,6 +387,11 @@ async function diagnostico(
     printDiagnostico(run, file, io);
     return EXIT.ok;
   } catch (error) {
+    if (error instanceof BrowserStartupFailureError) {
+      io.err(`Erro: ${error.message}`);
+      io.err(`Como resolver: ${error.diagnosis.sugestao}`);
+      return EXIT.erro;
+    }
     if (error instanceof TargetValidationError) {
       io.err('Erro: URLs recusadas.');
       for (const problem of error.problems) io.err(`- ${problem}`);
@@ -439,6 +451,11 @@ async function desempenho(
     printDesempenho(run, file, io);
     return EXIT.ok;
   } catch (error) {
+    if (error instanceof BrowserStartupFailureError) {
+      io.err(`Erro: ${error.message}`);
+      io.err(`Como resolver: ${error.diagnosis.sugestao}`);
+      return EXIT.erro;
+    }
     if (error instanceof TargetValidationError) {
       io.err('Erro: URLs recusadas.');
       for (const problem of error.problems) io.err(`- ${problem}`);
@@ -588,12 +605,30 @@ export async function runCli(
       onTiming,
       pages,
       artifactsDir: outputDir,
+      requireBrowser: true,
       ...overrides.audit,
     });
     const file = await writeAuditOutput(run, outputDir);
     printSummary(run, file, io);
     return EXIT.ok;
   } catch (error) {
+    if (error instanceof BrowserUnavailableError) {
+      // Nenhuma unidade rodou: não há auditoria a comunicar. O resultado parcial fica gravado
+      // com o motivo, para que a falha seja registrada, mas o código de saída é de erro.
+      const file = await writeAuditOutput(error.run, outputDir);
+      io.err('Erro: o navegador não pôde ser iniciado, então nenhuma verificação foi executada.');
+      io.err(`Motivo: ${error.diagnosis.motivo}`);
+      io.err(`Como resolver: ${error.diagnosis.sugestao}`);
+      io.err(
+        `Resultado parcial gravado em ${file}: todas as unidades constam como não verificadas e o motivo está em limitations. Não é uma auditoria concluída.`,
+      );
+      return EXIT.erro;
+    }
+    if (error instanceof BrowserStartupFailureError) {
+      io.err(`Erro: ${error.message}`);
+      io.err(`Como resolver: ${error.diagnosis.sugestao}`);
+      return EXIT.erro;
+    }
     if (error instanceof TargetValidationError) {
       io.err('Erro: URLs recusadas.');
       for (const problem of error.problems) io.err(`- ${problem}`);

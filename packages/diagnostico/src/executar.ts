@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright';
-import { resolveTargets, TOOL_NAME, TOOL_VERSION } from '@validador/core';
+import {
+  DEFAULT_BROWSER_STARTUP_TIMEOUT_MS,
+  resolveTargets,
+  startBrowserWithDiagnosis,
+  TOOL_NAME,
+  TOOL_VERSION,
+} from '@validador/core';
 import { coletarPagina, coletarSite, type ColetaOptions, type SiteOptions } from './coleta.js';
 import {
   DIAGNOSTICO_SCHEMA_VERSION,
@@ -26,6 +32,8 @@ export interface DiagnosticoOptions extends SiteOptions {
   /** Áreas opcionais. O padrão mantém o comportamento anterior e inclui todas. */
   modulos?: readonly Modulo[];
   launchBrowser?: () => Promise<Browser>;
+  /** Prazo para o Chromium iniciar e responder a uma página (padrão: 60 s). */
+  startupTimeoutMs?: number;
   coleta?: ColetaOptions;
   /** Progresso: chamado antes de cada página e antes das consultas do site. */
   onProgresso?: (mensagem: string) => void;
@@ -50,7 +58,24 @@ export async function runDiagnostico(options: DiagnosticoOptions): Promise<Diagn
     throw new Error('Selecione ao menos um módulo válido do diagnóstico ampliado.');
   }
   const modulosSelecionados = new Set(modulos);
-  const browser = await (options.launchBrowser ?? (() => chromium.launch({ headless: true })))();
+  const started = await startBrowserWithDiagnosis(
+    options.startupTimeoutMs ?? DEFAULT_BROWSER_STARTUP_TIMEOUT_MS,
+    async (track) => {
+      const browser = await (
+        options.launchBrowser ?? (() => chromium.launch({ headless: true }))
+      )();
+      track(browser);
+      const browserVersion = browser.version();
+      const context = await browser.newContext();
+      try {
+        await context.newPage();
+      } finally {
+        await context.close();
+      }
+      return { browser, browserVersion };
+    },
+  );
+  const { browser, browserVersion } = started;
   try {
     const paginas = [];
     let n = 0;
@@ -79,7 +104,7 @@ export async function runDiagnostico(options: DiagnosticoOptions): Promise<Diagn
       schemaVersion: DIAGNOSTICO_SCHEMA_VERSION,
       runId: randomUUID(),
       createdAt: new Date().toISOString(),
-      tool: { name: TOOL_NAME, version: TOOL_VERSION, browser: `chromium ${browser.version()}` },
+      tool: { name: TOOL_NAME, version: TOOL_VERSION, browser: `chromium ${browserVersion}` },
       target: { origin: resolved.origin },
       contexto,
       paginas: paginas.map((p) => ({

@@ -50,11 +50,40 @@ configurações globais de outros registros não interfiram na instalação.
 nvm use                      # ou outra forma de usar Node 22
 corepack enable              # disponibiliza o pnpm na versão fixada
 pnpm install
-pnpm --filter @validador/core exec playwright install chromium   # baixa o Chromium do Playwright
+pnpm --filter @validador/core exec playwright install chromium   # macOS: baixa o Chromium do Playwright
 pnpm build
 ```
 
+Em **Linux** (inclusive CI e contêineres), instale também as bibliotecas do sistema que o
+Chromium usa. Isso pode exigir privilégios de administrador:
+
+```sh
+pnpm --filter @validador/core exec playwright install --with-deps chromium
+```
+
+Se o navegador não puder ser iniciado, a CLI termina com código de saída 1, não mostra
+"Auditoria concluída" e grava `findings.json` com o motivo; veja [Solução de problemas](#solução-de-problemas).
+Os módulos `desempenho` e `diagnostico` também limitam a 60 s a inicialização do Chromium e
+informam a causa provável e a forma de resolver; nenhum deles anuncia sucesso após essa falha.
+
 Nenhuma variável de ambiente é obrigatória (veja `.env.example`).
+
+## Solução de problemas
+
+Quando o Chromium não inicia, nenhuma verificação roda. A CLI então informa `Erro: o navegador
+não pôde ser iniciado` e sai com código 1. O `findings.json` ainda é gravado, com todas as unidades
+como **não verificadas** e o motivo em `limitations`. Esse arquivo não é uma auditoria concluída.
+
+| Mensagem (Motivo)                                  | Causa provável                                                                                       | O que fazer                                                                                                   |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| o Chromium do Playwright não está instalado        | `playwright install` nunca foi rodado, ou o cache está em outro caminho (`PLAYWRIGHT_BROWSERS_PATH`) | Rode a instalação da seção acima.                                                                             |
+| faltam bibliotecas do sistema para o Chromium      | Linux sem as bibliotecas de sistema                                                                  | Rode `playwright install --with-deps chromium` (pode pedir administrador).                                    |
+| o ambiente não permite gravar arquivos temporários | Sistema de arquivos somente leitura (ex.: contêiner com `--read-only`)                               | Monte um `tmpfs` em `/tmp` e deixe o cache do Playwright acessível.                                           |
+| o sistema ou o ambiente bloqueou o Chromium        | Sandbox ou política de segurança do sistema impede o navegador de iniciar                            | Use um ambiente que permita o navegador. A ferramenta não desativa proteções do Chromium para contornar isso. |
+| o navegador não respondeu em N s                   | Máquina sobrecarregada, ou um bloqueio que trava o navegador sem erro                                | Tente de novo; se persistir, teste em outra máquina ou ambiente.                                              |
+| a causa não foi reconhecida                        | Erro fora dos casos acima                                                                            | Leia a mensagem completa em `limitations` no `findings.json`.                                                 |
+
+Se a auditoria terminar com código 0 e "Auditoria concluída", o navegador iniciou e as verificações rodaram.
 
 ## Uso
 
