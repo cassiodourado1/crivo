@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Campos com id duplicado — Site de teste</title>
+  </head>
+  <body>
+    <main>
+      <h1>Campos com id duplicado</h1>
+      <!--
+        Caso reproduzido no site da FAI (form do Elementor): cada id aparece duas vezes. A primeira
+        cópia está oculta e é a que o navegador associa aos labels (label[for] vai para o primeiro
+        elemento com o id). A cópia visível, a que o usuário preenche, fica sem associação: o nome
+        vem só do placeholder, ou não existe (select sem placeholder).
+      -->
+      <form action="/conteudo.html">
+        <div hidden>
+          <label for="campo-dup">Nome</label>
+          <input id="campo-dup" name="nome" data-copia="oculta" />
+          <label for="campo-curso">Curso</label>
+          <select id="campo-curso" name="curso" data-copia="oculta">
+            <option value="">Escolha</option>
+          </select>
+        </div>
+        <div>
+          <label for="campo-dup">Nome</label>
+          <input id="campo-dup" name="nome" placeholder="Nome" data-copia="visivel" />
+        </div>
+        <div>
+          <label for="campo-curso">Curso</label>
+          <select id="campo-curso" name="curso" data-copia="visivel">
+            <option value="">Escolha</option>
+          </select>
+        </div>
+        <button type="button">Enviar</button>
+      </form>
+    </main>
+  </body>
+</html>
