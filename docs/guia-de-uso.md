@@ -56,6 +56,7 @@ corepack enable
 pnpm install
 pnpm --filter @validador/core exec playwright install chromium   # Linux: use --with-deps (ver seção 8)
 pnpm build
+pnpm smoke:chromium  # opcional: valida o Chromium usando uma fixture local
 ```
 
 - **`git pull --ff-only origin main`:** traz a versão mais nova do `main` sem criar merge. Se não
@@ -64,6 +65,8 @@ pnpm build
 - **`pnpm --filter @validador/core exec playwright install chromium`:** baixa o navegador que o
   validador usa.
 - **`pnpm build`:** compila. Repita sempre que atualizar o código.
+- **`pnpm smoke:chromium`:** inicia a fixture e confirma que o Chromium consegue executar
+  verificações sem depender de um site externo.
 
 ## 3. Rodar (jeito recomendado: um comando faz tudo)
 

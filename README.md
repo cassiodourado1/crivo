@@ -61,6 +61,16 @@ Chromium usa. Isso pode exigir privilégios de administrador:
 pnpm --filter @validador/core exec playwright install --with-deps chromium
 ```
 
+Para conferir a instalação em um único comando, rode o smoke test depois do build:
+
+```sh
+pnpm smoke:chromium
+```
+
+Ele inicia uma fixture local, executa uma auditoria real com Chromium e confirma que ao menos
+uma unidade foi executada. Não acessa sites externos. Em caso de falha, preserva o `findings.json`
+temporário e informa o caminho; em caso de sucesso, remove os arquivos temporários.
+
 Se o navegador não puder ser iniciado, a CLI termina com código de saída 1, não mostra
 "Auditoria concluída" e grava `findings.json` com o motivo; veja [Solução de problemas](#solução-de-problemas).
 Os módulos `desempenho` e `diagnostico` também limitam a 60 s a inicialização do Chromium e
