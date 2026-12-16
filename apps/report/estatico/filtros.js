@@ -231,8 +231,16 @@
   // caso, não rolava o corpo até o campo da prévia). O rodapé não rola: não precisa disso.
   var corpo = dialogo.querySelector('.correcao-conteudo');
   dialogo.addEventListener('focusin', function (e) {
-    if (corpo && e.target && corpo.contains(e.target) && e.target.scrollIntoView) {
-      e.target.scrollIntoView({ block: 'nearest' });
+    if (corpo && e.target && corpo.contains(e.target)) {
+      // Rolagem calculada pelo retângulo: o alinhamento nativo deixava a base do campo de fora.
+      var area = corpo.getBoundingClientRect();
+      var alvoRect = e.target.getBoundingClientRect();
+      var folga = 16;
+      if (alvoRect.bottom > area.bottom - folga) {
+        corpo.scrollTop += alvoRect.bottom - (area.bottom - folga);
+      } else if (alvoRect.top < area.top + folga) {
+        corpo.scrollTop -= area.top + folga - alvoRect.top;
+      }
     }
   });
   // Tab e Shift+Tab ficam dentro do diálogo: no fim ou no início da lista, o foco dá a volta.

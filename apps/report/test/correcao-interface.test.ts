@@ -233,3 +233,84 @@ describe('conteúdo do site não vira marcação nem script', () => {
     }
   });
 });
+
+describe('feedback da cópia visível mesmo com o corpo rolado', () => {
+  /** Mensagem de status: deve estar no rodapé, dentro da janela e com role="status". */
+  async function estadoDoStatus(page: Page) {
+    return page.evaluate(() => {
+      const status = document.getElementById('correcao-status');
+      const rodape = document.querySelector('.correcao-rodape');
+      const corpo = document.querySelector('.correcao-conteudo');
+      if (!status || !rodape || !corpo) return null;
+      const s = status.getBoundingClientRect();
+      const r = rodape.getBoundingClientRect();
+      return {
+        role: status.getAttribute('role'),
+        texto: status.textContent ?? '',
+        noRodape: !corpo.contains(status) && rodape.contains(status),
+        dentroDoRodape: s.top >= r.top - 1 && s.bottom <= r.bottom + 1,
+        naJanela: s.top >= 0 && s.bottom <= window.innerHeight,
+        corpoRolado: corpo.scrollTop > 0,
+      };
+    });
+  }
+
+  it('sucesso: a confirmação aparece no rodapé com o corpo rolado até o fim', async () => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    try {
+      const page = await abrir(context, join(work, 'base', 'index.html'));
+      await page.locator('#preparar-correcao').click();
+      await page.locator('#dialogo-correcao [data-correcao="todos"]').click();
+      await page.evaluate(() => {
+        const corpo = document.querySelector('.correcao-conteudo');
+        if (corpo) corpo.scrollTop = corpo.scrollHeight;
+      });
+      await page.locator('#correcao-copiar').click();
+      await expect
+        .poll(async () => (await estadoDoStatus(page))?.texto ?? '')
+        .toContain('copiadas');
+      const estado = await estadoDoStatus(page);
+      expect(estado?.corpoRolado).toBe(true);
+      expect(estado?.role).toBe('status');
+      expect(estado?.noRodape).toBe(true);
+      expect(estado?.dentroDoRodape).toBe(true);
+      expect(estado?.naJanela).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('falha: a mensagem de falha também aparece no rodapé com o corpo rolado', async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+      const page = await abrir(context, join(work, 'base', 'index.html'));
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: () => Promise.reject(new Error('negado')) },
+          configurable: true,
+        });
+      });
+      await page.locator('#preparar-correcao').click();
+      await page.locator('#dialogo-correcao [data-correcao="todos"]').click();
+      await page.evaluate(() => {
+        const corpo = document.querySelector('.correcao-conteudo');
+        if (corpo) corpo.scrollTop = corpo.scrollHeight;
+      });
+      await page.locator('#correcao-copiar').click();
+      await expect
+        .poll(async () => (await estadoDoStatus(page))?.texto ?? '')
+        .toContain('Não foi possível copiar');
+      const estado = await estadoDoStatus(page);
+      expect(estado?.corpoRolado).toBe(true);
+      expect(estado?.role).toBe('status');
+      expect(estado?.noRodape).toBe(true);
+      expect(estado?.dentroDoRodape).toBe(true);
+      expect(estado?.naJanela).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
+});

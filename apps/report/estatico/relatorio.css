@@ -557,6 +557,8 @@ h4 {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Respiro ao trazer um campo focado para a área visível (o alinhamento não encosta na borda). */
+  scroll-padding: 0.5rem 0 1rem;
   padding: 0.5rem 1.5rem 1rem;
 }
 .correcao-dialogo::backdrop {
@@ -656,11 +658,28 @@ h4 {
 .correcao-rodape {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
   padding: 0.75rem 1.5rem;
   background: var(--superficie);
   border-top: 1px solid var(--borda);
+}
+/* Feedback da cópia: fica no rodapé (fora da rolagem) e ocupa a linha inteira quando há texto. */
+.correcao-status {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--suave);
+}
+/* Sem display: none: o elemento continua na árvore de acessibilidade (role="status" anuncia). */
+.correcao-status:empty {
+  margin: 0;
+}
+.correcao-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
 }
 .correcao-privacidade {
   color: var(--suave);

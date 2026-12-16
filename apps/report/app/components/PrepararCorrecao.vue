@@ -67,13 +67,15 @@ const blocos = pacote.blocos;
           compartilhá-las.
         </p>
         <textarea id="correcao-texto" readonly rows="6" spellcheck="false"></textarea>
-        <p id="correcao-status" role="status" class="nota"></p>
       </div>
       <footer class="correcao-rodape">
-        <button type="button" id="correcao-cancelar">Cancelar</button>
-        <button type="button" id="correcao-copiar" class="correcao-primario" disabled>
-          Copiar instruções
-        </button>
+        <p id="correcao-status" role="status" class="correcao-status"></p>
+        <div class="correcao-botoes">
+          <button type="button" id="correcao-cancelar">Cancelar</button>
+          <button type="button" id="correcao-copiar" class="correcao-primario" disabled>
+            Copiar instruções
+          </button>
+        </div>
       </footer>
     </dialog>
     <div id="correcao-dados" hidden>
