@@ -455,6 +455,8 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             cada barreira aparecem uma vez, no topo do seu grupo. {{ view.disclaimers[2] }}
           </p>
 
+          <PrepararCorrecao />
+
           <form id="filtros" class="filtros" hidden aria-labelledby="t-filtros">
             <h3 id="t-filtros">Filtrar ocorrências</h3>
             <div class="campos">

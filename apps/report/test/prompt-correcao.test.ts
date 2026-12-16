@@ -1146,3 +1146,29 @@ describe('inventário: propriedades que chegam ao Markdown', () => {
     ]);
   });
 });
+
+describe('regra e referência estruturadas do bloco (interface)', () => {
+  it('cada bloco traz a regra e uma referência curta, sem extrair do Markdown', () => {
+    const pacote = prepararPacote(carregar());
+    expect(pacote.blocos.length).toBeGreaterThan(0);
+    for (const b of pacote.blocos) {
+      expect(b.regra).toMatch(/^[A-Za-z0-9_.-]+$/);
+      expect(b.referencia).not.toBeNull();
+      expect(b.referencia).toMatch(/\//);
+      expect(b.referencia?.length ?? 0).toBeLessThanOrEqual(96);
+    }
+  });
+
+  it('o seletor com valor sensível não aparece na referência', () => {
+    const run = carregar();
+    const unidade = run.results.find((u) => u.occurrences.length > 0);
+    const ocorrencia = unidade?.occurrences[0];
+    if (!ocorrencia) throw new Error('fixture sem ocorrência');
+    ocorrencia.evidence.selector = 'input[value="segredo-referencia-9"]';
+    const pacote = prepararPacote(revalidar(run));
+    const alvo = pacote.blocos.find((b) => b.ocorrenciaIds.includes(ocorrencia.occurrenceId));
+    expect(alvo).toBeDefined();
+    expect(alvo?.referencia).not.toContain('segredo-referencia-9');
+    expect(alvo?.referencia).toContain('[valor omitido]');
+  });
+});
