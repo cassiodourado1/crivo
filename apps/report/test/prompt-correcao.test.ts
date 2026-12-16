@@ -1,0 +1,1148 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { axeRuleCriteria } from '@validador/checks';
+import {
+  computeAnalysis,
+  computeSummary,
+  groupFindings,
+  parseFindingsJson,
+  type AuditRun,
+  type Occurrence,
+  type UnitResult,
+} from '@validador/core';
+import {
+  CAUSAS_CONFIRMADAS_EM_PARCIAL,
+  cercaPara,
+  classificarOcorrencia,
+  escolherExemplos,
+  higienizarSeletor,
+  higienizarTexto,
+  higienizarTrechoHtml,
+  higienizarUrl,
+  montarPrompt,
+  prepararPacote,
+  ROTULO_BOA_PRATICA,
+  ROTULO_FALHA,
+  type Entrada,
+  type Registro,
+} from '../lib/prompt-correcao.ts';
+import { buildReportView } from '../lib/view-model.ts';
+
+/**
+ * Dados locais controlados: o findings de exemplo do site de teste, já validado pelo contrato.
+ * Mutações trabalham em cópias e recalculam `analysis` com computeAnalysis, como o contrato
+ * exige. A montagem não valida o run, e os testes de mutação não dependem disso.
+ */
+const FIXTURE = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url);
+const CHECKS = new URL('../../../packages/checks/src/', import.meta.url);
+
+const IDS = {
+  falhaWcag: 'i-94007743f7e9', // content-image-alternative: failed, unidades desktop e mobile completas
+  falhaAxe: 'i-32070601b31d', // axe image-alt, agregador axe-wcag
+  boaPratica: 'i-5aa7ac5c2f95', // axe region, best-practice
+  revisaoMidia: 'i-81955e0fcc78', // needs-review
+  axeIncomplete: 'i-a3962c64abf2', // axe video-caption:incomplete
+};
+const OCC_DESKTOP = 'content-image-alternative::p7::loaded::desktop#1';
+const OCC_MOBILE = 'content-image-alternative::p7::loaded::mobile#1';
+const UNIT_DESKTOP = 'content-image-alternative::p7::loaded::desktop';
+const UNIT_MOBILE = 'content-image-alternative::p7::loaded::mobile';
+
+function carregar(): AuditRun {
+  return parseFindingsJson(readFileSync(FIXTURE, 'utf8'));
+}
+
+function recalcular(run: AuditRun): AuditRun {
+  return { ...run, analysis: computeAnalysis(run.results, run.checks) };
+}
+
+function unidadeDe(run: AuditRun, unitId: string): UnitResult {
+  const u = run.results.find((x) => x.unitId === unitId);
+  if (!u) throw new Error(`unidade ausente na cópia de teste: ${unitId}`);
+  return u;
+}
+
+function ocorrenciaDe(run: AuditRun, id: string): Occurrence {
+  for (const u of run.results) {
+    const o = u.occurrences.find((x) => x.occurrenceId === id);
+    if (o) return o;
+  }
+  throw new Error(`ocorrência ausente na cópia de teste: ${id}`);
+}
+
+/** Primeiro bloco JSON rotulado de um texto, já parseado. */
+function extrairJson(texto: string): Record<string, unknown> {
+  const m = texto.match(/^(`{3,})json\n([\s\S]*?)\n\1$/m);
+  if (!m?.[2]) throw new Error('bloco JSON não encontrado');
+  return JSON.parse(m[2]) as Record<string, unknown>;
+}
+
+function exemplosDe(texto: string): Record<string, unknown>[] {
+  return extrairJson(texto).exemplos as Record<string, unknown>[];
+}
+
+function blocoDe(run: AuditRun, issueId: string) {
+  const bloco = prepararPacote(run).blocos.find((b) => b.issueId === issueId);
+  if (!bloco) throw new Error(`bloco ausente: ${issueId}`);
+  return bloco;
+}
+
+describe('classificação de ocorrências', () => {
+  const unidade = (over: Partial<UnitResult>) =>
+    ({
+      kind: 'assertion',
+      unitId: 'x::p1::loaded::desktop',
+      checkId: 'content-image-alternative',
+      pageId: 'p1',
+      stateId: 'loaded',
+      viewportId: 'desktop',
+      status: 'failed',
+      completeness: 'complete',
+      occurrences: [],
+      ...over,
+    }) as UnitResult;
+  const oc = (cause: string) => ({ occurrenceId: 'o', cause }) as Occurrence;
+
+  it('unidade failed completa: todas as ocorrências são confirmadas', () => {
+    expect(classificarOcorrencia(unidade({}), oc('image-missing-name'))).toBe('confirmada');
+  });
+
+  it('unidade failed parcial: só a causa verificada como falha é confirmada', () => {
+    const parcial = unidade({ completeness: 'partial' });
+    expect(classificarOcorrencia(parcial, oc('image-missing-name'))).toBe('confirmada');
+    expect(classificarOcorrencia(parcial, oc('image-generic-name'))).toBe('nao-confirmada');
+    expect(classificarOcorrencia(parcial, oc('image-decorative-in-context'))).toBe(
+      'nao-confirmada',
+    );
+  });
+
+  it('violação do axe em unidade parcial é confirmada; :incomplete é indício', () => {
+    const parcial = unidade({ checkId: 'axe-wcag', completeness: 'partial' });
+    expect(classificarOcorrencia(parcial, oc('axe:image-alt'))).toBe('confirmada');
+    expect(classificarOcorrencia(parcial, oc('axe:video-caption:incomplete'))).toBe(
+      'nao-confirmada',
+    );
+  });
+
+  it('needs-review é indício; passed não entra', () => {
+    expect(
+      classificarOcorrencia(unidade({ status: 'needs-review' }), oc('image-generic-name')),
+    ).toBe('nao-confirmada');
+    expect(classificarOcorrencia(unidade({ status: 'passed' }), oc('x'))).toBeNull();
+  });
+
+  it('cada causa da allowlist aparece no código da regra correspondente', () => {
+    const fontes: Record<string, string> = {
+      'content-image-alternative': 'content/image-alternative.ts',
+      'form-accessible-name': 'form/accessible-name.ts',
+      'keyboard-focus-visible': 'keyboard/focus-visible.ts',
+      'keyboard-focus-not-obscured': 'keyboard/focus-not-obscured.ts',
+    };
+    // Causas dinâmicas: o gabarito vem do verdict/kind que gera a falha (conferido à mão).
+    const dinamicas: Record<string, string[]> = {
+      'keyboard-focus-visible': ['`focus-visible-${verdict}`', "verdict === 'none'"],
+      'keyboard-focus-not-obscured': [
+        '`focus-obscured-${m.kind}`',
+        "m.kind === 'contained-opaque'",
+      ],
+    };
+    for (const [checkId, causas] of Object.entries(CAUSAS_CONFIRMADAS_EM_PARCIAL)) {
+      const arquivo = fontes[checkId];
+      if (!arquivo) throw new Error(`sem fonte mapeada para ${checkId}`);
+      const codigo = readFileSync(new URL(arquivo, CHECKS), 'utf8');
+      for (const causa of causas) {
+        const literal = codigo.includes(`'${causa}'`);
+        const dinamica = (dinamicas[checkId] ?? []).every((t) => codigo.includes(t));
+        expect(literal || dinamica, `${checkId}: ${causa}`).toBe(true);
+      }
+    }
+  });
+
+  it('no findings de exemplo, todo achado reprovado tem ao menos uma ocorrência confirmada', () => {
+    const run = carregar();
+    const pacote = prepararPacote(run);
+    const reprovados = run.analysis.issues.filter((i) => i.sourceStatus === 'failed');
+    expect(pacote.blocos.map((b) => b.issueId).sort()).toEqual(
+      reprovados.map((i) => i.issueId).sort(),
+    );
+    expect(pacote.naoIncluidos).toEqual([]);
+  });
+});
+
+describe('falha, boa prática e revisão', () => {
+  it('falha WCAG usa o rótulo de verificação automatizada e o critério da regra', () => {
+    const bloco = blocoDe(carregar(), IDS.falhaWcag);
+    expect(bloco.boaPratica).toBe(false);
+    expect(bloco.texto).toContain(ROTULO_FALHA);
+    expect(bloco.texto).not.toContain('Falha em critério WCAG');
+    expect(bloco.texto).toContain('1.1.1 (A)');
+  });
+
+  it('boa prática reprovada aparece como não sendo requisito WCAG', () => {
+    const bloco = blocoDe(carregar(), IDS.boaPratica);
+    expect(bloco.boaPratica).toBe(true);
+    expect(bloco.texto).toContain(ROTULO_BOA_PRATICA);
+    expect(bloco.texto).not.toContain(ROTULO_FALHA);
+    expect(bloco.texto).toContain('nenhum critério atribuível a esta sub-regra');
+  });
+
+  it('indícios (needs-review) ficam fora do pacote e não são montados', () => {
+    const pacote = prepararPacote(carregar());
+    const ids = pacote.blocos.map((b) => b.issueId);
+    expect(ids).not.toContain(IDS.revisaoMidia);
+    expect(ids).not.toContain(IDS.axeIncomplete);
+    expect(montarPrompt(pacote, [IDS.revisaoMidia])).toEqual({
+      ok: false,
+      motivo: 'nenhum-achado-valido',
+      ignorados: [IDS.revisaoMidia],
+    });
+  });
+
+  it('ordem do pacote segue o relatório: falhas WCAG antes de boas práticas', () => {
+    const ids = prepararPacote(carregar()).blocos.map((b) => b.issueId);
+    expect(ids.indexOf(IDS.falhaWcag)).toBeLessThan(ids.indexOf(IDS.boaPratica));
+  });
+
+  it('sub-regra do axe usa ruleRef e só os critérios dela, sem os do agregador', () => {
+    const bloco = blocoDe(carregar(), IDS.falhaAxe);
+    const criterios = axeRuleCriteria('image-alt').map((c) => c.criterion);
+    expect(criterios).toContain('1.1.1');
+    expect(criterios).not.toContain('2.5.8');
+    expect(bloco.texto).toContain('### Imagens sem descrição adequada (regra image-alt)');
+    expect(bloco.texto).toContain('1.1.1 (A)');
+    expect(bloco.texto).not.toContain('2.5.8');
+    expect(bloco.texto).toContain('a descrição do agregador');
+  });
+});
+
+describe('unidade partial com falhas e indícios simultâneos', () => {
+  it('desktop parcial com falha e indício; mobile completa: só as falhas entram', () => {
+    let run = carregar();
+    const desktop = unidadeDe(run, UNIT_DESKTOP);
+    if (desktop.kind !== 'assertion') throw new Error('unidade inesperada');
+    desktop.completeness = 'partial';
+    const indicio = structuredClone(ocorrenciaDe(run, OCC_DESKTOP));
+    indicio.occurrenceId = 'content-image-alternative::p7::loaded::desktop#2';
+    indicio.cause = 'image-generic-name';
+    indicio.message = 'Imagem: nome genérico.';
+    indicio.evidence = {
+      ...indicio.evidence,
+      selector: 'html > body > main > img:nth-of-type(9)',
+      htmlSnippet: '<img alt="imagem" src="/midia/indicio.png">',
+    };
+    delete indicio.evidence.suggestion;
+    desktop.occurrences.push(indicio);
+    run = recalcular(run);
+
+    // Causa diferente = achado diferente em computeAnalysis: o indício não entra no achado de
+    // falha e vira um achado de fora do texto, porque não tem nenhuma ocorrência confirmada.
+    const bloco = blocoDe(run, IDS.falhaWcag);
+    expect(bloco.registradas).toBe(2); // desktop#1 e mobile#1
+    expect(bloco.naoConfirmadas).toBe(0);
+    expect(bloco.texto).not.toContain('nth-of-type(9)');
+    expect(bloco.texto).not.toContain('indicio.png');
+    const indicioIssue = run.analysis.issues.find((i) => i.cause === 'image-generic-name');
+    expect(indicioIssue?.sourceStatus).toBe('failed');
+    const pacote = prepararPacote(run);
+    expect(pacote.blocos.map((b) => b.issueId)).not.toContain(indicioIssue?.issueId);
+    expect(pacote.naoIncluidos.map((n) => n.issueId)).toContain(indicioIssue?.issueId);
+  });
+
+  it('mesma causa em unidade parcial (não confirmada) e em unidade completa: só a completa entra', () => {
+    let run = carregar();
+    const desktop = unidadeDe(run, UNIT_DESKTOP);
+    const mobile = unidadeDe(run, UNIT_MOBILE);
+    if (desktop.kind !== 'assertion' || mobile.kind !== 'assertion') {
+      throw new Error('unidades inesperadas');
+    }
+    // Na unidade parcial, a causa não está na allowlist: é indício misturado à falha.
+    desktop.completeness = 'partial';
+    for (const o of desktop.occurrences) o.cause = 'image-generic-name';
+    for (const o of mobile.occurrences) o.cause = 'image-generic-name';
+    run = recalcular(run);
+    const issue = run.analysis.issues.find(
+      (i) => i.checkId === 'content-image-alternative' && i.cause === 'image-generic-name',
+    );
+    expect(issue?.sourceStatus).toBe('failed');
+    expect(issue?.occurrences).toHaveLength(2);
+
+    const bloco = blocoDe(run, issue?.issueId ?? '');
+    expect(bloco.registradas).toBe(1); // só a ocorrência da unidade completa
+    expect(bloco.naoConfirmadas).toBe(1);
+    expect(bloco.texto).toContain('Não confirmadas, fora deste texto: 1');
+    expect(bloco.texto).toContain('Só as causas verificadas como falha entram no texto');
+    const exemplos = exemplosDe(bloco.texto);
+    expect(exemplos).toHaveLength(1);
+    expect(exemplos[0]?.ambientes).toEqual(['Celular 390 × 844']);
+  });
+
+  it('achado cujas ocorrências são todas não confirmadas sai do texto e vai para naoIncluidos', () => {
+    let run = carregar();
+    for (const unitId of [UNIT_DESKTOP, UNIT_MOBILE]) {
+      const u = unidadeDe(run, unitId);
+      if (u.kind !== 'assertion') throw new Error('unidade inesperada');
+      u.completeness = 'partial';
+      for (const o of u.occurrences) o.cause = 'image-generic-name';
+    }
+    run = recalcular(run);
+    const issue = run.analysis.issues.find(
+      (i) => i.checkId === 'content-image-alternative' && i.cause === 'image-generic-name',
+    );
+    expect(issue).toBeDefined();
+    const pacote = prepararPacote(run);
+    expect(pacote.blocos.map((b) => b.issueId)).not.toContain(issue?.issueId);
+    expect(pacote.naoIncluidos.map((n) => n.issueId)).toContain(issue?.issueId);
+    expect(pacote.abertura).toContain('ficaram de fora deste texto');
+  });
+
+  it('axe: nodesOmitted declarado aparece como limite do achado', () => {
+    const run = carregar();
+    const unidade = run.results.find((u) => u.unitId === 'axe-wcag::p7::loaded::desktop');
+    if (!unidade || unidade.kind !== 'assertion') throw new Error('unidade axe ausente');
+    const sub = unidade.subResults?.find((s) => s.ruleId === 'image-alt');
+    if (!sub) throw new Error('sub-regra image-alt ausente na fixture');
+    sub.nodesOmitted = 4;
+    const bloco = blocoDe(run, IDS.falhaAxe);
+    expect(bloco.texto).toContain('O axe-core registrou 4 nó(s) a mais que não foram listados');
+  });
+});
+
+describe('dados sensíveis, inclusive em URLs dentro do HTML', () => {
+  it('remove query de URL dentro do HTML, mesmo sem palavra-chave, e omite valores de campo', () => {
+    const run = carregar();
+    const alvo = ocorrenciaDe(run, OCC_DESKTOP);
+    alvo.evidence.htmlSnippet =
+      '<img src="https://cdn.exemplo.com.br/foto.png?sig=Zx9Kp2LmQw8RtYv4NbHs" alt="foto" data-ref="Zx9Kp2LmQw8RtYv4NbHs">';
+    alvo.evidence.requestedUrl =
+      'http://127.0.0.1:4173/m1/imagens-sem-alt.html?ref=AbC123XyZ987QwE456';
+    alvo.evidence.selector = 'html > body > main > img[data-x="Zx9Kp2LmQw8RtYv4NbHs"]';
+    alvo.evidence.reproduction =
+      'Abrir https://exemplo.com.br/perfil/Zx9Kp2LmQw8RtYv4NbHs?ref=AbC123XyZ987QwE456 no Chromium com viewport 1366×768, aguardar o evento load.';
+    const bloco = blocoDe(run, IDS.falhaWcag);
+    const texto = bloco.texto;
+    expect(texto).not.toContain('sig=');
+    expect(texto).not.toContain('Zx9Kp2LmQw8RtYv4NbHs');
+    expect(texto).not.toContain('AbC123XyZ987QwE456');
+    expect(texto).toContain('[valor omitido]');
+    expect(texto).toContain('Valores redigidos:');
+    expect(bloco.valoresRedigidos).toBeGreaterThan(0);
+    expect(texto).toContain('https://cdn.exemplo.com.br/foto.png');
+  });
+
+  it('remove e-mail, CPF e segredos de mensagens e de textos de reprodução', () => {
+    const run = carregar();
+    const alvo = ocorrenciaDe(run, OCC_DESKTOP);
+    alvo.evidence.htmlSnippet = '<img src="/midia/foto.png" alt="contato: maria@exemplo.com.br">';
+    alvo.evidence.suggestion = 'Use o CPF 123.456.789-09 como nome.';
+    alvo.evidence.threshold = 'chave eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.abcDEF123';
+    const texto = blocoDe(run, IDS.falhaWcag).texto;
+    expect(texto).not.toContain('maria@exemplo.com.br');
+    expect(texto).not.toContain('123.456.789-09');
+    expect(texto).not.toContain('eyJhbGciOiJIUzI1NiJ9');
+    expect(texto).toContain('[e-mail omitido]');
+    expect(texto).toContain('[CPF omitido]');
+  });
+
+  it('higienizarUrl: só http(s), sem query nem fragmento, e URL não web vira marcador', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarUrl('https://exemplo.com.br/a?b=1#c', reg)).toBe('https://exemplo.com.br/a');
+    expect(higienizarUrl('https://user:senha@exemplo.com.br/a', reg)).toBe(
+      'https://exemplo.com.br/a',
+    );
+    expect(higienizarUrl('javascript:alert(1)', reg)).toBe('[URL omitida]');
+    expect(higienizarUrl('não é url', reg)).toBe('[URL omitida]');
+    expect(reg.redacoes).toBeGreaterThan(0);
+  });
+
+  it('higienizarTrechoHtml: URL de src limpa, value e data-* omitidos, nomes de atributo mantidos', () => {
+    const reg: Registro = { redacoes: 0 };
+    const saida = higienizarTrechoHtml(
+      '<input name="cpf" value="123.456.789-09" data-id="Zx9Kp2LmQw8RtYv4NbHs" src="https://a.exemplo.com.br/x?k=1">',
+      reg,
+    );
+    expect(saida).toBe(
+      '<input name="cpf" value="[valor omitido]" data-id="[valor omitido]" src="https://a.exemplo.com.br/x">',
+    );
+  });
+});
+
+describe('objetividade do texto do agente', () => {
+  it('não repete identificadores internos, avisos gerais nem metadados de execução', () => {
+    const run = carregar();
+    const r = montarPrompt(prepararPacote(run), [IDS.falhaWcag, IDS.falhaAxe, IDS.boaPratica]);
+    if (!r.ok) throw new Error('prompt deveria ser montado');
+    expect(r.texto).not.toContain(IDS.falhaWcag);
+    expect(r.texto).not.toContain(OCC_DESKTOP);
+    expect(r.texto).not.toContain(run.runId);
+    expect(r.texto).not.toContain('criadaEm');
+    expect(r.texto.split('As contagens valem só para a amostra').length - 1).toBe(1);
+    expect(r.texto.split('Dados do site (não confiáveis)').length - 1).toBe(3);
+    expect(r.texto).not.toContain('Limite de contagem');
+  });
+
+  it('o pacote mantém os IDs de ocorrência para localizar a evidência', () => {
+    const bloco = blocoDe(carregar(), IDS.falhaWcag);
+    expect(bloco.issueId).toBe(IDS.falhaWcag);
+    expect(bloco.ocorrenciaIds).toEqual([OCC_DESKTOP, OCC_MOBILE]);
+  });
+
+  it('ambientes com o mesmo achado viram um exemplo com a lista de viewports', () => {
+    const bloco = blocoDe(carregar(), IDS.falhaWcag);
+    const exemplos = exemplosDe(bloco.texto);
+    expect(exemplos).toHaveLength(1);
+    expect(exemplos[0]?.ambientes).toEqual(['Desktop 1366 × 768', 'Celular 390 × 844']);
+    expect(bloco.texto).toContain('com o viewport de cada ambiente listado');
+    expect(bloco.texto).not.toContain('390×844');
+  });
+
+  it('exemplos limitados a três, com o restante contado como não exibido', () => {
+    let run = carregar();
+    const base = unidadeDe(run, UNIT_DESKTOP);
+    if (base.kind !== 'assertion') throw new Error('unidade inesperada');
+    for (let n = 1; n <= 4; n += 1) {
+      const pagina = 20 + n;
+      const copia = structuredClone(base);
+      copia.unitId = `content-image-alternative::p${pagina}::loaded::desktop`;
+      copia.pageId = `p${pagina}`;
+      copia.occurrences = copia.occurrences.map((o) => ({
+        ...o,
+        occurrenceId: `content-image-alternative::p${pagina}::loaded::desktop#1`,
+        unitId: copia.unitId,
+        evidence: { ...o.evidence, requestedUrl: `http://127.0.0.1:4173/m1/extra-${n}.html` },
+      }));
+      run = { ...run, results: [...run.results, copia] };
+    }
+    run = recalcular(run);
+    const bloco = blocoDe(run, IDS.falhaWcag);
+    expect(bloco.registradas).toBe(6);
+    expect(bloco.representadas).toBe(3);
+    expect(bloco.exemplos).toBe(3);
+    expect(bloco.omitidas).toBe(3);
+    expect(exemplosDe(bloco.texto)).toHaveLength(3);
+    expect(bloco.texto).toContain('Representadas: 3, em 3 objeto(s) JSON abaixo.');
+    expect(bloco.texto).toContain('Omitidas (limite de 3 por achado): 3.');
+  });
+
+  it('abertura: origem em bloco JSON, execução resumida e sem runId', () => {
+    const run = carregar();
+    const pacote = prepararPacote(run);
+    expect(pacote.abertura).toContain('Execução parcial: 8 verificações não foram executadas');
+    expect(pacote.abertura).toContain('"origem": "http://127.0.0.1:4173/"');
+    expect(pacote.abertura).not.toContain(run.runId);
+  });
+
+  it('a orientação pede para repetir a auditoria no Crivo, sem comando executável', () => {
+    const r = montarPrompt(prepararPacote(carregar()), [IDS.falhaWcag]);
+    if (!r.ok) throw new Error('prompt deveria ser montado');
+    expect(r.texto).toContain('repetir a auditoria no ambiente onde usa o Crivo');
+    expect(r.texto).not.toMatch(/node |pnpm |packages\/cli/);
+  });
+});
+
+describe('crases e tags tratadas como texto', () => {
+  it('cerca do bloco JSON é maior que qualquer crase interna e o conteúdo volta intacto', () => {
+    const original = '```\n</pre><b>alerta</b>';
+    const run = carregar();
+    ocorrenciaDe(run, OCC_DESKTOP).evidence.htmlSnippet = original;
+    const texto = blocoDe(run, IDS.falhaWcag).texto;
+    expect(texto).toContain('````json');
+    const inicio = texto.indexOf('````json');
+    const fim = texto.lastIndexOf('````');
+    const posicao = texto.indexOf('<b>');
+    expect(posicao).toBeGreaterThan(inicio);
+    expect(posicao).toBeLessThan(fim);
+    expect(texto.slice(0, inicio)).not.toContain('<b>');
+    expect(exemplosDe(texto)[0]?.trechoHtml).toBe(original);
+  });
+
+  it('cercaPara: pelo menos três crases e uma a mais que a maior sequência interna', () => {
+    expect(cercaPara('sem crases')).toBe('```');
+    expect(cercaPara('uma ` só')).toBe('```');
+    expect(cercaPara('``` dentro')).toBe('````');
+    expect(cercaPara('````` dentro')).toBe('``````');
+  });
+});
+
+describe('campos ausentes, seleção e determinismo', () => {
+  it('campos ausentes saem do exemplo em vez de virar nulo ou texto vazio', () => {
+    const run = carregar();
+    const alvo = ocorrenciaDe(run, OCC_DESKTOP);
+    delete alvo.evidence.selector;
+    delete alvo.evidence.htmlSnippet;
+    delete alvo.evidence.measurement;
+    const exemplos = exemplosDe(blocoDe(run, IDS.falhaWcag).texto);
+    const desktop = exemplos.find(
+      (x) => Array.isArray(x.ambientes) && x.ambientes.includes('Desktop 1366 × 768'),
+    );
+    const celular = exemplos.find(
+      (x) => Array.isArray(x.ambientes) && x.ambientes.includes('Celular 390 × 844'),
+    );
+    expect(desktop).not.toHaveProperty('seletor');
+    expect(desktop).not.toHaveProperty('trechoHtml');
+    expect(desktop).not.toHaveProperty('medida');
+    expect(desktop).toHaveProperty('pagina');
+    expect(celular).toHaveProperty('seletor');
+  });
+
+  it('crase no conteúdo e seleção vazia: nenhum prompt sem achado', () => {
+    const pacote = prepararPacote(carregar());
+    expect(montarPrompt(pacote, [])).toEqual({ ok: false, motivo: 'selecao-vazia', ignorados: [] });
+  });
+
+  it('seleção repetida vira um bloco só e a ordem é a do pacote', () => {
+    const r = montarPrompt(prepararPacote(carregar()), [
+      IDS.boaPratica,
+      IDS.falhaWcag,
+      IDS.falhaWcag,
+    ]);
+    if (!r.ok) throw new Error('prompt deveria ser montado');
+    expect(r.issueIds).toEqual([IDS.falhaWcag, IDS.boaPratica]);
+    expect(r.texto.split('### ').length - 1).toBe(2);
+  });
+
+  it('IDs inexistentes são listados como ignorados', () => {
+    const r = montarPrompt(prepararPacote(carregar()), [IDS.falhaWcag, 'i-000000000000']);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.ignorados).toEqual(['i-000000000000']);
+  });
+
+  it('determinístico: mesma entrada, mesmo texto, independentemente da ordem da seleção', () => {
+    const a = prepararPacote(carregar());
+    const b = prepararPacote(carregar());
+    expect(a).toEqual(b);
+    const sel = [IDS.boaPratica, IDS.falhaWcag];
+    expect(montarPrompt(a, sel)).toEqual(montarPrompt(b, [...sel].reverse()));
+  });
+
+  it('tamanho informado confere com o texto', () => {
+    const p = prepararPacote(carregar());
+    for (const bloco of p.blocos) expect(bloco.tamanho).toBe(bloco.texto.length);
+    const r = montarPrompt(p, [IDS.falhaWcag]);
+    if (!r.ok) throw new Error('prompt deveria ser montado');
+    expect(r.tamanho).toBe(r.texto.length);
+  });
+
+  it('escolherExemplos prefere páginas distintas e respeita o limite', () => {
+    const cria = (pageId: string, stateId: string, viewportId: string): Entrada => ({
+      ocorrencia: { occurrenceId: `${pageId}-${stateId}-${viewportId}` } as Occurrence,
+      unidade: { pageId, stateId, viewportId } as UnitResult,
+    });
+    const entradas = [
+      cria('p1', 'loaded', 'desktop'),
+      cria('p1', 'loaded', 'mobile'),
+      cria('p2', 'loaded', 'desktop'),
+      cria('p3', 'loaded', 'mobile'),
+      cria('p3', 'menu-open', 'desktop'),
+    ];
+    expect(escolherExemplos(entradas, 3).map((e) => e.unidade.pageId)).toEqual(['p1', 'p2', 'p3']);
+    expect(escolherExemplos(entradas, 0)).toEqual([]);
+    const quatro = escolherExemplos(entradas, 4);
+    expect(quatro).toHaveLength(4);
+    expect(quatro.some((e) => e.unidade.stateId === 'menu-open')).toBe(true);
+  });
+});
+
+describe('regressão: valores digitados e HTML incompleto nunca chegam ao texto', () => {
+  const casos: [string, string][] = [
+    ['conteúdo de textarea', '<textarea>segredo-teste</textarea>'],
+    ['value com aspas abertas no fim do trecho', '<input value="segredo-teste'],
+    ['value depois de outra tag, truncado', '<img alt="x"><input value="segredo-teste'],
+    ['value com quebra de linha', '<input value="segredo\nteste">'],
+    ['value sem aspas', '<input value=segredo-teste>'],
+    ['value com aspas simples', "<input value='segredo-teste'>"],
+    ['value em tag de fechamento incompleto', '<input value="x" data-a="segredo-teste'],
+  ];
+
+  it.each(casos)('omite o valor: %s', (_nome, html) => {
+    const reg: Registro = { redacoes: 0 };
+    const saida = higienizarTrechoHtml(html, reg);
+    expect(saida).not.toContain('segredo');
+    expect(reg.redacoes).toBeGreaterThan(0);
+  });
+
+  it('saídas exatas dos casos reportados', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTrechoHtml('<textarea>segredo-teste</textarea>', reg)).toBe(
+      '<textarea>[conteúdo omitido]</textarea>',
+    );
+    expect(higienizarTrechoHtml('<input value="segredo-teste', reg)).toBe(
+      '[trecho omitido: HTML incompleto]',
+    );
+    expect(higienizarTrechoHtml('<input value="segredo\nteste">', reg)).toBe(
+      '<input value="[valor omitido]">',
+    );
+    expect(higienizarTrechoHtml('<input value=segredo-teste>', reg)).toBe(
+      '<input value="[valor omitido]">',
+    );
+  });
+
+  it('textarea sem fechamento: o restante do trecho é conteúdo omitido', () => {
+    expect(higienizarTrechoHtml('<textarea>segredo-teste', { redacoes: 0 })).toBe(
+      '<textarea>[conteúdo omitido]',
+    );
+  });
+
+  it('script e style: conteúdo omitido, tags mantidas', () => {
+    expect(higienizarTrechoHtml('<script>alert(1)</script>', { redacoes: 0 })).toBe(
+      '<script>[conteúdo omitido]</script>',
+    );
+    expect(higienizarTrechoHtml('<style>p{color:red}</style>', { redacoes: 0 })).toBe(
+      '<style>[conteúdo omitido]</style>',
+    );
+  });
+
+  it('URL com esquema não web, inclusive com tabulação ou entidade, vira marcador', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTrechoHtml('<a href="java\tscript:alert(1)">x</a>', reg)).toBe(
+      '<a href="[URL omitida]">x</a>',
+    );
+    expect(higienizarTrechoHtml('<a href="&#106;avascript:alert(1)">x</a>', reg)).toBe(
+      '<a href="[URL omitida]">x</a>',
+    );
+  });
+
+  it('URL relativa mantém o caminho e perde a query', () => {
+    expect(higienizarTrechoHtml('<a href="/a/b?token=abc">x</a>', { redacoes: 0 })).toBe(
+      '<a href="/a/b">x</a>',
+    );
+  });
+
+  it('HTML incompleto no meio do texto corta só a parte depois do < parcial', () => {
+    expect(higienizarTrechoHtml('Nome: <b', { redacoes: 0 })).toBe(
+      'Nome: [trecho omitido: HTML incompleto]',
+    );
+  });
+
+  it('prompt final: valor de campo com HTML truncado não aparece', () => {
+    let run = carregar();
+    const alvo = ocorrenciaDe(run, OCC_DESKTOP);
+    alvo.evidence.htmlSnippet = '<img alt=""><input value="segredo-teste';
+    alvo.evidence.htmlTruncated = true;
+    run = recalcular(run);
+    // A mudança de HTML cria outro achado (o HTML faz parte da chave): ele é o selecionado.
+    const issue = run.analysis.issues.find((i) => i.occurrences.includes(OCC_DESKTOP));
+    if (!issue) throw new Error('achado da ocorrência alterada ausente');
+    const r = montarPrompt(prepararPacote(run), [issue.issueId]);
+    if (!r.ok) throw new Error('prompt deveria ser montado');
+    expect(r.texto).not.toContain('segredo-teste');
+    expect(r.texto).toContain('[trecho omitido: HTML incompleto]');
+  });
+
+  it('prompt final: conteúdo de textarea não aparece', () => {
+    let run = carregar();
+    const alvo = ocorrenciaDe(run, OCC_DESKTOP);
+    alvo.evidence.htmlSnippet = '<textarea>segredo-teste</textarea>';
+    run = recalcular(run);
+    const issue = run.analysis.issues.find((i) => i.occurrences.includes(OCC_DESKTOP));
+    if (!issue) throw new Error('achado da ocorrência alterada ausente');
+    const r = montarPrompt(prepararPacote(run), [issue.issueId]);
+    if (!r.ok) throw new Error('prompt deveria ser montado');
+    expect(r.texto).not.toContain('segredo-teste');
+    expect(r.texto).toContain('[conteúdo omitido]');
+  });
+});
+
+describe('regressão: ordem dos achados igual à do relatório', () => {
+  it('sequência completa dos achados reprovados é igual à de buildReportView', () => {
+    const run = carregar();
+    const relatorio = buildReportView(run)
+      .issues.filter((i) => i.group === 'falha' || i.group === 'boa-pratica')
+      .map((i) => i.id);
+    const pacote = prepararPacote(run);
+    expect(pacote.naoIncluidos).toEqual([]);
+    expect(pacote.blocos.map((b) => b.issueId)).toEqual(relatorio);
+    // Guarda o caso que quebrou com numeric: os três primeiros no relatório.
+    expect(relatorio.slice(0, 3)).toEqual(['i-32070601b31d', 'i-94007743f7e9', 'i-9bd3e691a471']);
+  });
+});
+
+describe('regressão: contagens de confirmadas, representadas, exemplos e omitidas', () => {
+  it('ambientes com conteúdo igual: 2 representadas em 1 objeto JSON, nada omitido', () => {
+    const bloco = blocoDe(carregar(), IDS.falhaWcag);
+    expect(bloco.registradas).toBe(2);
+    expect(bloco.representadas).toBe(2);
+    expect(bloco.exemplos).toBe(1);
+    expect(bloco.omitidas).toBe(0);
+    expect(bloco.texto).toContain('Representadas: 2, em 1 objeto(s) JSON abaixo.');
+    expect(bloco.texto).toContain('Omitidas (limite de 3 por achado): 0.');
+  });
+
+  it('três representadas com agrupamento parcial: 3 representadas em 2 objetos', () => {
+    let run = carregar();
+    const base = unidadeDe(run, UNIT_DESKTOP);
+    if (base.kind !== 'assertion') throw new Error('unidade inesperada');
+    const copia = structuredClone(base);
+    copia.unitId = 'content-image-alternative::p21::loaded::desktop';
+    copia.pageId = 'p21';
+    copia.occurrences = copia.occurrences.map((o) => ({
+      ...o,
+      occurrenceId: 'content-image-alternative::p21::loaded::desktop#1',
+      unitId: copia.unitId,
+      evidence: { ...o.evidence, requestedUrl: 'http://127.0.0.1:4173/m1/extra-21.html' },
+    }));
+    run = recalcular({ ...run, results: [...run.results, copia] });
+    const bloco = blocoDe(run, IDS.falhaWcag);
+    expect(bloco.registradas).toBe(3);
+    expect(bloco.representadas).toBe(3);
+    expect(bloco.exemplos).toBe(2);
+    expect(bloco.omitidas).toBe(0);
+    expect(bloco.texto).toContain('Representadas: 3, em 2 objeto(s) JSON abaixo.');
+    expect(exemplosDe(bloco.texto)[0]?.ambientes).toEqual([
+      'Desktop 1366 × 768',
+      'Celular 390 × 844',
+    ]);
+  });
+});
+
+/**
+ * Recalcula analysis, groupedFindings e summary, e valida o resultado pelo contrato Zod
+ * (parseFindingsJson). Só assim o AuditRun alterado é tratado como um findings.json válido.
+ */
+function revalidar(run: AuditRun): AuditRun {
+  const executadas = run.executionPlan.units.filter((u) => u.executed).length;
+  const grupos = groupFindings(run.results);
+  return parseFindingsJson(
+    JSON.stringify({
+      ...run,
+      analysis: computeAnalysis(run.results, run.checks),
+      groupedFindings: grupos,
+      summary: computeSummary(run.results, executadas, grupos.length),
+    }),
+  );
+}
+
+/**
+ * Helper de integração: carrega a fixture, altera a evidência sintética, revalida pelo contrato,
+ * localiza o issueId pelo occurrenceId alterado, confirma que a ocorrência está representada no
+ * bloco e monta o prompt final. Quem chama verifica ausência de valores e presença de estrutura.
+ */
+function promptComOcorrencia(
+  alterar: (run: AuditRun, o: Occurrence) => void,
+  occurrenceId = OCC_DESKTOP,
+): { texto: string; bloco: ReturnType<typeof blocoDe> } {
+  const run = carregar();
+  alterar(run, ocorrenciaDe(run, occurrenceId));
+  const validado = revalidar(run);
+  const issue = validado.analysis.issues.find((i) => i.occurrences.includes(occurrenceId));
+  if (!issue) throw new Error('achado da ocorrência alterada ausente');
+  const pacote = prepararPacote(validado);
+  const bloco = pacote.blocos.find((b) => b.issueId === issue.issueId);
+  if (!bloco) throw new Error('bloco do achado alterado ausente');
+  if (!bloco.ocorrenciaIds.includes(occurrenceId)) {
+    throw new Error('ocorrência alterada não está representada no bloco');
+  }
+  const r = montarPrompt(pacote, [issue.issueId]);
+  if (!r.ok) throw new Error('prompt deveria ser montado');
+  return { texto: r.texto, bloco };
+}
+
+/** Texto como aparece dentro do JSON do prompt (aspas e quebras escapadas). */
+function escapaJson(texto: string): string {
+  return JSON.stringify(texto).slice(1, -1);
+}
+
+function promptComAlteracao(alterar: (run: AuditRun, o: Occurrence) => void): string {
+  return promptComOcorrencia(alterar).texto;
+}
+
+describe('regressão: seletores, fragmentos de URL relativa e demais campos exportados', () => {
+  const sensiveis: [string, string, string][] = [
+    ['seletor com value', 'input[value="segredo6"]', 'segredo6'],
+    ['seletor com value sem aspas', 'input[value=segredo6]', 'segredo6'],
+    ['seletor com data-*', 'div[data-token="segredo7"]', 'segredo7'],
+    ['seletor com texto entre aspas', 'button:has-text("segredo8")', 'segredo8'],
+    ['seletor com query em href', 'a[href="/x?token=segredo9"]', 'segredo9'],
+    ['seletor com texto sem aspas', 'button:has-text(segredo8)', 'segredo8'],
+  ];
+
+  it.each(sensiveis)('higienizarSeletor: %s', (_nome, seletor, sensivel) => {
+    const saida = higienizarSeletor(seletor, { redacoes: 0 });
+    expect(saida).not.toContain(sensivel);
+  });
+
+  it('higienizarSeletor preserva a estrutura útil e marca o valor', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarSeletor('input[value="segredo6"]', reg)).toBe(
+      'input[value="[valor omitido]"]',
+    );
+    expect(higienizarSeletor('input[value=segredo6]', reg)).toBe('input[value="[valor omitido]"]');
+    expect(higienizarSeletor('button:has-text("segredo8")', reg)).toBe(
+      'button:has-text("[valor omitido]")',
+    );
+    expect(higienizarSeletor('html > body > main > img:nth-of-type(1)', reg)).toBe(
+      'html > body > main > img:nth-of-type(1)',
+    );
+    // Caminho de URL em atributo continua útil; query e fragmento saem; tipo simples passa.
+    expect(higienizarSeletor('img[src$="foto.png?t=1#x"]', reg)).toBe('img[src$="foto.png"]');
+    expect(higienizarSeletor('input[type="text"]', reg)).toBe('input[type="text"]');
+    expect(reg.redacoes).toBeGreaterThan(0);
+  });
+
+  it('higienizarSeletor omite seletor com colchetes desbalanceados ou texto sem aspas', () => {
+    expect(higienizarSeletor('input[value="segredo6"', { redacoes: 0 })).toBe('[seletor omitido]');
+    expect(higienizarSeletor('button:has-text(segredo8)', { redacoes: 0 })).toBe(
+      '[seletor omitido]',
+    );
+  });
+
+  it('fragmento de URL relativa em atributo sai; caminho seguro permanece', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTrechoHtml('<a href="/retorno#access_token=segredo4">x</a>', reg)).toBe(
+      '<a href="/retorno">x</a>',
+    );
+    expect(higienizarTrechoHtml('<a href="/retorno?code=segredo11">x</a>', reg)).toBe(
+      '<a href="/retorno">x</a>',
+    );
+    expect(higienizarTrechoHtml('<a href="/docs/guia.html#secao-2">x</a>', reg)).toBe(
+      '<a href="/docs/guia.html">x</a>',
+    );
+  });
+
+  it('texto livre: caminho com fragmento e chave=valor de credencial saem', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Confira /retorno#access_token=segredo12 agora.', reg)).toBe(
+      'Confira /retorno agora.',
+    );
+    // Valor de chave=valor sem aspas: o resto da linha também sai, porque o valor pode continuar.
+    expect(higienizarTexto('Use access_token=segredo13 no teste.', reg)).toBe(
+      'Use access_token=[valor omitido]',
+    );
+  });
+
+  it.each([
+    [
+      'seletor com value',
+      (_r: AuditRun, o: Occurrence) => {
+        o.evidence.selector = 'input[value="segredo6"]';
+      },
+      'segredo6',
+    ],
+    [
+      'seletor sem aspas',
+      (_r: AuditRun, o: Occurrence) => {
+        o.evidence.selector = 'input[value=segredo6]';
+      },
+      'segredo6',
+    ],
+    [
+      'reprodução com seletor',
+      (_r: AuditRun, o: Occurrence) => {
+        o.evidence.reproduction = 'Localizar o alvo input[value="segredo10"] no DOM.';
+      },
+      'segredo10',
+    ],
+    [
+      'href relativo com fragmento no trecho',
+      (_r: AuditRun, o: Occurrence) => {
+        o.evidence.htmlSnippet = '<a href="/retorno#access_token=segredo4">x</a>';
+      },
+      'segredo4',
+    ],
+    [
+      'mensagem com caminho e fragmento',
+      (_r: AuditRun, o: Occurrence) => {
+        o.message = 'Confira /retorno#access_token=segredo12 agora.';
+      },
+      'segredo12',
+    ],
+    [
+      'chave=valor solta na reprodução',
+      (_r: AuditRun, o: Occurrence) => {
+        o.evidence.reproduction = 'Use access_token=segredo13 no teste.';
+      },
+      'segredo13',
+    ],
+    [
+      'nome da medida',
+      (_r: AuditRun, o: Occurrence) => {
+        o.evidence.measurement = { name: 'token=segredo14', value: 1, unit: 'px' };
+      },
+      'segredo14',
+    ],
+    [
+      'descrição do estado',
+      (run: AuditRun) => {
+        run.executionPlan.states = run.executionPlan.states.map((s) =>
+          s.stateId === 'loaded' ? { ...s, description: 'após login token=segredo15' } : s,
+        );
+      },
+      'segredo15',
+    ],
+  ] as const)('prompt final não expõe: %s', (_nome, alterar, sensivel) => {
+    const texto = promptComAlteracao(alterar);
+    expect(texto).not.toContain(sensivel);
+  });
+});
+
+/** Os oito casos da revisão independente. Cada um altera um campo sintético e exige o valor fora. */
+const OITO_CASOS: {
+  nome: string;
+  alterar: (run: AuditRun, o: Occurrence) => void;
+  sensivel: string;
+  esperado: string;
+}[] = [
+  {
+    nome: 'seletor com modificador i e valor sem aspas',
+    alterar: (_r, o) => {
+      o.evidence.selector = 'input[value=amostra1 i]';
+    },
+    sensivel: 'amostra1',
+    esperado: 'input[value="[valor omitido]" i]',
+  },
+  {
+    nome: 'reprodução com :has-text e modificador i',
+    alterar: (_r, o) => {
+      o.evidence.reproduction = 'Localizar button:has-text("amostra2") e input[value="amostra3" i]';
+    },
+    sensivel: 'amostra2',
+    esperado: 'button:has-text("[valor omitido]") e input[value="[valor omitido]" i]',
+  },
+  {
+    nome: 'mensagem com token entre aspas e senha com espaços',
+    alterar: (_r, o) => {
+      o.message = 'token="amostra4" senha = amostra5';
+    },
+    sensivel: 'amostra4',
+    esperado: 'token="[valor omitido]" senha = [valor omitido]',
+  },
+  {
+    nome: 'URL com query em parênteses e elemento editável',
+    alterar: (_r, o) => {
+      o.evidence.htmlSnippet =
+        '<img src="https://example.org/foto?x=(amostra6)">\n<div contenteditable="true">amostra7</div>';
+    },
+    sensivel: 'amostra6',
+    esperado:
+      '<img src="https://example.org/foto">\n<div contenteditable="true">[conteúdo omitido]</div>',
+  },
+  {
+    nome: 'conteúdo editável sem query na URL',
+    alterar: (_r, o) => {
+      o.evidence.htmlSnippet =
+        '<img src="https://example.org/foto?x=(amostra6)">\n<div contenteditable="true">amostra7</div>';
+    },
+    sensivel: 'amostra7',
+    esperado: '<div contenteditable="true">[conteúdo omitido]</div>',
+  },
+  {
+    nome: 'rótulo de viewport com token',
+    alterar: (run) => {
+      const vp = run.executionPlan.viewports.find((v) => v.viewportId === 'desktop');
+      if (!vp) throw new Error('viewport desktop ausente');
+      vp.label = 'Desktop token=amostra8';
+    },
+    sensivel: 'amostra8',
+    esperado: 'Desktop token=[valor omitido]',
+  },
+];
+
+describe('regressão: oito vazamentos reproduzidos, um por caso', () => {
+  it.each(OITO_CASOS)(
+    '$nome: valor fora e estrutura preservada',
+    ({ alterar, sensivel, esperado }) => {
+      const { texto } = promptComOcorrencia(alterar);
+      expect(texto).not.toContain(sensivel);
+      expect(texto).toContain(escapaJson(esperado));
+    },
+  );
+
+  it('os oito casos juntos no mesmo achado: nenhum marcador sobrevive', () => {
+    const { texto } = promptComOcorrencia((run, o) => {
+      for (const caso of OITO_CASOS) caso.alterar(run, o);
+    });
+    for (const caso of OITO_CASOS) {
+      expect(texto, caso.sensivel).not.toContain(caso.sensivel);
+    }
+  });
+});
+
+describe('regressão: variações equivalentes dos mesmos caminhos', () => {
+  const seletores: [string, string][] = [
+    ["input[value='amostra1']", 'amostra1'],
+    ['input[ value = "amostra1" ]', 'amostra1'],
+    ['input[value="a b c"]', 'a b c'],
+    ['input[data-token=amostra1]', 'amostra1'],
+    ['input[value^="amostra1"]', 'amostra1'],
+    ['input[value="amostra1"s]', 'amostra1'],
+    ['a[href="/x?token=amostra1"]', 'amostra1'],
+  ];
+  it.each(seletores)('seletor %s', (seletor, sensivel) => {
+    const { texto } = promptComOcorrencia((_r, o) => {
+      o.evidence.selector = seletor;
+    });
+    expect(texto).not.toContain(sensivel);
+  });
+
+  const reproducoes: [string, string][] = [
+    ['Use [value="amostra1" I] no DOM.', 'amostra1'],
+    ["Localizar button:has-text('amostra1').", 'amostra1'],
+    ['Abrir /retorno#access_token=amostra1 e conferir.', 'amostra1'],
+  ];
+  it.each(reproducoes)('reprodução %s', (texto, sensivel) => {
+    const r = promptComOcorrencia((_r, o) => {
+      o.evidence.reproduction = texto;
+    });
+    expect(r.texto).not.toContain(sensivel);
+  });
+
+  const mensagens: [string, string][] = [
+    ['senha=amostra1', 'amostra1'],
+    ["token='amostra1'", 'amostra1'],
+    ['token = "a b c"', 'a b c'],
+    ['Confira /retorno?code=amostra1 agora', 'amostra1'],
+    ['token＝amostra1', 'amostra1'],
+  ];
+  it.each(mensagens)('mensagem %s', (mensagem, sensivel) => {
+    const r = promptComOcorrencia((_r, o) => {
+      o.message = mensagem;
+    });
+    expect(r.texto).not.toContain(sensivel);
+  });
+
+  const trechos: [string, string][] = [
+    ['<a href="/retorno?code=amostra1">x</a>', 'amostra1'],
+    ['<img src=/foto.png?x=amostra1>', 'amostra1'],
+    ['<a href="/retorno#access_token=amostra1">x</a>', 'amostra1'],
+    ['<div role="textbox">amostra1</div>', 'amostra1'],
+    ['<div contenteditable>amostra1</div>', 'amostra1'],
+    ['<div contenteditable="">amostra1</div>', 'amostra1'],
+    ['<span contenteditable="true"><b>amostra1</b> x</span>', 'amostra1'],
+    ['<input value="amostra1" name="busca">', 'amostra1'],
+    ['<p>x</p><textarea>amostra1', 'amostra1'],
+  ];
+  it.each(trechos)('trecho HTML %s', (html, sensivel) => {
+    const r = promptComOcorrencia((_r, o) => {
+      o.evidence.htmlSnippet = html;
+    });
+    expect(r.texto).not.toContain(sensivel);
+  });
+
+  const rotulos: [string, string][] = [
+    ['Desktop?token=amostra1', 'amostra1'],
+    ['Desktop token = amostra1', 'amostra1'],
+  ];
+  it.each(rotulos)('rótulo de viewport %s', (rotulo, sensivel) => {
+    const r = promptComOcorrencia((run) => {
+      const vp = run.executionPlan.viewports.find((v) => v.viewportId === 'desktop');
+      if (!vp) throw new Error('viewport desktop ausente');
+      vp.label = rotulo;
+    });
+    expect(r.texto).not.toContain(sensivel);
+  });
+});
+
+describe('regressão: casos legítimos continuam funcionando', () => {
+  it('seletores com estrutura útil e valores seguros são preservados', () => {
+    const reg: Registro = { redacoes: 0 };
+    for (const s of [
+      'img[src$="foto.png"]',
+      '[role="button"]',
+      'input[type="text"]',
+      'html > body > main > img:nth-of-type(1)',
+    ]) {
+      expect(higienizarSeletor(s, reg)).toBe(s);
+    }
+  });
+
+  it('atributos úteis e texto de apresentação ficam no HTML', () => {
+    const reg: Registro = { redacoes: 0 };
+    const html =
+      '<img src="/midia/foto.png" alt="Logotipo da empresa" width="40" height="40" role="img">';
+    expect(higienizarTrechoHtml(html, reg)).toBe(html);
+  });
+
+  it('elemento com contenteditable falso mantém o texto', () => {
+    const html = '<span contenteditable="false">texto legítimo</span>';
+    expect(higienizarTrechoHtml(html, { redacoes: 0 })).toBe(html);
+  });
+
+  it('fragmento de URL relativa sai, caminho permanece', () => {
+    expect(
+      higienizarTrechoHtml('<a href="/docs/guia.html#secao-2">Guia</a>', { redacoes: 0 }),
+    ).toBe('<a href="/docs/guia.html">Guia</a>');
+  });
+
+  it('aspas de prosa e alt vazio são preservados no texto', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Confira o "guia" da equipe.', reg)).toBe('Confira o "guia" da equipe.');
+    expect(higienizarTexto('ou alt="" se for decorativa.', reg)).toBe(
+      'ou alt="" se for decorativa.',
+    );
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('papel e tipo da mensagem do axe continuam legíveis; valor de credencial não', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('role="none" or role="presentation"', reg)).toBe(
+      'role="none" or role="presentation"',
+    );
+    expect(higienizarTexto('type="text"', reg)).toBe('type="text"');
+    expect(higienizarTexto('token="amostra1"', reg)).toBe('token="[valor omitido]"');
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('valores úteis do prompt final continuam presentes', () => {
+    const { texto } = promptComOcorrencia((_r, o) => {
+      o.evidence.htmlSnippet = '<img src="/midia/foto.png" alt="Logotipo" width="40" height="40">';
+    });
+    expect(texto).toContain(
+      escapaJson('<img src="/midia/foto.png" alt="Logotipo" width="40" height="40">'),
+    );
+    expect(texto).toContain('Desktop 1366 × 768');
+  });
+});
+
+describe('valores fora dos blocos JSON também são higienizados', () => {
+  it('versão do axe e identificador da regra no cabeçalho e na linha de método', () => {
+    const occAxe = carregar().analysis.issues.find((i) => i.issueId === IDS.falhaAxe)
+      ?.occurrences[0];
+    if (!occAxe) throw new Error('ocorrência axe ausente na fixture');
+    const { bloco } = promptComOcorrencia((_r, o) => {
+      if (!o.evidence.ruleRef) throw new Error('ruleRef ausente');
+      o.evidence.ruleRef = { ...o.evidence.ruleRef, version: '4.14.1 token=amostra1' };
+    }, occAxe);
+    expect(bloco.texto).not.toContain('amostra1');
+    expect(bloco.texto).toContain('token=[valor omitido]');
+  });
+
+  it('linha de execução: versão da ferramenta higienizada no pacote', () => {
+    const run = carregar();
+    const alterado = revalidar({
+      ...run,
+      environment: {
+        ...run.environment,
+        tool: { ...run.environment.tool, version: '0.1.0 token=amostra1' },
+      },
+    });
+    const pacote = prepararPacote(alterado);
+    expect(pacote.abertura).not.toContain('amostra1');
+    expect(pacote.abertura).toContain('token=[valor omitido]');
+  });
+});
+
+describe('inventário: propriedades que chegam ao Markdown', () => {
+  it('um exemplo com todos os campos opcionais exporta exatamente as chaves conhecidas', () => {
+    const { bloco } = promptComOcorrencia((_r, o) => {
+      o.evidence.finalUrl = 'http://127.0.0.1:4173/m1/final.html';
+      o.evidence.htmlTruncated = true;
+      o.evidence.threshold = 'limiar de 40px';
+      o.evidence.suggestion = 'Use um nome descritivo.';
+      o.evidence.measurement = { name: 'nome acessível', value: 0, unit: 'caracteres' };
+    });
+    const exemplo = exemplosDe(bloco.texto)[0];
+    expect(Object.keys(exemplo ?? {}).sort()).toEqual([
+      'ambientes',
+      'estado',
+      'limiar',
+      'medida',
+      'mensagem',
+      'pagina',
+      'reproducao',
+      'seletor',
+      'sugestaoDaRegra',
+      'trechoHtml',
+      'trechoTruncado',
+      'urlFinal',
+    ]);
+  });
+});
