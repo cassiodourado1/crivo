@@ -11,6 +11,7 @@ import { buildDesempenhoView } from './desempenho-view.ts';
 import { parseDiagnostico } from '@validador/diagnostico';
 import { buildDiagnosticoView } from './diagnostico-view.ts';
 import { pngSize } from './safe.ts';
+import { prepararPacote } from './prompt-correcao.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
 import { withLock } from './trava.ts';
@@ -140,6 +141,8 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       await rm(gen, { recursive: true, force: true });
       await mkdir(gen, { recursive: true });
       await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
+      // Textos do prompt de correção (Etapa 1), usados só pelo diálogo opcional do relatório.
+      await writeFile(join(gen, 'correcao.json'), JSON.stringify(prepararPacote(runData)));
       await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
       await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
         cwd: APP_DIR,

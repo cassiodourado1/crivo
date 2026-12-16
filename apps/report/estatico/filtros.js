@@ -126,3 +126,140 @@
     e.preventDefault();
   });
 })();
+
+// Preparar correção com IA (diálogo opcional). Só concatena textos já montados pela Etapa 1
+// (abertura, blocos e orientação) na mesma ordem de montarPrompt; nunca insere HTML. Sem
+// JavaScript, o botão continua oculto.
+(function () {
+  'use strict';
+  var botao = document.getElementById('preparar-correcao');
+  var dialogo = document.getElementById('dialogo-correcao');
+  if (!botao || !dialogo || typeof dialogo.showModal !== 'function') return;
+  var previa = document.getElementById('correcao-texto');
+  var status = document.getElementById('correcao-status');
+  var copiar = document.getElementById('correcao-copiar');
+  var checks = Array.prototype.slice.call(
+    dialogo.querySelectorAll('input[name="correcao-achado"]'),
+  );
+  var abertura = document.getElementById('correcao-abertura').textContent;
+  var orientacao = document.getElementById('correcao-orientacao').textContent;
+  var blocos = {};
+  Array.prototype.forEach.call(document.querySelectorAll('pre.correcao-bloco'), function (p) {
+    blocos[p.getAttribute('data-bloco')] = p.textContent;
+  });
+
+  function escolhidos() {
+    return checks.filter(function (c) {
+      return c.checked;
+    });
+  }
+
+  function montar(ids) {
+    var partes = [abertura, '## Achados selecionados'];
+    ids.forEach(function (id) {
+      partes.push(blocos[id]);
+    });
+    partes.push(orientacao);
+    return partes.join('\n\n') + '\n';
+  }
+
+  function atualizar() {
+    var marcados = escolhidos();
+    if (marcados.length === 0) {
+      previa.value = '';
+      copiar.disabled = true;
+      status.textContent = 'Selecione ao menos um achado para gerar as instruções.';
+      return;
+    }
+    // Mesma ordem do relatório: a lista de caixas já segue a ordem de montarPrompt.
+    var texto = montar(
+      marcados.map(function (c) {
+        return c.value;
+      }),
+    );
+    previa.value = texto;
+    copiar.disabled = false;
+    status.textContent =
+      marcados.length +
+      (marcados.length === 1 ? ' achado selecionado' : ' achados selecionados') +
+      '. Instruções com ' +
+      texto.length +
+      ' caracteres.';
+  }
+
+  function falhaDeCopia() {
+    status.textContent =
+      'Não foi possível copiar automaticamente. Selecione o texto em "Instruções para o agente" e use Ctrl+C ou Cmd+C.';
+    previa.focus();
+    previa.select();
+  }
+
+  botao.hidden = false;
+  botao.addEventListener('click', function () {
+    dialogo.showModal();
+    atualizar();
+    // O foco inicial deve ir ao primeiro achado: sem isso, o navegador pode focar o corpo rolável.
+    if (checks[0]) checks[0].focus();
+  });
+  checks.forEach(function (c) {
+    c.addEventListener('change', atualizar);
+  });
+  dialogo.addEventListener('click', function (e) {
+    var alvo = e.target && e.target.closest ? e.target.closest('[data-correcao]') : null;
+    if (!alvo) return;
+    var marcar = alvo.getAttribute('data-correcao') === 'todos';
+    checks.forEach(function (c) {
+      c.checked = marcar;
+    });
+    atualizar();
+  });
+  document.getElementById('correcao-cancelar').addEventListener('click', function () {
+    dialogo.close();
+  });
+  copiar.addEventListener('click', function () {
+    var texto = previa.value;
+    if (!texto) return;
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      falhaDeCopia();
+      return;
+    }
+    navigator.clipboard.writeText(texto).then(function () {
+      status.textContent = 'Instruções copiadas (' + texto.length + ' caracteres).';
+    }, falhaDeCopia);
+  });
+  // Elemento focado dentro do corpo rolável é trazido para a área visível (o foco nativo, neste
+  // caso, não rolava o corpo até o campo da prévia). O rodapé não rola: não precisa disso.
+  var corpo = dialogo.querySelector('.correcao-conteudo');
+  dialogo.addEventListener('focusin', function (e) {
+    if (corpo && e.target && corpo.contains(e.target) && e.target.scrollIntoView) {
+      e.target.scrollIntoView({ block: 'nearest' });
+    }
+  });
+  // Tab e Shift+Tab ficam dentro do diálogo: no fim ou no início da lista, o foco dá a volta.
+  dialogo.addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab') return;
+    var foco = Array.prototype.slice.call(
+      dialogo.querySelectorAll(
+        'input:not([disabled]), button:not([disabled]), textarea:not([disabled])',
+      ),
+    );
+    if (foco.length === 0) return;
+    var primeiro = foco[0];
+    var ultimo = foco[foco.length - 1];
+    var atual = document.activeElement;
+    if (!dialogo.contains(atual) || atual === dialogo) {
+      e.preventDefault();
+      (e.shiftKey ? ultimo : primeiro).focus();
+    } else if (!e.shiftKey && atual === ultimo) {
+      e.preventDefault();
+      primeiro.focus();
+    } else if (e.shiftKey && atual === primeiro) {
+      e.preventDefault();
+      ultimo.focus();
+    }
+  });
+  // Ao fechar (Cancelar, Esc ou fechamento do próprio diálogo), o foco volta ao botão de origem.
+  dialogo.addEventListener('close', function () {
+    botao.focus();
+  });
+})();

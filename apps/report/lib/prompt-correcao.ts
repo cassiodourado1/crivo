@@ -77,6 +77,10 @@ export interface Entrada {
 
 export interface BlocoCorrecao {
   issueId: string;
+  /** Identificador da regra (axe ou do Crivo), já higienizado. */
+  regra: string;
+  /** Referência curta do primeiro exemplo (caminho da página e seletor), já higienizada. */
+  referencia: string | null;
   /** IDs das ocorrências exibidas: ficam no pacote, fora do texto do agente. */
   ocorrenciaIds: string[];
   titulo: string;
@@ -747,6 +751,8 @@ function montarBloco(issue: Issue, ctx: Contexto): BlocoCorrecao | null {
     issueId: issue.issueId,
     ocorrenciaIds,
     titulo,
+    regra: idRegra,
+    referencia: montarReferencia(primeira),
     boaPratica,
     texto,
     tamanho: texto.length,
@@ -758,6 +764,29 @@ function montarBloco(issue: Issue, ctx: Contexto): BlocoCorrecao | null {
     naoConfirmadas,
     valoresRedigidos: reg.redacoes,
   };
+}
+
+/**
+ * Referência curta para distinguir achados de mesmo título e regra: caminho da página e seletor do
+ * primeiro exemplo. Usa a higienização da Etapa 1 com registro descartável, para não alterar a
+ * contagem de valores redigidos (o exemplo já a conta).
+ */
+function caminhoDe(url: string): string | null {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return null;
+  }
+}
+
+function montarReferencia(entrada: Entrada): string | null {
+  const descartavel: Registro = { redacoes: 0 };
+  const e = entrada.ocorrencia.evidence;
+  const caminho = caminhoDe(higienizarUrl(e.requestedUrl, descartavel));
+  const seletor = e.selector === undefined ? null : higienizarSeletor(e.selector, descartavel);
+  const texto = [caminho, seletor].filter((parte): parte is string => !!parte).join(' · ');
+  if (!texto) return null;
+  return texto.length > 96 ? `${texto.slice(0, 95)}…` : texto;
 }
 
 interface ExemploBruto {
