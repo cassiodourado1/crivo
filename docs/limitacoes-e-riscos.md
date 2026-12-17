@@ -69,7 +69,7 @@ nomes como reconhecimento.
 
 ## 2. Política de rede
 
-Está descrita em [README.md](../README.md#segurança-e-política-de-rede). Em resumo:
+Está descrita em [seguranca-e-rede.md](seguranca-e-rede.md). Em resumo:
 regras são executadas só nas páginas informadas. Sub-recursos por GET/HEAD, de
 qualquer origem, são carregados para não alterar a página avaliada. Requisições
 com outros métodos e navegações do quadro principal para outra origem são

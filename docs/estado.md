@@ -231,6 +231,25 @@ Itens que aparecem como pendentes em documentos antigos, mas já foram tratados:
 | Suspeitas do M2 não revisadas (caixa "Não", contraste, foco) | [validacao-externa-m2.md](validacao-externa-m2.md)                      | **Revisadas** ([validacao-externa-m6.md](validacao-externa-m6.md)). A caixa "Não" e o contraste são verdadeiros positivos. No foco, dois falsos positivos foram corrigidos (rolagem suave) e dois são verdadeiros positivos.                                                |
 | eMAG com 5 recomendações "real"                              | [entrega-m6.md](entrega-m6.md)                                          | **Revisado:** 0 "real". O limite de cada caso está registrado em [mapeamento-emag.md](mapeamento-emag.md).                                                                                                                                                                  |
 
+## Preparar correção com IA (17/12/2026)
+
+- **Implementado:** montagem determinística do texto (`apps/report/lib/prompt-correcao.ts`, PR #52,
+  merge `493ec1d`) e botão com diálogo no relatório HTML (PR #53, merge `5e61c94`). Não há chamada a
+  IA nem acesso ao repositório.
+- **Testado:** testes do módulo de texto e da interface em `apps/report/test/`. O CI estava verde nos
+  dois merges.
+- **Validado de ponta a ponta (17/12/2026):** numa cópia temporária de `fixtures/site/pages`, fora do
+  repositório, sem alterar fixtures, código ou `main`. Auditoria real, botão com 11 achados, texto
+  copiado igual à prévia. Três correções foram aplicadas na cópia e a auditoria foi refeita: 6 unidades
+  passaram de reprovadas para aprovadas, nenhuma falha nova, cobertura 86,1% (87 de 101) nas duas
+  execuções. Detalhes em [correcao-com-ia.md](correcao-com-ia.md).
+- **Pendente:**
+  - texto: achados repetidos do mesmo elemento, redação de `name` e `style` que são inofensivos,
+    recurso 404 não informado, texto visível vizinho ausente e motivo das verificações não executadas
+    não explicado;
+  - revisar a redação automática com mais sites reais;
+  - o Crivo não tem ação de IA; incluir uma exigiria decisão nova.
+
 ## Redesenho da tela de resultados (08/12/2026, PR #44)
 
 - **Sincronização:** a cópia local estava igual ao remoto em `a9bd7d5` (PR #43) antes do trabalho.

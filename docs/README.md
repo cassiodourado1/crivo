@@ -1,19 +1,25 @@
 # Índice da documentação
 
-Atualizado em 01/12/2026. Os documentos marcados como **gerados** são produzidos pelo código
+Atualizado em 17/12/2026. Os documentos marcados como **gerados** são produzidos pelo código
 (`pnpm docs:gerar`) e não devem ser editados à mão.
+
+Para uma visão geral e os comandos principais, comece pelo [README](../README.md).
 
 ## Uso e operação (atuais)
 
-| Documento                                                  | Para quê                                                                 |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [guia-de-uso.md](guia-de-uso.md)                           | Passo a passo no Mac: lote, auditoria, relatório e reunião com cliente   |
-| [estado.md](estado.md)                                     | **Estado atual**: verificações, marcos, pendências e limitações          |
-| [operacao-m7.md](operacao-m7.md)                           | Operação do servidor: variáveis, uso, backup, isolamento de rede         |
-| [protocolo-pilotos.md](protocolo-pilotos.md)               | Protocolo para validar a ferramenta em sites reais (ainda não executado) |
-| [licencas.md](licencas.md)                                 | Licenças das dependências de produção, por pacote                        |
-| [limitacoes-e-riscos.md](limitacoes-e-riscos.md)           | Decisões de classificação, limitações e riscos dos marcos M0 a M7        |
-| [confiabilidade-prontidao.md](confiabilidade-prontidao.md) | Política de prontidão de página (SPA) e validação externa                |
+| Documento                                                    | Para quê                                                                     |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| [guia-de-uso.md](guia-de-uso.md)                             | Passo a passo no Mac: lote, auditoria, relatório e reunião com cliente       |
+| [correcao-com-ia.md](correcao-com-ia.md)                     | Botão "Preparar correção com IA": como usar, privacidade e limitações        |
+| [como-a-auditoria-funciona.md](como-a-auditoria-funciona.md) | Escolha de páginas, estados interativos, viewports, saída e códigos de saída |
+| [contrato-findings.md](contrato-findings.md)                 | Contrato do `findings.json` 0.4.0, cobertura e migração de versões antigas   |
+| [seguranca-e-rede.md](seguranca-e-rede.md)                   | Política de rede, interações permitidas e o que o Crivo não faz              |
+| [estado.md](estado.md)                                       | **Estado atual**: verificações, marcos, pendências e limitações              |
+| [operacao-m7.md](operacao-m7.md)                             | Operação do servidor: variáveis, uso, backup, isolamento de rede             |
+| [protocolo-pilotos.md](protocolo-pilotos.md)                 | Protocolo para validar a ferramenta em sites reais (ainda não executado)     |
+| [licencas.md](licencas.md)                                   | Licenças das dependências de produção, por pacote                            |
+| [limitacoes-e-riscos.md](limitacoes-e-riscos.md)             | Decisões de classificação, limitações e riscos dos marcos M0 a M7            |
+| [confiabilidade-prontidao.md](confiabilidade-prontidao.md)   | Política de prontidão de página (SPA) e validação externa                    |
 
 ## Gerados pelo código
 
@@ -48,3 +54,6 @@ registros de conversas usados nas decisões. Não são instruções atuais; os d
 de entrega prevalecem quando houver diferença.
 
 - [proposta-demo-produto.md](planejamento/proposta-demo-produto.md): rascunho para discussão da demo.
+- [proposta-correcao-assistida-ia.md](planejamento/proposta-correcao-assistida-ia.md): escopo original
+  do botão "Preparar correção com IA". O comportamento atual está em
+  [correcao-com-ia.md](correcao-com-ia.md).
