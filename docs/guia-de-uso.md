@@ -214,6 +214,12 @@ open relatorios/2026-11-20_14h30/exemplo.com.br/relatorio/index.html
   python3 -m http.server 8080 --bind 127.0.0.1 --directory auditoria-exemplo-2026-11-20/relatorio
   ```
 
+- **Preparar correção com IA:** o botão do `index.html` monta, a partir dos achados que você
+  escolher, um texto para colar num agente de programação. O texto fica embutido no próprio
+  `index.html` e passa pelas redações automáticas, que não garantem a ausência de dados pessoais.
+  Revise antes de compartilhar o arquivo. Passo a passo e limitações em
+  [correcao-com-ia.md](correcao-com-ia.md).
+
 ## 6. O que fica em cada pasta
 
 ```text
