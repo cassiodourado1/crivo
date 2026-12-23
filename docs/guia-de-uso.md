@@ -335,3 +335,30 @@ A CLI grava `comparacao/comparison.json` e imprime as contagens e lacunas. Escol
 sem esse arquivo. Uma comparação inteiramente inconclusiva também produz o artefato e retorna
 `0`. O código `1` indica erro operacional e `2` indica erro de uso ou entrada.
 Consulte o [contrato, os tetos e a política de prova](arquitetura-comparacao-auditorias.md#comparação-local-pela-cli-m102).
+
+## Relatório comparativo (M10.3)
+
+Depois de gerar o `comparison.json`, o relatório estático mostra as visões executiva e técnica
+das duas execuções. Ele confere que o artefato descreve exatamente os dois `findings.json`
+(identificador da execução, origem e instante) e recusa a entrada se não corresponder.
+
+```sh
+pnpm build
+pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json --base anterior/findings.json --atual atual/findings.json --saida relatorio-comparativo
+```
+
+- A pasta de saída tem `index.html`, `comparacao.css`, `comparacao.js`, a cópia do
+  `comparison.json` e `evidencias/<anterior|atual>/capturas/` com as capturas referenciadas e
+  existentes. Caminhos de captura fora de `capturas/` não são copiados.
+- Os filtros (status, página, regra, gravidade e presença de ocorrência) funcionam com
+  JavaScript. Sem ele, todos os itens aparecem. O período fica indisponível: o comparativo tem
+  um instante por execução.
+- Cada item tem links para a evidência da execução anterior e da posterior.
+- "Preparar correção com IA" só monta as instruções depois de escolher a execução de referência
+  (anterior) e a corrigida (posterior). Nada é pré-selecionado. Só entram itens novos ou
+  persistentes com ocorrência na execução posterior.
+- Código `2`: entrada incoerente ou inválida (execuções trocadas, `comparison.json` adulterado,
+  `findings.json` inválido). Código `1`: erro operacional.
+
+Limites: o comparativo não declara conformidade WCAG nem gera nota. A verificação de acessibilidade
+do próprio relatório foi conferida no Chromium (teclado, rótulos e links), sem leitor de tela real.
