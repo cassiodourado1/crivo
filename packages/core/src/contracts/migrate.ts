@@ -27,6 +27,9 @@ import {
   WCAG22_SOURCE,
 } from './wcag.js';
 
+/** Versão da transformação dos contratos históricos para o contrato atual. */
+export const VERSAO_MIGRACAO_FINDINGS = '1.0.0';
+
 export interface MigrationReport {
   sourceSchemaVersion: string;
   targetSchemaVersion: string;

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { CheckIdSchema, SemverSchema } from '../contracts/check-meta.js';
+import { SCHEMA_VERSION_V010 } from '../contracts/legacy/v0_1_0/index.js';
+import { SCHEMA_VERSION_V020, SCHEMA_VERSION_V030 } from '../contracts/findings.js';
 import { StateIdSchema, ViewportIdSchema } from '../contracts/result.js';
 import {
   ESQUEMA_FINDINGS_ACEITO,
@@ -335,9 +337,17 @@ export type ItemComparacao = z.infer<typeof ItemComparacaoSchema>;
 
 const EXECUCAO_LADOS = ['base', 'atual'] as const;
 
+export const MigracaoComparacaoSchema = z.strictObject({
+  esquemaOrigem: z.enum([SCHEMA_VERSION_V010, SCHEMA_VERSION_V020, SCHEMA_VERSION_V030]),
+  versao: SemverSchema,
+  limitacoes: z.array(z.string().min(1)).min(1),
+});
+export type MigracaoComparacao = z.infer<typeof MigracaoComparacaoSchema>;
+
 export const ExecucaoComparadaSchema = z.strictObject({
   runId: z.uuid(),
   schemaVersion: z.literal(ESQUEMA_FINDINGS_ACEITO),
+  migracao: MigracaoComparacaoSchema.optional(),
   createdAt: z.iso.datetime({ offset: true }),
   paginasAmostradas: z.number().int().nonnegative(),
   unidadesPlanejadas: z.number().int().nonnegative(),
@@ -422,7 +432,7 @@ export function resumirItens(itens: readonly ItemComparacao[]): ResumoComparacao
 
 export const ComparacaoSchema = z
   .strictObject({
-    schemaVersion: z.literal(VERSAO_ESQUEMA_COMPARACAO),
+    schemaVersion: z.enum(['1.0.0', VERSAO_ESQUEMA_COMPARACAO]),
     policyVersion: z.literal(VERSAO_POLITICA_COMPARACAO),
     compatibilityMapVersion: SemverSchema,
     origem: z.url(),
@@ -479,6 +489,17 @@ export const ComparacaoSchema = z
         issue([...path, 'atualRef', 'runId'], 'referência da atual aponta para outra execução');
       }
     });
+    for (const lado of EXECUCAO_LADOS) {
+      const execucao = c.execucoes[lado];
+      if (execucao.migracao !== undefined) {
+        if (c.schemaVersion === '1.0.0') {
+          issue(['execucoes', lado, 'migracao'], 'proveniência requer o esquema 1.1.0');
+        }
+        if (execucao.unidadesConclusivas !== 0 || c.escopo.unidadesVerificadasNosDoisLados !== 0) {
+          issue(['execucoes', lado], 'migração sem prontidão impede conclusões');
+        }
+      }
+    }
     const esperado = resumirItens(c.itens);
     for (const campo of Object.keys(esperado) as (keyof ResumoComparacao)[]) {
       if (c.resumo[campo] !== esperado[campo]) {
