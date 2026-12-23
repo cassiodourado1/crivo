@@ -24,7 +24,7 @@ const TRECHO_SENSIVEL =
   '<form><input type="text" name="email" value="ana@exemplo.test"><div hidden><span>Chave sk_live_ABCDEFGHIJKLMNOP123456, CPF 123.456.789-09</span></div></form>';
 const MENSAGEM_EXTRA = ' Contato ana@exemplo.test. Use `alt` no lugar do texto.';
 
-type Mutavel = {
+interface Mutavel {
   sampledPages: { requestedUrl: string }[];
   results: {
     occurrences: {
@@ -37,7 +37,7 @@ type Mutavel = {
       };
     }[];
   }[];
-};
+}
 
 /** Injeta os dados sintéticos numa execução e recalcula a análise, que depende deles. */
 function comDadosSinteticos(nome: string): string {

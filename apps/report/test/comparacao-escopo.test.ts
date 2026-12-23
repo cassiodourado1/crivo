@@ -5,12 +5,7 @@ import {
   parseFindingsJson,
   type AuditRun,
 } from '@validador/core';
-import {
-  lerRun,
-  lerTexto,
-  recalcular,
-  EXECUCOES,
-} from '../../../packages/core/test/comparacao-helpers.ts';
+import { lerRun, recalcular, EXECUCOES } from '../../../packages/core/test/comparacao-helpers.ts';
 import { montarVisaoComparacao, type VisaoComparacao } from '../lib/comparacao/visao.ts';
 import { renderizarComparacao } from '../lib/comparacao/html.ts';
 
@@ -46,7 +41,8 @@ function comRevisaoHumana(nome: string): AuditRun {
           checkId: REVISAO,
           unitId: renomear(r.unitId),
           status,
-          completeness: status === 'not-verified' ? r.completeness : 'complete',
+          completeness:
+            status === 'not-verified' && 'completeness' in r ? r.completeness : 'complete',
           occurrences: [],
           evidence: [],
           reason: 'Revisão humana necessária (teste).',
