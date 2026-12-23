@@ -470,6 +470,47 @@ describe('integridade na CLI (M9.1): execução sem verificação não parece su
     expect(io.stdout.join('\n')).not.toContain('Auditoria concluída');
   }, 120_000);
 
+  it('regressão: uma página aprovada e outra só com não aplicáveis: parcial, nunca "concluída"', async () => {
+    // Todas as unidades têm veredito (nenhuma not-verified), mas a segunda página não tem avaliação.
+    const metaAprova = (aprova as unknown as { meta: Record<string, unknown> }).meta;
+    const primeiraAprova = {
+      meta: { ...metaAprova, id: 'teste-cli-so-primeira' },
+      run: (ctx: { requestedUrl: string }) =>
+        Promise.resolve(
+          ctx.requestedUrl === server.url
+            ? {
+                status: 'passed' as const,
+                reason: 'Verificação de teste concluída.',
+                evidence: [
+                  {
+                    measurement: { name: 'teste', value: 1 },
+                    reproductionStep: 'Executar o teste.',
+                  },
+                ],
+              }
+            : { status: 'not-applicable' as const, reason: 'Sem conteúdo para esta regra.' },
+        ),
+    } as never;
+    const io = captureIo();
+    const code = await runCli(
+      [
+        'auditar',
+        server.url,
+        `${server.url}m1/imagens-sem-alt.html`,
+        '--saida',
+        join(dir, 'integridade-so-nao-aplicavel'),
+      ],
+      io,
+      { audit: { checks: [primeiraAprova] } },
+    );
+    const out = io.stdout.join('\n');
+    expect(code).toBe(EXIT.ok);
+    expect(out).not.toContain('Auditoria concluída');
+    expect(out).toMatch(/^Auditoria parcial: /m);
+    expect(out).toMatch(/Situação da execução: parcial\./);
+    expect(out).toMatch(/p2 \[user-provided\] .*: não auditada/);
+  }, 120_000);
+
   it('uma página aprovada e outra 404: parcial, com a 404 identificada e código de sucesso', async () => {
     const io = captureIo();
     const code = await runCli(
