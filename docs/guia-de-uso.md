@@ -339,8 +339,12 @@ Consulte o [contrato, os tetos e a política de prova](arquitetura-comparacao-au
 ## Relatório comparativo (M10.3)
 
 Depois de gerar o `comparison.json`, o relatório estático mostra as visões executiva e técnica
-das duas execuções. Ele confere que o artefato descreve exatamente os dois `findings.json`
-(identificador da execução, origem e instante) e recusa a entrada se não corresponder.
+das duas execuções. Ele recalcula a comparação pelo mesmo núcleo, a partir dos dois
+`findings.json` recebidos, e recusa a entrada se o `comparison.json` não for exatamente esse
+resultado (itens, status, resumo, escopo, lacunas, ambiente e versões). Assim, uma conclusão só
+aparece se os resultados dos dois arquivos a sustentam. Essa conferência não prova que os
+`findings.json` vieram do site certo nem que a auditoria foi bem feita: prova que o relatório
+não mostra conclusões diferentes das que os insumos fornecidos produzem.
 
 ```sh
 pnpm build

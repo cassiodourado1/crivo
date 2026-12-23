@@ -3,6 +3,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseComparacao, parseFindingsJson, type AuditRun } from '@validador/core';
 import {
+  conferirComparacaoContraInsumos,
   ErroVisaoComparacao,
   montarVisaoComparacao,
   type EvidenciaVisao,
@@ -100,9 +101,13 @@ async function copiarCapturas(
   return { disponiveis, copiadas, indisponiveis };
 }
 
-async function lerAuditoria(caminho: string, lado: Lado): Promise<AuditRun> {
+async function lerAuditoria(
+  caminho: string,
+  lado: Lado,
+): Promise<{ run: AuditRun; texto: string }> {
   try {
-    return parseFindingsJson(await readFile(resolve(caminho), 'utf8'));
+    const texto = await readFile(resolve(caminho), 'utf8');
+    return { run: parseFindingsJson(texto), texto };
   } catch (erro) {
     throw new ErroEntradaRelatorioComparacao(
       `findings.json da execução ${lado} inválido: ${erro instanceof Error ? erro.message.slice(0, 300) : 'erro desconhecido'}`,
@@ -127,13 +132,18 @@ export async function gerarRelatorioComparacao(
       `comparison.json inválido: ${erro instanceof Error ? erro.message.slice(0, 300) : 'erro desconhecido'}`,
     );
   }
-  const execucoes = {
+  const lidas = {
     base: await lerAuditoria(opcoes.base, 'base'),
     atual: await lerAuditoria(opcoes.atual, 'atual'),
   };
   let visao: VisaoComparacao;
   try {
-    visao = montarVisaoComparacao(comparacao, execucoes);
+    // Conclusões ligadas aos insumos: o núcleo recalcula a comparação e precisa reproduzir o artefato.
+    conferirComparacaoContraInsumos(comparacao, {
+      base: lidas.base.texto,
+      atual: lidas.atual.texto,
+    });
+    visao = montarVisaoComparacao(comparacao, { base: lidas.base.run, atual: lidas.atual.run });
   } catch (erro) {
     if (erro instanceof ErroVisaoComparacao) {
       throw new ErroEntradaRelatorioComparacao(erro.message);

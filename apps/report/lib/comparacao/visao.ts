@@ -7,8 +7,10 @@
  * projeta, recalcula as contagens a partir dos itens e recusa referências que não existem nas
  * execuções. Textos vindos do site (URL, HTML, seletor, medidas, instruções) ficam como texto.
  */
+import { isDeepStrictEqual } from 'node:util';
 import {
   categoriaDoMotivo,
+  compararAuditorias,
   MOTIVOS,
   resumirItens,
   type AuditRun,
@@ -258,6 +260,47 @@ function presencaDo(item: ItemComparacao): PresencaOcorrencia {
   if (b) return 'so-base';
   if (a) return 'so-atual';
   return 'nenhuma';
+}
+
+/** Forma comparável: JSON puro, sem diferença entre chaves ausentes e indefinidas. */
+const normalizado = (valor: unknown): Record<string, unknown> =>
+  JSON.parse(JSON.stringify(valor)) as Record<string, unknown>;
+
+/**
+ * Vincula as conclusões do comparison.json aos insumos: recalcula a comparação pelo núcleo a
+ * partir dos dois findings.json (textos originais) e exige igualdade com o artefato em todas as
+ * seções (itens, resumo, escopo, lacunas, ambiente e versões). Sem isso, um findings.json trocado
+ * que preserva runId, referências e contagens poderia sustentar um status que os resultados
+ * recebidos não sustentam. Lança ErroVisaoComparacao com as seções divergentes.
+ */
+export function conferirComparacaoContraInsumos(
+  comparacao: Comparacao,
+  textos: { base: string; atual: string },
+): void {
+  let resultado: ReturnType<typeof compararAuditorias>;
+  try {
+    resultado = compararAuditorias({ base: textos.base, atual: textos.atual });
+  } catch (erro) {
+    throw new ErroVisaoComparacao(
+      `recálculo pelo núcleo recusado: ${erro instanceof Error ? erro.message.slice(0, 300) : 'erro desconhecido'}`,
+    );
+  }
+  if (!resultado.ok) {
+    const motivos = resultado.diagnosticos
+      .slice(0, 3)
+      .map((d) => d.mensagem)
+      .join(' ');
+    throw new ErroVisaoComparacao(`recálculo pelo núcleo recusado: ${motivos}`);
+  }
+  const esperado = normalizado(resultado.comparacao);
+  const recebido = normalizado(comparacao);
+  if (isDeepStrictEqual(esperado, recebido)) return;
+  const secoes = Object.keys(esperado).filter(
+    (chave) => !isDeepStrictEqual(esperado[chave], recebido[chave]),
+  );
+  throw new ErroVisaoComparacao(
+    `comparison.json não corresponde às execuções: diverge em ${secoes.join(', ') || 'versões'}. As conclusões não são sustentadas pelos findings.json recebidos.`,
+  );
 }
 
 /**

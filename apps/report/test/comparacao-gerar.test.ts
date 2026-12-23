@@ -219,3 +219,44 @@ describe('relatório do comparativo: capturas com link simbólico', () => {
     });
   });
 });
+
+describe('relatório do comparativo: conclusões ligadas aos insumos', () => {
+  it('recusa findings posterior com conteúdo trocado e IDs, referências e resumo preservados', async () => {
+    const e = await entradas(EXECUCOES.defeitoA, EXECUCOES.corrigidoB, join(dir, 'entrada'));
+    // Mesmo runId, unidades, ocorrências e contagens; só a página deixa de ser HTML. Pela regra
+    // do núcleo, a unidade aprovada deixa de provar ausência e o item A→B não seria "resolvido".
+    const trocado = lerRun(EXECUCOES.corrigidoB);
+    for (const pagina of trocado.sampledPages) {
+      for (const carregamento of pagina.loads) carregamento.contentType = 'application/pdf';
+    }
+    const atual = join(dir, 'atual-trocado.json');
+    await writeFile(atual, JSON.stringify(trocado), 'utf8');
+    const saida = join(dir, 'saida');
+
+    const erro = await gerarRelatorioComparacao({
+      comparacao: e.comparacao,
+      base: e.base,
+      atual,
+      saida,
+    }).catch((err: unknown) => err);
+
+    expect(erro).toBeInstanceOf(ErroEntradaRelatorioComparacao);
+    expect((erro as Error).message).toMatch(/não corresponde às execuções: diverge em .*itens/);
+    await expect(stat(join(saida, 'index.html'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('aceita o par original com o mesmo conteúdo reescrito em outra formatação', async () => {
+    const e = await entradas(EXECUCOES.defeitoA, EXECUCOES.corrigidoB, join(dir, 'entrada'));
+    const reescrito = join(dir, 'atual-reescrito.json');
+    await writeFile(reescrito, JSON.stringify(lerRun(EXECUCOES.corrigidoB), null, 4), 'utf8');
+
+    const r = await gerarRelatorioComparacao({
+      comparacao: e.comparacao,
+      base: e.base,
+      atual: reescrito,
+      saida: join(dir, 'saida'),
+    });
+
+    expect(r.itens).toBe(4);
+  });
+});

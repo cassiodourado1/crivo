@@ -8,8 +8,9 @@ import {
 const USAGE = `Uso: pnpm --filter @validador/report comparar --comparacao <comparison.json> --base <findings.json> --atual <findings.json> --saida <pasta>
 
 Gera o relatório estático do comparativo (index.html) a partir do comparison.json da CLI e das
-duas execuções. Confere que o artefato descreve exatamente essas execuções (runId, origem e
-instante) antes de gravar. Não acessa o site auditado. Caminhos relativos partem da pasta onde o
+duas execuções. Recalcula a comparação pelo núcleo a partir dos dois findings.json e recusa o
+comparison.json se ele não for exatamente esse resultado (itens, resumo, escopo e versões) antes
+de gravar. Não acessa o site auditado. Caminhos relativos partem da pasta onde o
 comando foi chamado.`;
 
 async function main(): Promise<number> {
