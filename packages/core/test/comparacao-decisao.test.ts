@@ -14,6 +14,7 @@ import {
   lerTexto,
   recalcular,
   removerPagina,
+  removerRegra,
 } from './comparacao-helpers.js';
 
 const { defeitoA, corrigidoB, defeitoC, defeitoD, corrigidoE, amostraReduzidaF } = EXECUCOES;
@@ -497,5 +498,93 @@ describe('fixtures versionados', () => {
     for (const nome of Object.values(EXECUCOES)) {
       expect(() => JSON.parse(lerTexto(nome))).not.toThrow();
     }
+  });
+});
+
+describe('motivos sem caso real: cobertura sintética de cada ramo de decisão', () => {
+  const IMAGEM = 'content-image-alternative';
+  const UNIDADE_IDIOMA_DESKTOP = 'content-page-language::p1::loaded::desktop';
+
+  it('regra retirada da atual: falha da base vira não comparável, com motivo', () => {
+    const atual = removerRegra(lerRun(defeitoD), IMAGEM);
+    const c = comparar(lerRun(defeitoC), atual);
+    const i = item(c, IMAGEM, '/m1/imagens-sem-alt.html', 'desktop');
+    expect(i).toMatchObject({ status: 'not-comparable', motivos: ['rule-missing-in-current'] });
+  });
+
+  it('regra nova na atual: falha só na atual vira não comparável, com motivo', () => {
+    const base = removerRegra(lerRun(defeitoC), IMAGEM);
+    const c = comparar(base, lerRun(defeitoD));
+    const i = item(c, IMAGEM, '/m1/imagens-sem-alt.html', 'desktop');
+    expect(i).toMatchObject({ status: 'not-comparable', motivos: ['rule-missing-in-base'] });
+  });
+
+  it('unidade planejada só na base (fora do plano atual): não verificada, com motivo', () => {
+    const atual = lerRun(defeitoC);
+    atual.executionPlan.units = atual.executionPlan.units.filter(
+      (u) => u.unitId !== UNIDADE_IDIOMA_DESKTOP,
+    );
+    atual.results = atual.results.filter((r) => r.unitId !== UNIDADE_IDIOMA_DESKTOP);
+    const c = comparar(lerRun(defeitoA), recalcular(atual));
+    expect(item(c, REGRA_IDIOMA, PAGINA_SEM_LANG, 'desktop')).toMatchObject({
+      status: 'not-verified',
+      motivos: ['unit-not-planned'],
+      atualRef: null,
+    });
+  });
+
+  it('regra que não se aplica numa execução e falha na outra: não comparável por aplicabilidade', () => {
+    const atual = lerRun(defeitoD);
+    const r = atual.results.find((x) => x.unitId === `${IMAGEM}::p1::loaded::desktop`);
+    if (!r || r.kind !== 'assertion') throw new Error('unidade ausente');
+    r.status = 'not-applicable';
+    r.occurrences = [];
+    const c = comparar(lerRun(defeitoC), recalcular(atual));
+    expect(item(c, IMAGEM, '/m1/imagens-sem-alt.html', 'desktop')).toMatchObject({
+      status: 'not-comparable',
+      motivos: ['applicability-mismatch'],
+    });
+  });
+
+  it('resultado não verificado com verificação parcial: não verificado, com os dois motivos', () => {
+    const atual = lerRun(defeitoD);
+    const r = atual.results.find((x) => x.unitId === 'content-page-language::p3::loaded::desktop');
+    if (!r || r.kind !== 'assertion') throw new Error('unidade ausente');
+    r.status = 'not-verified';
+    r.completeness = 'partial';
+    r.occurrences = [];
+    const c = comparar(lerRun(defeitoC), recalcular(atual));
+    const i = item(c, REGRA_IDIOMA, PAGINA_SEM_LANG, 'desktop');
+    expect(i.status).toBe('not-verified');
+    expect(i.motivos).toEqual(expect.arrayContaining(['unit-partial', 'result-not-verified']));
+  });
+
+  it('carregamento ausente para o viewport da unidade: não verificado, page-load-missing', () => {
+    const atual = lerRun(defeitoD);
+    const pagina = paginaPorCaminho(atual, PAGINA_SEM_LANG);
+    pagina.loads = pagina.loads.filter((l) => l.viewportId !== 'desktop');
+    const c = comparar(lerRun(defeitoC), recalcular(atual));
+    expect(item(c, REGRA_IDIOMA, PAGINA_SEM_LANG, 'desktop').motivos).toContain(
+      'page-load-missing',
+    );
+  });
+
+  it('carregamento ignorado pela execução: não verificado, page-load-skipped', () => {
+    const atual = ajustarCarregamento(
+      lerRun(defeitoD),
+      (l) => {
+        l.status = 'skipped';
+        l.error = 'ignorado pelo teste';
+        l.readiness = null;
+      },
+      'desktop',
+    );
+    const c = comparar(lerRun(defeitoC), atual);
+    expect(item(c, REGRA_IDIOMA, PAGINA_SEM_LANG, 'desktop')).toMatchObject({
+      status: 'not-verified',
+    });
+    expect(item(c, REGRA_IDIOMA, PAGINA_SEM_LANG, 'desktop').motivos).toContain(
+      'page-load-skipped',
+    );
   });
 });

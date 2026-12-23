@@ -81,6 +81,16 @@ export function removerPagina(run: AuditRun, pageId: string, runId: string): Aud
   return recalcular(c);
 }
 
+/** Remove uma regra do catálogo, do plano e dos resultados (regra retirada da execução). */
+export function removerRegra(run: AuditRun, checkId: string): AuditRun {
+  const c = structuredClone(run);
+  c.checks = c.checks.filter((x) => x.id !== checkId);
+  c.executionPlan.units = c.executionPlan.units.filter((u) => u.checkId !== checkId);
+  c.results = c.results.filter((r) => r.checkId !== checkId);
+  c.groupedFindings = [];
+  return recalcular(c);
+}
+
 /**
  * Execução com todas as unidades não executadas (mesma identidade e mesmas datas). Usa os mesmos
  * cálculos do contrato para que os indicadores continuem coerentes com os resultados.
