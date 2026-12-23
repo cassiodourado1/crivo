@@ -125,6 +125,22 @@
   form.addEventListener('submit', function (e) {
     e.preventDefault();
   });
+  // Impressão do HTML (M9.2): details fechado não imprime o conteúdo no Chromium,
+  // então abre as evidências antes de imprimir e restaura depois.
+  var abertosParaImprimir = [];
+  window.addEventListener('beforeprint', function () {
+    abertosParaImprimir = [];
+    document.querySelectorAll('article.ocorrencia details:not([open])').forEach(function (d) {
+      d.open = true;
+      abertosParaImprimir.push(d);
+    });
+  });
+  window.addEventListener('afterprint', function () {
+    abertosParaImprimir.forEach(function (d) {
+      d.open = false;
+    });
+    abertosParaImprimir = [];
+  });
 })();
 
 // Preparar correção com IA (diálogo opcional). Só concatena textos já montados pela Etapa 1

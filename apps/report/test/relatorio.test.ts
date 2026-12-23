@@ -196,6 +196,14 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     expect(await page.locator('article.ocorrencia details[open]').count()).toBe(total);
     await page.click('button[data-acao=recolher]');
     expect(await page.locator('article.ocorrencia details[open]').count()).toBe(0);
+    // M9.2: imprimir abre as evidências recolhidas e restaura depois.
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    expect(await page.locator('article.ocorrencia details[open]').count()).toBe(total);
+    expect(
+      await page.locator('article.ocorrencia details.ocorrencia-evidencias').first().textContent(),
+    ).toContain('Como reproduzir');
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    expect(await page.locator('article.ocorrencia details[open]').count()).toBe(0);
     await page.click('button[type=reset]');
     await page.waitForFunction(
       (t) => document.getElementById('filtro-status')?.textContent?.includes(`${t} de ${t}`),
