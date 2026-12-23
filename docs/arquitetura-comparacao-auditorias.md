@@ -372,6 +372,58 @@ Aceite da interface inclui teclado, leitor de tela e checagem de links para
 as duas evidências. Este documento propõe os casos; nenhum par novo de
 fixtures ou artefato real foi produzido no M9.3.
 
+## Comparação local pela CLI (M10.2)
+
+Com o projeto compilado, informe a auditoria anterior, a posterior e uma pasta de saída.
+
+```sh
+pnpm build
+node packages/cli/dist/index.js comparar \
+  --base auditoria-anterior/findings.json \
+  --atual auditoria-posterior/findings.json \
+  --saida comparacao
+```
+
+O comando lê arquivos regulares UTF-8 em ordem cronológica, da mesma origem auditada, e publica
+`comparacao/comparison.json`. A operação usa arquivos locais e não inicia Chromium, acessa as URLs
+do artefato ou abre caminhos presentes nele. O diretório pode ser criado pelo comando. Um
+`comparison.json` que já exista, inclusive um link simbólico, causa erro de conflito. A gravação
+valida o contrato, escreve em um temporário na pasta de saída e publica com um link físico
+atômico, sem sobrescrita. O sistema de arquivos de saída precisa oferecer essa operação.
+
+| Código | Resultado                                                                                                                                           |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`    | Comparação válida, inclusive quando inteiramente inconclusiva. Publica o artefato e imprime o resumo.                                               |
+| `1`    | Erro operacional, como uma falha ao criar ou gravar a saída.                                                                                        |
+| `2`    | Erro de uso ou de entrada, como argumento ausente, arquivo ilegível, JSON ou contrato inválido, orçamento excedido ou caminho de saída em conflito. |
+
+O esquema de saída 1.1.0 mantém a política de prova 1.0.0 e o leitor continua aceitando artefatos
+1.0.0. O fluxo nativo usa findings 0.4.0. Para 0.1.0, 0.2.0 e 0.3.0, o core valida o contrato de
+origem e usa o migrador existente. Cada lado migrado registra em `execucoes.<lado>.migracao` o
+esquema de origem, a versão da migração e as limitações introduzidas. O identificador e a data
+da execução são preservados. Ausência de prontidão histórica gera lacuna e impede transições
+confirmadas. Um legado incompatível com o migrador é recusado.
+
+A interseção cruza regra avaliativa, URL solicitada, estado e viewport. As contagens do resumo
+vêm dos itens do core. O escopo registra páginas, regras, estados e viewports exclusivos de
+cada lado. As lacunas são contadas por motivo e lado, por isso uma unidade pode aparecer em
+mais de um motivo. Ausências de página, regra ou unidade no plano e unidades parciais ficam
+registradas, enquanto as conclusões comprovadas na interseção são preservadas.
+
+| Teto padrão                                                        | Valor               |
+| ------------------------------------------------------------------ | ------------------- |
+| Bytes por arquivo (antes de ler o conteúdo)                        | 33.554.432 (32 MiB) |
+| Páginas amostradas por arquivo (antes da validação e da migração)  | 2.000               |
+| Unidades planejadas por arquivo (antes da validação e da migração) | 100.000             |
+| Chaves comparadas na união dos planos avaliativos                  | 200.000             |
+
+Os tetos da M10.1 foram mantidos. Com os dados medidos naquele marco, o par de 2 MiB por arquivo
+(400 páginas por lado) passa. Os de 10 e 20 MiB (2.015 e 4.035 páginas por lado) excedem o teto
+de páginas, embora caibam no de bytes. As cargas ampliadas da medição são sintéticas e não
+justificam elevar os limites de produção.
+
+A homologação da CLI compilada usa `node --test scripts/testar-cli-comparacao.mjs` após o build.
+
 ## Entregas do M10 e decisões pendentes
 
 1. **Contrato e prova mínima.** Fechar esquema de comparação, motivos,

@@ -321,3 +321,17 @@ operacionais listadas em [estado.md](estado.md). Para execução local do servid
 - **Pilotos com sites reais:** [protocolo-pilotos.md](protocolo-pilotos.md).
 - **Estado do projeto e pendências:** [estado.md](estado.md).
 - **Catálogo de regras:** [catalogo.md](catalogo.md).
+
+## Comparar duas auditorias locais
+
+Use o comando `comparar` depois de compilar o projeto. Informe a auditoria anterior como base
+e a posterior como atual. Os dois arquivos devem ser da mesma origem auditada.
+
+```sh
+node packages/cli/dist/index.js comparar --base anterior/findings.json --atual atual/findings.json --saida comparacao
+```
+
+A CLI grava `comparacao/comparison.json` e imprime as contagens e lacunas. Escolha uma pasta
+sem esse arquivo. Uma comparação inteiramente inconclusiva também produz o artefato e retorna
+`0`. O código `1` indica erro operacional e `2` indica erro de uso ou entrada.
+Consulte o [contrato, os tetos e a política de prova](arquitetura-comparacao-auditorias.md#comparação-local-pela-cli-m102).

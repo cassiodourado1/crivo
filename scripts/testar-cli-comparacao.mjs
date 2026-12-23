@@ -1,0 +1,303 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  truncate,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { LIMITES_COMPARACAO_PADRAO, parseComparacao } from '@validador/core';
+import {
+  DADOS,
+  EXECUCOES,
+  lerRun,
+  recalcular,
+  removerPagina,
+  removerRegra,
+  zerarExecucao,
+} from '../packages/core/test/comparacao-helpers.ts';
+
+const CLI = fileURLToPath(new URL('../packages/cli/dist/index.js', import.meta.url));
+const A = join(DADOS, EXECUCOES.defeitoA);
+const B = join(DADOS, EXECUCOES.corrigidoB);
+const C = join(DADOS, EXECUCOES.defeitoC);
+const D = join(DADOS, EXECUCOES.defeitoD);
+const F = join(DADOS, EXECUCOES.amostraReduzidaF);
+
+async function pasta(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'crivo-comparar-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function comando(base, atual, saida) {
+  const processado = spawnSync(
+    process.execPath,
+    [CLI, 'comparar', '--base', base, '--atual', atual, '--saida', saida],
+    { encoding: 'utf8', timeout: 20_000 },
+  );
+  assert.ifError(processado.error);
+  assert.equal(processado.signal, null);
+  return processado;
+}
+
+async function comparar(base, atual, saida) {
+  const execucao = comando(base, atual, saida);
+  assert.equal(execucao.status, 0, execucao.stderr);
+  assert.equal(execucao.stderr, '');
+  assert.deepEqual(await readdir(saida), ['comparison.json']);
+  const texto = await readFile(join(saida, 'comparison.json'), 'utf8');
+  return { ...execucao, texto, dados: parseComparacao(JSON.parse(texto)) };
+}
+
+async function gravar(arquivo, dados) {
+  await writeFile(arquivo, JSON.stringify(dados), 'utf8');
+  return arquivo;
+}
+
+const lacuna = (dados, lado, motivo) =>
+  assert.ok(dados.lacunas.some((l) => l.lado === lado && l.motivo === motivo));
+
+for (const [nome, base, atual, contagem] of [
+  ['A–B', A, B, 'resolvidos'],
+  ['B–C', B, C, 'novos'],
+  ['C–D', C, D, 'persistentes'],
+]) {
+  test(`${nome} confirma duas transições documentais e produz bytes estáveis`, async (t) => {
+    const dir = await pasta(t);
+    const originais = await Promise.all([readFile(base), readFile(atual)]);
+    const um = await comparar(base, atual, join(dir, 'um'));
+    const dois = await comparar(base, atual, join(dir, 'dois'));
+    assert.equal(um.dados.resumo[contagem], 2);
+    assert.match(um.stdout, /Transições confirmadas: 2/);
+    assert.equal(um.dados.execucoes.base.migracao, undefined);
+    assert.equal(um.dados.execucoes.atual.migracao, undefined);
+    assert.equal(um.texto, dois.texto);
+    assert.deepEqual(await Promise.all([readFile(base), readFile(atual)]), originais);
+    // O leitor continua aceitando artefatos históricos com a mesma estrutura nativa.
+    assert.equal(parseComparacao({ ...um.dados, schemaVersion: '1.0.0' }).schemaVersion, '1.0.0');
+  });
+}
+
+test('amostra reduzida registra páginas ausentes e também páginas adicionais no sentido inverso', async (t) => {
+  const dir = await pasta(t);
+  const { dados } = await comparar(D, F, join(dir, 'reduzida'));
+  assert.equal(dados.escopo.paginas.somenteBase.length, 3);
+  assert.equal(dados.resumo.resolvidos, 0);
+  lacuna(dados, 'atual', 'page-not-sampled');
+  const anterior = removerPagina(
+    lerRun(EXECUCOES.defeitoD),
+    'p3',
+    '00000000-0000-4000-8000-0000000000aa',
+  );
+  const caminho = await gravar(join(dir, 'anterior.json'), anterior);
+  const adicional = await comparar(caminho, D, join(dir, 'adicional'));
+  assert.equal(adicional.dados.escopo.paginas.somenteAtual.length, 1);
+  assert.equal(adicional.dados.resumo.novos, 0);
+  lacuna(adicional.dados, 'base', 'page-not-sampled');
+});
+
+test('catálogos diferentes preservam duas correções na interseção', async (t) => {
+  const dir = await pasta(t);
+  const regra = 'content-image-alternative';
+  const atual = await gravar(
+    join(dir, 'atual.json'),
+    removerRegra(lerRun(EXECUCOES.corrigidoB), regra),
+  );
+  const { dados, stdout } = await comparar(A, atual, join(dir, 'saida'));
+  assert.equal(dados.resumo.resolvidos, 2);
+  assert.deepEqual(dados.escopo.regras.somenteBase, [regra]);
+  lacuna(dados, 'atual', 'rule-missing-in-current');
+  assert.match(stdout, /Regras avaliativas presentes em um só lado/);
+});
+
+test('viewport parcial mantém somente a correção comprovada no mobile', async (t) => {
+  const dir = await pasta(t);
+  const base = lerRun(EXECUCOES.defeitoA);
+  const resultado = base.results.find(
+    (r) => r.unitId === 'content-page-language::p1::loaded::desktop',
+  );
+  assert.ok(resultado);
+  resultado.completeness = 'partial';
+  const parcial = await gravar(join(dir, 'parcial.json'), recalcular(base));
+  const { dados } = await comparar(parcial, B, join(dir, 'saida'));
+  assert.deepEqual(
+    dados.itens.filter((i) => i.status === 'resolved').map((i) => i.viewportId),
+    ['mobile'],
+  );
+  lacuna(dados, 'base', 'unit-partial');
+});
+
+test('unidade de viewport fora do plano atual aparece como lacuna', async (t) => {
+  const dir = await pasta(t);
+  const atual = lerRun(EXECUCOES.corrigidoB);
+  const unidade = 'content-page-language::p1::loaded::desktop';
+  atual.executionPlan.units = atual.executionPlan.units.filter((u) => u.unitId !== unidade);
+  atual.results = atual.results.filter((r) => r.unitId !== unidade);
+  const caminho = await gravar(join(dir, 'atual.json'), recalcular(atual));
+  const { dados } = await comparar(A, caminho, join(dir, 'saida'));
+  assert.equal(dados.resumo.resolvidos, 1);
+  lacuna(dados, 'atual', 'unit-not-planned');
+});
+
+test('par inteiramente inconclusivo retorna 0 e publica artefato com lacunas', async (t) => {
+  const dir = await pasta(t);
+  const atual = await gravar(join(dir, 'atual.json'), zerarExecucao(lerRun(EXECUCOES.corrigidoB)));
+  const { dados, stdout } = await comparar(A, atual, join(dir, 'saida'));
+  assert.equal(dados.escopo.unidadesVerificadasNosDoisLados, 0);
+  assert.equal(dados.resumo.transicoesConfirmadas, 0);
+  assert.match(stdout, /inteiramente inconclusiva/);
+  lacuna(dados, 'atual', 'zero-executed-units');
+});
+
+function legado(nome, versao) {
+  const run = lerRun(nome);
+  run.schemaVersion = versao;
+  if (versao === '0.2.0') delete run.analysis;
+  for (const pagina of run.sampledPages) {
+    for (const carga of pagina.loads) delete carga.readiness;
+  }
+  return run;
+}
+
+for (const versao of ['0.2.0', '0.3.0']) {
+  test(`legado ${versao} mantém proveniência e falta de prontidão em qualquer lado`, async (t) => {
+    const dir = await pasta(t);
+    const base = await gravar(join(dir, 'base.json'), legado(EXECUCOES.defeitoA, versao));
+    const atual = await gravar(join(dir, 'atual.json'), legado(EXECUCOES.corrigidoB, versao));
+    for (const [lado, caminhoBase, caminhoAtual] of [
+      ['base', base, B],
+      ['atual', A, atual],
+    ]) {
+      const { dados } = await comparar(caminhoBase, caminhoAtual, join(dir, lado));
+      const execucao = dados.execucoes[lado];
+      assert.equal(execucao.schemaVersion, '0.4.0');
+      assert.equal(
+        execucao.runId,
+        JSON.parse(await readFile(lado === 'base' ? base : atual)).runId,
+      );
+      assert.equal(execucao.migracao.esquemaOrigem, versao);
+      assert.equal(execucao.migracao.versao, '1.0.0');
+      assert.match(execucao.migracao.limitacoes[0], /Prontidão de conteúdo não avaliada/);
+      assert.equal(dados.resumo.transicoesConfirmadas, 0);
+      assert.equal(dados.escopo.unidadesVerificadasNosDoisLados, 0);
+      lacuna(dados, lado, 'readiness-missing');
+    }
+    const invalido = legado(EXECUCOES.corrigidoB, versao);
+    invalido.sampledPages[0].loads[0].readiness = null; // Campo inexistente no esquema de origem.
+    await gravar(atual, invalido);
+    const saida = join(dir, 'invalido');
+    const recusado = comando(A, atual, saida);
+    assert.equal(recusado.status, 2, recusado.stderr);
+    assert.match(recusado.stderr, /Migração do esquema .* recusada/);
+    assert.ok(!(await readdir(dir)).includes('invalido'));
+  });
+}
+
+test('legado real 0.1.0 migrado nos dois lados e esquema de origem inválido recusado', async (t) => {
+  const dir = await pasta(t);
+  const original = JSON.parse(
+    await readFile(new URL('../packages/core/test/data/findings-0.1.0.json', import.meta.url)),
+  );
+  const base = await gravar(join(dir, 'base.json'), original);
+  const clone = {
+    ...original,
+    runId: '00000000-0000-4000-8000-0000000000bb',
+    createdAt: new Date(Date.parse(original.createdAt) + 60_000).toISOString(),
+  };
+  const atual = await gravar(join(dir, 'atual.json'), clone);
+  const { dados } = await comparar(base, atual, join(dir, 'saida'));
+  for (const [lado, run] of [
+    ['base', original],
+    ['atual', clone],
+  ]) {
+    const execucao = dados.execucoes[lado];
+    assert.equal(execucao.runId, run.runId);
+    assert.equal(execucao.createdAt, run.createdAt);
+    assert.equal(execucao.schemaVersion, '0.4.0');
+    assert.equal(execucao.migracao.esquemaOrigem, '0.1.0');
+    assert.equal(execucao.migracao.versao, '1.0.0');
+    assert.match(execucao.migracao.limitacoes[0], /Prontidão de conteúdo não avaliada/);
+    lacuna(dados, lado, 'readiness-missing');
+  }
+  assert.equal(dados.resumo.transicoesConfirmadas, 0);
+  delete clone.environment;
+  await gravar(atual, clone);
+  const recusado = comando(base, atual, join(dir, 'invalido'));
+  assert.equal(recusado.status, 2, recusado.stderr);
+  assert.match(recusado.stderr, /0\.1\.0 válido/);
+  assert.ok(!(await readdir(dir)).includes('invalido'));
+});
+
+test('JSON inválido, esquema futuro e limites excedidos rejeitam sem artefato', async (t) => {
+  const dir = await pasta(t);
+  const entrada = join(dir, 'entrada.json');
+  const saida = join(dir, 'saida');
+  const casos = [
+    ['{?', /JSON válido/],
+    [JSON.stringify({ schemaVersion: '9.0.0' }), /fora do recorte/],
+    [
+      JSON.stringify({ schemaVersion: '0.4.0', sampledPages: Array(2001).fill(null) }),
+      /páginas por arquivo/,
+    ],
+    [
+      JSON.stringify({
+        schemaVersion: '0.2.0',
+        executionPlan: { units: Array(100001).fill(null) },
+      }),
+      /unidades por arquivo/,
+    ],
+  ];
+  for (const [texto, mensagem] of casos) {
+    await writeFile(entrada, texto);
+    const recusado = comando(entrada, B, saida);
+    assert.equal(recusado.status, 2, recusado.stderr);
+    assert.match(recusado.stderr, mensagem);
+  }
+  await truncate(entrada, LIMITES_COMPARACAO_PADRAO.maxBytesPorArquivo + 1);
+  const grande = comando(A, entrada, saida);
+  assert.equal(grande.status, 2, grande.stderr);
+  assert.match(grande.stderr, /bytes por arquivo.*atual/);
+  assert.deepEqual(await readdir(dir), ['entrada.json']);
+});
+
+test('colisão direta, por link simbólico e saída existente preservam os arquivos', async (t) => {
+  const dir = await pasta(t);
+  const base = join(dir, 'comparison.json');
+  const original = await readFile(A);
+  await writeFile(base, original);
+  const alias = join(dir, 'alias');
+  await symlink(dir, alias, 'dir');
+  for (const saida of [dir, alias]) {
+    const colisao = comando(base, B, saida);
+    assert.equal(colisao.status, 2, colisao.stderr);
+    assert.match(colisao.stderr, /conflito/);
+    assert.deepEqual(await readFile(base), original);
+  }
+  const outro = join(dir, 'outro');
+  await mkdir(outro);
+  await symlink(base, join(outro, 'comparison.json'));
+  assert.equal(comando(A, B, outro).status, 2);
+  assert.deepEqual(await readdir(outro), ['comparison.json']);
+  assert.deepEqual(await readdir(dir), ['alias', 'comparison.json', 'outro']);
+  assert.deepEqual(await readFile(base), original);
+});
+
+test('falha operacional de escrita não deixa comparação nem arquivo temporário', async (t) => {
+  const dir = await pasta(t);
+  const bloqueio = join(dir, 'arquivo');
+  await writeFile(bloqueio, 'original');
+  const falha = comando(A, B, join(bloqueio, 'saida'));
+  assert.equal(falha.status, 1, falha.stderr);
+  assert.match(falha.stderr, /Erro operacional ao gravar/);
+  assert.deepEqual(await readdir(dir), ['arquivo']);
+  assert.equal(await readFile(bloqueio, 'utf8'), 'original');
+});
