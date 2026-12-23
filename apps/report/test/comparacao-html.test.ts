@@ -65,7 +65,9 @@ describe('HTML do comparativo: segurança e estrutura', () => {
     });
     expect(doc).not.toContain('<img src=x');
     expect(doc).not.toContain('<script>alert');
-    expect(doc).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    // O trecho técnico passa pelo saneamento: o atributo onerror tem valor omitido, e o texto segue escapado.
+    expect(doc).toContain('&lt;img src=&quot;x&quot; onerror=&quot;[valor omitido]&quot;&gt;');
+    expect(doc).not.toContain('onerror=alert');
     expect(doc.match(/<script\b/gi)).toHaveLength(1);
   });
 

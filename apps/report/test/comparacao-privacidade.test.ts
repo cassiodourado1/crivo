@@ -93,6 +93,9 @@ const PROIBIDOS_NO_TEXTO = [
   '#sessao',
 ];
 
+/** Valores que não podem aparecer em nenhum ponto do index.html, inclusive na seção técnica. */
+const PROIBIDOS_NO_HTML = [...PROIBIDOS_NO_TEXTO, 'sk_live', '123.456.789-09', 'ana@exemplo.test'];
+
 describe('dados sensíveis no texto copiável (correção com IA)', () => {
   it('a prévia não carrega URL com query, seletor, trecho, valor digitado nem e-mail', () => {
     const { visao, base, atual } = montarCenario();
@@ -153,6 +156,37 @@ describe('dados sensíveis na apresentação (HTML gerado)', () => {
     expect(html).not.toContain('SEGREDO-ABC123XYZ789');
     expect(html).not.toContain('etapa=2');
     expect(html).not.toContain('token=');
+  });
+
+  it('o index.html inteiro, seção técnica inclusa, não contém nenhum valor sensível', () => {
+    const { visao } = montarCenario();
+    const html = renderizarComparacao(visao, {
+      capturasDisponiveis: new Set(),
+      correcao: renderizarSecaoCorrecao(visao),
+    });
+
+    for (const valor of PROIBIDOS_NO_HTML) expect(html).not.toContain(valor);
+    // A seção técnica existe e mostra as evidências, saneadas.
+    const tecnica = html.slice(html.indexOf('<section id="tecnica"'));
+    expect(tecnica).toContain('[e-mail omitido]');
+    expect(tecnica).toContain('[CPF omitido]');
+    expect(tecnica).toContain('[segredo omitido]');
+    expect(tecnica).toContain('<pre class="trecho">');
+    expect(tecnica).toContain('value=&quot;[valor omitido]&quot;');
+  });
+
+  it('seletor com CPF e e-mail da mensagem não aparecem nas evidências técnicas', () => {
+    const { visao } = montarCenario();
+    const html = renderizarComparacao(visao, { capturasDisponiveis: new Set() });
+    const evidencias = [...html.matchAll(/<dl class="evidencia">([\s\S]*?)<\/dl>/g)].map(
+      (m) => m[1] ?? '',
+    );
+
+    expect(evidencias.length).toBeGreaterThan(0);
+    for (const dl of evidencias) {
+      expect(dl).not.toContain('12345678909');
+      expect(dl).not.toContain('ana@exemplo.test');
+    }
   });
 
   it('o filtro de página tem uma opção por página', () => {

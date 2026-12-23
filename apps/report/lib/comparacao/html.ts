@@ -8,7 +8,13 @@
  * teclado e leitor de tela percorram o conteúdo na ordem do documento.
  */
 import { REPORT_CSP } from '../postprocess.ts';
-import { higienizarUrl } from '../prompt-correcao.ts';
+import {
+  higienizarSeletor,
+  higienizarTexto,
+  higienizarTrechoHtml,
+  higienizarUrl,
+  type Registro,
+} from '../prompt-correcao.ts';
 import {
   ROTULO_PRESENCA,
   type EscopoExecucaoVisao,
@@ -23,13 +29,36 @@ import {
 } from './visao.ts';
 import type { StatusItem } from '@validador/core';
 
+const novoRegistro = (): Registro => ({ redacoes: 0 });
+
 /**
  * URL como aparece na tela: saneamento do fluxo de correção (sem query, fragmento nem credenciais;
  * padrões de dado pessoal e de segredo trocados por marcador). O comparison.json copiado mantém o
  * valor original na fonte; só a apresentação é redigida.
  */
 export function urlApresentada(valor: string): string {
-  return higienizarUrl(valor, { redacoes: 0 });
+  return higienizarUrl(valor, novoRegistro());
+}
+
+/**
+ * Texto vindo do site ou de uma execução (mensagem, medida, instrução, causa): mesmo saneamento do
+ * texto copiável. Aplicado antes do escape HTML, porque escapar não remove dado pessoal nem segredo.
+ */
+export function textoApresentado(valor: string): string {
+  return higienizarTexto(valor, novoRegistro());
+}
+
+/** Seletor CSS vindo da página: sai com as regras de higienizarSeletor (atributos e texto). */
+export function seletorApresentado(valor: string): string {
+  return higienizarSeletor(valor, novoRegistro());
+}
+
+/**
+ * Trecho HTML capturado, como texto: atributos de valor, conteúdo digitado e estruturas
+ * desconhecidas saem; padrões de e-mail, CPF e segredo viram marcador.
+ */
+export function trechoApresentado(valor: string): string {
+  return higienizarTrechoHtml(valor, novoRegistro());
 }
 
 export function esc(valor: string): string {
@@ -63,6 +92,10 @@ function linhaDl(rotulo: string, valor: string | null): string {
   return valor === null ? '' : `<div><dt>${esc(rotulo)}</dt><dd>${esc(valor)}</dd></div>`;
 }
 
+/** Valor opcional de texto do site, já saneado (null continua null). */
+const textoOpcional = (valor: string | null): string | null =>
+  valor === null ? null : textoApresentado(valor);
+
 function renderEvidencia(ev: EvidenciaVisao, lado: Lado, opcoes: OpcoesHtml, id: string): string {
   let captura = '<p class="nota">Sem captura de tela nesta evidência.</p>';
   if (ev.captura) {
@@ -76,9 +109,11 @@ function renderEvidencia(ev: EvidenciaVisao, lado: Lado, opcoes: OpcoesHtml, id:
       captura = '<p class="nota">Captura indisponível na pasta de saída.</p>';
     }
   }
-  return `<dl class="evidencia">${linhaDl('URL solicitada', urlApresentada(ev.requestedUrl))}${linhaDl('URL final', urlApresentada(ev.finalUrl))}${linhaDl('Viewport', ev.viewportId)}${linhaDl('Estado', ev.stateId)}${linhaDl('Seletor', ev.seletor)}${linhaDl('Medida', ev.medida)}${linhaDl('Limiar', ev.limiar)}${linhaDl('Reprodução', ev.reproducao)}${linhaDl('Sugestão', ev.sugestao)}</dl>${
-    ev.trechoHtml !== null
-      ? `<p class="rotulo">Trecho capturado (texto, não HTML)${ev.trechoTruncado ? ' — truncado' : ''}:</p><pre class="trecho">${esc(ev.trechoHtml)}</pre>`
+  const seletor = ev.seletor === null ? null : seletorApresentado(ev.seletor);
+  const trecho = ev.trechoHtml === null ? null : trechoApresentado(ev.trechoHtml);
+  return `<dl class="evidencia">${linhaDl('URL solicitada', urlApresentada(ev.requestedUrl))}${linhaDl('URL final', urlApresentada(ev.finalUrl))}${linhaDl('Viewport', ev.viewportId)}${linhaDl('Estado', ev.stateId)}${linhaDl('Seletor', seletor)}${linhaDl('Medida', textoOpcional(ev.medida))}${linhaDl('Limiar', textoOpcional(ev.limiar))}${linhaDl('Reprodução', textoApresentado(ev.reproducao))}${linhaDl('Sugestão', textoOpcional(ev.sugestao))}</dl>${
+    trecho !== null
+      ? `<p class="rotulo">Trecho capturado (texto, não HTML)${ev.trechoTruncado ? ' — truncado' : ''}:</p><pre class="trecho">${esc(trecho)}</pre>`
       : ''
   }${captura}`;
 }
@@ -92,23 +127,23 @@ function renderLado(
   const titulo = ROTULO_LADO[lado];
   const id = `${item.id}-${lado}`;
   if (!dados) {
-    return `<section id="${id}" class="lado" aria-labelledby="${id}-titulo"><h4 id="${id}-titulo">${esc(titulo)}</h4><p>Sem referência nesta execução: ${esc(item.motivos.map((m) => m.mensagem).join(' '))}</p></section>`;
+    return `<section id="${id}" class="lado" aria-labelledby="${id}-titulo"><h4 id="${id}-titulo">${esc(titulo)}</h4><p>Sem referência nesta execução: ${esc(item.motivos.map((m) => textoApresentado(m.mensagem)).join(' '))}</p></section>`;
   }
   const corpo =
     dados.ocorrencias.length > 0
       ? dados.ocorrencias
           .map(
             (o) =>
-              `<article class="ocorrencia"><h5>Ocorrência ${esc(o.occurrenceId)}</h5><p><span class="rotulo">Causa:</span> <code>${esc(o.causa)}</code></p><p>${esc(o.mensagem)}</p>${renderEvidencia(o.evidencia, lado, opcoes, `${item.id}-${lado}`)}</article>`,
+              `<article class="ocorrencia"><h5>Ocorrência ${esc(o.occurrenceId)}</h5><p><span class="rotulo">Causa:</span> <code>${esc(textoApresentado(o.causa))}</code></p><p>${esc(textoApresentado(o.mensagem))}</p>${renderEvidencia(o.evidencia, lado, opcoes, `${item.id}-${lado}`)}</article>`,
           )
           .join('')
-      : `<p>Sem ocorrências neste lado. Unidade: ${esc(dados.statusUnidade)}. ${esc(dados.motivoUnidade)}</p>${dados.evidencias.map((e) => renderEvidencia(e, lado, opcoes, id)).join('')}`;
+      : `<p>Sem ocorrências neste lado. Unidade: ${esc(dados.statusUnidade)}. ${esc(textoApresentado(dados.motivoUnidade))}</p>${dados.evidencias.map((e) => renderEvidencia(e, lado, opcoes, id)).join('')}`;
   return `<section id="${id}" class="lado" aria-labelledby="${id}-titulo"><h4 id="${id}-titulo">${esc(titulo)}</h4><p class="rotulo">Execução ${esc(dados.runId)} · unidade ${esc(dados.unitId)}</p>${corpo}</section>`;
 }
 
 function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
   const grav = `${item.gravidade.base ?? '—'} → ${item.gravidade.atual ?? '—'}`;
-  const motivos = item.motivos.map((m) => `<li>${esc(m.mensagem)}</li>`).join('');
+  const motivos = item.motivos.map((m) => `<li>${esc(textoApresentado(m.mensagem))}</li>`).join('');
   const pagina = urlApresentada(item.pageUrl);
   const dados = [
     `data-status="${esc(item.status)}"`,
@@ -120,7 +155,7 @@ function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
   return `<tr id="${item.id}" ${dados}>
 <th scope="row">${esc(item.id)}</th>
 <td>${esc(item.rotuloStatus)}</td>
-<td>${esc(item.checkId)}${item.regraTitulo ? `<br><span class="nota">${esc(item.regraTitulo)}</span>` : ''}</td>
+<td>${esc(item.checkId)}${item.regraTitulo ? `<br><span class="nota">${esc(textoApresentado(item.regraTitulo))}</span>` : ''}</td>
 <td><span class="url">${esc(pagina)}</span><br><span class="nota">${esc(item.stateId)} · ${esc(item.viewportId)}</span></td>
 <td>${esc(grav)}</td>
 <td>${esc(ROTULO_PRESENCA[item.presenca])}</td>
@@ -183,7 +218,7 @@ function renderEscopo(visao: VisaoComparacao): string {
   const motivos = (e: EscopoExecucaoVisao) =>
     e.naoVerificadasPorMotivo.length === 0
       ? 'Nenhuma'
-      : `<ul>${e.naoVerificadasPorMotivo.map((m) => `<li>${esc(String(m.unidades))} · ${esc(m.motivo)}</li>`).join('')}</ul>`;
+      : `<ul>${e.naoVerificadasPorMotivo.map((m) => `<li>${esc(String(m.unidades))} · ${esc(textoApresentado(m.motivo))}</li>`).join('')}</ul>`;
   return `<section id="escopo" aria-labelledby="titulo-escopo">
 <h2 id="titulo-escopo">Escopo e cobertura por execução</h2>
 <p>Cada execução tem o próprio denominador. Os números abaixo não são somados entre execuções nem se misturam com as unidades cruzadas da comparação.</p>
@@ -241,7 +276,7 @@ function renderLacunas(visao: VisaoComparacao): string {
   const linhas = visao.lacunas
     .map(
       (l) =>
-        `<tr><td>${esc(ROTULO_LADO[l.lado])}</td><td>${esc(l.mensagem)}<br><code>${esc(l.motivo)}</code></td><td>${l.unidades}</td></tr>`,
+        `<tr><td>${esc(ROTULO_LADO[l.lado])}</td><td>${esc(textoApresentado(l.mensagem))}<br><code>${esc(l.motivo)}</code></td><td>${l.unidades}</td></tr>`,
     )
     .join('');
   return `<section id="lacunas" aria-labelledby="titulo-lacunas"><h2 id="titulo-lacunas">Lacunas</h2><p>Uma unidade pode aparecer em mais de um motivo.</p><table><caption>Lacunas por execução e motivo</caption><thead><tr><th scope="col">Execução</th><th scope="col">Motivo</th><th scope="col">Unidades</th></tr></thead><tbody>${linhas}</tbody></table></section>`;
@@ -249,7 +284,7 @@ function renderLacunas(visao: VisaoComparacao): string {
 
 function renderProveniencia(visao: VisaoComparacao): string {
   const diferencas = visao.ambiente.diferencas.length
-    ? `<ul>${visao.ambiente.diferencas.map((d) => `<li>${esc(d.campo)}: anterior «${esc(d.base)}», posterior «${esc(d.atual)}»</li>`).join('')}</ul>`
+    ? `<ul>${visao.ambiente.diferencas.map((d) => `<li>${esc(d.campo)}: anterior «${esc(textoApresentado(d.base))}», posterior «${esc(textoApresentado(d.atual))}»</li>`).join('')}</ul>`
     : '<p>Nenhuma diferença de ambiente registrada.</p>';
   return `<section id="proveniencia" aria-labelledby="titulo-proveniencia"><h2 id="titulo-proveniencia">Proveniência e escopo</h2>
 <dl><div><dt>Origem auditada</dt><dd>${esc(urlApresentada(visao.origem))}</dd></div><div><dt>Esquema do comparativo</dt><dd>${esc(visao.versoes.esquema)}</dd></div><div><dt>Política de prova</dt><dd>${esc(visao.versoes.politica)}</dd></div><div><dt>Mapa de compatibilidade</dt><dd>${esc(visao.versoes.mapaCompatibilidade)}</dd></div><div><dt>Ambiente comparável</dt><dd>${visao.ambiente.comparavel ? 'Sim' : 'Não'}</dd></div><div><dt>Período</dt><dd>${esc(visao.periodo.base)} → ${esc(visao.periodo.atual)}. ${esc(visao.periodo.motivo)}</dd></div></dl>
@@ -331,7 +366,7 @@ export function renderizarComparacao(visao: VisaoComparacao, opcoes: OpcoesHtml)
     renderProveniencia(visao),
     opcoes.correcao ?? '',
     `</main>`,
-    `<footer><p class="nota">Gerado pelo Validador de Acessibilidade a partir de comparison.json, com as duas execuções em findings.json. Revise antes de compartilhar.</p></footer>`,
+    `<footer><p class="nota">Gerado pelo Validador de Acessibilidade a partir de comparison.json, com as duas execuções em findings.json. Revise antes de compartilhar.</p><p class="nota"><strong>Dados sensíveis:</strong> as redações valem só para o texto desta página. O <code>comparison.json</code> copiado e as capturas em <code>evidencias/</code> são cópias fiéis das execuções: o comparison.json mantém URLs de página com query e fragmento, e as capturas podem mostrar dados pessoais do site. Compartilhe a pasta somente com quem deve ver esses dados.</p></footer>`,
   ].join('\n');
   return `<!doctype html>
 <html lang="pt-BR">
