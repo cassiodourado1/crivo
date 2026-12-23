@@ -12,7 +12,14 @@
  * de controle neutralizada. Não há chamada a serviço externo nem leitura de arquivos.
  */
 import type { StatusItem } from '@validador/core';
-import { esc } from './html.ts';
+import {
+  higienizarSeletor,
+  higienizarTexto,
+  higienizarTrechoHtml,
+  higienizarUrl,
+  type Registro,
+} from '../prompt-correcao.ts';
+import { esc, urlApresentada } from './html.ts';
 import type { ItemVisao, VisaoComparacao } from './visao.ts';
 
 export const ABERTURA_CORRECAO =
@@ -61,24 +68,36 @@ function neutralizar(texto: string): string {
     .replace(/`/g, '\\u0060');
 }
 
+/**
+ * Dados do site para o bloco JSON, com o mesmo saneamento do fluxo de correção existente
+ * (docs/correcao-com-ia.md, privacidade): URL sem query, fragmento nem credenciais; seletor e
+ * trecho HTML por suas regras; texto livre pelos padrões de conteúdo sensível. Vale para os
+ * blocos ocultos do index.html, que usam o mesmo texto.
+ */
 function dadosDoItem(item: ItemVisao): unknown {
+  const reg: Registro = { redacoes: 0 };
+  const texto = (valor: string): string => higienizarTexto(valor, reg);
   const ocorrencias = (lado: 'base' | 'atual') =>
-    (item[lado]?.ocorrencias ?? []).map((o) => ({
-      causa: o.causa,
-      mensagem: o.mensagem,
-      seletor: o.evidencia.seletor,
-      trechoHtml: o.evidencia.trechoHtml,
-      medida: o.evidencia.medida,
-      limiar: o.evidencia.limiar,
-      reproducao: o.evidencia.reproducao,
-    }));
+    (item[lado]?.ocorrencias ?? []).map((o) => {
+      const ev = o.evidencia;
+      return {
+        causa: texto(o.causa),
+        mensagem: texto(o.mensagem),
+        urlFinal: ev.finalUrl !== ev.requestedUrl ? higienizarUrl(ev.finalUrl, reg) : undefined,
+        seletor: ev.seletor === null ? null : higienizarSeletor(ev.seletor, reg),
+        trechoHtml: ev.trechoHtml === null ? null : higienizarTrechoHtml(ev.trechoHtml, reg),
+        medida: ev.medida === null ? null : texto(ev.medida),
+        limiar: ev.limiar === null ? null : texto(ev.limiar),
+        reproducao: texto(ev.reproducao),
+      };
+    });
   return {
-    regra: item.checkId,
-    regraTitulo: item.regraTitulo,
-    pagina: item.pageUrl,
-    estado: item.stateId,
-    viewport: item.viewportId,
-    gravidade: item.gravidade.atual,
+    regra: texto(item.checkId),
+    regraTitulo: item.regraTitulo === null ? null : texto(item.regraTitulo),
+    pagina: higienizarUrl(item.pageUrl, reg),
+    estado: texto(item.stateId),
+    viewport: texto(item.viewportId),
+    gravidade: item.gravidade.atual === null ? null : texto(item.gravidade.atual),
     ocorrenciasNaPosterior: ocorrencias('atual'),
     ocorrenciasNaAnterior: ocorrencias('base'),
   };
@@ -148,7 +167,7 @@ export function renderizarSecaoCorrecao(visao: VisaoComparacao): string {
       : `<fieldset class="correcao-itens"><legend>Itens para correção (${elegiveis.length})</legend>${elegiveis
           .map(
             (i) =>
-              `<label class="correcao-item"><input type="checkbox" name="correcao-item" value="${esc(i.id)}"> <span>${esc(i.id)} · ${esc(i.rotuloStatus)} · ${esc(i.checkId)} · ${esc(i.pageUrl)}</span></label>`,
+              `<label class="correcao-item"><input type="checkbox" name="correcao-item" value="${esc(i.id)}"> <span>${esc(i.id)} · ${esc(i.rotuloStatus)} · ${esc(i.checkId)} · ${esc(urlApresentada(i.pageUrl))}</span></label>`,
           )
           .join('')}</fieldset>`;
   // As duas execuções aparecem nos dois grupos: a escolha errada precisa ser possível para ser

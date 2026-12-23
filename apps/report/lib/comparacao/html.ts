@@ -8,6 +8,7 @@
  * teclado e leitor de tela percorram o conteúdo na ordem do documento.
  */
 import { REPORT_CSP } from '../postprocess.ts';
+import { higienizarUrl } from '../prompt-correcao.ts';
 import {
   ROTULO_PRESENCA,
   type ExecucaoVisao,
@@ -20,6 +21,15 @@ import {
   ROTULO_STATUS,
 } from './visao.ts';
 import type { StatusItem } from '@validador/core';
+
+/**
+ * URL como aparece na tela: saneamento do fluxo de correção (sem query, fragmento nem credenciais;
+ * padrões de dado pessoal e de segredo trocados por marcador). O comparison.json copiado mantém o
+ * valor original na fonte; só a apresentação é redigida.
+ */
+export function urlApresentada(valor: string): string {
+  return higienizarUrl(valor, { redacoes: 0 });
+}
 
 export function esc(valor: string): string {
   return valor
@@ -65,7 +75,7 @@ function renderEvidencia(ev: EvidenciaVisao, lado: Lado, opcoes: OpcoesHtml, id:
       captura = '<p class="nota">Captura indisponível na pasta de saída.</p>';
     }
   }
-  return `<dl class="evidencia">${linhaDl('URL solicitada', ev.requestedUrl)}${linhaDl('URL final', ev.finalUrl)}${linhaDl('Viewport', ev.viewportId)}${linhaDl('Estado', ev.stateId)}${linhaDl('Seletor', ev.seletor)}${linhaDl('Medida', ev.medida)}${linhaDl('Limiar', ev.limiar)}${linhaDl('Reprodução', ev.reproducao)}${linhaDl('Sugestão', ev.sugestao)}</dl>${
+  return `<dl class="evidencia">${linhaDl('URL solicitada', urlApresentada(ev.requestedUrl))}${linhaDl('URL final', urlApresentada(ev.finalUrl))}${linhaDl('Viewport', ev.viewportId)}${linhaDl('Estado', ev.stateId)}${linhaDl('Seletor', ev.seletor)}${linhaDl('Medida', ev.medida)}${linhaDl('Limiar', ev.limiar)}${linhaDl('Reprodução', ev.reproducao)}${linhaDl('Sugestão', ev.sugestao)}</dl>${
     ev.trechoHtml !== null
       ? `<p class="rotulo">Trecho capturado (texto, não HTML)${ev.trechoTruncado ? ' — truncado' : ''}:</p><pre class="trecho">${esc(ev.trechoHtml)}</pre>`
       : ''
@@ -98,7 +108,7 @@ function renderLado(
 function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
   const grav = `${item.gravidade.base ?? '—'} → ${item.gravidade.atual ?? '—'}`;
   const motivos = item.motivos.map((m) => `<li>${esc(m.mensagem)}</li>`).join('');
-  const pagina = item.pageUrl;
+  const pagina = urlApresentada(item.pageUrl);
   const dados = [
     `data-status="${esc(item.status)}"`,
     `data-pagina="${esc(pagina)}"`,
@@ -178,7 +188,7 @@ function renderProveniencia(visao: VisaoComparacao): string {
     ? `<ul>${visao.ambiente.diferencas.map((d) => `<li>${esc(d.campo)}: anterior «${esc(d.base)}», posterior «${esc(d.atual)}»</li>`).join('')}</ul>`
     : '<p>Nenhuma diferença de ambiente registrada.</p>';
   return `<section id="proveniencia" aria-labelledby="titulo-proveniencia"><h2 id="titulo-proveniencia">Proveniência e escopo</h2>
-<dl><div><dt>Origem auditada</dt><dd>${esc(visao.origem)}</dd></div><div><dt>Esquema do comparativo</dt><dd>${esc(visao.versoes.esquema)}</dd></div><div><dt>Política de prova</dt><dd>${esc(visao.versoes.politica)}</dd></div><div><dt>Mapa de compatibilidade</dt><dd>${esc(visao.versoes.mapaCompatibilidade)}</dd></div><div><dt>Ambiente comparável</dt><dd>${visao.ambiente.comparavel ? 'Sim' : 'Não'}</dd></div><div><dt>Período</dt><dd>${esc(visao.periodo.base)} → ${esc(visao.periodo.atual)}. ${esc(visao.periodo.motivo)}</dd></div></dl>
+<dl><div><dt>Origem auditada</dt><dd>${esc(urlApresentada(visao.origem))}</dd></div><div><dt>Esquema do comparativo</dt><dd>${esc(visao.versoes.esquema)}</dd></div><div><dt>Política de prova</dt><dd>${esc(visao.versoes.politica)}</dd></div><div><dt>Mapa de compatibilidade</dt><dd>${esc(visao.versoes.mapaCompatibilidade)}</dd></div><div><dt>Ambiente comparável</dt><dd>${visao.ambiente.comparavel ? 'Sim' : 'Não'}</dd></div><div><dt>Período</dt><dd>${esc(visao.periodo.base)} → ${esc(visao.periodo.atual)}. ${esc(visao.periodo.motivo)}</dd></div></dl>
 ${renderExecucao(visao.execucoes.base)}${renderExecucao(visao.execucoes.atual)}
 <h3>Diferenças de ambiente</h3>${diferencas}
 <h3>Escopo</h3><p>Páginas comuns: ${visao.escopo.paginas.comuns}. Só na anterior: ${visao.escopo.paginas.somenteBase.length}. Só na posterior: ${visao.escopo.paginas.somenteAtual.length}. Regras só em um lado: ${visao.escopo.regras.somenteBase.length + visao.escopo.regras.somenteAtual.length}.</p>
@@ -200,7 +210,8 @@ ${selecao(
 ${selecao(
   'pagina',
   'Página',
-  visao.opcoes.paginas.map((p) => opt(p, p)),
+  // Duas URLs que a redação torna iguais aparecem como uma opção: o filtro não separa o que a tela não mostra.
+  [...new Set(visao.opcoes.paginas.map(urlApresentada))].map((p) => opt(p, p)),
 )}
 ${selecao(
   'regra',
@@ -245,7 +256,7 @@ ${linhas}
 export function renderizarComparacao(visao: VisaoComparacao, opcoes: OpcoesHtml): string {
   const corpo = [
     `<a class="pular" href="#conteudo">Pular para o conteúdo</a>`,
-    `<header><h1>Comparação entre auditorias</h1><p>Origem: <span class="url">${esc(visao.origem)}</span></p><p>Anterior: ${esc(visao.execucoes.base.createdAt)} · posterior: ${esc(visao.execucoes.atual.createdAt)}</p></header>`,
+    `<header><h1>Comparação entre auditorias</h1><p>Origem: <span class="url">${esc(urlApresentada(visao.origem))}</span></p><p>Anterior: ${esc(visao.execucoes.base.createdAt)} · posterior: ${esc(visao.execucoes.atual.createdAt)}</p></header>`,
     `<nav aria-label="Seções do comparativo"><ul><li><a href="#executiva">Executiva</a></li><li><a href="#tecnica">Técnica</a></li><li><a href="#lacunas">Lacunas</a></li><li><a href="#proveniencia">Proveniência</a></li>${opcoes.correcao ? '<li><a href="#correcao">Preparar correção com IA</a></li>' : ''}</ul></nav>`,
     `<main id="conteudo">`,
     renderExecutiva(visao),

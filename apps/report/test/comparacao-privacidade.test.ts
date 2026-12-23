@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import {
+  compararAuditorias,
+  computeAnalysis,
+  parseComparacao,
+  parseFindingsJson,
+  type AuditRun,
+} from '@validador/core';
+import { lerRun, EXECUCOES } from '../../../packages/core/test/comparacao-helpers.ts';
+import { montarVisaoComparacao, type VisaoComparacao } from '../lib/comparacao/visao.ts';
+import { montarInstrucoes, renderizarSecaoCorrecao } from '../lib/comparacao/correcao.ts';
+import { renderizarComparacao } from '../lib/comparacao/html.ts';
+
+/**
+ * Dados sintéticos de regressão: nenhum valor real. Cada página recebe uma query com token e CPF
+ * (a identidade da página continua a mesma, pelo caminho). Ocorrências recebem e-mail na mensagem,
+ * valor digitado e CPF num trecho HTML com bloco oculto, seletor com CPF e URL final com parâmetro.
+ * Os dois lados recebem o mesmo tratamento, para que o par continue comparável.
+ */
+const QUERY_SENSIVEL = '?token=SEGREDO-ABC123XYZ789&cpf=12345678909#sessao=ana';
+const PARAMETRO_FINAL = '&etapa=2';
+const SELETOR_EXTRA = ' /* cpf=12345678909 */';
+const TRECHO_SENSIVEL =
+  '<form><input type="text" name="email" value="ana@exemplo.test"><div hidden><span>Chave sk_live_ABCDEFGHIJKLMNOP123456, CPF 123.456.789-09</span></div></form>';
+const MENSAGEM_EXTRA = ' Contato ana@exemplo.test. Use `alt` no lugar do texto.';
+
+type Mutavel = {
+  sampledPages: { requestedUrl: string }[];
+  results: {
+    occurrences: {
+      message: string;
+      evidence: {
+        requestedUrl: string;
+        finalUrl: string;
+        selector?: string;
+        htmlSnippet?: string;
+      };
+    }[];
+  }[];
+};
+
+/** Injeta os dados sintéticos numa execução e recalcula a análise, que depende deles. */
+function comDadosSinteticos(nome: string): string {
+  const run: AuditRun = lerRun(nome);
+  const m = run as unknown as Mutavel;
+  for (const pagina of m.sampledPages) pagina.requestedUrl += QUERY_SENSIVEL;
+  for (const resultado of m.results) {
+    for (const o of resultado.occurrences) {
+      o.message += MENSAGEM_EXTRA;
+      o.evidence.requestedUrl += QUERY_SENSIVEL;
+      o.evidence.finalUrl = `${o.evidence.requestedUrl}${PARAMETRO_FINAL}`;
+      if (o.evidence.selector !== undefined) o.evidence.selector += SELETOR_EXTRA;
+      o.evidence.htmlSnippet = TRECHO_SENSIVEL;
+    }
+  }
+  run.analysis = computeAnalysis(run.results, run.checks);
+  return JSON.stringify(run);
+}
+
+function montarCenario(): { visao: VisaoComparacao; base: string; atual: string } {
+  const base = comDadosSinteticos(EXECUCOES.defeitoC);
+  const atual = comDadosSinteticos(EXECUCOES.defeitoD);
+  const resultado = compararAuditorias({ base, atual });
+  if (!resultado.ok) {
+    throw new Error(`par sintético recusado: ${JSON.stringify(resultado.diagnosticos)}`);
+  }
+  const comparacao = parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao)));
+  const visao = montarVisaoComparacao(comparacao, {
+    base: parseFindingsJson(base),
+    atual: parseFindingsJson(atual),
+  });
+  return { visao, base: visao.execucoes.base.runId, atual: visao.execucoes.atual.runId };
+}
+
+/** Caminho da página do primeiro item persistente, sem a query sintética. */
+function caminhoPersistente(visao: VisaoComparacao): string {
+  const item = visao.itens.find((i) => i.status === 'persistent');
+  if (!item) throw new Error('cenário sem item persistente');
+  return item.pageUrl.split('?')[0] ?? '';
+}
+
+/** Valores que não podem sair do site para o texto copiável. */
+const PROIBIDOS_NO_TEXTO = [
+  'SEGREDO-ABC123XYZ789',
+  'token=',
+  'cpf=12345678909',
+  '12345678909',
+  '123.456.789-09',
+  'ana@exemplo.test',
+  'sk_live_ABCDEFGHIJKLMNOP123456',
+  'etapa=2',
+  'sessao=',
+  '#sessao',
+];
+
+describe('dados sensíveis no texto copiável (correção com IA)', () => {
+  it('a prévia não carrega URL com query, seletor, trecho, valor digitado nem e-mail', () => {
+    const { visao, base, atual } = montarCenario();
+    const persistentes = visao.itens.filter((i) => i.status === 'persistent').map((i) => i.id);
+    const r = montarInstrucoes(visao, { anterior: base, posterior: atual }, persistentes);
+
+    if (!r.ok) throw new Error(r.motivo);
+    for (const valor of PROIBIDOS_NO_TEXTO) expect(r.texto).not.toContain(valor);
+    expect(r.texto).toContain(`"pagina": "${caminhoPersistente(visao)}"`);
+    expect(r.texto).toContain('"urlFinal": "');
+    expect(r.texto).toContain('[e-mail omitido]');
+    expect(r.texto).toContain('[CPF omitido]');
+  });
+
+  it('os blocos ocultos do index.html usam o mesmo texto saneado', () => {
+    const { visao } = montarCenario();
+    const secao = renderizarSecaoCorrecao(visao);
+    const blocos = [...secao.matchAll(/<pre class="correcao-bloco"[^>]*>([\s\S]*?)<\/pre>/g)].map(
+      (m) => m[1] ?? '',
+    );
+
+    expect(blocos.length).toBeGreaterThan(0);
+    for (const bloco of blocos) {
+      expect(bloco).toContain(caminhoPersistente(visao));
+      expect(bloco).not.toContain('sk_live');
+      expect(bloco).not.toContain('ana@exemplo.test');
+      expect(bloco).not.toContain('SEGREDO-ABC123XYZ789');
+      expect(bloco).not.toContain('123.456.789-09');
+    }
+    // A lista de itens também mostra a página sem query.
+    expect(secao).not.toContain('SEGREDO-ABC123XYZ789');
+    expect(secao).toContain(caminhoPersistente(visao));
+  });
+
+  it('a neutralização de crases continua preservando o texto', () => {
+    const { visao, base, atual } = montarCenario();
+    const persistentes = visao.itens.filter((i) => i.status === 'persistent').map((i) => i.id);
+    const r = montarInstrucoes(visao, { anterior: base, posterior: atual }, persistentes);
+
+    if (!r.ok) throw new Error(r.motivo);
+    expect(r.texto).toContain('\\u0060alt\\u0060');
+    expect(r.texto).not.toContain('`alt`');
+  });
+});
+
+describe('dados sensíveis na apresentação (HTML gerado)', () => {
+  it('URLs solicitadas e finais aparecem sem query; o valor original não aparece', () => {
+    const { visao } = montarCenario();
+    const caminho = caminhoPersistente(visao);
+    const html = renderizarComparacao(visao, {
+      capturasDisponiveis: new Set(),
+      correcao: renderizarSecaoCorrecao(visao),
+    });
+
+    expect(html).toContain(`URL solicitada</dt><dd>${caminho}</dd>`);
+    expect(html).toContain(`URL final</dt><dd>${caminho}</dd>`);
+    expect(html).toContain(`data-pagina="${caminho}"`);
+    expect(html).not.toContain('SEGREDO-ABC123XYZ789');
+    expect(html).not.toContain('etapa=2');
+    expect(html).not.toContain('token=');
+  });
+
+  it('o filtro de página tem uma opção por página', () => {
+    const { visao } = montarCenario();
+    const caminho = caminhoPersistente(visao);
+    const html = renderizarComparacao(visao, { capturasDisponiveis: new Set() });
+    const opcoes = html.split(`<option value="${caminho}">`).length - 1;
+
+    expect(opcoes).toBe(1);
+  });
+});
