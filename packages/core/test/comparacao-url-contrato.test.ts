@@ -160,6 +160,60 @@ describe('contrato do comparison.json', () => {
     expect(ComparacaoSchema.safeParse(c).success).toBe(false);
   });
 
+  describe('cada transição exige o seu motivo principal, não só a categoria', () => {
+    // Pares reais em ordem cronológica: A→B resolve, B→C introduz, C→D persiste.
+    const PRINCIPAL = {
+      resolved: 'documentary-absence-proved',
+      new: 'documentary-absence-in-base',
+      persistent: 'documentary-failure-paired',
+    } as const;
+    const pares = {
+      resolved: ok(
+        compararAuditorias({
+          base: lerTexto(EXECUCOES.defeitoA),
+          atual: lerTexto(EXECUCOES.corrigidoB),
+        }),
+      ),
+      new: ok(
+        compararAuditorias({
+          base: lerTexto(EXECUCOES.corrigidoB),
+          atual: lerTexto(EXECUCOES.defeitoC),
+        }),
+      ),
+      persistent: ok(
+        compararAuditorias({
+          base: lerTexto(EXECUCOES.defeitoC),
+          atual: lerTexto(EXECUCOES.defeitoD),
+        }),
+      ),
+    } as const;
+
+    for (const status of ['resolved', 'new', 'persistent'] as const) {
+      it(`${status}: o par real é válido e o motivo principal é ${PRINCIPAL[status]}`, () => {
+        const c = pares[status];
+        const item = c.itens.find((i) => i.status === status);
+        expect(item?.motivos[0]).toBe(PRINCIPAL[status]);
+        expect(ComparacaoSchema.safeParse(c).success).toBe(true);
+      });
+
+      it(`${status}: qualquer outro motivo de transição é rejeitado no motivo principal`, () => {
+        const original = pares[status];
+        const idx = original.itens.findIndex((i) => i.status === status);
+        const outros = (Object.values(PRINCIPAL) as string[]).filter(
+          (m) => m !== PRINCIPAL[status],
+        );
+        expect(outros.length).toBe(2);
+        for (const outro of outros) {
+          const c = structuredClone(original);
+          c.itens[idx]!.motivos = [outro as (typeof c.itens)[number]['motivos'][number]];
+          const r = ComparacaoSchema.safeParse(c);
+          expect(r.success).toBe(false);
+          expect(r.error?.issues.map((i) => i.path.join('.'))).toContain(`itens.${idx}.motivos.0`);
+        }
+      });
+    }
+  });
+
   it('rejeita resumo que diverge dos itens', () => {
     const c = structuredClone(real());
     c.resumo.resolvidos += 1;

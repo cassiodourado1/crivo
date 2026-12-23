@@ -219,17 +219,35 @@ const ItemBaseShape = {
   motivos: z.array(MotivoSchema).min(1),
 };
 
+/**
+ * Motivo principal exigido por transição: cada uma prova uma coisa diferente (ausência na atual,
+ * ausência na base, mesma falha nas duas). A categoria sozinha não basta.
+ */
+const MOTIVO_PRINCIPAL_DA_TRANSICAO: Partial<Record<StatusItem, Motivo>> = {
+  resolved: 'documentary-absence-proved',
+  new: 'documentary-absence-in-base',
+  persistent: 'documentary-failure-paired',
+};
+
 function exigirCategoria(
   item: { status: StatusItem; motivos: readonly Motivo[] },
   ctx: z.RefinementCtx,
 ): void {
   const principal = item.motivos[0];
   if (principal === undefined) return;
-  if (categoriaDoMotivo(principal) !== CATEGORIA_DO_STATUS[item.status]) {
+  const exigido = MOTIVO_PRINCIPAL_DA_TRANSICAO[item.status];
+  const conforme =
+    exigido !== undefined
+      ? principal === exigido
+      : categoriaDoMotivo(principal) === CATEGORIA_DO_STATUS[item.status];
+  if (!conforme) {
     ctx.addIssue({
       code: 'custom',
       path: ['motivos', 0],
-      message: `motivo principal ${principal} não corresponde ao status ${item.status}`,
+      message:
+        exigido !== undefined
+          ? `motivo principal ${principal} não corresponde ao status ${item.status}: esperado ${exigido}`
+          : `motivo principal ${principal} não corresponde ao status ${item.status}`,
     });
   }
 }
