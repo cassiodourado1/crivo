@@ -120,6 +120,57 @@ describe('linguagem e marca', () => {
 });
 
 describe('modelo de visualização (findings.json do contrato atual)', () => {
+  it('execução sem verificação concluída: não diz "sem barreiras", não usa tom de sucesso (M9.1)', async () => {
+    const data = JSON.parse(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as unknown;
+    const original = AuditRunSchema.parse(data);
+    // Mesma página, mas nada foi verificado: HTTP 404 em todas as unidades.
+    const run = {
+      ...original,
+      sampledPages: original.sampledPages.map((p) => ({
+        ...p,
+        loads: p.loads.map((l) => ({
+          ...l,
+          status: 'failed',
+          httpStatus: 404,
+          finalUrl: null,
+          error: 'a página respondeu com HTTP 404',
+          readiness: null,
+        })),
+      })),
+      results: original.results.map((r) => ({
+        ...r,
+        status: 'not-verified',
+        occurrences: [],
+        evidence: [],
+        ...(r.kind === 'assertion' ? { completeness: 'partial', subResults: undefined } : {}),
+      })),
+      executionPlan: {
+        ...original.executionPlan,
+        units: original.executionPlan.units.map((u) => ({
+          ...u,
+          executed: false,
+          notExecutedReason: 'Página não carregada: a página respondeu com HTTP 404',
+        })),
+      },
+      analysis: { ...original.analysis, issues: [] },
+    } as unknown as typeof original;
+    const view = buildReportView(run);
+    expect(view.summary.situacao.codigo).toBe('nao-auditada');
+    expect(view.summary.situacao.paginas[0]?.rotulo).toBe('inacessível');
+    expect(view.summary.conclusion).toMatch(/^Análise não realizada/);
+    expect(view.summary.conclusion).not.toMatch(/Nenhuma barreira foi confirmada/);
+    expect(view.summary.execution.text).toMatch(/Nenhuma verificação foi concluída/);
+    const html = buildApresentacaoHtml(view);
+    expect(html).toContain('Esta análise não foi realizada');
+    expect(html).not.toMatch(/tipos? de barreiras? (encontrad|confirmad)/);
+    expect(html).not.toContain('class="numero ok"');
+  });
+
   it('inventário (só "existe na página") vira checklist na apresentação, não indício', async () => {
     const data = JSON.parse(
       await readFile(

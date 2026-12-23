@@ -161,6 +161,16 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
           <p v-if="view.summary.execution.partial" class="execucao-parcial">
             {{ view.summary.execution.text }}
           </p>
+          <ul
+            v-if="view.summary.situacao.paginas.length"
+            class="situacao-paginas"
+            aria-label="Situação de cada página"
+          >
+            <li v-for="p in view.summary.situacao.paginas" :key="p.pageId">
+              <strong>{{ p.pageId }}</strong> {{ p.requestedUrl }}: {{ p.rotulo
+              }}<span v-if="p.detalhe"> — {{ p.detalhe }}</span>
+            </li>
+          </ul>
           <ul class="indicadores">
             <li v-for="ind in view.summary.indicators" :key="ind.label">
               <span class="valor">{{ ind.value }}</span>
@@ -258,7 +268,12 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
             </ol>
           </template>
           <p v-else class="destaque-texto">
-            Nenhuma barreira foi confirmada pelas verificações conclusivas executadas.
+            <template v-if="view.summary.situacao.codigo === 'nao-auditada'">
+              Nenhuma verificação foi concluída nesta análise: não há resultado sobre as páginas.
+            </template>
+            <template v-else>
+              Nenhuma barreira foi confirmada pelas verificações conclusivas executadas.
+            </template>
           </p>
 
           <template v-if="revisao.length">
