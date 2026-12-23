@@ -163,6 +163,7 @@ function avaliarUnidade(
   resultado: AssertionResult | undefined,
   pagina: SampledPage,
   meta: AssertionCheckMeta,
+  origem: string | null,
 ): Avaliacao {
   const indeterminado = (bloqueios: readonly Motivo[]): Avaliacao => ({
     estado: 'indeterminado',
@@ -185,6 +186,11 @@ function avaliarUnidade(
     const http = carregamento.httpStatus;
     if (http === null || http < 200 || http > 299) bloqueios.push('http-status-unsuccessful');
     if (!ehConteudoHtml(carregamento.contentType)) bloqueios.push('content-type-not-html');
+    // Destino final obrigatório e na origem auditada: sem ele não há prova de que o conteúdo é do alvo.
+    if (carregamento.finalUrl === null) bloqueios.push('destination-missing');
+    else if (origemHttp(carregamento.finalUrl) !== origem) {
+      bloqueios.push('destination-outside-origin');
+    }
     const prontidao = carregamento.readiness;
     if (prontidao === null) bloqueios.push('readiness-missing');
     else if (prontidao.status === 'not-ready') bloqueios.push('readiness-not-ready');
@@ -369,6 +375,7 @@ function indexar(lado: Lado, exec: Execucao): Indice {
   const estados = new Map(run.executionPlan.states.map((s) => [s.stateId, s] as const));
   const resultados = new Map(run.results.map((r) => [r.unitId, r] as const));
   const urls = new Set(exec.urlPagina.values());
+  const origem = origemHttp(run.target.origin);
 
   const entradas: Entrada[] = [];
   const porChave = new Map<string, Entrada[]>();
@@ -396,7 +403,7 @@ function indexar(lado: Lado, exec: Execucao): Indice {
       viewport: viewports.get(plano.viewportId),
       estadoSpec: estados.get(plano.stateId),
       falhaBruta: resultado?.status === 'failed',
-      avaliacao: avaliarUnidade(plano, resultado, pagina, meta),
+      avaliacao: avaliarUnidade(plano, resultado, pagina, meta, origem),
     };
     entradas.push(entrada);
     const chave = chaveDe(plano.checkId, pageUrl, plano.stateId, plano.viewportId);

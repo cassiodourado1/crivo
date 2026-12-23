@@ -455,6 +455,57 @@ describe('regressão: resolved exige unidade comparável verificada no lado atua
   });
 });
 
+describe('destino final: ausente ou fora da origem auditada não sustenta transição', () => {
+  const VP = 'desktop';
+  const DE_OUTRA_ORIGEM = 'http://outra-origem.invalid/idioma/sem-lang.html';
+
+  /** Altera só o destino final do carregamento desktop da página sem lang. */
+  const comDestino = (run: AuditRun, destino: string | null): AuditRun =>
+    ajustarCarregamento(
+      run,
+      (l) => {
+        l.finalUrl = destino;
+      },
+      VP,
+    );
+
+  /**
+   * Nenhuma transição no viewport alterado; o item fica não verificado ou não comparável (destinos
+   * que divergem são incompatibilidade), sempre com o motivo do destino.
+   */
+  const naoConfirma = (c: Comparacao, motivo: string) => {
+    expect(c.itens.some((i) => i.status === 'resolved' && i.viewportId === VP)).toBe(false);
+    const i = item(c, REGRA_IDIOMA, PAGINA_SEM_LANG, VP);
+    expect(['not-verified', 'not-comparable']).toContain(i.status);
+    expect(i.motivos).toContain(motivo);
+  };
+
+  it('controle: com destino na mesma origem a correção continua resolvendo', () => {
+    const c = comparar(lerRun(defeitoA), lerRun(corrigidoB));
+    expect(item(c, REGRA_IDIOMA, PAGINA_SEM_LANG, VP).status).toBe('resolved');
+  });
+
+  it('atual sem destino final (null) não confirma ausência', () => {
+    const c = comparar(lerRun(defeitoA), comDestino(lerRun(corrigidoB), null));
+    naoConfirma(c, 'destination-missing');
+  });
+
+  it('atual com destino final em outra origem não confirma ausência', () => {
+    const c = comparar(lerRun(defeitoA), comDestino(lerRun(corrigidoB), DE_OUTRA_ORIGEM));
+    naoConfirma(c, 'destination-outside-origin');
+  });
+
+  it('base sem destino final não sustenta a transição de correção', () => {
+    const c = comparar(comDestino(lerRun(defeitoA), null), lerRun(corrigidoB));
+    naoConfirma(c, 'destination-missing');
+  });
+
+  it('base com destino final em outra origem não sustenta a transição de correção', () => {
+    const c = comparar(comDestino(lerRun(defeitoA), DE_OUTRA_ORIGEM), lerRun(corrigidoB));
+    naoConfirma(c, 'destination-outside-origin');
+  });
+});
+
 describe('contrapartes que não podem virar transição', () => {
   it('regra sem método documental (axe/elemento) nunca resolve nem persiste por seletor', () => {
     const c = comparar(lerRun(defeitoA), lerRun(corrigidoB));

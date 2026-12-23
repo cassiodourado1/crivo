@@ -143,6 +143,16 @@ export const MOTIVOS = {
     categoria: 'nao-verificado',
     mensagem: 'O tipo de conteúdo não é HTML.',
   },
+  'destination-missing': {
+    categoria: 'nao-verificado',
+    mensagem:
+      'O carregamento não registrou a URL final. Sem o destino, a página não se associa ao alvo com segurança.',
+  },
+  'destination-outside-origin': {
+    categoria: 'nao-verificado',
+    mensagem:
+      'A URL final está fora da origem auditada. A conclusão não se aplica ao alvo desta execução.',
+  },
   'readiness-missing': {
     categoria: 'nao-verificado',
     mensagem: 'A prontidão do conteúdo não foi registrada no carregamento.',
