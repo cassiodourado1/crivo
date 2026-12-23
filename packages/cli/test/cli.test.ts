@@ -404,3 +404,92 @@ describe('falha de inicialização nos módulos opcionais', () => {
     expect(io.stdout.join('\n')).not.toContain('Diagnóstico ampliado');
   }, 30_000);
 });
+
+describe('integridade na CLI (M9.1): execução sem verificação não parece sucesso', () => {
+  // Regra mínima para os casos de integridade: o catálogo completo já é coberto acima.
+  const aprova = {
+    meta: {
+      id: 'teste-cli-integridade',
+      kind: 'assertion',
+      title: 'Regra de teste da CLI',
+      description: 'Usada apenas no teste de integridade da CLI.',
+      method: 'Fixo.',
+      family: 'content',
+      normative: 'wcag',
+      wcag: [{ criterion: '3.1.1', level: 'A' }],
+      nbr: [],
+      severity: 'serious',
+      confidence: 'high',
+      automationLevel: 'conclusive-capable',
+      aggregator: false,
+      references: [{ title: 'WCAG', url: 'https://www.w3.org/TR/WCAG22/' }],
+      applicability: 'Sempre.',
+      version: '1.0.0',
+      manualReview: [],
+      exceptions: [],
+    },
+    run: () =>
+      Promise.resolve({
+        status: 'passed' as const,
+        reason: 'Verificação de teste concluída.',
+        evidence: [
+          { measurement: { name: 'teste', value: 1 }, reproductionStep: 'Executar o teste.' },
+        ],
+      }),
+  } as never;
+
+  it('página 404: não diz "concluída", sai com erro e grava o findings.json com o motivo', async () => {
+    const io = captureIo();
+    const saida = join(dir, 'integridade-404');
+    const code = await runCli(['auditar', `${server.url}nao-existe.html`, '--saida', saida], io, {
+      audit: { checks: [aprova] },
+    });
+    const out = io.stdout.join('\n');
+    expect(code).toBe(EXIT.erro);
+    expect(out).not.toContain('Auditoria concluída');
+    expect(out).toContain('Auditoria NÃO realizada');
+    expect(out).toContain('Situação da execução: não auditada.');
+    expect(out).toMatch(/p1 \[user-provided\] .*: inacessível — a página respondeu com HTTP 404/);
+    expect(io.stderr.join('\n')).toMatch(/Erro: Nenhuma verificação foi concluída: /);
+    const gravado = await readFile(join(saida, 'findings.json'), 'utf8');
+    expect(gravado).toMatch(/"status": ?"not-verified"/);
+    expect(gravado).not.toMatch(/"status": ?"passed"/);
+  }, 120_000);
+
+  it('zero verificações planejadas: erro, nunca "concluída"', async () => {
+    const io = captureIo();
+    const code = await runCli(
+      ['auditar', server.url, '--saida', join(dir, 'integridade-zero')],
+      io,
+      {
+        audit: { checks: [] },
+      },
+    );
+    expect(code).toBe(EXIT.erro);
+    expect(io.stdout.join('\n')).toContain('Auditoria NÃO realizada');
+    expect(io.stdout.join('\n')).not.toContain('Auditoria concluída');
+  }, 120_000);
+
+  it('uma página aprovada e outra 404: parcial, com a 404 identificada e código de sucesso', async () => {
+    const io = captureIo();
+    const code = await runCli(
+      [
+        'auditar',
+        server.url,
+        `${server.url}nao-existe.html`,
+        '--saida',
+        join(dir, 'integridade-parcial'),
+      ],
+      io,
+      { audit: { checks: [aprova] } },
+    );
+    const out = io.stdout.join('\n');
+    expect(code).toBe(EXIT.ok);
+    expect(out).toMatch(/^Auditoria parcial: /m);
+    expect(out).not.toContain('Auditoria concluída');
+    expect(out).toMatch(
+      /p1 \[user-provided\] .*: auditada — sem problemas nas verificações executadas/,
+    );
+    expect(out).toMatch(/p2 \[user-provided\] .*: inacessível/);
+  }, 120_000);
+});
