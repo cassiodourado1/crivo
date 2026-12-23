@@ -1,0 +1,111 @@
+import { z } from 'zod';
+import { CheckIdSchema, SemverSchema } from '../contracts/check-meta.js';
+import { SCHEMA_VERSION } from '../contracts/findings.js';
+
+/*
+ * Três versões independentes: esquema do comparison.json, política de comparação (normalização,
+ * prova mínima e decisões) e mapa de compatibilidade (equivalências de versão de regra revisadas).
+ * Mudar qualquer uma delas não altera as outras.
+ */
+export const VERSAO_ESQUEMA_COMPARACAO = '1.0.0';
+export const VERSAO_POLITICA_COMPARACAO = '1.0.0';
+export const VERSAO_MAPA_COMPATIBILIDADE = '1.0.0';
+
+/** Único esquema de findings.json aceito pela primeira entrega (recorte 0.4.0 nativo). */
+export const ESQUEMA_FINDINGS_ACEITO = SCHEMA_VERSION;
+
+/** Orçamentos da comparação. Excedê-los gera erro explícito, nunca resumo parcial. */
+export interface LimitesComparacao {
+  /** Bytes de cada arquivo, medidos antes de qualquer parse. */
+  maxBytesPorArquivo: number;
+  maxPaginasPorArquivo: number;
+  maxUnidadesPorArquivo: number;
+  /** Cardinalidade da união de unidades indexadas (candidatos ao pareamento). */
+  maxChavesComparadas: number;
+}
+
+export const LIMITES_COMPARACAO_PADRAO: LimitesComparacao = Object.freeze({
+  maxBytesPorArquivo: 32 * 1024 * 1024,
+  maxPaginasPorArquivo: 2_000,
+  maxUnidadesPorArquivo: 100_000,
+  maxChavesComparadas: 200_000,
+});
+
+export const LimitesComparacaoSchema = z.strictObject({
+  maxBytesPorArquivo: z.number().int().positive(),
+  maxPaginasPorArquivo: z.number().int().positive(),
+  maxUnidadesPorArquivo: z.number().int().positive(),
+  maxChavesComparadas: z.number().int().positive(),
+});
+
+/**
+ * Regra cujo alvo é documental: um único alvo, o próprio documento (ex.: elemento html). Só
+ * regras desta lista podem concluir ausência; as demais não passam de “aprovado sem prova”.
+ * `versoesComProvaDeAusencia` lista as versões cujo método foi revisado para isso.
+ */
+export interface RegraDocumental {
+  checkId: string;
+  versoesComProvaDeAusencia: readonly string[];
+  justificativa: string;
+}
+
+export const REGRAS_DOCUMENTAIS: readonly RegraDocumental[] = Object.freeze([
+  {
+    checkId: 'content-page-language',
+    versoesComProvaDeAusencia: ['1.2.0'],
+    justificativa:
+      'Alvo documental único (o elemento html). Uma aprovação prova que o atributo lang é válido no documento inteiro, sob prontidão ready e carregamento HTTP bem-sucedido. Não há elementos a reparear.',
+  },
+]);
+
+/** Equivalência explícita entre duas versões de uma regra, em um sentido (base → atual). */
+export const EquivalenciaRegraSchema = z.strictObject({
+  checkId: CheckIdSchema,
+  versaoBase: SemverSchema,
+  versaoAtual: SemverSchema,
+  justificativa: z.string().min(1),
+});
+export type EquivalenciaRegra = z.infer<typeof EquivalenciaRegraSchema>;
+
+export const MapaCompatibilidadeSchema = z
+  .strictObject({
+    versao: SemverSchema,
+    equivalencias: z.array(EquivalenciaRegraSchema),
+  })
+  .superRefine((mapa, ctx) => {
+    const chaves = mapa.equivalencias.map((e) => `${e.checkId}|${e.versaoBase}|${e.versaoAtual}`);
+    if (new Set(chaves).size !== chaves.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['equivalencias'],
+        message: 'equivalência repetida no mapa de compatibilidade',
+      });
+    }
+  });
+export type MapaCompatibilidade = z.infer<typeof MapaCompatibilidadeSchema>;
+
+/** Mapa vazio: nenhuma mudança de versão de regra é tratada como equivalente. */
+export const MAPA_COMPATIBILIDADE_PADRAO: MapaCompatibilidade = Object.freeze({
+  versao: VERSAO_MAPA_COMPATIBILIDADE,
+  equivalencias: [],
+});
+
+export function regraDocumental(checkId: string): RegraDocumental | undefined {
+  return REGRAS_DOCUMENTAIS.find((r) => r.checkId === checkId);
+}
+
+/** Verdadeiro quando a versão da regra tem método revisado que prova ausência. */
+export function provaAusencia(checkId: string, versao: string): boolean {
+  return regraDocumental(checkId)?.versoesComProvaDeAusencia.includes(versao) ?? false;
+}
+
+export function temEquivalencia(
+  mapa: MapaCompatibilidade,
+  checkId: string,
+  versaoBase: string,
+  versaoAtual: string,
+): boolean {
+  return mapa.equivalencias.some(
+    (e) => e.checkId === checkId && e.versaoBase === versaoBase && e.versaoAtual === versaoAtual,
+  );
+}
