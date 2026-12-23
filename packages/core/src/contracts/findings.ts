@@ -260,6 +260,17 @@ function refineRun(
     for (const d of duplicates(ids)) issue([field], `ID duplicado: ${d}`);
   }
 
+  // Carregamento e estado por página: no máximo um por viewport (e um por viewport e estado).
+  run.sampledPages.forEach((p, i) => {
+    for (const d of duplicates(p.loads.map((l) => l.viewportId))) {
+      issue(['sampledPages', i, 'loads'], `carregamento duplicado para o viewport ${d}`);
+    }
+    const estados = p.states.map((s) => JSON.stringify([s.viewportId, s.stateId]));
+    for (const d of duplicates(estados)) {
+      issue(['sampledPages', i, 'states'], `estado duplicado para viewport e estado: ${d}`);
+    }
+  });
+
   const checks = new Map(run.checks.map((c) => [c.id, c]));
   const pages = new Set(run.sampledPages.map((p) => p.pageId));
   const states = new Set<string>(run.executionPlan.states.map((s) => s.stateId));

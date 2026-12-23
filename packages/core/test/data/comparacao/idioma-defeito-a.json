@@ -1,0 +1,1226 @@
+{
+  "schemaVersion": "0.4.0",
+  "runId": "c030acf7-396d-4170-bbb1-9093df87e7e2",
+  "createdAt": "2026-12-23T18:09:02.055Z",
+  "target": {
+    "origin": "http://127.0.0.1:4187",
+    "requestedUrls": [
+      "http://127.0.0.1:4187/idioma/sem-lang.html",
+      "http://127.0.0.1:4187/idioma/lang-ingles.html",
+      "http://127.0.0.1:4187/prontidao/continua.html",
+      "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+      "http://127.0.0.1:4187/nao-existe.html"
+    ],
+    "discovery": {
+      "mode": "user-provided",
+      "requestedPages": 5,
+      "method": "URLs informadas pelo usuário, auditadas exatamente como recebidas.",
+      "sources": [],
+      "candidates": 5,
+      "omitted": [],
+      "omittedTruncated": 0
+    }
+  },
+  "environment": {
+    "tool": {
+      "name": "validador-acessibilidade",
+      "version": "0.1.0"
+    },
+    "node": "v22.24.0",
+    "nodeIntl": {
+      "icu": "78.3",
+      "cldr": "48.0"
+    },
+    "platform": "linux-x64",
+    "browser": {
+      "name": "chromium",
+      "version": "159.0.8154.6"
+    },
+    "axeCore": {
+      "used": false,
+      "version": null
+    },
+    "wcagTable": {
+      "recommendation": "12 December 2024",
+      "sha256": "6e3c5fe397257cae509a2fb4752b73062cf8cbeb92c2cec618989b17e4cf7057"
+    },
+    "autoplayPolicy": "Padrão do Chromium do Playwright, sem flags: reprodução com som sem gesto do usuário é bloqueada e mídia sem som pode iniciar sozinha (verificado em protótipo).",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36 ValidadorAcessibilidade/0.1.0"
+  },
+  "sampledPages": [
+    {
+      "pageId": "p1",
+      "requestedUrl": "http://127.0.0.1:4187/idioma/sem-lang.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4187/idioma/sem-lang.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null,
+          "readiness": {
+            "policy": "1.1.0",
+            "status": "ready",
+            "elapsedMs": 523,
+            "timeoutMs": 10000,
+            "samples": 2,
+            "signals": [],
+            "textLength": 70,
+            "elements": 5,
+            "excerpt": "Caso de idioma Esta página está escrita em português. Voltar ao início",
+            "screenshot": null
+          }
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4187/idioma/sem-lang.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null,
+          "readiness": {
+            "policy": "1.1.0",
+            "status": "ready",
+            "elapsedMs": 517,
+            "timeoutMs": 10000,
+            "samples": 2,
+            "signals": [],
+            "textLength": 70,
+            "elements": 5,
+            "excerpt": "Caso de idioma Esta página está escrita em português. Voltar ao início",
+            "screenshot": null
+          }
+        }
+      ],
+      "states": []
+    },
+    {
+      "pageId": "p2",
+      "requestedUrl": "http://127.0.0.1:4187/idioma/lang-ingles.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4187/idioma/lang-ingles.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null,
+          "readiness": {
+            "policy": "1.1.0",
+            "status": "ready",
+            "elapsedMs": 517,
+            "timeoutMs": 10000,
+            "samples": 2,
+            "signals": [],
+            "textLength": 59,
+            "elements": 5,
+            "excerpt": "Language case This page is written in English. Back to home",
+            "screenshot": null
+          }
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4187/idioma/lang-ingles.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null,
+          "readiness": {
+            "policy": "1.1.0",
+            "status": "ready",
+            "elapsedMs": 518,
+            "timeoutMs": 10000,
+            "samples": 2,
+            "signals": [],
+            "textLength": 59,
+            "elements": 5,
+            "excerpt": "Language case This page is written in English. Back to home",
+            "screenshot": null
+          }
+        }
+      ],
+      "states": []
+    },
+    {
+      "pageId": "p3",
+      "requestedUrl": "http://127.0.0.1:4187/prontidao/continua.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4187/prontidao/continua.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null,
+          "readiness": {
+            "policy": "1.1.0",
+            "status": "continuous-updates",
+            "elapsedMs": 9647,
+            "timeoutMs": 10000,
+            "samples": 20,
+            "signals": [],
+            "textLength": 3710,
+            "elements": 101,
+            "excerpt": "Feed ao vivo Itens chegam continuamente, sem indicador de carregamento. Atualização número 1 do feed ao vivo Atualização número 2 do feed ao vivo Atualização número 3 do feed ao vivo Atualização númer",
+            "screenshot": null
+          }
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4187/prontidao/continua.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null,
+          "readiness": {
+            "policy": "1.1.0",
+            "status": "continuous-updates",
+            "elapsedMs": 9645,
+            "timeoutMs": 10000,
+            "samples": 20,
+            "signals": [],
+            "textLength": 3710,
+            "elements": 101,
+            "excerpt": "Feed ao vivo Itens chegam continuamente, sem indicador de carregamento. Atualização número 1 do feed ao vivo Atualização número 2 do feed ao vivo Atualização número 3 do feed ao vivo Atualização númer",
+            "screenshot": null
+          }
+        }
+      ],
+      "states": []
+    },
+    {
+      "pageId": "p4",
+      "requestedUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null,
+          "readiness": {
+            "policy": "1.1.0",
+            "status": "ready",
+            "elapsedMs": 517,
+            "timeoutMs": 10000,
+            "samples": 2,
+            "signals": [],
+            "textLength": 39,
+            "elements": 6,
+            "excerpt": "Imagem sem alternativa Voltar ao início",
+            "screenshot": null
+          }
+        },
+        {
+          "viewportId": "desktop",
+          "status": "loaded",
+          "finalUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+          "httpStatus": 200,
+          "contentType": "text/html; charset=utf-8",
+          "error": null,
+          "readiness": {
+            "policy": "1.1.0",
+            "status": "ready",
+            "elapsedMs": 519,
+            "timeoutMs": 10000,
+            "samples": 2,
+            "signals": [],
+            "textLength": 39,
+            "elements": 6,
+            "excerpt": "Imagem sem alternativa Voltar ao início",
+            "screenshot": null
+          }
+        }
+      ],
+      "states": []
+    },
+    {
+      "pageId": "p5",
+      "requestedUrl": "http://127.0.0.1:4187/nao-existe.html",
+      "selection": "user-provided",
+      "loads": [
+        {
+          "viewportId": "mobile",
+          "status": "failed",
+          "finalUrl": "http://127.0.0.1:4187/nao-existe.html",
+          "httpStatus": 404,
+          "contentType": "text/html; charset=utf-8",
+          "error": "a página respondeu com HTTP 404",
+          "readiness": null
+        },
+        {
+          "viewportId": "desktop",
+          "status": "failed",
+          "finalUrl": "http://127.0.0.1:4187/nao-existe.html",
+          "httpStatus": 404,
+          "contentType": "text/html; charset=utf-8",
+          "error": "a página respondeu com HTTP 404",
+          "readiness": null
+        }
+      ],
+      "states": []
+    }
+  ],
+  "checks": [
+    {
+      "id": "content-page-language",
+      "title": "Idioma primário da página declarado",
+      "description": "Verifica se o elemento html declara, no atributo lang, uma etiqueta de idioma válida para que tecnologias assistivas e navegadores apliquem pronúncia, hifenização e tradução corretas.",
+      "method": "Após o evento load, lê no DOM o atributo lang do elemento html (inclusive valores definidos por JavaScript até esse momento) e analisa o valor em Node, com parser próprio da sintaxe da RFC 5646 e os dados CLDR do Node (Intl.DisplayNames). O registro IANA de subtags é consultado somente para regiões (snapshot de 2026-09-17); idioma, script e subtags extras seguem o CLDR. Não há suporte completo a BCP 47.\n\n- **failed — comprovadamente inválido:** atributo ausente; valor vazio; espaços nas extremidades; sintaxe fora da RFC 5646 (seção 2.1); variante repetida ou singleton de extensão repetido (proibidos pela seção 2.2.9); \"und\".\n- **failed — região não registrada:** região que não consta do registro IANA de subtags (ex.: UK; o código registrado é GB).\n- **needs-review — validade indeterminada:** idioma ou script não reconhecidos pelo CLDR; região obsoleta no registro IANA ou sem nome no CLDR (inclusive ZZ e Zzzz, que significam \"desconhecido\"); presença de extlang, variante, extensão ou sufixo x-…, que o CLDR não permite verificar; etiqueta legada (\"grandfathered\").\n- **needs-review — válida, mas não identifica um único idioma:** só uso privado (x-…); mul, mis ou zxx.\n- **passed:** etiqueta bem-formada, sem repetições, com idioma e script reconhecidos pelo CLDR e região registrada no IANA e não obsoleta. Aprova somente esta verificação automatizada; não comprova que o idioma corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.\n- **not-verified:** falha de leitura ou de carregamento, atribuída pelo motor. A regra não produz not-applicable.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "high",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 3.1.1 Idioma da página (W3C)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html"
+        },
+        {
+          "title": "Técnica H57: Usar o atributo lang do elemento html (W3C)",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/html/H57"
+        },
+        {
+          "title": "RFC 5646 — Tags for Identifying Languages (BCP 47)",
+          "url": "https://www.rfc-editor.org/rfc/rfc5646"
+        },
+        {
+          "title": "HTML Living Standard — atributos lang e xml:lang",
+          "url": "https://html.spec.whatwg.org/multipage/dom.html#the-lang-and-xml:lang-attributes"
+        },
+        {
+          "title": "Registro IANA de subtags de idioma",
+          "url": "https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry"
+        }
+      ],
+      "applicability": "Toda página HTML carregada com sucesso (Content-Type text/html ou application/xhtml+xml), em todos os viewports e estados.",
+      "version": "1.2.0",
+      "manualReview": [
+        "Se o idioma declarado corresponde ao idioma real predominante do conteúdo (ex.: lang=\"en\" num site em português passa nesta regra, mas não atende ao critério).",
+        "Partes da página em outro idioma (critério 3.1.2 Idioma das partes), não avaliado aqui.",
+        "Etiquetas com idioma ou script não reconhecido pelo CLDR, ou subtag não verificável (extlang, variante, extensão, uso privado): confirmar no registro IANA. O CLDR desconhece idiomas raros registrados, que viram needs-review. A região é validada pelo registro IANA: região não registrada (ex.: UK) é failed; região obsoleta é needs-review.",
+        "Página sem lang que declara o idioma só por Content-Language ou meta http-equiv é reportada como failed; avaliar caso a caso se a tecnologia assistiva usada determina o idioma corretamente.",
+        "Documentos em iframes têm idioma próprio e não são avaliados por esta regra."
+      ],
+      "exceptions": [
+        "Nenhuma exceção normativa: o critério 3.1.1 se aplica a toda página web.",
+        "O cabeçalho HTTP Content-Language e meta http-equiv=\"content-language\" não são considerados. A especificação HTML os prevê como fallback (o meta é marcado como não conforme), mas a técnica suficiente documentada pelo W3C é o atributo lang (H57) e o suporte desses mecanismos em tecnologias assistivas não foi verificado neste projeto.",
+        "xml:lang é ignorado: em documentos text/html ele não define o idioma sem o atributo lang."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "3.1.1",
+          "level": "A"
+        }
+      ],
+      "severity": "serious",
+      "automationLevel": "conclusive-capable",
+      "aggregator": false
+    },
+    {
+      "id": "content-image-alternative",
+      "title": "Alternativa textual de imagens",
+      "description": "Verifica, pelo papel efetivo e pelo nome calculado pelo navegador, se imagens expostas têm alternativa textual ou estão corretamente marcadas como decorativas. A qualidade do texto não é avaliada.",
+      "method": "Para cada img, input type=\"image\" e [role=\"img\"] (exceto svg e canvas) no estado loaded, cruza o DOM com a árvore de acessibilidade do Chromium (papel efetivo e nome calculado):\n\n1. Não renderizada ou com aria-hidden no caminho → excluída (não exposta).\n2. Exposta como imagem, nome calculado vazio e sem alt, aria-label ou aria-labelledby → **failed**.\n3. Nome não vazio, não genérico e que não parece nome de arquivo → aprovada.\n4. Nome genérico (imagem, foto, fotografia, figura, banner, logo, logotipo, ícone, icone, image, img, picture, photo, icon, graphic), nome de arquivo ou mais de 125 caracteres → **needs-review**.\n5. Decorativa (alt=\"\" ou papel none/presentation) fora da árvore, sem foco e sem nome → aprovada.\n6. Decorativa com foco, dentro de link ou com nome → **needs-review**.\n7. Falha de leitura → **not-verified**.\n\nUnidade: failed se alguma imagem cair no passo 2 (completude partial se houver também itens para revisão); needs-review se houver itens para revisão; passed se todas as imagens avaliadas forem aprovadas; not-applicable se nenhuma imagem for exposta. passed aprova só esta verificação: a adequação do texto alternativo é revisão manual.",
+      "family": "content",
+      "nbr": [],
+      "confidence": "high",
+      "references": [
+        {
+          "title": "WCAG 2.2 — Compreendendo o critério 1.1.1 Conteúdo não textual",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html"
+        },
+        {
+          "title": "Técnica H37: Usar atributos alt em elementos img",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/html/H37"
+        },
+        {
+          "title": "Falha F65: ausência de alt, aria-label ou aria-labelledby em img",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/failures/F65"
+        }
+      ],
+      "applicability": "Páginas com imagens expostas à árvore de acessibilidade, no estado loaded.",
+      "version": "1.0.0",
+      "manualReview": [
+        "Se o texto alternativo transmite o conteúdo ou a função da imagem.",
+        "Se uma imagem marcada como decorativa é de fato decorativa."
+      ],
+      "exceptions": [
+        "Imagens decorativas com alt=\"\" (ou papel none/presentation) fora da árvore e sem foco.",
+        "SVG e canvas ficam fora do M1 (avaliados pelo axe: svg-img-alt, object-alt). Imagens de fundo CSS e de iframes também.",
+        "Imagem de texto (1.4.5) não é avaliada aqui (adiada)."
+      ],
+      "kind": "assertion",
+      "normative": "wcag",
+      "wcag": [
+        {
+          "criterion": "1.1.1",
+          "level": "A"
+        }
+      ],
+      "severity": "critical",
+      "automationLevel": "conclusive-capable",
+      "aggregator": false
+    }
+  ],
+  "executionPlan": {
+    "states": [
+      {
+        "stateId": "loaded",
+        "description": "Página após o evento load, sem nenhuma interação.",
+        "safety": "Sem interação: somente leitura do DOM e da árvore de acessibilidade."
+      }
+    ],
+    "viewports": [
+      {
+        "viewportId": "mobile",
+        "label": "Celular 390 × 844",
+        "width": 390,
+        "height": 844,
+        "isMobile": true,
+        "hasTouch": true,
+        "deviceScaleFactor": 1
+      },
+      {
+        "viewportId": "desktop",
+        "label": "Desktop 1366 × 768",
+        "width": 1366,
+        "height": 768,
+        "isMobile": false,
+        "hasTouch": false,
+        "deviceScaleFactor": 1
+      }
+    ],
+    "units": [
+      {
+        "unitId": "content-page-language::p1::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p1::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p1::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p1::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p1",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p2::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p2::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p2::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p2::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p2",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p3::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p3::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p3::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p3::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p3",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p4::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p4::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p4::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-image-alternative::p4::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p4",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": true
+      },
+      {
+        "unitId": "content-page-language::p5::loaded::mobile",
+        "checkId": "content-page-language",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-image-alternative::p5::loaded::mobile",
+        "checkId": "content-image-alternative",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "mobile",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-page-language::p5::loaded::desktop",
+        "checkId": "content-page-language",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      },
+      {
+        "unitId": "content-image-alternative::p5::loaded::desktop",
+        "checkId": "content-image-alternative",
+        "pageId": "p5",
+        "stateId": "loaded",
+        "viewportId": "desktop",
+        "executed": false,
+        "notExecutedReason": "Página não carregada: a página respondeu com HTTP 404"
+      }
+    ]
+  },
+  "results": [
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "completeness": "complete",
+      "unitId": "content-page-language::p1::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p1::loaded::mobile#1",
+          "unitId": "content-page-language::p1::loaded::mobile",
+          "cause": "lang-missing",
+          "message": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4187/idioma/sem-lang.html",
+            "finalUrl": "http://127.0.0.1:4187/idioma/sem-lang.html",
+            "viewportId": "mobile",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html>",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": null
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma e script sejam reconhecidas pelo CLDR e cuja região esteja registrada no IANA.",
+            "reproduction": "Abrir http://127.0.0.1:4187/idioma/sem-lang.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: ausente).",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 93
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p1::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 26
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "completeness": "complete",
+      "unitId": "content-page-language::p1::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-page-language::p1::loaded::desktop#1",
+          "unitId": "content-page-language::p1::loaded::desktop",
+          "cause": "lang-missing",
+          "message": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4187/idioma/sem-lang.html",
+            "finalUrl": "http://127.0.0.1:4187/idioma/sem-lang.html",
+            "viewportId": "desktop",
+            "stateId": "loaded",
+            "selector": "html",
+            "htmlSnippet": "<html>",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "atributo lang",
+              "value": null
+            },
+            "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma e script sejam reconhecidas pelo CLDR e cuja região esteja registrada no IANA.",
+            "reproduction": "Abrir http://127.0.0.1:4187/idioma/sem-lang.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: ausente).",
+            "suggestion": "Declare o idioma principal no elemento raiz, por exemplo <html lang=\"pt-BR\">, usando o código do idioma real do conteúdo."
+          }
+        }
+      ],
+      "durationMs": 74
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p1::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p1",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 15
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-language::p2::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (inglês). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4187/idioma/lang-ingles.html",
+          "finalUrl": "http://127.0.0.1:4187/idioma/lang-ingles.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"en\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "en"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma e script sejam reconhecidas pelo CLDR e cuja região esteja registrada no IANA.",
+          "reproduction": "Abrir http://127.0.0.1:4187/idioma/lang-ingles.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"en\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 73
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p2::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 15
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-language::p2::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (inglês). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4187/idioma/lang-ingles.html",
+          "finalUrl": "http://127.0.0.1:4187/idioma/lang-ingles.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"en\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "en"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma e script sejam reconhecidas pelo CLDR e cuja região esteja registrada no IANA.",
+          "reproduction": "Abrir http://127.0.0.1:4187/idioma/lang-ingles.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"en\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 72
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p2::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p2",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 15
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-language::p3::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4187/prontidao/continua.html",
+          "finalUrl": "http://127.0.0.1:4187/prontidao/continua.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma e script sejam reconhecidas pelo CLDR e cuja região esteja registrada no IANA.",
+          "reproduction": "Abrir http://127.0.0.1:4187/prontidao/continua.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 76
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p3::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 15
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-language::p3::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4187/prontidao/continua.html",
+          "finalUrl": "http://127.0.0.1:4187/prontidao/continua.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma e script sejam reconhecidas pelo CLDR e cuja região esteja registrada no IANA.",
+          "reproduction": "Abrir http://127.0.0.1:4187/prontidao/continua.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 73
+    },
+    {
+      "kind": "assertion",
+      "status": "not-applicable",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p3::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p3",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Nenhuma imagem exposta à árvore de acessibilidade (svg e canvas fora do escopo).",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": 13
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-language::p4::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+          "finalUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+          "viewportId": "mobile",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma e script sejam reconhecidas pelo CLDR e cuja região esteja registrada no IANA.",
+          "reproduction": "Abrir http://127.0.0.1:4187/m1/imagens-sem-alt.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 74
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p4::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "2 imagem(ns) exposta(s): 1 sem alternativa, 0 para revisão.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-image-alternative::p4::loaded::mobile#1",
+          "unitId": "content-image-alternative::p4::loaded::mobile",
+          "cause": "image-missing-name",
+          "message": "Imagem: imagem exposta sem alt, aria-label ou aria-labelledby e sem nome calculado.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+            "finalUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+            "viewportId": "mobile",
+            "stateId": "loaded",
+            "selector": "html > body > main > img:nth-of-type(1)",
+            "htmlSnippet": "<img src=\"/midia/foto.png\" width=\"40\" height=\"40\">",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "nome acessível",
+              "value": ""
+            },
+            "reproduction": "Abrir http://127.0.0.1:4187/m1/imagens-sem-alt.html no Chromium com viewport 390×844 (modo móvel com toque), aguardar o evento load e não interagir. Comparar o elemento com o nó correspondente na árvore de acessibilidade (papel e nome).",
+            "suggestion": "Adicione alt que descreva o conteúdo ou a função da imagem, ou alt=\"\" se for decorativa."
+          }
+        }
+      ],
+      "durationMs": 30
+    },
+    {
+      "kind": "assertion",
+      "status": "passed",
+      "completeness": "complete",
+      "unitId": "content-page-language::p4::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "O elemento html declara uma etiqueta de idioma bem-formada cujas subtags de idioma, script e região foram reconhecidas (português). Isso aprova apenas a verificação automatizada descrita no método: não comprova que o idioma declarado corresponde ao conteúdo nem o atendimento integral ao critério 3.1.1.",
+      "evidence": [
+        {
+          "requestedUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+          "finalUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+          "viewportId": "desktop",
+          "stateId": "loaded",
+          "selector": "html",
+          "htmlSnippet": "<html lang=\"pt-BR\">",
+          "htmlTruncated": false,
+          "measurement": {
+            "name": "atributo lang",
+            "value": "pt-BR"
+          },
+          "threshold": "Atributo lang no elemento html com etiqueta BCP 47 bem-formada (RFC 5646), sem variantes nem extensões repetidas, cujas subtags de idioma e script sejam reconhecidas pelo CLDR e cuja região esteja registrada no IANA.",
+          "reproduction": "Abrir http://127.0.0.1:4187/m1/imagens-sem-alt.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Inspecionar o atributo lang do elemento html (valor observado: \"pt-BR\")."
+        }
+      ],
+      "occurrences": [],
+      "durationMs": 73
+    },
+    {
+      "kind": "assertion",
+      "status": "failed",
+      "completeness": "complete",
+      "unitId": "content-image-alternative::p4::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p4",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "2 imagem(ns) exposta(s): 1 sem alternativa, 0 para revisão.",
+      "evidence": [],
+      "occurrences": [
+        {
+          "occurrenceId": "content-image-alternative::p4::loaded::desktop#1",
+          "unitId": "content-image-alternative::p4::loaded::desktop",
+          "cause": "image-missing-name",
+          "message": "Imagem: imagem exposta sem alt, aria-label ou aria-labelledby e sem nome calculado.",
+          "evidence": {
+            "requestedUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+            "finalUrl": "http://127.0.0.1:4187/m1/imagens-sem-alt.html",
+            "viewportId": "desktop",
+            "stateId": "loaded",
+            "selector": "html > body > main > img:nth-of-type(1)",
+            "htmlSnippet": "<img src=\"/midia/foto.png\" width=\"40\" height=\"40\">",
+            "htmlTruncated": false,
+            "measurement": {
+              "name": "nome acessível",
+              "value": ""
+            },
+            "reproduction": "Abrir http://127.0.0.1:4187/m1/imagens-sem-alt.html no Chromium com viewport 1366×768, aguardar o evento load e não interagir. Comparar o elemento com o nó correspondente na árvore de acessibilidade (papel e nome).",
+            "suggestion": "Adicione alt que descreva o conteúdo ou a função da imagem, ou alt=\"\" se for decorativa."
+          }
+        }
+      ],
+      "durationMs": 30
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-page-language::p5::loaded::mobile",
+      "checkId": "content-page-language",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-image-alternative::p5::loaded::mobile",
+      "checkId": "content-image-alternative",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "mobile",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-page-language::p5::loaded::desktop",
+      "checkId": "content-page-language",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    },
+    {
+      "kind": "assertion",
+      "status": "not-verified",
+      "completeness": "not-executed",
+      "unitId": "content-image-alternative::p5::loaded::desktop",
+      "checkId": "content-image-alternative",
+      "pageId": "p5",
+      "stateId": "loaded",
+      "viewportId": "desktop",
+      "reason": "Página não carregada: a página respondeu com HTTP 404",
+      "evidence": [],
+      "occurrences": [],
+      "durationMs": null
+    }
+  ],
+  "groupedFindings": [],
+  "summary": {
+    "units": {
+      "planned": 20,
+      "executed": 16,
+      "notExecuted": 4
+    },
+    "assertion": {
+      "passed": 6,
+      "failed": 4,
+      "needs-review": 0,
+      "not-verified": 4,
+      "not-applicable": 6
+    },
+    "completeness": {
+      "complete": 16,
+      "partial": 0,
+      "not-executed": 4
+    },
+    "informational": {
+      "observed": 0,
+      "not-observed": 0,
+      "not-verified": 0
+    },
+    "occurrences": 4,
+    "groupedFindings": 0
+  },
+  "coverage": {
+    "conclusiveAutomatable": {
+      "numerator": 10,
+      "denominator": 14,
+      "ratio": 0.7142857142857143,
+      "passedComplete": 6,
+      "failedComplete": 4,
+      "partialUnits": 0,
+      "failedInPartialUnits": 0,
+      "needsReviewUnits": 0,
+      "notVerifiedUnits": 4,
+      "notApplicableExcluded": 6
+    },
+    "humanReview": {
+      "applicableUnits": 0,
+      "needsReviewUnits": 0,
+      "notVerifiedUnits": 0
+    },
+    "bestPractice": {
+      "passed": 0,
+      "failed": 0,
+      "needs-review": 0,
+      "not-verified": 0,
+      "not-applicable": 0
+    },
+    "informational": {
+      "observed": 0,
+      "not-observed": 0,
+      "not-verified": 0
+    },
+    "catalog": {
+      "totalChecks": 2,
+      "wcagConclusiveCapable": 2,
+      "wcagHumanReviewRequired": 0,
+      "bestPractice": 0,
+      "informational": 0
+    }
+  },
+  "limitations": [
+    "Auditoria automatizada parcial: avalia somente as regras listadas em \"checks\". Não declara conformidade com a WCAG; \"passed\" aprova apenas o procedimento automatizado descrito em cada regra.",
+    "Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique) e form-empty-validated (somente form.reportValidity(), sem envio). Cada unidade de estado interativo roda em contexto descartável próprio; axe-wcag e axe-best-practice compartilham a mesma observação.",
+    "Regras próprias rodam no estado loaded; o axe-core roda em todos os estados alcançados.",
+    "As páginas auditadas são as URLs informadas ou, com descoberta, a home e as páginas selecionadas (ver target.discovery: método, fontes e páginas omitidas com motivo). A descoberta não garante representatividade de todos os modelos do site.",
+    "Somente o documento principal é inspecionado pelas regras próprias; iframes ficam fora. O axe-core inspeciona os frames que conseguir alcançar.",
+    "Páginas auditadas são apenas as selecionadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.",
+    "Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas; nos estados interativos, qualquer navegação de quadro principal (inclusive a primeira requisição de janelas novas) é abortada e janelas novas são fechadas. Requisições GET disparadas pelo JavaScript da página continuam permitidas. Isso pode alterar o comportamento de algumas páginas.",
+    "Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.",
+    "Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento \"context\" usam um contexto descartável próprio.",
+    "Padrão do Chromium do Playwright, sem flags: reprodução com som sem gesto do usuário é bloqueada e mídia sem som pode iniciar sozinha (verificado em protótipo).",
+    "Política de prontidão 1.1.0: após o evento load, leituras a cada 500 ms até o prazo (padrão 10 s). Sinais de conteúdo não pronto: aria-busy=\"true\", role=\"progressbar\" e texto curto de carregamento (\\b(carregando|aguarde|aguardando|preparando|loading|please wait|cargando)\\b) quando dominam a página (o elemento contém pelo menos 30% do texto visível, cobre pelo menos 25% do viewport, é html/body/main ou contém o main, ou, só para o texto de carregamento, a página toda tem até 80 caracteres visíveis); e main/[role=main] exibido sem texto nem mídia, quando nenhum outro main exibido tem conteúdo (main oculto não conta; 1.1.0: um role=main vazio de embed não bloqueia a página). Pronta: nenhum sinal, conteúdo visível (texto ou ao menos um elemento semântico: link, título, imagem, controle, parágrafo ou item de lista) e duas leituras consecutivas estáveis (variação de elementos até max(3, 2%) e de texto até max(20, 2%)). Recargas da mesma página × viewport (uma por grupo de regras): aceitas na primeira leitura só quando, sem sinais e com conteúdo, a impressão digital (hash do texto visível renderizado e do innerHTML) é idêntica à do estado aceito na sondagem; não é prova de prontidão, só de que é o mesmo DOM já aceito. Qualquer diferença, inclusive por outro viewport ou condição de contexto, usa o critério conservador de estabilidade. continuous-updates: sem sinal e com conteúdo, mas instável até o prazo (ex.: feed ou relógio com mudança estrutural); a auditoria segue e a limitação é registrada. not-ready: sinal presente ou sem conteúdo no prazo; as unidades da página × viewport ficam not-verified com motivo e evidência. Limite: não existe detector universal de página pronta. Conteúdo que chega sem nenhum sinal observável depois de uma tela com conteúdo estável não é detectado; indicadores fora destes sinais (ex.: tela só com logotipo e animação, sem texto de carregamento nem ARIA no contêiner) não são reconhecidos e a página pode ser tratada como pronta.",
+    "groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.",
+    "Página p3 (mobile): conteúdo em atualização contínua até o prazo de prontidão (10 s); os resultados refletem o momento de cada observação.",
+    "Página p3 (desktop): conteúdo em atualização contínua até o prazo de prontidão (10 s); os resultados refletem o momento de cada observação."
+  ],
+  "analysis": {
+    "version": "1.0.0",
+    "method": "Análise 1.0.0. Problema = ocorrências de regras avaliativas com a mesma regra, a mesma causa, o mesmo seletor (ou sem seletor) e o mesmo trecho de HTML registrado na evidência, somadas entre páginas, estados e viewports. Seletor igual não basta: elementos diferentes que compartilham seletor (ex.: \"main > p:nth-of-type(2)\" em páginas distintas) só são reunidos se o trecho de HTML da evidência também for idêntico; caso contrário viram problemas separados. Cada ocorrência de origem continua listada no problema. Só entram ocorrências de unidades failed ou needs-review; regras informativas nunca viram problema. Status de origem: failed se alguma ocorrência veio de unidade failed (exceto causas axe \":incomplete\", que contam como needs-review); senão needs-review. Uma ocorrência dentro de unidade reprovada pode ser só um indício: consulte a regra. Prioridade (heurística, não é nota nem severidade WCAG): alta = origem failed com severidade critical/serious em regra WCAG; média = demais origens failed, ou needs-review com severidade critical; baixa = demais needs-review. Boa prática nunca passa de média. IDs estáveis: hash da regra, causa, seletor e trecho de HTML; o mesmo componente recebe o mesmo ID em outra execução se seletor e marcação não mudarem. Seletores e marcação dependem da página: o mesmo componente pode ter seletor ou atributos diferentes em páginas distintas (ou HTML truncado diferente) e não ser reunido; dois elementos idênticos em seletor e marcação são tratados como o mesmo componente.",
+    "issues": [
+      {
+        "issueId": "i-94007743f7e9",
+        "checkId": "content-image-alternative",
+        "family": "content",
+        "normative": "wcag",
+        "severity": "critical",
+        "wcag": [
+          {
+            "criterion": "1.1.1",
+            "level": "A"
+          }
+        ],
+        "cause": "image-missing-name",
+        "selector": "html > body > main > img:nth-of-type(1)",
+        "html": "<img src=\"/midia/foto.png\" width=\"40\" height=\"40\">",
+        "message": "Imagem: imagem exposta sem alt, aria-label ou aria-labelledby e sem nome calculado.",
+        "sourceStatus": "failed",
+        "priority": "alta",
+        "occurrenceCount": 2,
+        "pages": [
+          "p4"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "content-image-alternative::p4::loaded::desktop",
+          "content-image-alternative::p4::loaded::mobile"
+        ],
+        "occurrences": [
+          "content-image-alternative::p4::loaded::desktop#1",
+          "content-image-alternative::p4::loaded::mobile#1"
+        ]
+      },
+      {
+        "issueId": "i-9bd3e691a471",
+        "checkId": "content-page-language",
+        "family": "content",
+        "normative": "wcag",
+        "severity": "serious",
+        "wcag": [
+          {
+            "criterion": "3.1.1",
+            "level": "A"
+          }
+        ],
+        "cause": "lang-missing",
+        "selector": "html",
+        "html": "<html>",
+        "message": "O elemento html não possui atributo lang; o idioma principal da página não pode ser determinado programaticamente.",
+        "sourceStatus": "failed",
+        "priority": "alta",
+        "occurrenceCount": 2,
+        "pages": [
+          "p1"
+        ],
+        "states": [
+          "loaded"
+        ],
+        "viewports": [
+          "desktop",
+          "mobile"
+        ],
+        "units": [
+          "content-page-language::p1::loaded::desktop",
+          "content-page-language::p1::loaded::mobile"
+        ],
+        "occurrences": [
+          "content-page-language::p1::loaded::desktop#1",
+          "content-page-language::p1::loaded::mobile#1"
+        ]
+      }
+    ],
+    "byFamily": [
+      {
+        "family": "content",
+        "assertion": {
+          "passed": 6,
+          "failed": 4,
+          "needs-review": 0,
+          "not-verified": 4,
+          "not-applicable": 6
+        },
+        "informational": {
+          "observed": 0,
+          "not-observed": 0,
+          "not-verified": 0
+        },
+        "issues": 2
+      }
+    ],
+    "byPriority": {
+      "alta": 2,
+      "media": 0,
+      "baixa": 0
+    },
+    "bySourceStatus": {
+      "failed": 2,
+      "needs-review": 0
+    }
+  }
+}
