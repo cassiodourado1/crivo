@@ -6,6 +6,7 @@ import {
   type Diagnostico,
   type ResultadoComparacao,
 } from '@validador/core';
+import type { AuditRun } from '@validador/core';
 import { EXECUCOES, lerRun, lerTexto, trocar, zerarExecucao } from './comparacao-helpers.js';
 
 const { defeitoA, corrigidoB, defeitoC, defeitoD } = EXECUCOES;
@@ -275,4 +276,86 @@ describe('diagnósticos têm texto para pessoas em pt-BR', () => {
     const r = compararAuditorias({ base: lerTexto(corrigidoB), atual: lerTexto(defeitoA) });
     for (const d of diagnosticosDe(r)) expect(d.mensagem.length).toBeGreaterThan(10);
   });
+});
+
+describe('registros duplicados são recusados: a decisão não depende da ordem do JSON', () => {
+  type Mutacao = (run: AuditRun, invertida: boolean) => void;
+  const P1 = 'p1';
+  const pagina1 = (run: AuditRun) => {
+    const p = run.sampledPages.find((x) => x.pageId === P1);
+    if (!p) throw new Error('página p1 ausente no fixture');
+    return p;
+  };
+
+  const casos: readonly (readonly [string, Mutacao])[] = [
+    [
+      'dois carregamentos para o mesmo viewport (ready e não pronto)',
+      (run, invertida) => {
+        const p = pagina1(run);
+        const original = p.loads.find((l) => l.viewportId === 'desktop');
+        if (!original?.readiness) throw new Error('carregamento sem prontidão');
+        const naoPronta = structuredClone(original);
+        naoPronta.readiness = { ...original.readiness, status: 'not-ready' };
+        p.loads = invertida ? [naoPronta, ...p.loads] : [...p.loads, naoPronta];
+      },
+    ],
+    [
+      'dois registros de estado para o mesmo viewport e estado',
+      (run, invertida) => {
+        const p = pagina1(run);
+        const alcancado = {
+          viewportId: 'desktop',
+          stateId: 'menu-open',
+          status: 'reached',
+          trigger: '#menu',
+          detail: 'Menu aberto.',
+        } as const;
+        const nao = { ...alcancado, status: 'not-reached', detail: 'Menu não abriu.' } as const;
+        p.states = invertida ? [nao, alcancado] : [alcancado, nao];
+      },
+    ],
+    [
+      'duas especificações do mesmo viewport no plano',
+      (run) => {
+        const v = run.executionPlan.viewports[0];
+        if (!v) throw new Error('plano sem viewport');
+        run.executionPlan.viewports.push({ ...v, width: v.width + 1 });
+      },
+    ],
+    [
+      'duas unidades planejadas com o mesmo id',
+      (run) => {
+        const u = run.executionPlan.units.find((x) => x.pageId === P1);
+        if (!u) throw new Error('unidade ausente');
+        run.executionPlan.units.push({ ...u });
+      },
+    ],
+    [
+      'dois resultados para a mesma unidade',
+      (run) => {
+        const r = run.results.find((x) => x.unitId.startsWith('content-page-language::p1'));
+        if (!r) throw new Error('resultado ausente');
+        run.results.push(structuredClone(r));
+      },
+    ],
+    [
+      'duas páginas com o mesmo pageId',
+      (run) => {
+        run.sampledPages.push(structuredClone(pagina1(run)));
+      },
+    ],
+  ];
+
+  for (const [nome, mutar] of casos) {
+    for (const invertida of [false, true]) {
+      it(`${nome} (${invertida ? 'ordem invertida' : 'ordem original'}): recusa com diagnóstico do lado base`, () => {
+        const base = lerRun(defeitoA);
+        mutar(base, invertida);
+        const r = compararAuditorias({ base: JSON.stringify(base), atual: lerTexto(corrigidoB) });
+        expect(codigos(r)).toEqual(['arquivo-invalido']);
+        expect(diagnosticosDe(r)[0]).toMatchObject({ lado: 'base' });
+        expect(diagnosticosDe(r)[0]?.mensagem).toContain('duplicado');
+      });
+    }
+  }
 });
