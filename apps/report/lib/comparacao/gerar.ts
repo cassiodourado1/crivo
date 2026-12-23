@@ -1,5 +1,5 @@
-import { copyFile, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { copyFile, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseComparacao, parseFindingsJson, type AuditRun } from '@validador/core';
 import {
@@ -44,8 +44,29 @@ function evidenciasDoLado(visao: VisaoComparacao, lado: Lado): EvidenciaVisao[] 
 }
 
 /**
- * Copia para a saída só as capturas referenciadas e existentes como arquivo regular na pasta do
- * findings.json de origem. Não segue links simbólicos. Caminhos já foram validados pela visão.
+ * Caminho de origem da captura, só quando ele continua dentro da pasta da execução. Cada parte do
+ * caminho relativo (inclusive diretórios intermediários, como `capturas/`) é conferida com lstat:
+ * link simbólico em qualquer nível recusa. Por fim, o caminho real precisa estar dentro da pasta
+ * real da execução. Devolve null quando não há arquivo regular seguro.
+ */
+async function origemDaCaptura(pasta: string, relativo: string): Promise<string | null> {
+  let atual = pasta;
+  for (const parte of relativo.split('/')) {
+    atual = join(atual, parte);
+    const info = await lstat(atual);
+    if (info.isSymbolicLink()) return null;
+  }
+  const info = await lstat(atual);
+  if (!info.isFile()) return null;
+  const raiz = await realpath(pasta);
+  const real = await realpath(atual);
+  return real.startsWith(raiz + sep) ? atual : null;
+}
+
+/**
+ * Copia para a saída só as capturas referenciadas e existentes como arquivo regular dentro da
+ * pasta do findings.json de origem. Não segue links simbólicos em nenhum nível do caminho.
+ * Caminhos já foram validados pela visão.
  */
 async function copiarCapturas(
   visao: VisaoComparacao,
@@ -64,11 +85,11 @@ async function copiarCapturas(
       if (tentadas.has(chave)) continue;
       tentadas.add(chave);
       try {
-        const info = await lstat(join(pasta, ev.captura.src));
-        if (!info.isFile()) throw new Error('captura não é arquivo regular');
+        const origem = await origemDaCaptura(pasta, ev.captura.src);
+        if (origem === null) throw new Error('captura fora da pasta da execução ou não regular');
         const destino = join(saida, 'evidencias', lado, ev.captura.src);
         await mkdir(dirname(destino), { recursive: true });
-        await copyFile(join(pasta, ev.captura.src), destino);
+        await copyFile(origem, destino);
         disponiveis.add(chave);
         copiadas += 1;
       } catch {

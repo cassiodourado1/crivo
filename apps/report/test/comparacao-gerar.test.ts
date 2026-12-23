@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -143,5 +143,79 @@ describe('relatório do comparativo: capturas', () => {
     const html = await readFile(join(saida, 'index.html'), 'utf8');
     expect(html).not.toContain('../ok.png');
     expect(html).not.toContain('<img ');
+  });
+});
+
+describe('relatório do comparativo: capturas com link simbólico', () => {
+  const PNG = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201a5d5b9e90000000049454e44ae426082',
+    'hex',
+  );
+
+  /** Base C com o caminho de captura informado, gravada numa pasta própria da execução. */
+  async function baseEm(pasta: string, caminho: string): Promise<string> {
+    const run = lerRun(EXECUCOES.defeitoC) as unknown as {
+      results: { occurrences: { evidence: { screenshot?: unknown } }[] }[];
+    };
+    for (const r of run.results) {
+      for (const o of r.occurrences) o.evidence.screenshot = { path: caminho, highlight: null };
+    }
+    await mkdir(pasta, { recursive: true });
+    const arquivo = join(pasta, 'findings.json');
+    await writeFile(arquivo, JSON.stringify(run), 'utf8');
+    return arquivo;
+  }
+
+  it('recusa diretório capturas/ vinculado para fora da pasta da execução', async () => {
+    const e = await entradas(EXECUCOES.defeitoC, EXECUCOES.defeitoD, join(dir, 'entrada'));
+    // Segredo fora da execução: o PNG existe e é arquivo regular, mas não pertence à pasta.
+    await mkdir(join(dir, 'externo'), { recursive: true });
+    await writeFile(join(dir, 'externo', 'segredo.png'), PNG);
+    const pasta = join(dir, 'base');
+    await mkdir(pasta, { recursive: true });
+    await symlink(join(dir, 'externo'), join(pasta, 'capturas'), 'dir');
+    const base = await baseEm(pasta, 'capturas/segredo.png');
+    const saida = join(dir, 'saida');
+
+    const r = await gerarRelatorioComparacao({
+      comparacao: e.comparacao,
+      base,
+      atual: e.atual,
+      saida,
+    });
+
+    expect(r.capturasCopiadas).toBe(0);
+    await expect(
+      stat(join(saida, 'evidencias', 'base', 'capturas', 'segredo.png')),
+    ).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    const html = await readFile(join(saida, 'index.html'), 'utf8');
+    expect(html).not.toContain('evidencias/base/capturas/segredo.png');
+  });
+
+  it('recusa arquivo final que é link simbólico, mesmo com capturas/ real', async () => {
+    const e = await entradas(EXECUCOES.defeitoC, EXECUCOES.defeitoD, join(dir, 'entrada'));
+    await mkdir(join(dir, 'externo'), { recursive: true });
+    await writeFile(join(dir, 'externo', 'segredo.png'), PNG);
+    const pasta = join(dir, 'base');
+    await mkdir(join(pasta, 'capturas'), { recursive: true });
+    await symlink(join(dir, 'externo', 'segredo.png'), join(pasta, 'capturas', 'link.png'), 'file');
+    const base = await baseEm(pasta, 'capturas/link.png');
+    const saida = join(dir, 'saida');
+
+    const r = await gerarRelatorioComparacao({
+      comparacao: e.comparacao,
+      base,
+      atual: e.atual,
+      saida,
+    });
+
+    expect(r.capturasCopiadas).toBe(0);
+    await expect(
+      stat(join(saida, 'evidencias', 'base', 'capturas', 'link.png')),
+    ).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
   });
 });
