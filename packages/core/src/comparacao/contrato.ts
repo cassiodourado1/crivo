@@ -35,7 +35,7 @@ export const MOTIVOS = {
   'environment-mismatch': {
     categoria: 'incompativel',
     mensagem:
-      'O ambiente de execução diverge em dimensão relevante (ferramenta, Node, ICU/CLDR, navegador, axe, tabela WCAG ou plataforma).',
+      'O ambiente de execução diverge em dimensão relevante (ferramenta, Node, ICU/CLDR, navegador e user agent, axe, tabela WCAG, plataforma ou política de autoplay).',
   },
   'rule-version-mismatch': {
     categoria: 'incompativel',

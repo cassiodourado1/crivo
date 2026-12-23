@@ -400,6 +400,22 @@ describe('regressão: resolved exige unidade comparável verificada no lado atua
     });
   });
 
+  it('userAgent diferente, com as demais versões iguais, torna o par não comparável', () => {
+    // Mesmo Chromium e plataforma, mas identificação de navegador distinta: não é o mesmo ambiente.
+    const atual = lerRun(corrigidoB);
+    atual.environment.userAgent = 'Mozilla/5.0 (outro agente de teste) HeadlessChrome/159.0.8154.6';
+    expect(atual.environment.browser.version).toBe(lerRun(defeitoA).environment.browser.version);
+    const c = semResolvido(atual);
+    expect(c.ambiente.comparavel).toBe(false);
+    expect(c.ambiente.diferencas).toEqual([
+      expect.objectContaining({ campo: 'navegador.userAgent' }),
+    ]);
+    expect(item(c, REGRA_IDIOMA, PAGINA_SEM_LANG, 'desktop')).toMatchObject({
+      status: 'not-comparable',
+      motivos: ['environment-mismatch'],
+    });
+  });
+
   it('prontidão não pronta no lado atual não confirma ausência', () => {
     const atual = ajustarCarregamento(lerRun(corrigidoB), (l) => {
       if (l.readiness) l.readiness.status = 'not-ready';

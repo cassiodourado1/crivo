@@ -415,6 +415,7 @@ const CAMPOS_AMBIENTE: readonly (readonly [string, (a: AuditRun['environment']) 
   ['cldr', (a) => a.nodeIntl.cldr],
   ['plataforma', (a) => a.platform],
   ['navegador.versao', (a) => a.browser.version],
+  ['navegador.userAgent', (a) => a.userAgent],
   ['axe.usado', (a) => a.axeCore.used],
   ['axe.versao', (a) => a.axeCore.version],
   ['tabelaWcag.recomendacao', (a) => a.wcagTable.recommendation],
