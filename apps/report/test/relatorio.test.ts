@@ -186,10 +186,23 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     expect(await page.locator('article.ocorrencia:visible').count()).toBeGreaterThan(0);
     expect(await page.locator('article.ocorrencia:visible').count()).toBeLessThan(total);
     await page.fill('#f-busca', '');
+    // M9.2: evidências recolhidas por padrão, um details por cartão.
+    expect(await page.locator('article.ocorrencia details.ocorrencia-evidencias').count()).toBe(
+      total,
+    );
+    expect(await page.locator('article.ocorrencia details[open]').count()).toBe(0);
     // Expandir e recolher tudo (Lote 3.3).
     await page.click('button[data-acao=expandir]');
     expect(await page.locator('article.ocorrencia details[open]').count()).toBe(total);
     await page.click('button[data-acao=recolher]');
+    expect(await page.locator('article.ocorrencia details[open]').count()).toBe(0);
+    // M9.2: imprimir abre as evidências recolhidas e restaura depois.
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    expect(await page.locator('article.ocorrencia details[open]').count()).toBe(total);
+    expect(
+      await page.locator('article.ocorrencia details.ocorrencia-evidencias').first().textContent(),
+    ).toContain('Como reproduzir');
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     expect(await page.locator('article.ocorrencia details[open]').count()).toBe(0);
     await page.click('button[type=reset]');
     await page.waitForFunction(

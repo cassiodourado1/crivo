@@ -180,6 +180,40 @@ describe('todo o tráfego da auditoria passa pelo proxy (inclusive a descoberta)
   }, 120_000);
 });
 
+describe('página que não responde com conteúdo: análise falha, sem relatório (M9.1)', () => {
+  it('HTTP 404: o worker devolve falha com o motivo, grava o findings.json e não gera relatório', async () => {
+    const dirJob = mkdtempSync(join(tmpdir(), 'job-404-'));
+    try {
+      const cfg = { ...loadConfig({}), timeoutAuditoriaMs: 240_000 };
+      const r = await childRunner(
+        cfg,
+        proxy.url,
+      )({
+        id: 'pagina-404',
+        url: `${fixture.url}nao-existe.html`,
+        paginas: 1,
+        dir: dirJob,
+        opcoes: {
+          pacoteEducacao: false,
+          inspecionarPdf: false,
+          instituicaoFederal: false,
+          desempenho: false,
+          diagnostico: false,
+          diagnosticoModulos: [],
+        },
+      });
+      expect(r.ok).toBe(false);
+      if (r.ok) return;
+      expect(r.erro).toBe('Nenhuma verificação foi concluída: a página respondeu com HTTP 404');
+      const run = parseFindingsJson(readFileSync(join(dirJob, 'findings.json'), 'utf8'));
+      expect(run.results.every((x) => x.status === 'not-verified')).toBe(true);
+      expect(existsSync(join(dirJob, 'relatorio'))).toBe(false);
+    } finally {
+      rmSync(dirJob, { recursive: true, force: true });
+    }
+  }, 300_000);
+});
+
 describe('falha de navegador no worker: a análise falha, sem relatório concluído', () => {
   it('Chromium ausente: devolve falha, grava findings.json parcial com o motivo e não gera relatório', async () => {
     const semChromium = mkdtempSync(join(tmpdir(), 'sem-chromium-'));

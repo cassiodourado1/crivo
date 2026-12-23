@@ -102,9 +102,17 @@ const CSS = `
 .fases{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.fase{border-top:3px solid #163e46;padding:24px 20px;background:#fffef9;min-height:440px}.fase:first-child{background:#e5ecd4}.fase h3{font-size:28px;margin:0 0 12px;letter-spacing:-.025em}.fase small{font-size:14px;line-height:1.45;display:block;margin-bottom:22px;color:#52656a}.fase ul{padding-left:18px;margin:0}.fase li{font-size:16px;line-height:1.4;margin-bottom:12px}.limites li{font-size:19px;line-height:1.5;margin-bottom:18px;color:#40585e}.lei{font-size:26px;line-height:1.5;border-left:4px solid #416c75;padding-left:28px;max-width:1050px}
 .fim{background:#123039;color:#f5f3ec}.fim::before{background:#cde58a}.fim h2{font-size:48px;max-width:900px}.fim .rodape{color:#bfd0d0;border-color:#41616a}.passos{list-style:none;counter-reset:p;padding:0;margin:35px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:28px 45px}.passos li{counter-increment:p;border-top:1px solid #5d787e;padding-top:18px}.passos li::before{content:counter(p,decimal-leading-zero);display:block;font-size:14px;color:#cde58a;margin-bottom:10px}.passos strong{display:block;font-size:22px}.passos span{display:block;font-size:16px;line-height:1.45;color:#c2d0d0;margin-top:8px}
 `;
+/** Documento HTML da apresentação (CSP estrita, sem script). */
+function envolver(view: ReportView, out: string[]): string {
+  const b = view.branding;
+  const dominio = view.summary.domain;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"><title>${esc(`${b.nome} · ${dominio}`)}</title><style>:root{--marca:${b.corPrimaria};--destaque:${b.corDestaque};--marca-escura:#3b2fa8}${CSS}</style></head><body>${out.join('\n')}</body></html>`;
+}
+
 export function buildApresentacaoHtml(view: ReportView): string {
   const b = view.branding;
   const dominio = view.summary.domain;
+  const naoAuditada = view.summary.situacao.codigo === 'nao-auditada';
   const rodape = `<div class="rodape"><span>${esc(b.nome)} · ${esc(dominio)}</span></div>`;
   const slide = (cls: string, corpo: string) =>
     `<section class="slide ${cls}">${corpo}${rodape}</section>`;
@@ -138,9 +146,20 @@ export function buildApresentacaoHtml(view: ReportView): string {
   out.push(
     slide(
       'capa',
-      `<div><div class="marca">${esc(b.nome)}</div><div class="edicao">Diagnóstico digital / plano de melhoria</div><h1>Menos barreiras.<br>Mais acesso.</h1><div class="dominio">${esc(dominio)}</div><div class="data">${esc(view.site.createdAt)}</div></div><div class="capa-painel"><div class="big">${String(confirmadas.length).padStart(2, '0')}</div><p>${confirmadas.length === 1 ? 'tipo de barreira encontrado' : 'tipos de barreira encontrados'} nos testes automatizados.</p><small>Evidências do site, impacto nas tarefas e um caminho concreto para corrigir.</small><div class="recorte">${qtd(view.site.pages.length, 'página na amostra', 'páginas na amostra')} · ${view.summary.execution.partial ? 'execução parcial' : 'análise automatizada parcial'}${view.summary.notice ? `<br>${esc(view.summary.notice)}` : ''}</div></div>`,
+      `<div><div class="marca">${esc(b.nome)}</div><div class="edicao">Diagnóstico digital / plano de melhoria</div><h1>Menos barreiras.<br>Mais acesso.</h1><div class="dominio">${esc(dominio)}</div><div class="data">${esc(view.site.createdAt)}</div></div><div class="capa-painel">${naoAuditada ? '<div class="big">—</div><p>análise não realizada</p><small>Nenhuma verificação foi concluída. O motivo está na página de resultado.</small>' : `<div class="big">${String(confirmadas.length).padStart(2, '0')}</div><p>${confirmadas.length === 1 ? 'tipo de barreira encontrado' : 'tipos de barreira encontrados'} nos testes automatizados.</p><small>Evidências do site, impacto nas tarefas e um caminho concreto para corrigir.</small>`}<div class="recorte">${qtd(view.site.pages.length, 'página na amostra', 'páginas na amostra')} · ${naoAuditada ? 'não auditada' : view.summary.execution.partial ? 'execução parcial' : 'análise automatizada parcial'}${view.summary.notice ? `<br>${esc(view.summary.notice)}` : ''}</div></div>`,
     ),
   );
+
+  // Execução sem verificação concluída: sem números de barreiras nem tom verde.
+  if (naoAuditada) {
+    out.push(
+      slide(
+        '',
+        `<p class="rotulo">Resultado</p><h2>Esta análise não foi realizada</h2><p class="lead">${esc(corta(view.summary.conclusion, 380))}</p><p class="aviso">${esc(corta(view.summary.execution.text, 260))}</p>`,
+      ),
+    );
+    return envolver(view, out);
+  }
 
   // 2. Resumo
   const numeros = [
@@ -367,5 +386,5 @@ export function buildApresentacaoHtml(view: ReportView): string {
     ),
   );
 
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"><title>${esc(`${b.nome} · ${dominio}`)}</title><style>:root{--marca:${b.corPrimaria};--destaque:${b.corDestaque};--marca-escura:#3b2fa8}${CSS}</style></head><body>${out.join('\n')}</body></html>`;
+  return envolver(view, out);
 }
