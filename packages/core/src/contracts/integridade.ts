@@ -204,6 +204,20 @@ export function avaliarIntegridade(run: RunLike): Integridade {
       paginas,
     };
   }
+  // Todas as unidades têm veredito, mas uma página pode não ter nenhuma avaliação (só não
+  // aplicáveis, ou sem conteúdo auditável): a execução não é "auditada" nesse caso.
+  const naoAuditadas = paginas.filter((p) => p.situacao !== 'auditada');
+  if (naoAuditadas.length > 0) {
+    const primeira = naoAuditadas[0];
+    return {
+      situacao: 'parcial',
+      motivo: `${naoAuditadas.length === 1 ? `1 página da amostra de ${paginas.length} não foi auditada` : `${naoAuditadas.length} de ${paginas.length} páginas da amostra não foram auditadas`}${primeira?.motivo ? `: ${primeira.motivo}` : ''}`,
+      verificacoesPlanejadas: planejadas,
+      verificacoesConcluidas: concluidas,
+      avaliativasConcluidas,
+      paginas,
+    };
+  }
   return {
     situacao: 'auditada',
     motivo: null,

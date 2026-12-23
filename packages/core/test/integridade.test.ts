@@ -358,6 +358,20 @@ describe('classificação pura (avaliarIntegridade)', () => {
     expect(integ.paginas[0]?.motivo).toMatch(/HTTP 404/);
   });
 
+  it('regressão: página aprovada + página só com não aplicáveis: parcial, nunca auditada', () => {
+    const integ = avaliarIntegridade(
+      execucao([
+        { pageId: 'p1', resultados: [resultado('p1', 'passed', 'assertion', 'a')] },
+        { pageId: 'p2', resultados: [resultado('p2', 'not-applicable', 'assertion', 'a')] },
+      ]),
+    );
+    // Todas as unidades têm veredito (nenhuma not-verified), mas p2 não tem avaliação.
+    expect(integ.verificacoesConcluidas).toBe(integ.verificacoesPlanejadas);
+    expect(integ.situacao).toBe('parcial');
+    expect(integ.paginas.map((p) => p.situacao)).toEqual(['auditada', 'nao-auditada']);
+    expect(integ.motivo).toMatch(/1 página da amostra de 2 não foi auditada/);
+  });
+
   it('falha de navegador tem prioridade sobre falha de acesso na classificação', () => {
     const integ = avaliarIntegridade(
       execucao([
