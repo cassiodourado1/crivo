@@ -48,13 +48,13 @@ são estáveis para integração. Textos para pessoas ficam em pt-BR.
 
 ## Identidade e normalização
 
-| Entidade | Identidade e uso |
-| --- | --- |
-| Regra | Usar o par motor e ID canônico. Para o axe, usar a sub-regra e a versão do motor, além do vínculo com a agregadora. Versão faz parte da avaliação de compatibilidade. Código de causa descreve a falha no contexto desse detector. |
-| Página | URL solicitada normalizada mais URL final confirmada por viewport. O ID local referencia as fontes. Seleção por home, menu, sitemap ou lista explícita explica a amostra. |
-| Unidade | Identidade da regra, identidade de página, estado equivalente e configuração efetiva de viewport. Comparar largura, altura, escala, toque e modo móvel. O rótulo e o ID de viewport servem à apresentação e às referências internas. |
-| Ocorrência | Causa da regra e identidade do alvo dentro da unidade. `occurrenceId` local pode mudar a cada execução. Cruzar apenas com prova de correspondência ou verificação exaustiva da unidade quando a conclusão for ausência de falha. |
-| Achado agrupado | `groupId`, números de cartões e agrupamentos de apresentação valem no relatório de origem. Projetar as transições dos membros depois da comparação; agrupamento e separação de cartões podem mudar. |
+| Entidade        | Identidade e uso                                                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Regra           | Usar o par motor e ID canônico. Para o axe, usar a sub-regra e a versão do motor, além do vínculo com a agregadora. Versão faz parte da avaliação de compatibilidade. Código de causa descreve a falha no contexto desse detector.   |
+| Página          | URL solicitada normalizada mais URL final confirmada por viewport. O ID local referencia as fontes. Seleção por home, menu, sitemap ou lista explícita explica a amostra.                                                            |
+| Unidade         | Identidade da regra, identidade de página, estado equivalente e configuração efetiva de viewport. Comparar largura, altura, escala, toque e modo móvel. O rótulo e o ID de viewport servem à apresentação e às referências internas. |
+| Ocorrência      | Causa da regra e identidade do alvo dentro da unidade. `occurrenceId` local pode mudar a cada execução. Cruzar apenas com prova de correspondência ou verificação exaustiva da unidade quando a conclusão for ausência de falha.     |
+| Achado agrupado | `groupId`, números de cartões e agrupamentos de apresentação valem no relatório de origem. Projetar as transições dos membros depois da comparação; agrupamento e separação de cartões podem mudar.                                  |
 
 Usar parser WHATWG de URL com política versionada e vetores de teste. Aceitar
 HTTP(S) sem credenciais e serializar esquema, host, porta canônica e caminho.
@@ -184,15 +184,15 @@ unidade completa e independente.
 Os códigos de transição vivem em `comparison.json`. Os estados de auditoria
 em `findings.json` conservam a semântica atual.
 
-| Estado na interface | Código e condição |
-| --- | --- |
-| Novo | `new`. Falha conclusiva e completa na atual, com ausência verificada em base comparável para o mesmo alvo ou universo. Primeira observação sem base fica visível com o motivo da lacuna. |
-| Persistente | `persistent`. Falhas conclusivas completas e ocorrência pareada com segurança nos dois lados. Uma falha concreta de unidade parcial pode aparecer como “detectada”, acompanhada da lacuna, sem entrar nos totais confirmados do primeiro corte. |
-| Resolvido | `resolved`. Falha anterior e prova de ausência atual da seção anterior. Mostrar “resolvido na verificação comparada”. |
-| Reaberto | `reopened`, futuro. Sequência ordenada falha, resolução comprovada, falha correspondente, com identidade comprovada ao longo da série e sem lacuna que invalide a continuidade. Dois arquivos permitem mostrar novo; não demonstram reabertura. |
-| Alterado | Dimensão complementar `changes` de um item pareado, por exemplo seletor, medida ou gravidade. A diferença de medida só é interpretável com mesma unidade, método e limiar. Desdobramento ou mudança de causa sem prova de equivalência gera revisão, sem novo estado de ciclo. |
-| Não comparável | `not-comparable`. Diferença conhecida de método, escopo intencional, versão incompatível, identidade ambígua, destino divergente ou aplicabilidade diferente. Mostrar lado e motivo. |
-| Não verificado | `not-verified`. Escopo esperado ou inconclusivo por falta de auditoria, timeout, prontidão, resultado parcial, dados truncados que inviabilizam prova, ausência de plano/resultado migrado comprovável ou revisão pendente. |
+| Estado na interface | Código e condição                                                                                                                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Novo                | `new`. Falha conclusiva e completa na atual, com ausência verificada em base comparável para o mesmo alvo ou universo. Primeira observação sem base fica visível com o motivo da lacuna.                                                                                       |
+| Persistente         | `persistent`. Falhas conclusivas completas e ocorrência pareada com segurança nos dois lados. Uma falha concreta de unidade parcial pode aparecer como “detectada”, acompanhada da lacuna, sem entrar nos totais confirmados do primeiro corte.                                |
+| Resolvido           | `resolved`. Falha anterior e prova de ausência atual da seção anterior. Mostrar “resolvido na verificação comparada”.                                                                                                                                                          |
+| Reaberto            | `reopened`, futuro. Sequência ordenada falha, resolução comprovada, falha correspondente, com identidade comprovada ao longo da série e sem lacuna que invalide a continuidade. Dois arquivos permitem mostrar novo; não demonstram reabertura.                                |
+| Alterado            | Dimensão complementar `changes` de um item pareado, por exemplo seletor, medida ou gravidade. A diferença de medida só é interpretável com mesma unidade, método e limiar. Desdobramento ou mudança de causa sem prova de equivalência gera revisão, sem novo estado de ciclo. |
+| Não comparável      | `not-comparable`. Diferença conhecida de método, escopo intencional, versão incompatível, identidade ambígua, destino divergente ou aplicabilidade diferente. Mostrar lado e motivo.                                                                                           |
+| Não verificado      | `not-verified`. Escopo esperado ou inconclusivo por falta de auditoria, timeout, prontidão, resultado parcial, dados truncados que inviabilizam prova, ausência de plano/resultado migrado comprovável ou revisão pendente.                                                    |
 
 Precedência por item: incompatibilidade demonstrada, insuficiência de
 verificação, transição comprovada. Conservar motivos secundários e fatos
@@ -209,15 +209,15 @@ compor os totais WCAG.
 
 ## Projeções do relatório
 
-| Perspectiva | Conteúdo |
-| --- | --- |
-| Executiva | Contagens por grupo comparável, datas, escopo cruzado e lacunas dos dois lados em destaque. Nomear o denominador e separar pendências humanas. Sem percentual de melhora calculado sobre escopos diferentes. |
-| Técnica | Versões, política, razões da decisão, unidades de origem, evidência antes e depois e instruções de reprodução. Texto capturado permanece texto. |
-| Página | Identificação por URL, viewports e estados efetivamente executados, páginas adicionais ou ausentes na amostra e motivos. |
-| Regra | Método, versão, sub-regra do axe, causa, escopo e compatibilidade. Mudança de cobertura do catálogo aparece separada das transições. |
-| Ocorrência | Alvo, prova de correspondência ou da ausência e referência para abrir a evidência do lado aplicável. Uma ocorrência no celular pode persistir mesmo após resolução no desktop. |
-| Gravidade | Mostrar valores de origem e atual e a origem da mudança; separar mudança de metadado de mudança observada na evidência. |
-| Tempo | Primeiro corte com dois instantes. Série futura usa comparações explicitamente escolhidas e marca períodos sem evidência. Nunca preencher lacunas com a última classificação. |
+| Perspectiva | Conteúdo                                                                                                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Executiva   | Contagens por grupo comparável, datas, escopo cruzado e lacunas dos dois lados em destaque. Nomear o denominador e separar pendências humanas. Sem percentual de melhora calculado sobre escopos diferentes. |
+| Técnica     | Versões, política, razões da decisão, unidades de origem, evidência antes e depois e instruções de reprodução. Texto capturado permanece texto.                                                              |
+| Página      | Identificação por URL, viewports e estados efetivamente executados, páginas adicionais ou ausentes na amostra e motivos.                                                                                     |
+| Regra       | Método, versão, sub-regra do axe, causa, escopo e compatibilidade. Mudança de cobertura do catálogo aparece separada das transições.                                                                         |
+| Ocorrência  | Alvo, prova de correspondência ou da ausência e referência para abrir a evidência do lado aplicável. Uma ocorrência no celular pode persistir mesmo após resolução no desktop.                               |
+| Gravidade   | Mostrar valores de origem e atual e a origem da mudança; separar mudança de metadado de mudança observada na evidência.                                                                                      |
+| Tempo       | Primeiro corte com dois instantes. Série futura usa comparações explicitamente escolhidas e marca períodos sem evidência. Nunca preencher lacunas com a última classificação.                                |
 
 Preservar a cobertura de cada auditoria conforme o contrato e apresentar
 uma matriz de escopo comum separada. Páginas, grupos e ocorrências ficam
@@ -342,21 +342,21 @@ existente são dependências previstas.
 
 ## Casos de teste e aceite
 
-| Caso a preparar em M10 | Saída esperada |
-| --- | --- |
-| Auditoria da fixture `idioma/sem-lang.html` e cópia corrigida com idioma válido, mesmo catálogo e configurações | Regra documental resolve com prova; inverter o cenário com novas datas comprova surgimento. Confirmar o comportamento da regra e do axe separadamente. |
-| Mesmo defeito em ambos, ordem de páginas muda, `p1` vira `p3` | Persistente com referências locais distintas. |
-| Âncora demonstrável preservada com seletor novo; classes geradas, nó movido e caso de âncoras duplicadas | Primeiro par persiste com seletor alterado. Casos sem identidade forte não geram dupla contagem nem falsa resolução. |
-| Unidade tem falhas em dois elementos e apenas um some dos dados | Sem resolução sem prova do alvo; caso com corte de nós axe também impede inferência. |
-| URL normalizada por porta padrão; query repetida em ordem trocada; rota hash; barra final; 301 para home; 404/410 | Só a primeira equivalência é automática. Cada diferença ou indisponibilidade gera razão explícita. |
-| Página removida da amostra, página adicional, descoberta truncada | Lacunas nos lados corretos. Zero novas barreiras atribuídas à diferença de amostra e zero resolvidas por ausência. |
-| Desktop completo, celular não executado, modal não atingido, Chromium indisponível | Conclusão apenas no desktop quando comprovada. Execução com zero unidades efetivas sem afirmação de melhora. |
-| Fixtures de prontidão `fixtures/site/pages/prontidao/`, incluindo tela de espera e atualização contínua | Nenhuma resolução baseada em tela provisória ou prontidão inconclusiva; testar também conteúdo estável que ainda não é o conteúdo desejado. |
-| Regra retirada, pacote novo, versão do axe divergente, sub-regra sem dados e versão compatível mapeada | Razões distintas. Equivalência mapeada libera só a regra e as versões testadas. |
-| `not-applicable`, `needs-review`, indício confirmado apenas por revisão humana e informativas | Nenhum deles se transforma em resolução automática. Revisão humana e observações ficam nas visões previstas. |
-| Legado convertível sem prontidão, legado inválido, esquema futuro, mesma execução e mesmas datas | Ausência de prontidão gera lacuna; demais entradas inválidas são recusadas. |
-| Mudança de agrupamento ou de gravidade e reordenação de entradas | Sem duplicação, gravidade rastreável e linhas em ordem determinística. |
-| Evidência com HTML hostil, URL com credencial, arquivo grande e caminho externo | Renderização como texto, URL recusada, limites aplicados e nenhuma leitura ou requisição induzida pelo conteúdo. |
+| Caso a preparar em M10                                                                                            | Saída esperada                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Auditoria da fixture `idioma/sem-lang.html` e cópia corrigida com idioma válido, mesmo catálogo e configurações   | Regra documental resolve com prova; inverter o cenário com novas datas comprova surgimento. Confirmar o comportamento da regra e do axe separadamente. |
+| Mesmo defeito em ambos, ordem de páginas muda, `p1` vira `p3`                                                     | Persistente com referências locais distintas.                                                                                                          |
+| Âncora demonstrável preservada com seletor novo; classes geradas, nó movido e caso de âncoras duplicadas          | Primeiro par persiste com seletor alterado. Casos sem identidade forte não geram dupla contagem nem falsa resolução.                                   |
+| Unidade tem falhas em dois elementos e apenas um some dos dados                                                   | Sem resolução sem prova do alvo; caso com corte de nós axe também impede inferência.                                                                   |
+| URL normalizada por porta padrão; query repetida em ordem trocada; rota hash; barra final; 301 para home; 404/410 | Só a primeira equivalência é automática. Cada diferença ou indisponibilidade gera razão explícita.                                                     |
+| Página removida da amostra, página adicional, descoberta truncada                                                 | Lacunas nos lados corretos. Zero novas barreiras atribuídas à diferença de amostra e zero resolvidas por ausência.                                     |
+| Desktop completo, celular não executado, modal não atingido, Chromium indisponível                                | Conclusão apenas no desktop quando comprovada. Execução com zero unidades efetivas sem afirmação de melhora.                                           |
+| Fixtures de prontidão `fixtures/site/pages/prontidao/`, incluindo tela de espera e atualização contínua           | Nenhuma resolução baseada em tela provisória ou prontidão inconclusiva; testar também conteúdo estável que ainda não é o conteúdo desejado.            |
+| Regra retirada, pacote novo, versão do axe divergente, sub-regra sem dados e versão compatível mapeada            | Razões distintas. Equivalência mapeada libera só a regra e as versões testadas.                                                                        |
+| `not-applicable`, `needs-review`, indício confirmado apenas por revisão humana e informativas                     | Nenhum deles se transforma em resolução automática. Revisão humana e observações ficam nas visões previstas.                                           |
+| Legado convertível sem prontidão, legado inválido, esquema futuro, mesma execução e mesmas datas                  | Ausência de prontidão gera lacuna; demais entradas inválidas são recusadas.                                                                            |
+| Mudança de agrupamento ou de gravidade e reordenação de entradas                                                  | Sem duplicação, gravidade rastreável e linhas em ordem determinística.                                                                                 |
+| Evidência com HTML hostil, URL com credencial, arquivo grande e caminho externo                                   | Renderização como texto, URL recusada, limites aplicados e nenhuma leitura ou requisição induzida pelo conteúdo.                                       |
 
 Aceite do primeiro comparador: testes unitários de normalização, versão,
 referências e matriz de decisão; testes de integração com pares de
@@ -392,13 +392,13 @@ fixtures ou artefato real foi produzido no M9.3.
    Histórico hospedado, agendamento e integração externa exigem decisão
    própria.
 
-| Alternativa | Consequência |
-| --- | --- |
-| Diferença de IDs, cards ou totais | Simples, perde vínculo com o plano e dá crédito indevido a mudanças de escopo. |
-| Similaridade textual, estrutural ou por IA | Pode listar candidatos para revisão posterior. Ambiguidade, custo e variação inviabilizam confirmação automática. |
-| Bloquear o par inteiro quando divergir qualquer página ou unidade | Facilita explicar a entrada, mas descarta correções demonstráveis na interseção de auditorias parciais. |
-| Interseção comprovada e lacunas explícitas | Mantém conclusões por unidade e aproveita escopos sobrepostos, com abstenção visível quando faltam dados. |
-| Novo contrato de auditoria antes da primeira comparação | Pode melhorar prova por elemento, com custo de migração e sem preencher evidência que o histórico nunca registrou. |
+| Alternativa                                                       | Consequência                                                                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Diferença de IDs, cards ou totais                                 | Simples, perde vínculo com o plano e dá crédito indevido a mudanças de escopo.                                     |
+| Similaridade textual, estrutural ou por IA                        | Pode listar candidatos para revisão posterior. Ambiguidade, custo e variação inviabilizam confirmação automática.  |
+| Bloquear o par inteiro quando divergir qualquer página ou unidade | Facilita explicar a entrada, mas descarta correções demonstráveis na interseção de auditorias parciais.            |
+| Interseção comprovada e lacunas explícitas                        | Mantém conclusões por unidade e aproveita escopos sobrepostos, com abstenção visível quando faltam dados.          |
+| Novo contrato de auditoria antes da primeira comparação           | Pode melhorar prova por elemento, com custo de migração e sem preencher evidência que o histórico nunca registrou. |
 
 Recomendação: começar pela interseção comprovada, com artefato próprio e
 compatibilidade conservadora. O principal risco residual de falso
