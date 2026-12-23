@@ -65,9 +65,10 @@ continua 0.4.0, e a mesma função dá o mesmo veredito na CLI, no worker do ser
   de regra conclusiva (completude `partial` por padrão) conta como concluída.
 - Uma verificação é **avaliativa** quando é `passed`, `failed` ou `needs-review` (não aplicável não
   conta).
-- **Execução**: `auditada` (todas as unidades concluídas e ao menos uma avaliativa), `parcial`
-  (alguma unidade não concluída, com ao menos uma avaliativa) ou `nao-auditada` (nenhuma avaliativa:
-  zero unidades planejadas, tudo `not-verified` ou só não aplicáveis).
+- **Execução**: `auditada` (todas as unidades concluídas, ao menos uma avaliativa e toda página
+  `auditada`), `parcial` (alguma unidade não concluída, ou alguma página não auditada, com ao menos
+  uma avaliativa) ou `nao-auditada` (nenhuma avaliativa: zero unidades planejadas, tudo `not-verified`
+  ou só não aplicáveis).
 - **Página**: `auditada`, `parcial`, `nao-auditada` (prontidão, sem conteúdo aplicável, orçamento
   de tempo), `inacessivel` (HTTP 4xx/5xx, erro de navegação/DNS/timeout, redirecionamento para
   outra origem, conteúdo não HTML) ou `falha-tecnica` (navegador indisponível ou falha de contexto).
