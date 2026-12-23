@@ -39,10 +39,10 @@ describe('entradas: validação e diagnósticos', () => {
     ]);
   });
 
-  it('recusa esquema fora do recorte (0.3.0) sem tentar validar o restante', () => {
+  it('recusa esquema fora do recorte (9.0.0) sem tentar validar o restante', () => {
     const r = compararAuditorias({
       base: lerTexto(defeitoA),
-      atual: trocar(lerTexto(corrigidoB), '"schemaVersion": "0.4.0"', '"schemaVersion": "0.3.0"'),
+      atual: trocar(lerTexto(corrigidoB), '"schemaVersion": "0.4.0"', '"schemaVersion": "9.0.0"'),
     });
     expect(diagnosticosDe(r)).toEqual([
       expect.objectContaining({ codigo: 'esquema-fora-do-recorte', lado: 'atual' }),

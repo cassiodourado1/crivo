@@ -1,6 +1,7 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { comparar } from './comparar.js';
 import { productionChecks } from '@validador/checks';
 import { createEducacaoChecks, PACKS } from '@validador/packs';
 import {
@@ -80,6 +81,7 @@ export interface CliOverrides {
 
 const AJUDA = `Uso:
   validador auditar <url...> [--saida <pasta>] [--paginas <n>] [--pacote educacao [--inspecionar-pdf] [--instituicao-federal]]
+  validador comparar --base <findings.json> --atual <findings.json> --saida <pasta>
   validador migrar <findings-0.1.0.json|findings-0.2.0.json|findings-0.3.0.json> [--saida <arquivo>]
   validador desempenho <url...> [--saida <pasta>] [--execucoes <n>] [--pagespeed] [--findings <arquivo>]
   validador diagnostico <url...> [--saida <pasta>]
@@ -101,6 +103,11 @@ auditar
                         (até 10 PDFs únicos por execução, 10 MB cada); só sinais estruturais são gravados.
   --instituicao-federal (com o pacote) informa que a instituição é pública federal: inclui os
                         sinais do padrão federal do eMAG (barra e atalhos).
+
+comparar
+  Compara dois findings.json locais em ordem cronológica e grava comparison.json
+  em uma pasta sem esse arquivo. Aceita os esquemas 0.4.0, 0.3.0, 0.2.0 e 0.1.0.
+  Saída: 0 comparação válida, inclusive inconclusiva; 1 erro operacional; 2 erro de uso ou entrada.
 
 migrar
   Converte um findings.json dos contratos 0.1.0, 0.2.0 ou 0.3.0 para o atual (0.4.0) sem
@@ -502,6 +509,8 @@ export async function runCli(
       strict: true,
       options: {
         saida: { type: 'string', short: 'o' },
+        base: { type: 'string' },
+        atual: { type: 'string' },
         paginas: { type: 'string', short: 'p' },
         execucoes: { type: 'string' },
         pagespeed: { type: 'boolean' },
@@ -522,6 +531,27 @@ export async function runCli(
   if (parsed.values.ajuda || command === undefined) {
     io.out(AJUDA);
     return command === undefined && !parsed.values.ajuda ? EXIT.uso : EXIT.ok;
+  }
+  if (command === 'comparar') {
+    const { base, atual, saida } = parsed.values;
+    const permitidas = ['base', 'atual', 'saida'];
+    if (
+      !base ||
+      !atual ||
+      !saida ||
+      rest.length ||
+      Object.keys(parsed.values).some((k) => !permitidas.includes(k))
+    ) {
+      io.err(
+        'Uso: validador comparar --base <findings.json> --atual <findings.json> --saida <pasta>',
+      );
+      return EXIT.uso;
+    }
+    return comparar({ base, atual, saida }, io, EXIT);
+  }
+  if (parsed.values.base !== undefined || parsed.values.atual !== undefined) {
+    io.err('Erro: --base e --atual só se aplicam ao comando comparar.');
+    return EXIT.uso;
   }
   if (command === 'migrar') {
     if (parsed.values.paginas !== undefined) {
@@ -565,7 +595,7 @@ export async function runCli(
   }
   if (command !== 'auditar') {
     io.err(
-      `Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, migrar, desempenho, diagnostico.`,
+      `Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, comparar, migrar, desempenho, diagnostico.`,
     );
     return EXIT.uso;
   }

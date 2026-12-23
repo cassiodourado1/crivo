@@ -7,11 +7,11 @@ import { SCHEMA_VERSION } from '../contracts/findings.js';
  * prova mínima e decisões) e mapa de compatibilidade (equivalências de versão de regra revisadas).
  * Mudar qualquer uma delas não altera as outras.
  */
-export const VERSAO_ESQUEMA_COMPARACAO = '1.0.0';
+export const VERSAO_ESQUEMA_COMPARACAO = '1.1.0';
 export const VERSAO_POLITICA_COMPARACAO = '1.0.0';
 export const VERSAO_MAPA_COMPATIBILIDADE = '1.0.0';
 
-/** Único esquema de findings.json aceito pela primeira entrega (recorte 0.4.0 nativo). */
+/** Esquema de findings.json usado na decisão, inclusive após migração. */
 export const ESQUEMA_FINDINGS_ACEITO = SCHEMA_VERSION;
 
 /** Orçamentos da comparação. Excedê-los gera erro explícito, nunca resumo parcial. */

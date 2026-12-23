@@ -1,12 +1,21 @@
+import { z } from 'zod';
 import type { AssertionCheckMeta } from '../contracts/check-meta.js';
 import {
   AuditRunSchema,
+  SCHEMA_VERSION_V020,
+  SCHEMA_VERSION_V030,
   type AuditRun,
   type PlanUnit,
   type SampledPage,
   type StateSpec,
   type ViewportSpec,
 } from '../contracts/findings.js';
+import { SCHEMA_VERSION_V010 } from '../contracts/legacy/v0_1_0/index.js';
+import {
+  migrateFindings010To020,
+  migrateFindingsLegacy,
+  VERSAO_MIGRACAO_FINDINGS,
+} from '../contracts/migrate.js';
 import type { AssertionResult } from '../contracts/result.js';
 import {
   compararChaveItem,
@@ -15,6 +24,7 @@ import {
   type Comparacao,
   type ItemComparacao,
   type Motivo,
+  type MigracaoComparacao,
   type Referencia,
   type StatusItem,
 } from './contrato.js';
@@ -126,6 +136,7 @@ interface Indice {
 
 interface Execucao {
   readonly run: AuditRun;
+  readonly migracao?: MigracaoComparacao;
   /** pageId → URL solicitada normalizada, validada na leitura. */
   readonly urlPagina: ReadonlyMap<string, string>;
 }
@@ -251,7 +262,11 @@ function lerExecucao(
   }
   const registro = bruto as Record<string, unknown>;
   const versao = registro.schemaVersion;
-  if (versao !== ESQUEMA_FINDINGS_ACEITO) {
+  const legado =
+    versao === SCHEMA_VERSION_V010 ||
+    versao === SCHEMA_VERSION_V020 ||
+    versao === SCHEMA_VERSION_V030;
+  if (!legado && versao !== ESQUEMA_FINDINGS_ACEITO) {
     // Só valores textuais são exibidos: String() pode lançar com objetos vindos do arquivo.
     const descricao =
       versao === undefined || versao === null
@@ -262,7 +277,7 @@ function lerExecucao(
     diagnosticos.push({
       codigo: 'esquema-fora-do-recorte',
       lado,
-      mensagem: `Esquema ${descricao} fora do recorte desta comparação (aceito: ${ESQUEMA_FINDINGS_ACEITO}).`,
+      mensagem: `Esquema ${descricao} fora do recorte desta comparação (aceitos: 0.1.0, 0.2.0, 0.3.0 e ${ESQUEMA_FINDINGS_ACEITO}).`,
     });
     return undefined;
   }
@@ -288,20 +303,50 @@ function lerExecucao(
     );
   }
 
-  const validado = AuditRunSchema.safeParse(bruto);
-  if (!validado.success) {
-    const amostra = validado.error.issues
-      .slice(0, 3)
-      .map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`)
-      .join('; ');
-    diagnosticos.push({
-      codigo: 'arquivo-invalido',
-      lado,
-      mensagem: `Contrato 0.4.0 violado: ${amostra}`,
-    });
-    return undefined;
+  let run: AuditRun;
+  let migracao: MigracaoComparacao | undefined;
+  if (legado) {
+    const resultado =
+      versao === SCHEMA_VERSION_V010
+        ? migrateFindings010To020(bruto)
+        : migrateFindingsLegacy(bruto);
+    if (resultado.run === null) {
+      diagnosticos.push({
+        codigo: 'arquivo-invalido',
+        lado,
+        mensagem: `Migração do esquema ${versao} recusada: ${[
+          ...resultado.report.divergences,
+          ...resultado.report.notConverted,
+        ]
+          .slice(0, 3)
+          .join(' · ')}`,
+      });
+      return undefined;
+    }
+    run = resultado.run;
+    migracao = {
+      esquemaOrigem: versao,
+      versao: VERSAO_MIGRACAO_FINDINGS,
+      limitacoes: run.limitations.slice(
+        Array.isArray(registro.limitations) ? registro.limitations.length : 0,
+      ),
+    };
+  } else {
+    const validado = AuditRunSchema.safeParse(bruto, { error: z.locales.pt().localeError });
+    if (!validado.success) {
+      const amostra = validado.error.issues
+        .slice(0, 3)
+        .map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`)
+        .join(' · ');
+      diagnosticos.push({
+        codigo: 'arquivo-invalido',
+        lado,
+        mensagem: `Contrato 0.4.0 violado: ${amostra}`,
+      });
+      return undefined;
+    }
+    run = validado.data;
   }
-  const run = validado.data;
   const origemAlvo = origemHttp(run.target.origin);
   const erros: string[] = [];
   if (origemAlvo === null) erros.push('origem do alvo fora de HTTP(S)');
@@ -329,7 +374,7 @@ function lerExecucao(
     });
     return undefined;
   }
-  return { run, urlPagina };
+  return { run, urlPagina, ...(migracao && { migracao }) };
 }
 
 function validarPar(base: AuditRun, atual: AuditRun): Diagnostico[] {
@@ -635,11 +680,18 @@ function lacunas(iBase: Indice, iAtual: Indice): Comparacao['lacunas'] {
   ] as const) {
     for (const e of idx.entradas) for (const m of e.avaliacao.bloqueios) soma(idx.lado, m, 1);
     if (!idx.entradas.some((e) => e.plano.executed)) soma(idx.lado, 'zero-executed-units', 0);
-    // Páginas presentes só neste lado: o outro lado perde a verificação dessas unidades.
-    const porPagina = new Map<string, number>();
-    for (const e of idx.entradas) porPagina.set(e.pageUrl, (porPagina.get(e.pageUrl) ?? 0) + 1);
-    for (const [url, n] of porPagina) {
-      if (!outro.urls.has(url)) soma(outro.lado, 'page-not-sampled', n);
+    // Conta unidades ausentes no outro lado mesmo quando não há falha para gerar um item.
+    for (const e of idx.entradas) {
+      if (!outro.urls.has(e.pageUrl)) soma(outro.lado, 'page-not-sampled', 1);
+      else if (!outro.regras.has(e.checkId)) {
+        soma(
+          outro.lado,
+          outro.lado === 'base' ? 'rule-missing-in-base' : 'rule-missing-in-current',
+          1,
+        );
+      } else if (!outro.porChave.has(chaveDe(e.checkId, e.pageUrl, e.stateId, e.viewportId))) {
+        soma(outro.lado, 'unit-not-planned', 1);
+      }
     }
   }
   return [...contagem.values()].sort(
@@ -652,6 +704,7 @@ function resumoExecucao(exec: Execucao, idx: Indice) {
   return {
     runId: run.runId,
     schemaVersion: run.schemaVersion,
+    ...(exec.migracao && { migracao: exec.migracao }),
     createdAt: run.createdAt,
     paginasAmostradas: run.sampledPages.length,
     unidadesPlanejadas: idx.entradas.length,
@@ -665,8 +718,8 @@ function resumoExecucao(exec: Execucao, idx: Indice) {
 const ordenados = <T extends string>(valores: Iterable<T>): T[] => [...valores].sort(comparaTexto);
 
 /**
- * Compara duas auditorias 0.4.0 da mesma origem. Função pura: não usa rede, navegador ou relógio
- * atual, e a mesma entrada produz sempre a mesma saída. Entradas inválidas devolvem diagnósticos
+ * Compara duas auditorias da mesma origem, migrando os esquemas históricos aceitos.
+ * A função é pura e produz a mesma saída para as mesmas entradas. Entradas inválidas devolvem diagnósticos
  * e nenhuma comparação; orçamentos excedidos lançam ErroOrcamentoComparacao.
  */
 export function compararAuditorias(
