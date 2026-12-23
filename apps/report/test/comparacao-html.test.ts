@@ -119,8 +119,11 @@ describe('HTML do comparativo: visões, contagens e acessibilidade', () => {
   it('tabela de itens tem legenda e cabeçalhos de coluna com escopo', () => {
     const doc = html(AB());
     expect(doc).toContain('<caption>Itens comparados (4)</caption>');
-    const cabecalhos = doc.match(/<th scope="col">/g) ?? [];
-    expect(cabecalhos.length).toBe(8 + 3);
+    // Conta só a tabela de itens: as tabelas de escopo, pendências e lacunas têm cabeçalhos próprios.
+    const inicio = doc.indexOf('<table id="tabela-itens">');
+    const tabela = doc.slice(inicio, doc.indexOf('</table>', inicio));
+    const cabecalhos = tabela.match(/<th scope="col">/g) ?? [];
+    expect(cabecalhos.length).toBe(8);
   });
 
   it('status usa texto, não só cor, e a visão pode ser lida sem CSS', () => {

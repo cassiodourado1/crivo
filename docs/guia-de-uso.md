@@ -355,8 +355,14 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
   `comparison.json` e `evidencias/<anterior|atual>/capturas/` com as capturas referenciadas e
   existentes. Caminhos de captura fora de `capturas/` não são copiados.
 - Os filtros (status, página, regra, gravidade e presença de ocorrência) funcionam com
-  JavaScript. Sem ele, todos os itens aparecem. O período fica indisponível: o comparativo tem
-  um instante por execução.
+  JavaScript. Sem ele, todos os itens aparecem. O filtro por período **não está disponível**: o
+  comparativo tem um instante por execução e o intervalo depende de série longitudinal, ainda
+  não implementada (adiamento registrado na arquitetura, item 3 do M10).
+- "Escopo e cobertura por execução" mostra, para cada execução, o total do catálogo, a cobertura
+  automatizável conclusiva com o próprio denominador e as unidades não verificadas com o motivo.
+  Esses números não são somados entre execuções.
+- "Pendências de revisão humana" é um painel separado, com as regras que exigem julgamento
+  humano. Indício não é aprovação nem violação; ele fica fora da cobertura e das transições.
 - Cada item tem links para a evidência da execução anterior e da posterior.
 - "Preparar correção com IA" só monta as instruções depois de escolher a execução de referência
   (anterior) e a corrigida (posterior). Nada é pré-selecionado. Só entram itens novos ou

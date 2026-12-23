@@ -11,6 +11,7 @@ import { REPORT_CSP } from '../postprocess.ts';
 import { higienizarUrl } from '../prompt-correcao.ts';
 import {
   ROTULO_PRESENCA,
+  type EscopoExecucaoVisao,
   type ExecucaoVisao,
   type ItemVisao,
   type LadoVisao,
@@ -166,7 +167,70 @@ function renderExecutiva(visao: VisaoComparacao): string {
 <p>Unidades verificadas nos dois lados: <strong>${verificadas}</strong> de <strong>${cruzadas}</strong> unidades cruzadas. Este é o denominador das conclusões; não há percentual de melhora porque os escopos podem diferir.</p>
 ${verificadas === 0 ? '<p class="aviso" role="status">Comparação inteiramente inconclusiva: nenhuma unidade foi verificada nos dois lados. Não há correções verificadas.</p>' : ''}
 <p class="nota">Esta comparação não declara conformidade WCAG e não gera nota. Itens não verificados e não comparáveis não são aprovações.</p>
-<p class="nota">Pendências de revisão humana não estão neste artefato: indícios nunca entram nas transições.</p>
+<p class="nota">Pendências de revisão humana vêm de cada execução e aparecem no painel próprio: indícios nunca entram nas transições nem na cobertura.</p>
+</section>`;
+}
+
+const percentual = (razao: number | null): string =>
+  razao === null ? 'sem unidades elegíveis' : `${(razao * 100).toFixed(1).replace('.', ',')}%`;
+
+/** Escopo declarado por execução: catálogo, cobertura com denominador próprio e não verificadas. */
+function renderEscopo(visao: VisaoComparacao): string {
+  const b = visao.escopoExecucoes.base;
+  const a = visao.escopoExecucoes.atual;
+  const linha = (rotulo: string, valor: (e: EscopoExecucaoVisao) => string) =>
+    `<tr><th scope="row">${esc(rotulo)}</th><td>${valor(b)}</td><td>${valor(a)}</td></tr>`;
+  const motivos = (e: EscopoExecucaoVisao) =>
+    e.naoVerificadasPorMotivo.length === 0
+      ? 'Nenhuma'
+      : `<ul>${e.naoVerificadasPorMotivo.map((m) => `<li>${esc(String(m.unidades))} · ${esc(m.motivo)}</li>`).join('')}</ul>`;
+  return `<section id="escopo" aria-labelledby="titulo-escopo">
+<h2 id="titulo-escopo">Escopo e cobertura por execução</h2>
+<p>Cada execução tem o próprio denominador. Os números abaixo não são somados entre execuções nem se misturam com as unidades cruzadas da comparação.</p>
+<div class="tabela-rolagem"><table><caption>Catálogo, cobertura e unidades não verificadas por execução</caption>
+<thead><tr><th scope="col">Medida</th><th scope="col">Execução anterior</th><th scope="col">Execução posterior</th></tr></thead>
+<tbody>
+${linha('Verificações no catálogo', (e) => String(e.catalogo.verificacoes))}
+${linha('WCAG automatizáveis (conclusivas)', (e) => String(e.catalogo.wcagAutomatizaveis))}
+${linha('WCAG com revisão humana', (e) => String(e.catalogo.wcagRevisaoHumana))}
+${linha('Boas práticas (fora da cobertura)', (e) => String(e.catalogo.boasPraticas))}
+${linha('Informativas (fora da cobertura)', (e) => String(e.catalogo.informativas))}
+${linha('Cobertura automatizável conclusiva', (e) => `${e.cobertura.numerador} de ${e.cobertura.denominador} unidades (${percentual(e.cobertura.razao)})`)}
+${linha('Revisão pendente em conclusivas', (e) => String(e.cobertura.revisaoPendente))}
+${linha('Unidades conclusivas não verificadas', (e) => String(e.cobertura.naoVerificadas))}
+${linha('Motivos das não verificadas', motivos)}
+</tbody></table></div>
+<p class="nota">A cobertura conta só unidades aplicáveis de regras conclusivas. Não é nota nem percentual de conformidade.</p>
+</section>`;
+}
+
+/** Painel próprio das pendências de revisão humana, fora da cobertura e das transições. */
+function renderPendencias(visao: VisaoComparacao): string {
+  const b = visao.escopoExecucoes.base.pendenciasHumanas;
+  const a = visao.escopoExecucoes.atual.pendenciasHumanas;
+  const regras = new Map<string, string | null>();
+  for (const p of [...b.porRegra, ...a.porRegra]) regras.set(p.checkId, p.titulo);
+  const celula = (
+    lista: { checkId: string; revisoes: number; naoVerificadas: number }[],
+    checkId: string,
+  ) => {
+    const p = lista.find((x) => x.checkId === checkId);
+    return p ? `${p.revisoes} para revisar · ${p.naoVerificadas} não verificadas` : '—';
+  };
+  const linhas = [...regras.entries()]
+    .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))
+    .map(
+      ([checkId, titulo]) =>
+        `<tr><th scope="row">${esc(checkId)}${titulo ? `<br><span class="nota">${esc(titulo)}</span>` : ''}</th><td>${esc(celula(b.porRegra, checkId))}</td><td>${esc(celula(a.porRegra, checkId))}</td></tr>`,
+    )
+    .join('');
+  const resumo = (e: typeof b, rotulo: string) =>
+    `<li>${esc(rotulo)}: ${e.aplicaveis} unidades aplicáveis, ${e.revisoes} para revisar, ${e.naoVerificadas} não verificadas.</li>`;
+  return `<section id="pendencias-humanas" aria-labelledby="titulo-pendencias">
+<h2 id="titulo-pendencias">Pendências de revisão humana</h2>
+<ul>${resumo(b, 'Execução anterior')}${resumo(a, 'Execução posterior')}</ul>
+<p class="nota">Painel separado. Indício de revisão humana não é aprovação nem violação: fica fora da cobertura e das transições da comparação.</p>
+${linhas ? `<div class="tabela-rolagem"><table><caption>Pendências por regra de revisão humana</caption><thead><tr><th scope="col">Regra</th><th scope="col">Execução anterior</th><th scope="col">Execução posterior</th></tr></thead><tbody>${linhas}</tbody></table></div>` : '<p>Nenhuma pendência de revisão humana registrada nas duas execuções.</p>'}
 </section>`;
 }
 
@@ -257,9 +321,11 @@ export function renderizarComparacao(visao: VisaoComparacao, opcoes: OpcoesHtml)
   const corpo = [
     `<a class="pular" href="#conteudo">Pular para o conteúdo</a>`,
     `<header><h1>Comparação entre auditorias</h1><p>Origem: <span class="url">${esc(urlApresentada(visao.origem))}</span></p><p>Anterior: ${esc(visao.execucoes.base.createdAt)} · posterior: ${esc(visao.execucoes.atual.createdAt)}</p></header>`,
-    `<nav aria-label="Seções do comparativo"><ul><li><a href="#executiva">Executiva</a></li><li><a href="#tecnica">Técnica</a></li><li><a href="#lacunas">Lacunas</a></li><li><a href="#proveniencia">Proveniência</a></li>${opcoes.correcao ? '<li><a href="#correcao">Preparar correção com IA</a></li>' : ''}</ul></nav>`,
+    `<nav aria-label="Seções do comparativo"><ul><li><a href="#executiva">Executiva</a></li><li><a href="#tecnica">Técnica</a></li><li><a href="#escopo">Escopo</a></li><li><a href="#pendencias-humanas">Pendências humanas</a></li><li><a href="#lacunas">Lacunas</a></li><li><a href="#proveniencia">Proveniência</a></li>${opcoes.correcao ? '<li><a href="#correcao">Preparar correção com IA</a></li>' : ''}</ul></nav>`,
     `<main id="conteudo">`,
     renderExecutiva(visao),
+    renderEscopo(visao),
+    renderPendencias(visao),
     renderLacunas(visao),
     renderTecnica(visao, opcoes),
     renderProveniencia(visao),

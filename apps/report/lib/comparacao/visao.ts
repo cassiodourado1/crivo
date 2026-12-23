@@ -14,6 +14,7 @@ import {
   MOTIVOS,
   resumirItens,
   type AuditRun,
+  type Coverage,
   type Comparacao,
   type ItemComparacao,
   type Motivo,
@@ -127,10 +128,51 @@ export interface ExecucaoVisao {
   migracao: { esquemaOrigem: string; versao: string; limitacoes: string[] } | null;
 }
 
+/** Pendência de revisão humana de uma regra (painel próprio, fora da cobertura e das transições). */
+export interface PendenciaHumanaVisao {
+  checkId: string;
+  titulo: string | null;
+  revisoes: number;
+  naoVerificadas: number;
+}
+
+/**
+ * Escopo declarado por execução, lido do próprio findings.json. Cada execução tem o seu
+ * denominador: nada é somado entre execuções nem substitui as unidades cruzadas da comparação.
+ */
+export interface EscopoExecucaoVisao {
+  lado: Lado;
+  catalogo: {
+    verificacoes: number;
+    wcagAutomatizaveis: number;
+    wcagRevisaoHumana: number;
+    boasPraticas: number;
+    informativas: number;
+  };
+  cobertura: {
+    numerador: number;
+    denominador: number;
+    /** null quando não há unidade elegível. */
+    razao: number | null;
+    revisaoPendente: number;
+    naoVerificadas: number;
+  };
+  /** Unidades conclusivas não verificadas, agrupadas pelo motivo registrado na execução. */
+  naoVerificadasPorMotivo: { motivo: string; unidades: number }[];
+  pendenciasHumanas: {
+    aplicaveis: number;
+    revisoes: number;
+    naoVerificadas: number;
+    porRegra: PendenciaHumanaVisao[];
+  };
+}
+
 export interface VisaoComparacao {
   origem: string;
   versoes: { esquema: string; politica: string; mapaCompatibilidade: string };
   execucoes: Record<Lado, ExecucaoVisao>;
+  /** Escopo e cobertura declarados por cada execução (fora das transições). */
+  escopoExecucoes: Record<Lado, EscopoExecucaoVisao>;
   resumo: ResumoComparacao;
   escopo: Comparacao['escopo'];
   ambiente: { comparavel: boolean; diferencas: { campo: string; base: string; atual: string }[] };
@@ -162,6 +204,68 @@ const SEVERIDADE_DO_CHECK = (run: AuditRun, checkId: string): string | null => {
   const meta = run.checks.find((c) => c.id === checkId);
   return meta && 'severity' in meta ? meta.severity : null;
 };
+
+/**
+ * Escopo de uma execução: catálogo e cobertura vêm do coverage já validado pelo contrato (que o
+ * recalcula dos resultados). Não conclui nada: só organiza os números e as pendências.
+ */
+function escopoDaExecucao(lado: Lado, run: AuditRun): EscopoExecucaoVisao {
+  const cov: Coverage = run.coverage;
+  const metas = new Map(run.checks.map((c) => [c.id, c]));
+  const motivos = new Map<string, number>();
+  const humanas = new Map<string, PendenciaHumanaVisao>();
+  for (const r of run.results) {
+    if (r.kind !== 'assertion') continue;
+    const meta = metas.get(r.checkId);
+    if (meta?.kind !== 'assertion') continue;
+    if (meta.automationLevel === 'human-review-required') {
+      if (r.status !== 'needs-review' && r.status !== 'not-verified') continue;
+      const atual = humanas.get(r.checkId) ?? {
+        checkId: r.checkId,
+        titulo: meta.title,
+        revisoes: 0,
+        naoVerificadas: 0,
+      };
+      if (r.status === 'needs-review') atual.revisoes += 1;
+      else atual.naoVerificadas += 1;
+      humanas.set(r.checkId, atual);
+      continue;
+    }
+    // Mesmo critério de cobertura: conclusiva e não best-practice; not-applicable fica de fora.
+    if (meta.normative === 'best-practice' || r.status !== 'not-verified') continue;
+    const motivo = r.reason.trim() === '' ? 'Motivo não registrado' : r.reason;
+    motivos.set(motivo, (motivos.get(motivo) ?? 0) + 1);
+  }
+  const porRegra = [...humanas.values()].sort((a, b) =>
+    a.checkId < b.checkId ? -1 : a.checkId > b.checkId ? 1 : 0,
+  );
+  return {
+    lado,
+    catalogo: {
+      verificacoes: cov.catalog.totalChecks,
+      wcagAutomatizaveis: cov.catalog.wcagConclusiveCapable,
+      wcagRevisaoHumana: cov.catalog.wcagHumanReviewRequired,
+      boasPraticas: cov.catalog.bestPractice,
+      informativas: cov.catalog.informational,
+    },
+    cobertura: {
+      numerador: cov.conclusiveAutomatable.numerator,
+      denominador: cov.conclusiveAutomatable.denominator,
+      razao: cov.conclusiveAutomatable.ratio,
+      revisaoPendente: cov.conclusiveAutomatable.needsReviewUnits,
+      naoVerificadas: cov.conclusiveAutomatable.notVerifiedUnits,
+    },
+    naoVerificadasPorMotivo: [...motivos.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([motivo, unidades]) => ({ motivo, unidades })),
+    pendenciasHumanas: {
+      aplicaveis: cov.humanReview.applicableUnits,
+      revisoes: cov.humanReview.needsReviewUnits,
+      naoVerificadas: cov.humanReview.notVerifiedUnits,
+      porRegra,
+    },
+  };
+}
 
 const TITULO_DO_CHECK = (run: AuditRun, checkId: string): string | null =>
   run.checks.find((c) => c.id === checkId)?.title ?? null;
@@ -392,6 +496,10 @@ export function montarVisaoComparacao(
       mapaCompatibilidade: comparacao.compatibilityMapVersion,
     },
     execucoes: { base: execucaoVisao('base'), atual: execucaoVisao('atual') },
+    escopoExecucoes: {
+      base: escopoDaExecucao('base', execucoes.base),
+      atual: escopoDaExecucao('atual', execucoes.atual),
+    },
     resumo: { ...comparacao.resumo },
     escopo: comparacao.escopo,
     ambiente: {
