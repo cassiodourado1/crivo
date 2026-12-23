@@ -46,5 +46,8 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Testes da CLI compilada (comparação)
+        run: pnpm test:cli-comparacao
+
       - name: Testes
         run: pnpm test

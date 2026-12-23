@@ -335,3 +335,54 @@ A CLI grava `comparacao/comparison.json` e imprime as contagens e lacunas. Escol
 sem esse arquivo. Uma comparação inteiramente inconclusiva também produz o artefato e retorna
 `0`. O código `1` indica erro operacional e `2` indica erro de uso ou entrada.
 Consulte o [contrato, os tetos e a política de prova](arquitetura-comparacao-auditorias.md#comparação-local-pela-cli-m102).
+
+## Relatório comparativo (M10.3)
+
+Depois de gerar o `comparison.json`, o relatório estático mostra as visões executiva e técnica
+das duas execuções. Ele recalcula a comparação pelo mesmo núcleo, a partir dos dois
+`findings.json` recebidos, e recusa a entrada se o `comparison.json` não for exatamente esse
+resultado (itens, status, resumo, escopo, lacunas, ambiente e versões). Assim, uma conclusão só
+aparece se os resultados dos dois arquivos a sustentam. Essa conferência não prova que os
+`findings.json` vieram do site certo nem que a auditoria foi bem feita: prova que o relatório
+não mostra conclusões diferentes das que os insumos fornecidos produzem.
+
+```sh
+pnpm build
+pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json --base anterior/findings.json --atual atual/findings.json --saida relatorio-comparativo
+```
+
+- A pasta de saída tem `index.html`, `comparacao.css`, `comparacao.js`, a cópia do
+  `comparison.json` e `evidencias/<anterior|atual>/capturas/` com as capturas referenciadas e
+  existentes. Caminhos de captura fora de `capturas/` não são copiados.
+- **Dados sensíveis.** O `index.html` aplica as mesmas redações da correção com IA (e-mail, CPF,
+  telefone, números longos, segredos, query e fragmento de URL, valores de campos e atributos
+  `value`, `on*`, `data-*`) em todo texto exibido, inclusive na seção técnica (seletores, trechos
+  HTML, mensagens, medidas e instruções de reprodução). Isso reduz a exposição; não garante a
+  ausência de dados pessoais ou credenciais.
+  - **Os artefatos de origem não são redigidos.** O `comparison.json` copiado é idêntico ao validado
+    pela CLI, para que a comparação possa ser reproduzida. Ele mantém URLs de página com query e
+    fragmento. As capturas em `evidencias/` são cópias das imagens da execução e podem mostrar dados
+    pessoais que aparecem na tela do site.
+  - Os `findings.json` originais podem guardar o HTML capturado e valores digitados, sem redação.
+    Não os envie com o relatório sem revisar.
+  - Antes de compartilhar a pasta, revise as capturas e o `comparison.json`. Se o público só precisa
+    da leitura, envie o `index.html` junto com `evidencias/` (sem o `comparison.json`), sabendo que
+    as capturas continuam visíveis.
+- Os filtros (status, página, regra, gravidade e presença de ocorrência) funcionam com
+  JavaScript. Sem ele, todos os itens aparecem. O filtro por período **não está disponível**: o
+  comparativo tem um instante por execução e o intervalo depende de série longitudinal, ainda
+  não implementada (adiamento registrado na arquitetura, item 3 do M10).
+- "Escopo e cobertura por execução" mostra, para cada execução, o total do catálogo, a cobertura
+  automatizável conclusiva com o próprio denominador e as unidades não verificadas com o motivo.
+  Esses números não são somados entre execuções.
+- "Pendências de revisão humana" é um painel separado, com as regras que exigem julgamento
+  humano. Indício não é aprovação nem violação; ele fica fora da cobertura e das transições.
+- Cada item tem links para a evidência da execução anterior e da posterior.
+- "Preparar correção com IA" só monta as instruções depois de escolher a execução de referência
+  (anterior) e a corrigida (posterior). Nada é pré-selecionado. Só entram itens novos ou
+  persistentes com ocorrência na execução posterior.
+- Código `2`: entrada incoerente ou inválida (execuções trocadas, `comparison.json` adulterado,
+  `findings.json` inválido). Código `1`: erro operacional.
+
+Limites: o comparativo não declara conformidade WCAG nem gera nota. A verificação de acessibilidade
+do próprio relatório foi conferida no Chromium (teclado, rótulos e links), sem leitor de tela real.

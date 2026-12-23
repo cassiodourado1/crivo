@@ -435,9 +435,14 @@ A homologação da CLI compilada usa `node --test scripts/testar-cli-comparacao.
    resumo. Exercitar catálogos, escopos e auditorias parciais. Liberar leitura
    migrada com sinalização de proveniência após testes dos legados.
 3. **Relatório comparativo.** Visões executiva e técnica com filtros por
-   página, regra, ocorrência, gravidade e período. Encadear com
+   página, regra, ocorrência e gravidade. Encadear com
    “Preparar correção com IA” pela escolha explícita das duas execuções.
    Validar com reauditoria controlada e pilotos em projetos autorizados.
+   **Adiamento registrado (M10.3):** o filtro por período previsto neste item
+   não foi implementado. O comparativo tem um instante por execução; um
+   intervalo só faz sentido com série longitudinal (item 4). O filtro fica
+   indisponível com o motivo no relatório. Escopo por execução e pendências de
+   revisão humana entram em painéis próprios, fora da cobertura.
 4. **Extensões condicionadas aos pilotos.** Revisar lacunas de identidade e
    cobertura antes de propor novas evidências de alvo, mapeamento de rota,
    equivalência entre versões, comparações longitudinais e reabertura.
