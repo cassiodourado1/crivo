@@ -1,0 +1,224 @@
+/* Comparativo entre auditorias. Sem scripts nem estilos inline: a CSP bloqueia ambos. */
+:root {
+  --cor-texto: #1f2328;
+  --cor-fundo: #ffffff;
+  --cor-borda: #d0d7de;
+  --cor-nota: #57606a;
+  --cor-foco: #0550ae;
+  --cor-aviso: #9a6700;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0 auto;
+  max-width: 76rem;
+  padding: 1rem;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  color: var(--cor-texto);
+  background: var(--cor-fundo);
+}
+h1 {
+  font-size: 1.75rem;
+  margin: 0.5rem 0;
+}
+h2 {
+  font-size: 1.4rem;
+  border-bottom: 1px solid var(--cor-borda);
+  padding-bottom: 0.25rem;
+  margin-top: 2rem;
+}
+h3 {
+  font-size: 1.15rem;
+  margin-top: 1.5rem;
+}
+h4 {
+  font-size: 1rem;
+  margin: 1rem 0 0.25rem;
+}
+h5 {
+  font-size: 0.95rem;
+  margin: 0.75rem 0 0.25rem;
+}
+a {
+  color: #0a3069;
+}
+:focus-visible {
+  outline: 3px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+.pular {
+  position: absolute;
+  left: -9999px;
+}
+.pular:focus {
+  left: 1rem;
+  top: 1rem;
+  background: #fff;
+  padding: 0.5rem;
+  z-index: 1;
+}
+nav ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+.contagens {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+.contagens li {
+  border: 1px solid var(--cor-borda);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+}
+.nota {
+  color: var(--cor-nota);
+  font-size: 0.9rem;
+}
+.aviso {
+  border-left: 4px solid var(--cor-aviso);
+  padding: 0.5rem 0.75rem;
+  background: #fff8c5;
+}
+.rotulo {
+  font-weight: 600;
+  margin: 0.5rem 0 0.25rem;
+}
+.url {
+  word-break: break-all;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5rem 0;
+}
+caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 0.25rem 0;
+}
+th,
+td {
+  border: 1px solid var(--cor-borda);
+  padding: 0.375rem 0.5rem;
+  vertical-align: top;
+  text-align: left;
+}
+thead th {
+  background: #f6f8fa;
+}
+.tabela-rolagem {
+  overflow-x: auto;
+}
+.motivos {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+dl {
+  display: grid;
+  gap: 0.25rem 0.75rem;
+}
+dl > div {
+  display: grid;
+  grid-template-columns: minmax(9rem, max-content) 1fr;
+  gap: 0.75rem;
+}
+dt {
+  font-weight: 600;
+}
+dd {
+  margin: 0;
+  word-break: break-word;
+}
+pre.trecho {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #f6f8fa;
+  padding: 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.85rem;
+}
+.evidencia {
+  margin: 0.5rem 0;
+}
+figure {
+  margin: 0.5rem 0;
+}
+img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--cor-borda);
+}
+details {
+  margin: 0.25rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.lados {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  margin-top: 0.5rem;
+}
+.lado {
+  border: 1px solid var(--cor-borda);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+}
+.ocorrencia {
+  border-top: 1px dashed var(--cor-borda);
+  margin-top: 0.5rem;
+  padding-top: 0.25rem;
+}
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  border: 1px solid var(--cor-borda);
+  border-radius: 0.375rem;
+  padding: 0.75rem;
+  margin: 0.75rem 0;
+}
+.filtros h3 {
+  flex-basis: 100%;
+  margin: 0;
+}
+.campo {
+  display: flex;
+  flex-direction: column;
+  min-width: 10rem;
+  max-width: 20rem;
+}
+select,
+button {
+  font: inherit;
+  padding: 0.25rem 0.5rem;
+}
+[hidden] {
+  display: none !important;
+}
+@media print {
+  nav,
+  .filtros,
+  .pular {
+    display: none;
+  }
+  details {
+    display: block;
+  }
+  details > summary {
+    display: none;
+  }
+}
