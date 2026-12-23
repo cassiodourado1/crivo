@@ -48,6 +48,24 @@ describe('entradas: validação e diagnósticos', () => {
     ]);
   });
 
+  it('esquema com valor não textual vira diagnóstico, sem lançar erro ao formatar a mensagem', () => {
+    // String(objeto com toString nulo) lança TypeError: a mensagem não pode depender de String().
+    const entradas = [
+      '{"schemaVersion":{"toString":null}}',
+      '{"schemaVersion":{"toString":null,"valueOf":null}}',
+      '{"schemaVersion":[1,2,3]}',
+      '{"schemaVersion":null}',
+    ];
+    for (const atual of entradas) {
+      let r: ResultadoComparacao | undefined;
+      expect(() => {
+        r = compararAuditorias({ base: lerTexto(defeitoA), atual });
+      }).not.toThrow();
+      expect(codigos(r!)).toEqual(['esquema-fora-do-recorte']);
+      expect(diagnosticosDe(r!)[0]?.lado).toBe('atual');
+    }
+  });
+
   it('recusa arquivo que não cumpre o contrato 0.4.0, citando o campo', () => {
     const quebrado = lerRun(corrigidoB);
     delete (quebrado as unknown as Record<string, unknown>).summary;

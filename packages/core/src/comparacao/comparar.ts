@@ -246,10 +246,17 @@ function lerExecucao(
   const registro = bruto as Record<string, unknown>;
   const versao = registro.schemaVersion;
   if (versao !== ESQUEMA_FINDINGS_ACEITO) {
+    // Só valores textuais são exibidos: String() pode lançar com objetos vindos do arquivo.
+    const descricao =
+      versao === undefined || versao === null
+        ? 'ausente'
+        : typeof versao === 'string'
+          ? versao.slice(0, 40)
+          : `não textual (${Array.isArray(versao) ? 'lista' : typeof versao})`;
     diagnosticos.push({
       codigo: 'esquema-fora-do-recorte',
       lado,
-      mensagem: `Esquema ${String(versao ?? 'ausente')} fora do recorte desta comparação (aceito: ${ESQUEMA_FINDINGS_ACEITO}).`,
+      mensagem: `Esquema ${descricao} fora do recorte desta comparação (aceito: ${ESQUEMA_FINDINGS_ACEITO}).`,
     });
     return undefined;
   }
