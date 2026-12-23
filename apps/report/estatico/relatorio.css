@@ -1050,6 +1050,9 @@ thead th {
   .problema details:not([open]) > :not(summary) {
     display: block !important;
   }
+  .ocorrencia details:not([open]) > :not(summary) {
+    display: block !important;
+  }
   .problema-detalhe > summary {
     list-style: none;
     font-weight: 700;

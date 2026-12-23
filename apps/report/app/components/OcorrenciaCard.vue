@@ -32,25 +32,28 @@ defineProps<{ ocorrencia: ViewOcorrencia; issue: ViewIssue }>();
     <p v-if="ocorrencia.selector">
       Seletor: <code class="seletor">{{ ocorrencia.selector }}</code>
     </p>
-    <template v-if="ocorrencia.html">
-      <p class="rotulo-codigo">
-        Código encontrado (texto, não executado){{ ocorrencia.htmlTruncated ? ', truncado' : '' }}:
+    <details class="ocorrencia-evidencias">
+      <summary>Evidências, correção e reprodução</summary>
+      <template v-if="ocorrencia.html">
+        <p class="rotulo-codigo">
+          Código encontrado (texto, não executado){{
+            ocorrencia.htmlTruncated ? ', truncado' : ''
+          }}:
+        </p>
+        <pre><code>{{ ocorrencia.html }}</code></pre>
+      </template>
+      <p v-else class="nota">Sem trecho de HTML registrado para esta ocorrência.</p>
+      <p v-if="ocorrencia.message">{{ ocorrencia.message }}</p>
+      <p v-if="ocorrencia.measurement">Medida: {{ ocorrencia.measurement }}</p>
+      <p v-if="ocorrencia.threshold">Limiar: {{ ocorrencia.threshold }}</p>
+      <p v-if="ocorrencia.suggestion">Correção sugerida: {{ ocorrencia.suggestion }}</p>
+      <p v-if="ocorrencia.screenshotSrc">
+        <a class="link-captura" :href="`./${ocorrencia.screenshotSrc}`">Abrir captura original</a>
+        <span class="so-pdf"
+          >Captura original: {{ ocorrencia.screenshotSrc }} (na pasta do relatório)</span
+        >
       </p>
-      <pre><code>{{ ocorrencia.html }}</code></pre>
-    </template>
-    <p v-else class="nota">Sem trecho de HTML registrado para esta ocorrência.</p>
-    <p v-if="ocorrencia.message">{{ ocorrencia.message }}</p>
-    <p v-if="ocorrencia.measurement">Medida: {{ ocorrencia.measurement }}</p>
-    <p v-if="ocorrencia.threshold">Limiar: {{ ocorrencia.threshold }}</p>
-    <p v-if="ocorrencia.suggestion">Correção sugerida: {{ ocorrencia.suggestion }}</p>
-    <p v-if="ocorrencia.screenshotSrc">
-      <a class="link-captura" :href="`./${ocorrencia.screenshotSrc}`">Abrir captura original</a>
-      <span class="so-pdf"
-        >Captura original: {{ ocorrencia.screenshotSrc }} (na pasta do relatório)</span
-      >
-    </p>
-    <details>
-      <summary>Como reproduzir</summary>
+      <p class="rotulo-codigo">Como reproduzir:</p>
       <p>{{ ocorrencia.reproduction }}</p>
     </details>
   </article>
