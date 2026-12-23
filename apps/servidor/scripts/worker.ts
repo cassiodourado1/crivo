@@ -4,8 +4,10 @@ import { rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { productionChecks } from '@validador/checks';
 import {
+  avaliarIntegridade,
   BrowserUnavailableError,
   egressLaunchOptions,
+  mensagemNaoAuditada,
   runAudit,
   writeAuditOutput,
 } from '@validador/core';
@@ -99,6 +101,10 @@ async function main(): Promise<void> {
   });
   await progresso.final();
   const findings = await writeAuditOutput(run, job.dir);
+  // Nenhuma verificação concluída: a análise falha (não vira concluída nem gera relatório). O
+  // findings.json fica na pasta, com os motivos, para diagnóstico.
+  const integridade = avaliarIntegridade(run);
+  if (integridade.situacao === 'nao-auditada') throw new Error(mensagemNaoAuditada(integridade));
   const temOpcional = o.pacoteEducacao || o.desempenho || o.diagnostico;
   if (temOpcional) {
     const parcialTmp = join(job.dir, 'relatorio-parcial.tmp');

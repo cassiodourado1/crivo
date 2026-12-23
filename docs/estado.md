@@ -43,6 +43,22 @@ README: atualizado em 10/12/2026 (título "Crivo", escopo completo, números 15 
 humana e 3 informativas, axe-core 4.14.1, e a seção "O que o relatório mostra"). A mudança está na
 árvore de trabalho e **ainda não tem commit**.
 
+## Integridade do resultado (M9.1)
+
+Branch `fix/m9-1-integridade-resultados` (commits locais, sem push). Problema: execução sem nenhuma
+verificação concluída (por exemplo, HTTP 404 na única página) saía como "Auditoria concluída", com
+código 0, e o worker do servidor gerava relatório. Correção: `avaliarIntegridade` (derivada, sem
+mudança de contrato 0.4.0) passa a classificar execução (`auditada`, `parcial`, `nao-auditada`) e
+página (`auditada`, `parcial`, `nao-auditada`, `inacessivel`, `falha-tecnica`), e a CLI, o worker, o
+relatório HTML e a apresentação usam essa classificação. Detalhes em
+[contrato-findings.md](contrato-findings.md), seção "Situação da execução e das páginas".
+
+Testes novos: 19 no núcleo (`integridade.test.ts`: 404, 403, 500, conexão recusada, timeout,
+navegador indisponível, página não pronta, orçamento de tempo, zero verificações e casos puros),
+3 na CLI, 1 no relatório e 1 no e2e do worker (404 não gera relatório). Mutação que desliga o portão
+de "não auditada" derruba 13 desses testes. Pendências: ver o relatório de entrega em
+`.crivo-coordenacao/tarefas/M9.1-resultado.md`.
+
 ## Resultado das verificações
 
 Verificação de 10/12/2026 em `main` (`52a2696`), com Node 22.22.0 e `pnpm test`: **39 de 39 arquivos

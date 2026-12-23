@@ -4,9 +4,14 @@ import { parseArgs } from 'node:util';
 import { productionChecks } from '@validador/checks';
 import { createEducacaoChecks, PACKS } from '@validador/packs';
 import {
+  avaliarIntegridade,
   BrowserStartupFailureError,
   BrowserUnavailableError,
   MAX_DISCOVERED_PAGES,
+  mensagemNaoAuditada,
+  ROTULO_RESULTADO_PAGINA,
+  ROTULO_SITUACAO_EXECUCAO,
+  ROTULO_SITUACAO_PAGINA,
   migrateFindings010To020,
   migrateFindingsLegacy,
   parseFindingsJson,
@@ -19,6 +24,7 @@ import {
   writeAuditOutput,
   type AuditOptions,
   type AuditRun,
+  type Integridade,
 } from '@validador/core';
 import {
   parseDesempenho,
@@ -160,14 +166,23 @@ function timestamp(date: Date): string {
 const pct = (ratio: number | null) => (ratio === null ? 'n/d' : `${(ratio * 100).toFixed(1)}%`);
 
 /** Resumo com todos os indicadores exigidos ao publicar um percentual (catálogo M1 v3, 3.5). */
-function printSummary(run: AuditRun, file: string, io: CliIo): void {
+function printSummary(run: AuditRun, file: string, integ: Integridade, io: CliIo): void {
   const a = run.summary.assertion;
   const c = run.coverage.conclusiveAutomatable;
   const cat = run.coverage.catalog;
   const h = run.coverage.humanReview;
   const bp = run.coverage.bestPractice;
   const inf = run.coverage.informational;
-  io.out(`Auditoria concluída: ${run.runId}`);
+  // O cabeçalho diz o que de fato foi auditado: nunca "concluída" sem verificação concluída.
+  if (integ.situacao === 'auditada') io.out(`Auditoria concluída: ${run.runId}`);
+  else if (integ.situacao === 'parcial')
+    io.out(
+      `Auditoria parcial: ${run.runId} (${integ.verificacoesConcluidas} de ${integ.verificacoesPlanejadas} verificações concluídas; o restante não é aprovação)`,
+    );
+  else
+    io.out(
+      `Auditoria NÃO realizada: ${run.runId}. Nenhuma verificação foi concluída. Motivo: ${integ.motivo ?? 'motivo não registrado'}`,
+    );
   io.out(`Arquivo: ${file}`);
   io.out(
     `Páginas: ${run.sampledPages.length} (${run.target.discovery.mode === 'discovered' ? 'descobertas' : 'informadas'}) · Viewports: ${run.executionPlan.viewports.length} · Estados: ${run.executionPlan.states.map((s) => s.stateId).join(', ')}`,
@@ -177,8 +192,16 @@ function printSummary(run: AuditRun, file: string, io: CliIo): void {
     io.out(
       `Descoberta: ${run.sampledPages.length} de ${d.requestedPages} página(s) pedidas, ${d.candidates} candidata(s), ${d.omitted.length + d.omittedTruncated} omitida(s) (motivos em target.discovery.omitted).`,
     );
-    for (const p of run.sampledPages) io.out(`  ${p.pageId} [${p.selection}] ${p.requestedUrl}`);
   }
+  for (const p of integ.paginas) {
+    const sel = run.sampledPages.find((s) => s.pageId === p.pageId)?.selection ?? 'informada';
+    const resultado = p.resultado ? ` — ${ROTULO_RESULTADO_PAGINA[p.resultado]}` : '';
+    const motivo = p.motivo && p.situacao !== 'auditada' ? ` — ${p.motivo}` : '';
+    io.out(
+      `  ${p.pageId} [${sel}] ${p.requestedUrl}: ${ROTULO_SITUACAO_PAGINA[p.situacao]}${resultado}${motivo}`,
+    );
+  }
+  io.out(`Situação da execução: ${ROTULO_SITUACAO_EXECUCAO[integ.situacao]}.`);
   io.out(
     `Unidades planejadas: ${run.summary.units.planned} (executadas: ${run.summary.units.executed}, não executadas: ${run.summary.units.notExecuted})`,
   );
@@ -609,7 +632,12 @@ export async function runCli(
       ...overrides.audit,
     });
     const file = await writeAuditOutput(run, outputDir);
-    printSummary(run, file, io);
+    const integ = avaliarIntegridade(run);
+    printSummary(run, file, integ, io);
+    if (integ.situacao === 'nao-auditada') {
+      io.err(`Erro: ${mensagemNaoAuditada(integ)}. Nada aqui é aprovação; ver ${file}.`);
+      return EXIT.erro;
+    }
     return EXIT.ok;
   } catch (error) {
     if (error instanceof BrowserUnavailableError) {

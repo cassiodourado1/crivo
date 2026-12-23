@@ -1,4 +1,11 @@
 import {
+  avaliarIntegridade,
+  mensagemNaoAuditada,
+  ROTULO_SITUACAO_EXECUCAO,
+  ROTULO_SITUACAO_PAGINA,
+  ROTULO_RESULTADO_PAGINA,
+  type Integridade,
+  type SituacaoExecucao,
   INVENTORY_CAUSES,
   lookupWcagCriterion,
   wcagAnchor,
@@ -205,6 +212,13 @@ export interface ReportView {
     notice: string | null;
     /** Execução parcial (unidades planejadas não executadas), explícita na capa e nos limites. */
     execution: { partial: boolean; text: string };
+    /** Situação da execução e de cada página (derivada por avaliarIntegridade; nunca "sucesso" sem verificação). */
+    situacao: {
+      codigo: SituacaoExecucao;
+      rotulo: string;
+      motivo: string | null;
+      paginas: { pageId: string; requestedUrl: string; rotulo: string; detalhe: string }[];
+    };
     domain: string;
     conclusion: string;
     method: string;
@@ -721,7 +735,8 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       return 'porque a página demorou demais para carregar';
     return 'por limitações da análise automática';
   };
-  const execution =
+  const integridade: Integridade = avaliarIntegridade(run);
+  const execucaoPlanejada =
     units.notExecuted > 0
       ? {
           partial: true,
@@ -731,9 +746,35 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
           partial: false,
           text: `Execução completa: as ${units.planned} verificações planejadas foram executadas.`,
         };
+  // A parcialidade segue a integridade (core), não só as unidades não executadas: uma página
+  // só com não aplicáveis deixa a execução parcial mesmo com todas as unidades executadas.
+  const execution =
+    integridade.situacao === 'nao-auditada'
+      ? {
+          partial: true,
+          text: `Nenhuma verificação foi concluída nesta análise (${integridade.motivo ?? 'motivo não registrado'}). Não há resultado sobre estas páginas; ausência de achados não é aprovação.`,
+        }
+      : integridade.situacao === 'parcial'
+        ? {
+            partial: true,
+            text:
+              units.notExecuted > 0
+                ? `${execucaoPlanejada.text} Páginas: ${integridade.motivo ?? 'parte da amostra não foi auditada'}.`
+                : `Execução parcial: ${integridade.motivo ?? 'parte da amostra não foi auditada'}. O que não foi auditado não é aprovação.`,
+          }
+        : execucaoPlanejada;
 
-  // Síntese: só números da execução.
+  // Síntese: só números da execução. "Analisadas" são as páginas com alguma verificação
+  // avaliativa (situação auditada ou parcial), nunca a amostra inteira.
   const pagesTotal = run.sampledPages.length;
+  const analisadas = integridade.paginas.filter(
+    (p) => p.situacao === 'auditada' || p.situacao === 'parcial',
+  ).length;
+  const naoAnalisadas = pagesTotal - analisadas;
+  const semAnalise =
+    naoAnalisadas > 0
+      ? ` ${plural(naoAnalisadas, 'página da amostra não pôde ser analisada e não tem resultado', 'páginas da amostra não puderam ser analisadas e não têm resultado')}.`
+      : '';
   const failPages = new Set(confirmed.flatMap((b) => b.pages)).size;
   const domain = (() => {
     try {
@@ -743,9 +784,11 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     }
   })();
   const conclusion =
-    confirmed.length > 0
-      ? `O teste automatizado confirmou ${plural(confirmed.length, 'tipo de barreira', 'tipos de barreira')} em ${failPages} de ${plural(pagesTotal, 'página analisada', 'páginas analisadas')}. Outros ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana antes de qualquer conclusão.`
-      : `Nenhuma barreira foi confirmada automaticamente, mas isso não significa que o site esteja acessível. ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana e ${plural(nvTotal, 'verificação não pôde ser concluída', 'verificações não puderam ser concluídas')}.`;
+    integridade.situacao === 'nao-auditada'
+      ? `Análise não realizada: ${mensagemNaoAuditada(integridade)}. Nenhum site, nem parte dele, foi avaliado aqui; isso não é aprovação.`
+      : confirmed.length > 0
+        ? `O teste automatizado confirmou ${plural(confirmed.length, 'tipo de barreira', 'tipos de barreira')} em ${failPages} de ${plural(analisadas, 'página analisada', 'páginas analisadas')}.${semAnalise} Outros ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana antes de qualquer conclusão.`
+        : `Nenhuma barreira foi confirmada automaticamente, mas isso não significa que o site esteja acessível.${semAnalise} ${plural(review.length, 'ponto precisa', 'pontos precisam')} de revisão humana e ${plural(nvTotal, 'verificação não pôde ser concluída', 'verificações não puderam ser concluídas')}.`;
   const vpLabels = run.executionPlan.viewports.map((v) => v.label.split(' ')[0]?.toLowerCase());
   const method = `Análise automatizada feita de fora, sem login e sem envio de formulários, em ${vpLabels.join(' e ')}: ${plural(run.summary.units.planned, 'verificação planejada', 'verificações planejadas')} com ${cat.totalChecks} regras.`;
 
@@ -757,6 +800,19 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         ? 'Demonstração de teste: dados do site de teste local do validador, não de um cliente real.'
         : null,
       execution,
+      situacao: {
+        codigo: integridade.situacao,
+        rotulo: ROTULO_SITUACAO_EXECUCAO[integridade.situacao],
+        motivo: integridade.motivo,
+        paginas: integridade.paginas.map((p) => ({
+          pageId: p.pageId,
+          requestedUrl: p.requestedUrl,
+          rotulo: ROTULO_SITUACAO_PAGINA[p.situacao],
+          detalhe: [p.resultado ? ROTULO_RESULTADO_PAGINA[p.resultado] : null, p.motivo]
+            .filter((x): x is string => x !== null)
+            .join(' — '),
+        })),
+      },
       domain,
       conclusion,
       method,
