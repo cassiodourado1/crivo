@@ -120,6 +120,57 @@ describe('linguagem e marca', () => {
 });
 
 describe('modelo de visualização (findings.json do contrato atual)', () => {
+  it('execução sem verificação concluída: não diz "sem barreiras", não usa tom de sucesso (M9.1)', async () => {
+    const data = JSON.parse(
+      await readFile(
+        new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+        'utf8',
+      ),
+    ) as unknown;
+    const original = AuditRunSchema.parse(data);
+    // Mesma página, mas nada foi verificado: HTTP 404 em todas as unidades.
+    const run = {
+      ...original,
+      sampledPages: original.sampledPages.map((p) => ({
+        ...p,
+        loads: p.loads.map((l) => ({
+          ...l,
+          status: 'failed',
+          httpStatus: 404,
+          finalUrl: null,
+          error: 'a página respondeu com HTTP 404',
+          readiness: null,
+        })),
+      })),
+      results: original.results.map((r) => ({
+        ...r,
+        status: 'not-verified',
+        occurrences: [],
+        evidence: [],
+        ...(r.kind === 'assertion' ? { completeness: 'partial', subResults: undefined } : {}),
+      })),
+      executionPlan: {
+        ...original.executionPlan,
+        units: original.executionPlan.units.map((u) => ({
+          ...u,
+          executed: false,
+          notExecutedReason: 'Página não carregada: a página respondeu com HTTP 404',
+        })),
+      },
+      analysis: { ...original.analysis, issues: [] },
+    } as unknown as typeof original;
+    const view = buildReportView(run);
+    expect(view.summary.situacao.codigo).toBe('nao-auditada');
+    expect(view.summary.situacao.paginas[0]?.rotulo).toBe('inacessível');
+    expect(view.summary.conclusion).toMatch(/^Análise não realizada/);
+    expect(view.summary.conclusion).not.toMatch(/Nenhuma barreira foi confirmada/);
+    expect(view.summary.execution.text).toMatch(/Nenhuma verificação foi concluída/);
+    const html = buildApresentacaoHtml(view);
+    expect(html).toContain('Esta análise não foi realizada');
+    expect(html).not.toMatch(/tipos? de barreiras? (encontrad|confirmad)/);
+    expect(html).not.toContain('class="numero ok"');
+  });
+
   it('inventário (só "existe na página") vira checklist na apresentação, não indício', async () => {
     const data = JSON.parse(
       await readFile(
@@ -254,35 +305,45 @@ describe('execução parcial', () => {
         'utf8',
       ),
     ) as unknown;
-    const original = AuditRunSchema.parse(data);
-    // Linha de base completa: todas as unidades executadas.
+    const parsed = AuditRunSchema.parse(data);
+    // Linha de base completa: sem resultados "não verificados" (o fixture tem alguns, e eles
+    // tornam a execução parcial pela integridade), todas as unidades restantes executadas.
+    const semNaoVerificadas = new Set(
+      parsed.results.filter((r) => r.status === 'not-verified').map((r) => r.unitId),
+    );
+    const original = {
+      ...parsed,
+      results: parsed.results.filter((r) => !semNaoVerificadas.has(r.unitId)),
+      executionPlan: {
+        ...parsed.executionPlan,
+        units: parsed.executionPlan.units
+          .filter((u) => !semNaoVerificadas.has(u.unitId))
+          .map(({ notExecutedReason: _r, ...u }) => ({ ...u, executed: true })),
+      },
+    };
     const run = {
       ...original,
-      executionPlan: {
-        ...original.executionPlan,
-        units: original.executionPlan.units.map(({ notExecutedReason: _r, ...u }) => ({
-          ...u,
-          executed: true,
-        })),
-      },
       summary: {
-        ...original.summary,
+        ...parsed.summary,
         units: {
-          ...original.summary.units,
-          executed: original.summary.units.planned,
+          ...parsed.summary.units,
+          planned: original.executionPlan.units.length,
+          executed: original.executionPlan.units.length,
           notExecuted: 0,
         },
       },
     } as typeof original;
     expect(buildReportView(run).summary.execution.partial).toBe(false);
-    const units = run.executionPlan.units.map((u, i) =>
-      i < 2
+    const naoExecutadas = new Set(run.executionPlan.units.slice(0, 2).map((u) => u.unitId));
+    const units = run.executionPlan.units.map((u) =>
+      naoExecutadas.has(u.unitId)
         ? { ...u, executed: false, notExecutedReason: 'Página não carregada: tempo esgotado.' }
         : u,
     );
     const partial = {
       ...run,
       executionPlan: { ...run.executionPlan, units },
+      results: run.results.filter((r) => !naoExecutadas.has(r.unitId)),
       summary: {
         ...run.summary,
         units: { ...run.summary.units, executed: run.summary.units.planned - 2, notExecuted: 2 },
@@ -681,5 +742,102 @@ describe('estados dos módulos do diagnóstico ampliado', () => {
     );
     expect(v.modulos[0]!.verificacoes).toMatchObject({ planejadas: 1, executadas: 1, parciais: 1 });
     expect(v.modulos[0]!.resumo).toContain('1 verificação teve resultado parcial entre páginas.');
+  });
+});
+
+describe('síntese do relatório alinhada à integridade (M9.1, correções)', () => {
+  /**
+   * Execução de duas páginas recortada do fixture: 'p10' (com reprovações) e 'p2'. Em 'p2', o
+   * cenário é uma resposta HTTP 404 ('inacessivel') ou só regras não aplicáveis, todas executadas.
+   * Os achados (analysis.issues) são recortados junto, para a síntese não ver páginas removidas.
+   */
+  async function duasPaginas(
+    segunda: 'inacessivel' | 'so-nao-aplicaveis',
+  ): Promise<Parameters<typeof buildReportView>[0]> {
+    const base = AuditRunSchema.parse(
+      JSON.parse(
+        await readFile(
+          new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+          'utf8',
+        ),
+      ),
+    );
+    const pageA = base.sampledPages.find((p) => p.pageId === 'p10');
+    const pageB = base.sampledPages.find((p) => p.pageId === 'p2');
+    if (!pageA || !pageB) throw new Error('fixture sem p2/p10');
+    const naoAplicaveis = new Set(
+      base.results
+        .filter((r) => r.pageId === 'p2' && r.status === 'not-applicable')
+        .map((r) => r.unitId),
+    );
+    // 'inacessivel': p2 mantém as unidades planejadas, todas não executadas (sem resultado).
+    const manter = (pageId: string, unitId: string) =>
+      pageId === 'p10' ||
+      (pageId === 'p2' && (segunda === 'inacessivel' || naoAplicaveis.has(unitId)));
+    const units = base.executionPlan.units
+      .filter((u) => manter(u.pageId, u.unitId))
+      .map((u) =>
+        u.pageId === 'p2' && segunda === 'inacessivel'
+          ? { ...u, executed: false, notExecutedReason: 'Página respondeu com HTTP 404.' }
+          : u,
+      );
+    // Resultados só da página 'p10' e, no cenário de não aplicáveis, os da página 'p2'.
+    const results = base.results.filter(
+      (r) => r.pageId === 'p10' || (segunda === 'so-nao-aplicaveis' && naoAplicaveis.has(r.unitId)),
+    );
+    const erro404 = pageB.loads.map((l) => ({
+      ...l,
+      status: 'failed' as const,
+      finalUrl: null,
+      httpStatus: 404,
+      contentType: null,
+      error: 'a página respondeu com HTTP 404',
+    }));
+    const issues = base.analysis.issues.filter((i) =>
+      i.pages.every((id) => id === 'p10' || (id === 'p2' && segunda === 'so-nao-aplicaveis')),
+    );
+    const executadas = units.filter((u) => u.executed).length;
+    return {
+      ...base,
+      sampledPages: [pageA, { ...pageB, loads: segunda === 'inacessivel' ? erro404 : pageB.loads }],
+      executionPlan: { ...base.executionPlan, units },
+      results,
+      analysis: { ...base.analysis, issues },
+      summary: {
+        ...base.summary,
+        units: {
+          ...base.summary.units,
+          planned: units.length,
+          executed: executadas,
+          notExecuted: units.length - executadas,
+        },
+      },
+    } as Parameters<typeof buildReportView>[0];
+  }
+
+  it('regressão: reprovação + HTTP 404 → "em 1 de 1 página analisada", não "1 de 2"', async () => {
+    const view = buildReportView(await duasPaginas('inacessivel'));
+    expect(view.summary.situacao.codigo).toBe('parcial');
+    expect(view.summary.execution.partial).toBe(true);
+    expect(view.summary.conclusion).toMatch(/em 1 de 1 página analisada\./);
+    expect(view.summary.conclusion).toMatch(/1 página da amostra não pôde ser analisada/);
+    expect(view.summary.conclusion).not.toMatch(/de 2 páginas analisadas/);
+    expect(view.summary.situacao.paginas.map((p) => p.rotulo)).toEqual(['auditada', 'inacessível']);
+  });
+
+  it('regressão: página só com não aplicáveis e nenhuma unidade não executada → parcial, nunca completa', async () => {
+    const run = await duasPaginas('so-nao-aplicaveis');
+    expect(run.summary.units.notExecuted).toBe(0);
+    const view = buildReportView(run);
+    expect(view.summary.situacao.codigo).toBe('parcial');
+    expect(view.summary.execution.partial).toBe(true);
+    expect(view.summary.execution.text).toMatch(
+      /^Execução parcial: 1 página da amostra de 2 não foi auditada/,
+    );
+    expect(view.keyLimits[0]).toBe(view.summary.execution.text);
+    expect(view.summary.situacao.paginas.map((p) => p.rotulo)).toEqual([
+      'auditada',
+      'não auditada',
+    ]);
   });
 });
