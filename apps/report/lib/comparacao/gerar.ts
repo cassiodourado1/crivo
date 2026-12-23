@@ -10,6 +10,7 @@ import {
   type VisaoComparacao,
 } from './visao.ts';
 import { chaveCaptura, renderizarComparacao } from './html.ts';
+import { renderizarSecaoCorrecao } from './correcao.ts';
 
 const ESTATICO = fileURLToPath(new URL('../../estatico/', import.meta.url));
 
@@ -127,7 +128,10 @@ export async function gerarRelatorioComparacao(
   };
   const capturas = await copiarCapturas(visao, origens, saida);
 
-  const html = renderizarComparacao(visao, { capturasDisponiveis: capturas.disponiveis });
+  const html = renderizarComparacao(visao, {
+    capturasDisponiveis: capturas.disponiveis,
+    correcao: renderizarSecaoCorrecao(visao),
+  });
   await writeFile(join(saida, 'index.html'), html, 'utf8');
   await writeFile(join(saida, 'comparacao.css'), await readFile(join(ESTATICO, 'comparacao.css')));
   await writeFile(join(saida, 'comparacao.js'), await readFile(join(ESTATICO, 'comparacao.js')));

@@ -51,6 +51,8 @@ afterAll(async () => {
 });
 
 const resultadoTexto = () => pagina.textContent('#filtro-resultado');
+/** Ativa pelo DOM (ver comparacao-correcao-navegador.test.ts): clique do Playwright exige quadros. */
+const ativar = (seletor: string) => pagina.$eval(seletor, (el) => (el as HTMLElement).click());
 const linhasVisiveis = () =>
   pagina.$$eval(
     '#tabela-itens tbody tr[data-status]',
@@ -81,7 +83,7 @@ describe('comparativo no navegador', () => {
     await pagina.selectOption('#filtro-presenca', 'ambos');
     expect(await resultadoTexto()).toContain('Mostrando 0 de 4 itens.');
     expect(await resultadoTexto()).toContain('Nenhum item corresponde');
-    await pagina.click('#filtro-limpar');
+    await ativar('#filtro-limpar');
     expect(await resultadoTexto()).toBe('Mostrando 4 de 4 itens.');
     expect(await pagina.inputValue('#filtro-status')).toBe('');
   });
@@ -103,14 +105,14 @@ describe('comparativo no navegador', () => {
 
   it('link para a evidência da posterior abre a seção mesmo com o detalhe fechado', async () => {
     const alvo = pagina.locator('#c3-atual');
-    await pagina.click('a[href="#c3-atual"]');
+    await ativar('a[href="#c3-atual"]');
     expect(await pagina.evaluate(() => location.hash)).toBe('#c3-atual');
     await alvo.waitFor({ state: 'visible', timeout: 5_000 });
     expect(await alvo.isVisible()).toBe(true);
   });
 
   it('link para a evidência da anterior revela a seção correspondente', async () => {
-    await pagina.click('a[href="#c3-base"]');
+    await ativar('a[href="#c3-base"]');
     const alvo = pagina.locator('#c3-base');
     await alvo.waitFor({ state: 'visible', timeout: 5_000 });
     expect(await alvo.isVisible()).toBe(true);
