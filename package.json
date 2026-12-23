@@ -16,6 +16,7 @@
     "lint": "eslint . && prettier --check . && tsc -p tsconfig.test.json",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:cli-comparacao": "node --test scripts/testar-cli-comparacao.mjs",
     "smoke:chromium": "node scripts/smoke-chromium.mjs",
     "docs:gerar": "pnpm build && node scripts/gerar-docs.mjs",
     "fixture:servir": "pnpm build && node fixtures/site/dist/cli.js",
