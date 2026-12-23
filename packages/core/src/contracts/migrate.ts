@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { AssertionCheckMeta, CheckMeta, WcagRef } from './check-meta.js';
 import {
   AuditRunSchema,
@@ -143,7 +144,7 @@ export function migrateFindings010To020(input: unknown): MigrationResult {
     divergences: [],
     notConverted: [],
   };
-  const parsed = AuditRunSchemaV010.safeParse(input);
+  const parsed = AuditRunSchemaV010.safeParse(input, { error: z.locales.pt().localeError });
   if (!parsed.success) {
     report.notConverted.push(
       `arquivo não é um findings.json 0.1.0 válido: ${parsed.error.issues
@@ -227,7 +228,7 @@ export function migrateFindings010To020(input: unknown): MigrationResult {
       `Arquivo migrado de ${SCHEMA_VERSION_V010} para ${SCHEMA_VERSION}; indicadores recalculados com a fórmula ${SCHEMA_VERSION}. O original não foi alterado.`,
     ],
   };
-  const valid = AuditRunSchema.safeParse(migrated);
+  const valid = AuditRunSchema.safeParse(migrated, { error: z.locales.pt().localeError });
   if (!valid.success) {
     report.notConverted.push(
       `resultado da migração inválido: ${valid.error.issues
@@ -272,10 +273,11 @@ export function migrateFindingsLegacy(data: unknown): MigrationResult020 {
     divergences: [],
     notConverted: [],
   };
+  const idioma = { error: z.locales.pt().localeError };
   const parsed =
     from === SCHEMA_VERSION_V030
-      ? AuditRunSchemaV030.safeParse(data)
-      : AuditRunSchemaV020.safeParse(data);
+      ? AuditRunSchemaV030.safeParse(data, idioma)
+      : AuditRunSchemaV020.safeParse(data, idioma);
   if (!parsed.success) {
     report.notConverted.push(
       ...parsed.error.issues

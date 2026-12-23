@@ -102,7 +102,7 @@ export const MOTIVOS = {
   // Verificação insuficiente: a conclusão não pode ser afirmada.
   'page-not-sampled': {
     categoria: 'nao-verificado',
-    mensagem: 'Página presente só na execução anterior; não foi verificada na atual.',
+    mensagem: 'A página consta da amostra de apenas uma das execuções.',
   },
   'unit-not-planned': {
     categoria: 'nao-verificado',

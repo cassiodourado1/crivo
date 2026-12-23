@@ -129,7 +129,7 @@ export async function comparar(
     const resultado = compararAuditorias({ base, atual });
     if (!resultado.ok) {
       for (const { lado, mensagem } of resultado.diagnosticos) {
-        io.err(`Erro (${lado}): ${textoTerminal(mensagem)}`);
+        io.err(`Erro (${lado}): ${textoTerminal(mensagem.slice(0, 1000))}`);
       }
       return exit.uso;
     }

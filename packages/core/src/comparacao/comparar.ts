@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { AssertionCheckMeta } from '../contracts/check-meta.js';
 import {
   AuditRunSchema,
@@ -331,7 +332,7 @@ function lerExecucao(
       ),
     };
   } else {
-    const validado = AuditRunSchema.safeParse(bruto);
+    const validado = AuditRunSchema.safeParse(bruto, { error: z.locales.pt().localeError });
     if (!validado.success) {
       const amostra = validado.error.issues
         .slice(0, 3)
@@ -717,8 +718,8 @@ function resumoExecucao(exec: Execucao, idx: Indice) {
 const ordenados = <T extends string>(valores: Iterable<T>): T[] => [...valores].sort(comparaTexto);
 
 /**
- * Compara duas auditorias da mesma origem, migrando os esquemas históricos aceitos. Função pura: não usa rede, navegador ou relógio
- * atual, e a mesma entrada produz sempre a mesma saída. Entradas inválidas devolvem diagnósticos
+ * Compara duas auditorias da mesma origem, migrando os esquemas históricos aceitos.
+ * A função é pura e produz a mesma saída para as mesmas entradas. Entradas inválidas devolvem diagnósticos
  * e nenhuma comparação; orçamentos excedidos lançam ErroOrcamentoComparacao.
  */
 export function compararAuditorias(
