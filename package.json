@@ -25,7 +25,9 @@
     "diagnostico": "node packages/cli/dist/index.js diagnostico",
     "relatorio": "pnpm --filter @validador/report gerar",
     "auditar:painel": "node scripts/auditar-painel.mjs",
-    "lote": "node scripts/lote.mjs"
+    "lote": "node scripts/lote.mjs",
+    "comparacao:gerar-pares": "node scripts/gerar-pares-comparacao.mjs",
+    "comparacao:medir": "node --expose-gc scripts/medir-comparacao.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
