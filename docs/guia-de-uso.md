@@ -354,6 +354,20 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
 - A pasta de saída tem `index.html`, `comparacao.css`, `comparacao.js`, a cópia do
   `comparison.json` e `evidencias/<anterior|atual>/capturas/` com as capturas referenciadas e
   existentes. Caminhos de captura fora de `capturas/` não são copiados.
+- **Dados sensíveis.** O `index.html` aplica as mesmas redações da correção com IA (e-mail, CPF,
+  telefone, números longos, segredos, query e fragmento de URL, valores de campos e atributos
+  `value`, `on*`, `data-*`) em todo texto exibido, inclusive na seção técnica (seletores, trechos
+  HTML, mensagens, medidas e instruções de reprodução). Isso reduz a exposição; não garante a
+  ausência de dados pessoais ou credenciais.
+  - **Os artefatos de origem não são redigidos.** O `comparison.json` copiado é idêntico ao validado
+    pela CLI, para que a comparação possa ser reproduzida. Ele mantém URLs de página com query e
+    fragmento. As capturas em `evidencias/` são cópias das imagens da execução e podem mostrar dados
+    pessoais que aparecem na tela do site.
+  - Os `findings.json` originais podem guardar o HTML capturado e valores digitados, sem redação.
+    Não os envie com o relatório sem revisar.
+  - Antes de compartilhar a pasta, revise as capturas e o `comparison.json`. Se o público só precisa
+    da leitura, envie o `index.html` junto com `evidencias/` (sem o `comparison.json`), sabendo que
+    as capturas continuam visíveis.
 - Os filtros (status, página, regra, gravidade e presença de ocorrência) funcionam com
   JavaScript. Sem ele, todos os itens aparecem. O filtro por período **não está disponível**: o
   comparativo tem um instante por execução e o intervalo depende de série longitudinal, ainda
