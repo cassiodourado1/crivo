@@ -190,7 +190,12 @@ function tamanhoUtf8(byte: number): number {
   return 0;
 }
 
-const DECODIFICADOR_UTF8 = new TextDecoder('utf-8', { fatal: true });
+/*
+ * ignoreBOM: true preserva U+FEFF codificado (EF BB BF). Com o padrão, o decodificador descarta o BOM
+ * de cada sequência decodificada separadamente, e o dígito anterior fica colado ao CPF (parecer M11.2,
+ * revisão 7). A decodificação de linha inteira (decodeURIComponent) já preserva U+FEFF.
+ */
+const DECODIFICADOR_UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 /**
  * Sequência UTF-8 válida de escapes na posição, decodificada como um caractere só (com NFKC). Um
