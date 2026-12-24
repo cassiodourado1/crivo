@@ -38,7 +38,18 @@
     }, 0);
   }
 
+  // Só a ativação normal move o foco. Clique com modificador (nova aba ou janela) ou com botão que não
+  // é o principal deixa a página de origem como está: sem abrir detalhe nem levar o foco.
   document.addEventListener('click', function (evento) {
+    if (
+      evento.button !== 0 ||
+      evento.altKey ||
+      evento.ctrlKey ||
+      evento.metaKey ||
+      evento.shiftKey
+    ) {
+      return;
+    }
     var origem = evento.target;
     var link = origem && origem.closest ? origem.closest('a[data-evidencia]') : null;
     if (link) aposNavegacao((link.getAttribute('href') || '').slice(1));

@@ -170,6 +170,17 @@ function renderEvidencia(
   }${captura}`;
 }
 
+/**
+ * Contexto de uma evidência geral (sem ocorrência). Com uma só, o texto basta. Com várias no mesmo
+ * lado, o ordinal (posição no findings.json, estável entre gerações) distingue os nomes acessíveis e
+ * os alt. Nada além do número entra no nome: sem caminho, URL ou texto bruto da evidência.
+ */
+function contextoEvidenciaGeral(contextoLado: string, indice: number, total: number): string {
+  return total > 1
+    ? `${contextoLado}, evidência geral ${indice + 1} da unidade`
+    : `${contextoLado}, evidência geral da unidade`;
+}
+
 function renderLado(
   item: ItemVisao,
   lado: Lado,
@@ -192,7 +203,7 @@ function renderLado(
               `<article class="ocorrencia"><h5>Ocorrência ${esc(o.occurrenceId)}</h5><p><span class="rotulo">Causa:</span> <code>${esc(textoApresentado(o.causa))}</code></p><p>${esc(textoApresentado(o.mensagem))}</p>${renderEvidencia(o.evidencia, lado, opcoes, `${contextoLado}, ocorrência ${o.occurrenceId}`)}</article>`,
           )
           .join('')
-      : `<p>Sem ocorrências neste lado. Unidade: ${esc(dados.statusUnidade)}. ${esc(textoApresentado(dados.motivoUnidade))}</p>${dados.evidencias.map((e) => renderEvidencia(e, lado, opcoes, `${contextoLado}, evidência geral da unidade`)).join('')}`;
+      : `<p>Sem ocorrências neste lado. Unidade: ${esc(dados.statusUnidade)}. ${esc(textoApresentado(dados.motivoUnidade))}</p>${dados.evidencias.map((e, indice) => renderEvidencia(e, lado, opcoes, contextoEvidenciaGeral(contextoLado, indice, dados.evidencias.length))).join('')}`;
   return `<section id="${id}" class="lado" aria-labelledby="${id}-titulo">${titulo}<p class="rotulo">Execução ${esc(dados.runId)} · unidade ${esc(dados.unitId)}</p>${corpo}</section>`;
 }
 

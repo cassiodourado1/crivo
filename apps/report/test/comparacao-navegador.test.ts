@@ -141,6 +141,34 @@ const esperarFoco = (p: Page, id: string) =>
   });
 const aguardarObservador = (p: Page) =>
   p.evaluate(() => new Promise<void>((resolver) => setTimeout(resolver, 60)));
+/**
+ * Escolhe uma opção de select pelo teclado: foca o controle e desloca com setas para baixo. Cada seta
+ * altera a seleção e dispara change, como uma pessoa faria. Não mexe no foco depois disso.
+ */
+async function escolherPeloTeclado(p: Page, seletor: string, valor: string): Promise<void> {
+  await p.focus(seletor);
+  const valores = await p.$$eval(`${seletor} option`, (opcoes) =>
+    opcoes.map((o) => (o as HTMLOptionElement).value),
+  );
+  const passos = valores.indexOf(valor);
+  expect(passos).toBeGreaterThan(0);
+  for (let i = 0; i < passos; i += 1) await p.keyboard.press('ArrowDown');
+  expect(await p.inputValue(seletor)).toBe(valor);
+}
+/**
+ * Centro do primeiro retângulo de um link (um link em linha quebrada tem vários). Traz o link para a
+ * área visível antes de medir, sem o clique do Playwright (que espera quadros de animação).
+ */
+async function centroDoLink(p: Page, seletor: string): Promise<{ x: number; y: number }> {
+  const ponto = await p.$eval(seletor, (el) => {
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getClientRects()[0];
+    if (!r) return null;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  if (!ponto) throw new Error(`link ${seletor} sem caixa visível`);
+  return ponto;
+}
 
 describe('leitura e foco no comparativo (M11.3)', () => {
   const irAoTopo = () => pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
@@ -156,10 +184,13 @@ describe('leitura e foco no comparativo (M11.3)', () => {
     expect(erros).toEqual([]);
   });
 
-  it('filtros pelo teclado: Tab percorre só controles visíveis até Limpar; Enter limpa e mantém o foco', async () => {
+  it('filtros pelo teclado: a seleção muda com setas e o foco fica no select; Tab percorre até Limpar; Enter limpa', async () => {
     await irAoTopo();
-    await pagina.selectOption('#filtro-status', 'resolved');
-    await pagina.focus('#filtro-status');
+    await escolherPeloTeclado(pagina, '#filtro-status', 'resolved');
+    // Foco e contagem logo depois da mudança, sem recolocar o foco.
+    expect(await focoAtivo(pagina)).toBe('filtro-status');
+    expect(await resultadoTexto()).toBe('Mostrando 2 de 4 itens.');
+    expect(await linhasVisiveis()).toBe(2);
     const percorridos: string[] = [];
     for (let i = 0; i < 8 && (await focoAtivo(pagina)) !== 'filtro-limpar'; i += 1) {
       await pagina.keyboard.press('Tab');
@@ -181,11 +212,11 @@ describe('leitura e foco no comparativo (M11.3)', () => {
 
   it('filtro sem resultado: o foco fica no controle alterado e o vazio aparece no status', async () => {
     await irAoTopo();
-    await pagina.selectOption('#filtro-status', 'resolved');
-    await pagina.selectOption('#filtro-presenca', 'ambos');
-    await pagina.focus('#filtro-presenca');
-    expect(await resultadoTexto()).toContain('Nenhum item corresponde aos filtros escolhidos.');
+    await escolherPeloTeclado(pagina, '#filtro-status', 'resolved');
+    await escolherPeloTeclado(pagina, '#filtro-presenca', 'ambos');
+    // Foco no controle logo após a mudança: nenhuma chamada recoloca o foco depois da ação.
     expect(await focoAtivo(pagina)).toBe('filtro-presenca');
+    expect(await resultadoTexto()).toContain('Nenhum item corresponde aos filtros escolhidos.');
     // Resumo e detalhe saem juntos: nenhum detalhe visível com a linha oculta.
     expect(
       await pagina.$$eval(
@@ -219,6 +250,73 @@ describe('leitura e foco no comparativo (M11.3)', () => {
     await esperarFoco(pagina, 'c2-base-titulo');
     expect(await focoAtivo(pagina)).toBe('c2-base-titulo');
     expect(await detalheAberto(pagina, 'det-c2')).toBe(true);
+  });
+
+  it('evidência da anterior pelo teclado com detalhe fechado: Enter mantém o fragmento, abre e foca o título', async () => {
+    await irAoTopo();
+    expect(await detalheAberto(pagina, 'det-c2')).toBe(false);
+    await pagina.focus('a[href="#c2-base"]');
+    await pagina.keyboard.press('Enter');
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c2-base');
+    await esperarFoco(pagina, 'c2-base-titulo');
+    expect(await focoAtivo(pagina)).toBe('c2-base-titulo');
+    expect(await detalheAberto(pagina, 'det-c2')).toBe(true);
+  });
+
+  it('clique com modificador (nova aba) não abre o detalhe nem desloca o foco na origem', async () => {
+    await irAoTopo();
+    const novas: Page[] = [];
+    const contexto = pagina.context();
+    const ao = (p: Page) => novas.push(p);
+    contexto.on('page', ao);
+    // Prova de que o clique chegou ao link: contador no documento de origem.
+    await pagina.evaluate(() => {
+      const w = window as unknown as { cliquesNoLink: number };
+      w.cliquesNoLink = 0;
+      document.addEventListener(
+        'click',
+        (e) => {
+          if ((e.target as Element | null)?.closest?.('a[href="#c2-base"]')) w.cliquesNoLink += 1;
+        },
+        true,
+      );
+    });
+    try {
+      const { x, y } = await centroDoLink(pagina, 'a[href="#c2-base"]');
+      await pagina.keyboard.down('Control');
+      await pagina.mouse.click(x, y);
+      await pagina.keyboard.up('Control');
+      await aguardarObservador(pagina);
+    } finally {
+      contexto.off('page', ao);
+      for (const p of novas) await p.close().catch(() => undefined);
+    }
+    expect(
+      await pagina.evaluate(() => (window as unknown as { cliquesNoLink: number }).cliquesNoLink),
+    ).toBe(1);
+    expect(await pagina.evaluate(() => location.hash)).toBe('');
+    expect(await detalheAberto(pagina, 'det-c2')).toBe(false);
+    expect(await focoAtivo(pagina)).not.toBe('c2-base-titulo');
+    expect(erros).toEqual([]);
+  });
+
+  it('histórico entre dois lados: Voltar e Avançar levam aos destinos e ao foco de cada lado', async () => {
+    await irAoTopo();
+    await ativar('a[href="#c2-atual"]');
+    await esperarFoco(pagina, 'c2-atual-titulo');
+    await ativar('a[href="#c3-base"]');
+    await esperarFoco(pagina, 'c3-base-titulo');
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c3-base');
+    await pagina.goBack({ waitUntil: 'load' });
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c2-atual');
+    await esperarFoco(pagina, 'c2-atual-titulo');
+    expect(await focoAtivo(pagina)).toBe('c2-atual-titulo');
+    expect(await detalheAberto(pagina, 'det-c2')).toBe(true);
+    await pagina.goForward({ waitUntil: 'load' });
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c3-base');
+    await esperarFoco(pagina, 'c3-base-titulo');
+    expect(await focoAtivo(pagina)).toBe('c3-base-titulo');
+    expect(await detalheAberto(pagina, 'det-c3')).toBe(true);
   });
 
   it('histórico: o fragmento entra no histórico e voltar desfaz a navegação', async () => {
@@ -343,7 +441,7 @@ describe('referência ausente e variantes no navegador (M11.3)', () => {
     expect(errosPag).toEqual([]);
   });
 
-  it('variantes com resultados opostos: o link de cada variante foca o título da própria variante', async () => {
+  it('variantes com resultados opostos: cada variante e cada lado levam ao próprio item, com foco no título certo', async () => {
     const { base, atual } = parOpostoPorQuery('?pagina=2');
     await mkdir(join(d, 'variantes'), { recursive: true });
     const e = await gravarPar(join(d, 'variantes'), base, atual);
@@ -356,24 +454,51 @@ describe('referência ausente e variantes no navegador (M11.3)', () => {
     });
     const srvV = await serveDirectory(saida);
     const pv = await browser.newPage();
+    const errosV: string[] = [];
+    pv.on('pageerror', (e) => errosV.push(e.message));
     try {
+      // Linhas da tabela: o ID do item vem do cabeçalho da própria linha e a variante, da nota dela.
+      // O href não entra na derivação do ID esperado; só é conferido depois.
       await pv.goto(`${srvV.url}index.html`, { waitUntil: 'load' });
-      const destino = await pv.evaluate(() => {
-        const link = Array.from(document.querySelectorAll('a[data-evidencia]')).find((a) => {
-          const nome = a.getAttribute('aria-label') ?? '';
-          return nome.includes('variante 2') && nome.includes('posterior');
-        });
-        return link?.getAttribute('href') ?? null;
-      });
-      expect(destino).not.toBeNull();
-      await pv.focus(`a[href="${destino}"]`);
-      await pv.keyboard.press('Enter');
-      const id = (destino ?? '').slice(1);
-      await esperarFoco(pv, `${id}-titulo`);
-      expect(await focoAtivo(pv)).toBe(`${id}-titulo`);
-      const titulo = await pv.textContent(`#${id}-titulo`);
-      expect(titulo).toContain('variante 2');
-      expect(titulo).not.toContain('variante 1');
+      const linhas = await pv.$$eval('#tabela-itens tbody tr[data-status]', (trs) =>
+        trs.map((tr) => ({
+          id: tr.id,
+          cabecalho: tr.querySelector('th')?.textContent ?? '',
+          notas: Array.from(tr.querySelectorAll('td .nota')).map((n) => n.textContent ?? ''),
+          hrefs: Array.from(tr.querySelectorAll('a[data-evidencia]')).map(
+            (a) => a.getAttribute('href') ?? '',
+          ),
+        })),
+      );
+      const lados = [
+        { indice: 0, lado: 'base', rotulo: 'anterior' },
+        { indice: 1, lado: 'atual', rotulo: 'posterior' },
+      ] as const;
+      for (const variante of [1, 2]) {
+        const doVariante = linhas.filter((l) =>
+          l.notas.some((n) => n.startsWith(`variante ${variante}:`)),
+        );
+        expect(doVariante.length).toBeGreaterThan(0);
+        const linha = doVariante[0];
+        if (!linha) throw new Error(`sem linha para a variante ${variante}`);
+        // O ID esperado vem da linha; a conferência do href é só uma comparação posterior.
+        expect(linha.id).toBe(linha.cabecalho);
+        for (const { indice, lado, rotulo } of lados) {
+          const esperado = `#${linha.cabecalho}-${lado}`;
+          expect(linha.hrefs[indice]).toBe(esperado);
+          await pv.goto(`${srvV.url}index.html`, { waitUntil: 'load' });
+          await pv.focus(`a[href="${esperado}"]`);
+          await pv.keyboard.press('Enter');
+          await esperarFoco(pv, `${linha.cabecalho}-${lado}-titulo`);
+          expect(await focoAtivo(pv)).toBe(`${linha.cabecalho}-${lado}-titulo`);
+          const titulo = (await pv.textContent(`#${linha.cabecalho}-${lado}-titulo`)) ?? '';
+          expect(titulo).toContain(`item ${linha.cabecalho}`);
+          expect(titulo).toContain(`variante ${variante}`);
+          expect(titulo.toLowerCase()).toContain(rotulo);
+          expect(await detalheAberto(pv, `det-${linha.cabecalho}`)).toBe(true);
+        }
+      }
+      expect(errosV).toEqual([]);
     } finally {
       await pv.close();
       await srvV.close();

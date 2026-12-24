@@ -322,6 +322,59 @@ describe('HTML do comparativo: navegação, tabela, evidências e filtros (M11.3
     );
   });
 
+  it('duas capturas gerais no mesmo lado: alt e links distintos, texto visível no início e sem marcador sensível', () => {
+    const par = AB();
+    const visao = montarVisaoComparacao(par.comparacao, par.runs, par.identidades);
+    // Item com lado posterior sem ocorrência e com evidência geral (o caso que repetia o nome).
+    const item = visao.itens.find((i) => i.atual?.ocorrencias.length === 0);
+    if (!item?.atual) throw new Error('fixture sem lado posterior sem ocorrência');
+    // Lado sem ocorrências: duas evidências gerais com captura, a mesma base e um marcador sensível
+    // no texto da reprodução (entrada, não nome).
+    const base = item.atual.evidencias[0];
+    if (!base) throw new Error('fixture sem evidência geral no lado posterior');
+    const marcador = 'MARCADOR-SENSIVEL-ENTRADA';
+    item.atual.ocorrencias = [];
+    item.atual.evidencias = ['geral-a.png', 'geral-b.png'].map((src) => ({
+      ...base,
+      reproducao: `${base.reproducao} ${marcador}`,
+      captura: { src: `capturas/${src}`, destaque: null },
+    }));
+    const doc = renderizarComparacao(visao, {
+      capturasDisponiveis: new Set([
+        chaveCaptura('atual', 'capturas/geral-a.png'),
+        chaveCaptura('atual', 'capturas/geral-b.png'),
+      ]),
+    });
+    const secao =
+      new RegExp(`<section id="${item.id}-atual"[\\s\\S]*?</section>`).exec(doc)?.[0] ?? '';
+    expect(secao).not.toBe('');
+    const imagens = [...secao.matchAll(/<img src="([^"]+)" alt="([^"]+)"/g)];
+    const links = [
+      ...secao.matchAll(
+        /<a href="([^"]+)" aria-label="([^"]+)">Abrir captura em tamanho original<\/a>/g,
+      ),
+    ];
+    expect(imagens).toHaveLength(2);
+    expect(links).toHaveLength(2);
+    const alts = imagens.map((m) => m[2] ?? '');
+    const nomes = links.map((m) => m[2] ?? '');
+    expect(new Set(alts).size).toBe(2);
+    expect(new Set(nomes).size).toBe(2);
+    expect(new Set(imagens.map((m) => m[1])).size).toBe(2);
+    expect(alts[0]).toContain('evidência geral 1 da unidade');
+    expect(alts[1]).toContain('evidência geral 2 da unidade');
+    for (const m of links) {
+      expect(m[2]?.startsWith('Abrir captura em tamanho original')).toBe(true);
+    }
+    // Nomes calculados: nenhum traz o marcador, a URL ou o caminho da captura.
+    for (const nome of [...alts, ...nomes]) {
+      expect(nome).not.toContain(marcador);
+      expect(nome).not.toContain('capturas/');
+      expect(nome).not.toContain('http');
+    }
+    expect(secao).toContain(marcador);
+  });
+
   it('filtros explicam o escopo, a presença por execução e que os totais são globais', () => {
     const doc = html(AB());
     expect(doc).toContain('id="ajuda-filtros"');
