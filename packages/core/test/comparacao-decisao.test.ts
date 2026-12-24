@@ -26,6 +26,13 @@ interface Par {
 
 const paraTexto = (run: AuditRun) => JSON.stringify(run);
 
+/** Serialização do par, com o mesmo mapa de identidades que a CLI usaria. */
+function serializarPar(base: AuditRun, atual: AuditRun): string {
+  const r = compararAuditorias({ base: paraTexto(base), atual: paraTexto(atual) });
+  if (!r.ok) throw new Error('par inválido no teste');
+  return serializarComparacao(r.comparacao, r.identidades);
+}
+
 function comparar(base: AuditRun, atual: AuditRun, mapa?: MapaCompatibilidade): Comparacao {
   const r = compararAuditorias(
     { base: paraTexto(base), atual: paraTexto(atual) },
@@ -537,8 +544,8 @@ describe('contrapartes que não podem virar transição', () => {
 describe('saída determinística e com bytes estáveis', () => {
   it('a serialização é idêntica em execuções repetidas', () => {
     const { base, atual } = par(defeitoA, corrigidoB);
-    const a = serializarComparacao(comparar(base, atual));
-    const b = serializarComparacao(comparar(base, atual));
+    const a = serializarPar(base, atual);
+    const b = serializarPar(base, atual);
     expect(a).toBe(b);
   });
 
@@ -553,9 +560,9 @@ describe('saída determinística e com bytes estáveis', () => {
 
   it('o JSON gerado é o texto completo do comparison.json (com quebra final)', () => {
     const { base, atual } = par(defeitoA, corrigidoB);
-    const texto = serializarComparacao(comparar(base, atual));
+    const texto = serializarPar(base, atual);
     expect(texto.endsWith('}\n')).toBe(true);
-    expect(JSON.parse(texto)).toMatchObject({ schemaVersion: '1.1.0', policyVersion: '1.3.0' });
+    expect(JSON.parse(texto)).toMatchObject({ schemaVersion: '1.1.0', policyVersion: '1.4.0' });
   });
 });
 

@@ -143,7 +143,7 @@ async function workerMain() {
     parentPort.postMessage({ tipo: 'erro', diagnosticos: r.diagnosticos });
     return;
   }
-  const saida = core.serializarComparacao(r.comparacao);
+  const saida = core.serializarComparacao(r.comparacao, r.identidades);
   parentPort.postMessage({
     tipo: 'fim',
     tempoMs,

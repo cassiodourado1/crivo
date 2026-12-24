@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   compararAuditorias,
   ComparacaoSchema,
+  construirIdentidades,
   ErroRedacaoComparacao,
   parseComparacao,
   redigirComparacao,
@@ -9,6 +10,7 @@ import {
   serializarComparacao,
   type AuditRun,
   type Comparacao,
+  type MapaIdentidades,
 } from '@validador/core';
 import {
   duplicarPagina,
@@ -185,13 +187,14 @@ describe('comparison.json redigido preserva a comparação e a forma do contrato
   const resultado = compararAuditorias(entrada);
   if (!resultado.ok) throw new Error(JSON.stringify(resultado.diagnosticos));
   const completa: Comparacao = resultado.comparacao;
+  const { identidades } = resultado;
 
   it('a comparação interna ainda usa a URL completa (o pareamento não muda)', () => {
     expect(completa.itens.some((i) => i.pageUrl.includes(TOKEN))).toBe(true);
   });
 
   it('o artefato serializado não contém query, fragmento nem o token', () => {
-    const texto = serializarComparacao(completa);
+    const texto = serializarComparacao(completa, identidades);
     expect(texto).not.toContain(TOKEN);
     expect(texto).not.toContain('?token');
     expect(texto).not.toContain('#secao');
@@ -199,14 +202,16 @@ describe('comparison.json redigido preserva a comparação e a forma do contrato
   });
 
   it('o artefato redigido passa pelo contrato compartilhável e reserializa igual', () => {
-    const texto = serializarComparacao(completa);
+    const texto = serializarComparacao(completa, identidades);
     const dados = JSON.parse(texto) as unknown;
     expect(() => parseComparacao(dados)).not.toThrow();
-    expect(serializarComparacao(parseComparacao(dados))).toBe(texto);
+    expect(serializarComparacao(parseComparacao(dados), mapaPublico(parseComparacao(dados)))).toBe(
+      texto,
+    );
   });
 
   it('só as URLs mudam: status, motivos, referências, escopo e resumo são os mesmos', () => {
-    const redigido = redigirComparacao(completa);
+    const redigido = redigirComparacao(completa, identidades);
     // Sem as URLs de página, o restante do artefato é idêntico ao da comparação interna.
     const semUrl = (c: Comparacao) => ({
       ...c,
@@ -220,8 +225,8 @@ describe('comparison.json redigido preserva a comparação e a forma do contrato
   });
 
   it('o artefato redigido é um contrato válido mesmo quando o token estava só na query', () => {
-    expect(ComparacaoSchema.safeParse(redigirComparacao(completa)).success).toBe(true);
-    for (const item of redigirComparacao(completa).itens) {
+    expect(ComparacaoSchema.safeParse(redigirComparacao(completa, identidades)).success).toBe(true);
+    for (const item of redigirComparacao(completa, identidades).itens) {
       expect(item.pageUrl).toBe(redigirUrlCompartilhavel(item.pageUrl));
     }
   });
@@ -230,17 +235,18 @@ describe('comparison.json redigido preserva a comparação e a forma do contrato
 /* Regressão do PR #62 (head c8cfa1c): o comparison.json serializado deixava telefone%2D1191234%2D5678
  * intacto. O teste checa os bytes gravados, não só a função de redação. */
 describe('comparison.json serializado não contém telefone ou segredo com hífen codificado', () => {
-  const comCaminho = (caminho: string) => {
+  const comCaminho = (caminho: string): string => {
+    const sufixar = (run: AuditRun): AuditRun => {
+      const c = structuredClone(run);
+      for (const pagina of c.sampledPages) pagina.requestedUrl = `${pagina.requestedUrl}${caminho}`;
+      return recalcular(c);
+    };
     const r = compararAuditorias({
-      base: lerTexto(EXECUCOES.defeitoA),
-      atual: lerTexto(EXECUCOES.corrigidoB),
+      base: JSON.stringify(sufixar(lerRun(EXECUCOES.defeitoA))),
+      atual: JSON.stringify(sufixar(lerRun(EXECUCOES.corrigidoB))),
     });
     if (!r.ok) throw new Error('fixture inválida');
-    const c = structuredClone(r.comparacao);
-    const item = c.itens[0];
-    if (!item) throw new Error('fixture vazia');
-    item.pageUrl = `${item.pageUrl.replace(/\/$/, '')}${caminho}`;
-    return c;
+    return serializarComparacao(r.comparacao, r.identidades);
   };
 
   it.each([
@@ -249,7 +255,7 @@ describe('comparison.json serializado não contém telefone ou segredo com hífe
     ['/contato/telefone-1191234%2D5678', '1191234', 'telefone-redigido-telefone'],
     ['/reset/secret%2D1234567890%2Dabcd', '1234567890', 'redigido-segredo'],
   ])('%s sai do JSON gravado', (caminho, digitos, esperado) => {
-    const texto = serializarComparacao(comCaminho(caminho));
+    const texto = comCaminho(caminho);
     expect(texto).not.toContain(digitos);
     expect(texto).toContain(esperado);
     expect(() => parseComparacao(JSON.parse(texto) as unknown)).not.toThrow();
@@ -257,13 +263,20 @@ describe('comparison.json serializado não contém telefone ou segredo com hífe
 });
 
 describe('colisão de identidade após a redação é recusada, nunca resumida', () => {
-  it('duas páginas que só diferem na query não podem gerar um artefato compartilhável', () => {
+  /* Política 1.4.0: páginas que só diferem na query deixam de ser recusadas e recebem alias público
+   * (/~variante-N). A recusa continua valendo para colisões que não são só de query (ver abaixo). */
+  it('duas páginas que só diferem na query ganham aliases distintos (política 1.4.0)', () => {
     const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
     const copia = base.sampledPages.find((p) => p.pageId === 'p9');
     if (!copia) throw new Error('fixture sem a cópia');
     copia.requestedUrl = `${copia.requestedUrl}?pagina=2`;
     const entrada = { base: JSON.stringify(base), atual: lerTexto(EXECUCOES.corrigidoB) };
-    expect(() => compararAuditorias(entrada)).toThrow(ErroRedacaoComparacao);
+    const r = compararAuditorias(entrada);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const url = urlDaPagina(lerRun(EXECUCOES.defeitoA), 'p1');
+    expect(r.identidades.get(url)?.variante).toBe(1);
+    expect(r.identidades.get(`${url}?pagina=2`)?.variante).toBe(2);
   });
 
   /* Página comum às duas execuções sem nenhum item: o artefato guarda só a contagem, então a colisão
@@ -291,7 +304,7 @@ describe('colisão de identidade após a redação é recusada, nunca resumida',
     return recalcular(c);
   };
 
-  it('comum sem itens colide com página exclusiva da atual: recusada, sem resumo', () => {
+  it('comum sem itens e exclusiva da atual só com outra query: aceitas, com alias (política 1.4.0)', () => {
     const origem = lerRun(EXECUCOES.defeitoA);
     const url = urlPrimeira(origem);
     const entrada = {
@@ -300,7 +313,28 @@ describe('colisão de identidade após a redação é recusada, nunca resumida',
         comExclusiva(semItens(lerRun(EXECUCOES.corrigidoB), 'p1'), `${url}?x=1`),
       ),
     };
-    expect(() => compararAuditorias(entrada)).toThrow(ErroRedacaoComparacao);
+    const r = compararAuditorias(entrada);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const publica = redigirComparacao(r.comparacao, r.identidades);
+    expect(publica.escopo.paginas.comuns).toBe(r.comparacao.escopo.paginas.comuns);
+    expect(publica.escopo.paginas.somenteAtual).toEqual([r.identidades.get(`${url}?x=1`)?.url]);
+    expect(publica.escopo.paginas.somenteBase).toEqual([]);
+  });
+
+  it('comum sem itens e exclusiva da base só com outra query: aceitas, com alias (política 1.4.0)', () => {
+    const origem = lerRun(EXECUCOES.defeitoA);
+    const url = urlPrimeira(origem);
+    const entrada = {
+      base: JSON.stringify(comExclusiva(semItens(origem, 'p1'), `${url}?x=1`)),
+      atual: JSON.stringify(semItens(lerRun(EXECUCOES.corrigidoB), 'p1')),
+    };
+    const r = compararAuditorias(entrada);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const publica = redigirComparacao(r.comparacao, r.identidades);
+    expect(publica.escopo.paginas.somenteBase).toEqual([r.identidades.get(`${url}?x=1`)?.url]);
+    expect(publica.escopo.paginas.somenteAtual).toEqual([]);
   });
 
   it('controle: a mesma página exclusiva sem colisão é aceita', () => {
@@ -316,6 +350,180 @@ describe('colisão de identidade após a redação é recusada, nunca resumida',
   });
 });
 
+/** Mapa de um comparison.json já público: cada URL vale para si mesma (reserializar não altera nada). */
+const mapaPublico = (c: Comparacao): MapaIdentidades => {
+  const urls = [
+    ...c.itens.map((i) => i.pageUrl),
+    ...c.escopo.paginas.somenteBase,
+    ...c.escopo.paginas.somenteAtual,
+  ];
+  return new Map(urls.map((url) => [url, { url, variante: null }]));
+};
+
+const urlDaPagina = (run: AuditRun, pageId: string): string => {
+  const p = run.sampledPages.find((x) => x.pageId === pageId);
+  if (!p) throw new Error(`fixture sem ${pageId}`);
+  return p.requestedUrl;
+};
+
+/** Páginas que só diferem na query, com a mesma URL base e o mesmo plano de unidades. */
+const comQueryNaCopia = (run: AuditRun, query: string): AuditRun => {
+  const c = duplicarPagina(run, 'p1', 'p9');
+  const copia = c.sampledPages.find((p) => p.pageId === 'p9');
+  if (!copia) throw new Error('fixture sem a cópia');
+  copia.requestedUrl = `${copia.requestedUrl}${query}`;
+  return recalcular(c);
+};
+
+describe('páginas que diferem só pela query: alias público (política 1.4.0)', () => {
+  const B = 'https://exemplo.test/loja';
+
+  it('mesmo caminho com queries distintas nas duas auditorias: páginas separadas e transições do item certo', () => {
+    const r = compararAuditorias({
+      base: JSON.stringify(comQueryNaCopia(lerRun(EXECUCOES.defeitoA), '?pagina=2')),
+      atual: JSON.stringify(comQueryNaCopia(lerRun(EXECUCOES.corrigidoB), '?pagina=2')),
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const url = urlDaPagina(lerRun(EXECUCOES.defeitoA), 'p1');
+    const aliasUm = r.identidades.get(url)?.url;
+    const aliasDois = r.identidades.get(`${url}?pagina=2`)?.url;
+    expect(aliasUm).toBeDefined();
+    expect(aliasDois).toBeDefined();
+    expect(aliasUm).not.toBe(aliasDois);
+    // Os itens da página sem query são os mesmos da comparação sem a cópia: nada é atribuído ao outro item.
+    const referencia = compararAuditorias({
+      base: lerTexto(EXECUCOES.defeitoA),
+      atual: lerTexto(EXECUCOES.corrigidoB),
+    });
+    if (!referencia.ok) throw new Error('referência recusada');
+    const pub = redigirComparacao(r.comparacao, r.identidades);
+    const resumoDe = (itens: Comparacao['itens']) =>
+      itens.map((i) => ({
+        checkId: i.checkId,
+        stateId: i.stateId,
+        viewportId: i.viewportId,
+        status: i.status,
+        motivos: i.motivos,
+      }));
+    const redigidaU = redigirUrlCompartilhavel(url);
+    const daReferencia = redigirComparacao(referencia.comparacao, referencia.identidades).itens;
+    expect(resumoDe(pub.itens.filter((i) => i.pageUrl === aliasUm))).toEqual(
+      resumoDe(daReferencia.filter((i) => i.pageUrl === redigidaU)),
+    );
+    expect(resumoDe(pub.itens.filter((i) => i.pageUrl === aliasUm)).length).toBeGreaterThan(0);
+    expect(pub.itens.some((i) => i.pageUrl === aliasDois)).toBe(true);
+  });
+
+  it('o artefato publica só aliases: sem query, sem o token e reserializa igual', () => {
+    const r = compararAuditorias({
+      base: JSON.stringify(comQueryNaCopia(lerRun(EXECUCOES.defeitoA), '?token=abc123')),
+      atual: JSON.stringify(comQueryNaCopia(lerRun(EXECUCOES.corrigidoB), '?token=abc123')),
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const texto = serializarComparacao(r.comparacao, r.identidades);
+    expect(texto).not.toContain('token');
+    expect(texto).not.toContain('abc123');
+    expect(texto).toContain('~variante-2');
+    expect(serializarComparacao(r.comparacao, r.identidades)).toBe(texto);
+    expect(() => parseComparacao(JSON.parse(texto) as unknown)).not.toThrow();
+  });
+
+  it('identidade de entrada: query vazia, ausente, repetida, em outra ordem ou caixa são URLs distintas', () => {
+    const urls = [B, `${B}?`, `${B}?a=1&a=2`, `${B}?a=2&a=1`, `${B}?A=1&a=2`, `${B}?a=1&a=1`];
+    const mapa = construirIdentidades(urls);
+    const publicas = urls.map((u) => mapa.get(u)?.url);
+    expect(new Set(publicas).size).toBe(urls.length);
+    for (const [i, publica] of publicas.entries()) {
+      expect(publica).toBeDefined();
+      expect(publica).not.toContain('?');
+      expect(publica).not.toMatch(/a=1|A=1|a=2/);
+      expect(mapa.get(urls[i] ?? '')?.variante).toBe(i + 1);
+    }
+  });
+
+  it('alias reservado: caminho legítimo igual ao primeiro sufixo não é reutilizado', () => {
+    const real = `${B}/~variante-1`;
+    const mapa = construirIdentidades([B, `${B}?x=1`, real]);
+    expect(mapa.get(real)).toEqual({ url: real, variante: null });
+    expect(mapa.get(B)?.url).toBe(`${B}/~variante-2`);
+    expect(mapa.get(`${B}?x=1`)?.url).toBe(`${B}/~variante-3`);
+  });
+
+  it('alias de raiz não duplica a barra e a numeração depende só da ordem de primeira aparição', () => {
+    const mapa = construirIdentidades([`${B}/`, `${B}/?x=1`]);
+    expect(mapa.get(`${B}/`)?.url).toBe(`${B}/~variante-1`);
+    expect(mapa.get(`${B}/?x=1`)?.url).toBe(`${B}/~variante-2`);
+    const raiz = construirIdentidades(['https://exemplo.test/', 'https://exemplo.test/?q=1']);
+    expect(raiz.get('https://exemplo.test/')?.url).toBe('https://exemplo.test/~variante-1');
+  });
+
+  it('permutação dos arrays de páginas com os mesmos IDs produz os mesmos aliases e bytes', () => {
+    const embaralhar = (run: AuditRun): AuditRun => {
+      const c = structuredClone(run);
+      c.sampledPages.reverse();
+      c.executionPlan.units.reverse();
+      c.results.reverse();
+      return c;
+    };
+    const base = comQueryNaCopia(lerRun(EXECUCOES.defeitoA), '?pagina=2');
+    const atual = comQueryNaCopia(lerRun(EXECUCOES.corrigidoB), '?pagina=2');
+    const original = compararAuditorias({
+      base: JSON.stringify(base),
+      atual: JSON.stringify(atual),
+    });
+    const permutada = compararAuditorias({
+      base: JSON.stringify(embaralhar(base)),
+      atual: JSON.stringify(embaralhar(atual)),
+    });
+    if (!original.ok || !permutada.ok) throw new Error('par recusado');
+    expect(serializarComparacao(permutada.comparacao, permutada.identidades)).toBe(
+      serializarComparacao(original.comparacao, original.identidades),
+    );
+  });
+
+  it('alias ou página de outra forma não entram como entrada original na redação', () => {
+    const r = compararAuditorias({
+      base: JSON.stringify(comQueryNaCopia(lerRun(EXECUCOES.defeitoA), '?pagina=2')),
+      atual: lerTexto(EXECUCOES.corrigidoB),
+    });
+    if (!r.ok) throw new Error('par recusado');
+    const url = urlDaPagina(lerRun(EXECUCOES.defeitoA), 'p1');
+    const alias = r.identidades.get(url)?.url ?? '';
+    const forjada = structuredClone(r.comparacao);
+    forjada.itens[0]!.pageUrl = alias;
+    expect(() => redigirComparacao(forjada, new Map())).toThrow();
+    expect(redigirUrlCompartilhavel(alias)).toBe(alias);
+  });
+
+  it('colisão por fragmento não é alias: recusada com ErroRedacaoComparacao', () => {
+    expect(() => construirIdentidades([B, `${B}#secao`])).toThrow(ErroRedacaoComparacao);
+    expect(() => construirIdentidades([`${B}?x=1`, `${B}?x=2#f`])).toThrow(ErroRedacaoComparacao);
+    expect(() => construirIdentidades([`${B}#a`, `${B}#b`])).toThrow(ErroRedacaoComparacao);
+  });
+
+  it('colisão por caminho com redação de dado sensível não é alias: recusada', () => {
+    const caminho = (n: string) => `https://exemplo.test/telefone-1191234-567${n}`;
+    expect(() => construirIdentidades([caminho('8'), caminho('9')])).toThrow(ErroRedacaoComparacao);
+    expect(() => construirIdentidades([caminho('8'), `${caminho('9')}?x=1`])).toThrow(
+      ErroRedacaoComparacao,
+    );
+  });
+
+  it('colisão mista (query e fragmento) é recusada e a mensagem usa só a URL redigida', () => {
+    try {
+      construirIdentidades([`${B}?x=1`, `${B}?x=2`, `${B}#f`]);
+      throw new Error('deveria recusar');
+    } catch (erro) {
+      expect(erro).toBeInstanceOf(ErroRedacaoComparacao);
+      expect((erro as Error).message).toContain(B);
+      expect((erro as Error).message).not.toContain('?');
+      expect((erro as Error).message).not.toContain('#');
+    }
+  });
+});
+
 describe('contrato rejeita comparison.json copiável que ainda tenha URL sensível', () => {
   const real = () => {
     const r = compararAuditorias({
@@ -323,7 +531,7 @@ describe('contrato rejeita comparison.json copiável que ainda tenha URL sensív
       atual: lerTexto(EXECUCOES.corrigidoB),
     });
     if (!r.ok) throw new Error('fixture inválida');
-    return structuredClone(redigirComparacao(r.comparacao));
+    return structuredClone(redigirComparacao(r.comparacao, r.identidades));
   };
 
   it('token em query de página (política 1.1.0) é rejeitado', () => {
@@ -357,7 +565,7 @@ describe('contrato rejeita comparison.json copiável que ainda tenha URL sensív
     if (!r.ok) throw new Error('fixture inválida');
     const legado = { ...r.comparacao, policyVersion: '1.0.0' as const };
     expect(() => parseComparacao(legado as unknown)).not.toThrow();
-    expect(() => parseComparacao({ ...legado, policyVersion: '1.3.0' })).toThrow();
+    expect(() => parseComparacao({ ...legado, policyVersion: '1.4.0' })).toThrow();
   });
 
   it('artefato de política 1.1.0 (redação de URLs, sem formato de ambiente) também é lido pelo contrato', () => {
@@ -369,7 +577,7 @@ describe('contrato rejeita comparison.json copiável que ainda tenha URL sensív
     if (!r.ok) throw new Error('fixture inválida');
     const legado = { ...r.comparacao, policyVersion: '1.1.0' as const };
     expect(() => parseComparacao(legado as unknown)).not.toThrow();
-    expect(() => parseComparacao({ ...legado, policyVersion: '1.3.0' })).toThrow();
+    expect(() => parseComparacao({ ...legado, policyVersion: '1.4.0' })).toThrow();
   });
 });
 
@@ -385,19 +593,19 @@ function ambienteAlterado(alterar: (env: AuditRun['environment']) => void) {
     atual: JSON.stringify(atual),
   });
   if (!resultado.ok) throw new Error(JSON.stringify(resultado.diagnosticos));
-  return resultado.comparacao;
+  return { comparacao: resultado.comparacao, identidades: resultado.identidades };
 }
 
 describe('ambiente publica só o campo divergente e valor de formato estrito', () => {
   it('userAgent com marcador: o campo aparece, os valores são omitidos e o marcador não sai', () => {
-    const c = ambienteAlterado((env) => {
+    const { comparacao: c, identidades } = ambienteAlterado((env) => {
       env.userAgent = `Mozilla/5.0 (X11) ${MARCADOR_AMBIENTE}`;
     });
     expect(c.ambiente.comparavel).toBe(false);
     expect(c.ambiente.diferencas).toEqual([
       { campo: 'navegador.userAgent', base: '[omitido]', atual: '[omitido]' },
     ]);
-    const texto = serializarComparacao(c);
+    const texto = serializarComparacao(c, identidades);
     expect(texto).not.toContain(MARCADOR_AMBIENTE);
     expect(textosDe(JSON.parse(texto))).not.toContainEqual(
       expect.stringContaining(MARCADOR_AMBIENTE),
@@ -405,23 +613,23 @@ describe('ambiente publica só o campo divergente e valor de formato estrito', (
   });
 
   it('texto livre de política de autoplay nunca é publicado, mesmo sem marcador', () => {
-    const c = ambienteAlterado((env) => {
+    const { comparacao: c, identidades } = ambienteAlterado((env) => {
       env.autoplayPolicy = 'Política livre do insumo, sem marcador';
     });
     expect(c.ambiente.diferencas).toEqual([
       expect.objectContaining({ campo: 'politicaAutoplay', base: '[omitido]', atual: '[omitido]' }),
     ]);
-    expect(serializarComparacao(c)).not.toContain('Política livre');
+    expect(serializarComparacao(c, identidades)).not.toContain('Política livre');
   });
 
   it('valor fora do formato do campo é omitido; o mesmo campo com formato válido é publicado', () => {
-    const invalido = ambienteAlterado((env) => {
+    const { comparacao: invalido } = ambienteAlterado((env) => {
       env.platform = `linux-x64 ${MARCADOR_AMBIENTE}`;
     });
     expect(invalido.ambiente.diferencas).toEqual([
       { campo: 'plataforma', base: 'linux-x64', atual: '[omitido]' },
     ]);
-    const valido = ambienteAlterado((env) => {
+    const { comparacao: valido } = ambienteAlterado((env) => {
       env.browser.version = '999.0.0.0';
     });
     expect(valido.ambiente.diferencas).toEqual([
@@ -430,7 +638,7 @@ describe('ambiente publica só o campo divergente e valor de formato estrito', (
   });
 
   it('dois valores completos distintos que viram [omitido] continuam tornando o par não comparável', () => {
-    const c = ambienteAlterado((env) => {
+    const { comparacao: c } = ambienteAlterado((env) => {
       env.userAgent = `Mozilla/5.0 agente-a ${MARCADOR_AMBIENTE}`;
     });
     expect(c.ambiente.comparavel).toBe(false);
@@ -438,10 +646,10 @@ describe('ambiente publica só o campo divergente e valor de formato estrito', (
   });
 
   it('o contrato compartilhável rejeita valor livre publicado no lugar da omissão', () => {
-    const c = ambienteAlterado((env) => {
+    const { comparacao: c, identidades } = ambienteAlterado((env) => {
       env.browser.version = '999.0.0.0';
     });
-    const dados = JSON.parse(serializarComparacao(c)) as Record<string, unknown>;
+    const dados = JSON.parse(serializarComparacao(c, identidades)) as Record<string, unknown>;
     const ambiente = dados.ambiente as { diferencas: { campo: string; atual: string }[] };
     const diferenca = ambiente.diferencas.find((d) => d.campo === 'navegador.versao');
     if (!diferenca) throw new Error('fixture sem a diferença');
@@ -450,12 +658,12 @@ describe('ambiente publica só o campo divergente e valor de formato estrito', (
   });
 
   it('o artefato serializado não contém nenhum marcador de valor livre em nenhuma string', () => {
-    const c = ambienteAlterado((env) => {
+    const { comparacao: c, identidades } = ambienteAlterado((env) => {
       env.userAgent = `Mozilla/5.0 ${MARCADOR_AMBIENTE}`;
       env.autoplayPolicy = `texto ${MARCADOR_AMBIENTE}`;
       env.platform = `plataforma ${MARCADOR_AMBIENTE}`;
     });
-    const texto = serializarComparacao(c);
+    const texto = serializarComparacao(c, identidades);
     for (const valor of textosDe(JSON.parse(texto))) {
       expect(valor).not.toContain(MARCADOR_AMBIENTE);
     }
@@ -497,10 +705,10 @@ describe('segredo e telefone com hífen no caminho não saem no comparison.json 
       atual: JSON.stringify(comCaminho(lerRun(EXECUCOES.corrigidoB), caminho)),
     });
     if (!r.ok) throw new Error(JSON.stringify(r.diagnosticos));
-    const texto = serializarComparacao(r.comparacao);
+    const texto = serializarComparacao(r.comparacao, r.identidades);
     expect(texto).not.toContain(proibido);
     expect(texto).toContain(marca);
-    expect(JSON.parse(texto).policyVersion).toBe('1.3.0');
+    expect(JSON.parse(texto).policyVersion).toBe('1.4.0');
     expect(() => parseComparacao(JSON.parse(texto))).not.toThrow();
   });
 });
@@ -534,7 +742,7 @@ describe('telefone em qualquer forma não sai no comparison.json inteiro', () =>
       atual: comTelefone(lerRun(EXECUCOES.corrigidoB)),
     });
     if (!resultado.ok) throw new Error(JSON.stringify(resultado.diagnosticos));
-    const texto = serializarComparacao(resultado.comparacao);
+    const texto = serializarComparacao(resultado.comparacao, resultado.identidades);
     expect(texto).toMatch(/redigido-(telefone|cpf)/);
     for (const valor of textosDe(JSON.parse(texto))) {
       expect(valor.replace(/\D/g, '')).not.toContain(NUMERO.slice(2));
