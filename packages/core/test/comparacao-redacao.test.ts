@@ -189,13 +189,57 @@ describe('colisão de identidade após a redação é recusada, nunca resumida',
     const copia = base.sampledPages.find((p) => p.pageId === 'p9');
     if (!copia) throw new Error('fixture sem a cópia');
     copia.requestedUrl = `${copia.requestedUrl}?pagina=2`;
-    const resultado = compararAuditorias({
-      base: JSON.stringify(base),
-      atual: lerTexto(EXECUCOES.corrigidoB),
-    });
-    if (!resultado.ok) throw new Error('fixture inválida para o teste');
-    expect(() => redigirComparacao(resultado.comparacao)).toThrow(ErroRedacaoComparacao);
-    expect(() => serializarComparacao(resultado.comparacao)).toThrow(ErroRedacaoComparacao);
+    const entrada = { base: JSON.stringify(base), atual: lerTexto(EXECUCOES.corrigidoB) };
+    expect(() => compararAuditorias(entrada)).toThrow(ErroRedacaoComparacao);
+  });
+
+  /* Página comum às duas execuções sem nenhum item: o artefato guarda só a contagem, então a colisão
+   * com uma página exclusiva precisa ser verificada sobre a união de todas as páginas amostradas. */
+  const urlPrimeira = (run: AuditRun) => {
+    const p = run.sampledPages.find((x) => x.pageId === 'p1');
+    if (!p) throw new Error('fixture sem p1');
+    return p.requestedUrl;
+  };
+  const semItens = (run: AuditRun, pageId: string): AuditRun => {
+    const c = structuredClone(run);
+    const removidas = new Set(
+      c.executionPlan.units.filter((u) => u.pageId === pageId).map((u) => u.unitId),
+    );
+    c.executionPlan.units = c.executionPlan.units.filter((u) => !removidas.has(u.unitId));
+    c.results = c.results.filter((r) => !removidas.has(r.unitId));
+    c.groupedFindings = [];
+    return recalcular(c);
+  };
+  const comExclusiva = (run: AuditRun, url: string): AuditRun => {
+    const c = structuredClone(run);
+    const base = c.sampledPages.find((p) => p.pageId === 'p1');
+    if (!base) throw new Error('fixture sem p1');
+    c.sampledPages.push({ ...structuredClone(base), pageId: 'p9', requestedUrl: url });
+    return recalcular(c);
+  };
+
+  it('comum sem itens colide com página exclusiva da atual: recusada, sem resumo', () => {
+    const origem = lerRun(EXECUCOES.defeitoA);
+    const url = urlPrimeira(origem);
+    const entrada = {
+      base: JSON.stringify(semItens(origem, 'p1')),
+      atual: JSON.stringify(
+        comExclusiva(semItens(lerRun(EXECUCOES.corrigidoB), 'p1'), `${url}?x=1`),
+      ),
+    };
+    expect(() => compararAuditorias(entrada)).toThrow(ErroRedacaoComparacao);
+  });
+
+  it('controle: a mesma página exclusiva sem colisão é aceita', () => {
+    const origem = lerRun(EXECUCOES.defeitoA);
+    const url = urlPrimeira(origem);
+    const entrada = {
+      base: JSON.stringify(semItens(origem, 'p1')),
+      atual: JSON.stringify(
+        comExclusiva(semItens(lerRun(EXECUCOES.corrigidoB), 'p1'), `${url}/outra`),
+      ),
+    };
+    expect(compararAuditorias(entrada).ok).toBe(true);
   });
 });
 

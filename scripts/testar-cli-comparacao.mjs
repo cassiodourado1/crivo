@@ -397,6 +397,36 @@ test('telefone em forma corrida, internacional ou percent-encoded não sai no co
   }
 });
 
+test('página comum sem itens colidindo com página exclusiva da atual é recusada com código 2', async (t) => {
+  const dir = await pasta(t);
+  const origem = lerRun(EXECUCOES.defeitoA);
+  const semItens = (run) => {
+    const c = structuredClone(run);
+    const removidas = new Set(
+      c.executionPlan.units.filter((u) => u.pageId === 'p1').map((u) => u.unitId),
+    );
+    c.executionPlan.units = c.executionPlan.units.filter((u) => !removidas.has(u.unitId));
+    c.results = c.results.filter((r) => !removidas.has(r.unitId));
+    c.groupedFindings = [];
+    return c;
+  };
+  const base = recalcular(semItens(origem));
+  const atual = semItens(lerRun(EXECUCOES.corrigidoB));
+  const p1 = atual.sampledPages.find((p) => p.pageId === 'p1');
+  atual.sampledPages.push({
+    ...structuredClone(p1),
+    pageId: 'p9',
+    requestedUrl: `${p1.requestedUrl}?x=1`,
+  });
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const arquivoAtual = await gravar(join(dir, 'atual.json'), recalcular(atual));
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, arquivoAtual, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  assert.match(execucao.stderr, /mesma URL/);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+});
+
 test('páginas distintas que só diferem na query são recusadas com código 2 e sem artefato', async (t) => {
   const dir = await pasta(t);
   const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));

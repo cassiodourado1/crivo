@@ -16,6 +16,30 @@ export class ErroRedacaoComparacao extends Error {}
 
 const comparaTexto = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+const mensagemColisao = (saida: string) =>
+  `Páginas distintas ficariam com a mesma URL (${saida}) depois de remover query, fragmento ou dados sensíveis. A comparação compartilhável exige páginas identificáveis; não é possível gravá-la sem ambiguidade.`;
+
+/**
+ * Verifica a identidade das páginas depois da redação, sobre o conjunto completo de URLs normalizadas
+ * das páginas amostradas das duas execuções. Inclui as páginas comuns sem itens, que o artefato guarda
+ * só como contagem: uma colisão com elas também torna o artefato ambíguo. Lança ErroRedacaoComparacao.
+ */
+export function verificarIdentidadesDePagina(urls: Iterable<string>): void {
+  const originalDe = new Map<string, string>();
+  for (const url of urls) {
+    let saida: string;
+    try {
+      saida = redigirUrlCompartilhavel(url);
+    } catch {
+      throw new ErroRedacaoComparacao('URL de página fora de HTTP(S) não pode ser redigida.');
+    }
+    const outra = originalDe.get(saida);
+    if (outra !== undefined && outra !== url)
+      throw new ErroRedacaoComparacao(mensagemColisao(saida));
+    originalDe.set(saida, url);
+  }
+}
+
 /**
  * Versão compartilhável de uma comparação: troca cada URL de página pela forma redigida (sem query,
  * fragmento, credenciais e dados sensíveis no caminho). Status, motivos, referências, escopo,
@@ -36,9 +60,7 @@ export function redigirComparacao(comparacao: Comparacao): Comparacao {
     }
     const outra = originalDe.get(saida);
     if (outra !== undefined && outra !== url) {
-      throw new ErroRedacaoComparacao(
-        `Páginas distintas ficariam com a mesma URL (${saida}) depois de remover query, fragmento ou dados sensíveis. A comparação compartilhável exige páginas identificáveis; não é possível gravá-la sem ambiguidade.`,
-      );
+      throw new ErroRedacaoComparacao(mensagemColisao(saida));
     }
     originalDe.set(saida, url);
     redigidaPara.set(url, saida);

@@ -44,6 +44,7 @@ import {
   type LimitesComparacao,
   type MapaCompatibilidade,
 } from './politica.js';
+import { verificarIdentidadesDePagina } from './redacao.js';
 import { normalizarUrlHttp, origemHttp } from './url.js';
 
 export interface EntradaComparacao {
@@ -729,7 +730,8 @@ const ordenados = <T extends string>(valores: Iterable<T>): T[] => [...valores].
 /**
  * Compara duas auditorias da mesma origem, migrando os esquemas históricos aceitos.
  * A função é pura e produz a mesma saída para as mesmas entradas. Entradas inválidas devolvem diagnósticos
- * e nenhuma comparação; orçamentos excedidos lançam ErroOrcamentoComparacao.
+ * e nenhuma comparação; orçamentos excedidos lançam ErroOrcamentoComparacao. Páginas distintas que
+ * ficariam com a mesma URL redigida (considerando todas as páginas amostradas) lançam ErroRedacaoComparacao.
  */
 export function compararAuditorias(
   entrada: EntradaComparacao,
@@ -757,6 +759,8 @@ export function compararAuditorias(
 
   const iBase = indexar('base', base);
   const iAtual = indexar('atual', atual);
+  // Antes de qualquer resumo de escopo: páginas comuns sem itens também entram na verificação.
+  verificarIdentidadesDePagina([...iBase.urls, ...iAtual.urls]);
   const diferencas = diferencasAmbiente(base.run.environment, atual.run.environment);
   const chaves = new Set([...iBase.porChave.keys(), ...iAtual.porChave.keys()]);
   if (chaves.size > limites.maxChavesComparadas) {
