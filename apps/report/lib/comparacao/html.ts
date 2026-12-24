@@ -15,6 +15,7 @@ import {
   higienizarUrl,
   type Registro,
 } from '../prompt-correcao.ts';
+import { redigirUrlCompartilhavel } from '@validador/core';
 import {
   ROTULO_PRESENCA,
   type EscopoExecucaoVisao,
@@ -32,20 +33,78 @@ import type { StatusItem } from '@validador/core';
 const novoRegistro = (): Registro => ({ redacoes: 0 });
 
 /**
- * URL como aparece na tela: saneamento do fluxo de correção (sem query, fragmento nem credenciais;
- * padrões de dado pessoal e de segredo trocados por marcador). O comparison.json copiado mantém o
- * valor original na fonte; só a apresentação é redigida.
+ * Marcas do sanitizador anterior (higienizarUrl) com a grafia do núcleo (`redigido-*`). Sem
+ * colchetes nem espaço: uma URL segue como um token só dentro de um texto, e o texto trata `[...]`
+ * como atributo. Mesmo vocabulário do comparison.json, para que a tela e o artefato digam a mesma coisa.
+ */
+const MARCAS_EM_URL: Readonly<Record<string, string>> = {
+  '[e-mail omitido]': 'redigido-email',
+  '[CPF omitido]': 'redigido-cpf',
+  '[telefone omitido]': 'redigido-telefone',
+  '[número omitido]': 'redigido-numero',
+  '[segredo omitido]': 'redigido-segredo',
+};
+
+/**
+ * URL como aparece na tela, nos três pontos que a expõem: tabela, filtro/data-pagina e texto.
+ * Duas redações em sequência:
+ * 1. núcleo (redigirUrlCompartilhavel, política 1.3.0): remove query, fragmento e credenciais e troca
+ *    o dado sensível do caminho (CPF, telefone, e-mail, segredo, inclusive com hífen) pelo mesmo
+ *    marcador do comparison.json;
+ * 2. sanitizador anterior (higienizarUrl), sobre o resultado do núcleo, como rede de segurança; as
+ *    marcas dele são trocadas pela grafia do núcleo.
+ * Assim a tela, o filtro e o artefato mostram a mesma página. Esquema que não é http(s) vira marcador.
+ * Limite conhecido: segmento com hífen, de 20 caracteres ou mais, com bloco de 8 ou mais dígitos e
+ * letras, sai como redigido-segredo mesmo quando é slug legível com código longo.
  */
 export function urlApresentada(valor: string): string {
-  return higienizarUrl(valor, novoRegistro());
+  try {
+    const nucleo = redigirUrlCompartilhavel(valor);
+    const marcada = higienizarUrl(nucleo, novoRegistro()).replace(
+      /\[[^\]]* omitido\]/g,
+      (marca) => MARCAS_EM_URL[marca] ?? marca,
+    );
+    return new URL(marcada).href;
+  } catch {
+    return '[URL omitida]';
+  }
+}
+
+/** Caminho relativo à origem (ex.: href="/reset/…"): a mesma redação de urlApresentada, sem origem. */
+const BASE_RELATIVA = 'https://pagina.invalido';
+
+export function caminhoApresentado(valor: string): string {
+  const saida = urlApresentada(new URL(valor, BASE_RELATIVA).href);
+  return saida.startsWith(BASE_RELATIVA) ? saida.slice(BASE_RELATIVA.length) || '/' : saida;
+}
+
+/** Token de URL dentro de um texto: começa em http(s) e vai até espaço ou aspas. */
+const URL_EM_TEXTO = /https?:\/\/[^\s"'<>[\]]+/gi;
+/** Caminho raiz dentro de um texto (ex.: "ver /contato/…"): começa no início ou depois de espaço ou abre-parênteses. */
+const CAMINHO_EM_TEXTO = /(^|[\s(["'<>[])(\/(?!\/)[^\s"'<>()[\]]*)/g;
+
+/**
+ * URLs e caminhos raiz que aparecem dentro de um texto (por exemplo, a instrução de reprodução)
+ * recebem a mesma redação de urlApresentada. Pontuação final da frase fica de fora do token.
+ */
+export function redigirUrlsEmTexto(texto: string): string {
+  const comUrls = texto.replace(URL_EM_TEXTO, (token) => {
+    const nucleo = token.replace(/[.,;:!?)]+$/, '');
+    return urlApresentada(nucleo) + token.slice(nucleo.length);
+  });
+  return comUrls.replace(CAMINHO_EM_TEXTO, (_, antes: string, token: string) => {
+    const nucleo = token.replace(/[.,;:!?)]+$/, '');
+    return antes + caminhoApresentado(nucleo) + token.slice(nucleo.length);
+  });
 }
 
 /**
- * Texto vindo do site ou de uma execução (mensagem, medida, instrução, causa): mesmo saneamento do
- * texto copiável. Aplicado antes do escape HTML, porque escapar não remove dado pessoal nem segredo.
+ * Texto vindo do site ou de uma execução (mensagem, medida, instrução, causa): URLs dentro dele
+ * recebem a redação de urlApresentada, e o restante passa pelo saneamento do texto copiável. Aplicado
+ * antes do escape HTML, porque escapar não remove dado pessoal nem segredo.
  */
 export function textoApresentado(valor: string): string {
-  return higienizarTexto(valor, novoRegistro());
+  return higienizarTexto(redigirUrlsEmTexto(valor), novoRegistro());
 }
 
 /** Seletor CSS vindo da página: sai com as regras de higienizarSeletor (atributos e texto). */
@@ -54,11 +113,30 @@ export function seletorApresentado(valor: string): string {
 }
 
 /**
+ * Atributo de URL com caminho raiz (href="/…", src='/…', href=/…). O sanitizador de trecho não
+ * recebe a redação do núcleo para caminho relativo, então ela entra aqui, antes dele.
+ */
+const ATRIBUTO_DE_CAMINHO =
+  /(\s(?:href|src|action|formaction|poster|cite|longdesc|background|ping)\s*=\s*)(?:"(\/(?!\/)[^"]*)"|'(\/(?!\/)[^']*)'|(\/(?!\/)[^\s"'<>]*))/gi;
+
+function redigirCaminhosDeAtributo(trecho: string): string {
+  return trecho.replace(
+    ATRIBUTO_DE_CAMINHO,
+    (_, pre: string, aspasDupla?: string, aspasSimples?: string, solto?: string) => {
+      if (aspasDupla !== undefined) return `${pre}"${caminhoApresentado(aspasDupla)}"`;
+      if (aspasSimples !== undefined) return `${pre}'${caminhoApresentado(aspasSimples)}'`;
+      return `${pre}${caminhoApresentado(solto ?? '')}`;
+    },
+  );
+}
+
+/**
  * Trecho HTML capturado, como texto: atributos de valor, conteúdo digitado e estruturas
- * desconhecidas saem; padrões de e-mail, CPF e segredo viram marcador.
+ * desconhecidas saem; padrões de e-mail, CPF e segredo viram marcador. URLs e caminhos em atributos
+ * (href, src) recebem a redação de urlApresentada antes do saneamento do trecho.
  */
 export function trechoApresentado(valor: string): string {
-  return higienizarTrechoHtml(valor, novoRegistro());
+  return higienizarTrechoHtml(redigirUrlsEmTexto(redigirCaminhosDeAtributo(valor)), novoRegistro());
 }
 
 export function esc(valor: string): string {
@@ -366,7 +444,7 @@ export function renderizarComparacao(visao: VisaoComparacao, opcoes: OpcoesHtml)
     renderProveniencia(visao),
     opcoes.correcao ?? '',
     `</main>`,
-    `<footer><p class="nota">Gerado pelo Validador de Acessibilidade a partir de comparison.json, com as duas execuções em findings.json. Revise antes de compartilhar.</p><p class="nota"><strong>Dados sensíveis:</strong> as redações valem só para o texto desta página. O <code>comparison.json</code> copiado e as capturas em <code>evidencias/</code> são cópias fiéis das execuções: o comparison.json mantém URLs de página com query e fragmento, e as capturas podem mostrar dados pessoais do site. Compartilhe a pasta somente com quem deve ver esses dados.</p></footer>`,
+    `<footer><p class="nota">Gerado pelo Validador de Acessibilidade a partir de comparison.json, com as duas execuções em findings.json. Revise antes de compartilhar.</p><p class="nota"><strong>Dados sensíveis:</strong> a redação desta página e a do <code>comparison.json</code> são heurísticas: cobrem formas reconhecíveis (e-mail, CPF, telefone, número longo e segredo, inclusive com hífen), não todo dado pessoal. O <code>comparison.json</code> copiado tem as URLs de página sem query nem fragmento; dado reconhecível no caminho sai como marcador (ex.: <code>redigido-cpf</code>), e não se garante que nenhum dado sobrou. No ambiente, só valores de formato técnico. Revise também o <code>comparison.json</code> antes de compartilhá-lo. As capturas em <code>evidencias/</code> são cópias fiéis das execuções e podem mostrar dados pessoais do site. Compartilhe a pasta somente com quem deve ver esses dados.</p></footer>`,
   ].join('\n');
   return `<!doctype html>
 <html lang="pt-BR">

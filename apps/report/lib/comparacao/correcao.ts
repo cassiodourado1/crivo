@@ -12,14 +12,8 @@
  * de controle neutralizada. Não há chamada a serviço externo nem leitura de arquivos.
  */
 import type { StatusItem } from '@validador/core';
-import {
-  higienizarSeletor,
-  higienizarTexto,
-  higienizarTrechoHtml,
-  higienizarUrl,
-  type Registro,
-} from '../prompt-correcao.ts';
-import { esc, urlApresentada } from './html.ts';
+import { higienizarSeletor, type Registro } from '../prompt-correcao.ts';
+import { esc, textoApresentado, trechoApresentado, urlApresentada } from './html.ts';
 import type { ItemVisao, VisaoComparacao } from './visao.ts';
 
 export const ABERTURA_CORRECAO =
@@ -76,16 +70,18 @@ function neutralizar(texto: string): string {
  */
 function dadosDoItem(item: ItemVisao): unknown {
   const reg: Registro = { redacoes: 0 };
-  const texto = (valor: string): string => higienizarTexto(valor, reg);
+  // URLs dentro do texto (ex.: instrução de reprodução) recebem a mesma redação das URLs de página.
+  // Mesmas funções da tela: URLs e caminhos no texto e no trecho recebem a redação de urlApresentada.
+  const texto = textoApresentado;
   const ocorrencias = (lado: 'base' | 'atual') =>
     (item[lado]?.ocorrencias ?? []).map((o) => {
       const ev = o.evidencia;
       return {
         causa: texto(o.causa),
         mensagem: texto(o.mensagem),
-        urlFinal: ev.finalUrl !== ev.requestedUrl ? higienizarUrl(ev.finalUrl, reg) : undefined,
+        urlFinal: ev.finalUrl !== ev.requestedUrl ? urlApresentada(ev.finalUrl) : undefined,
         seletor: ev.seletor === null ? null : higienizarSeletor(ev.seletor, reg),
-        trechoHtml: ev.trechoHtml === null ? null : higienizarTrechoHtml(ev.trechoHtml, reg),
+        trechoHtml: ev.trechoHtml === null ? null : trechoApresentado(ev.trechoHtml),
         medida: ev.medida === null ? null : texto(ev.medida),
         limiar: ev.limiar === null ? null : texto(ev.limiar),
         reproducao: texto(ev.reproducao),
@@ -94,7 +90,7 @@ function dadosDoItem(item: ItemVisao): unknown {
   return {
     regra: texto(item.checkId),
     regraTitulo: item.regraTitulo === null ? null : texto(item.regraTitulo),
-    pagina: higienizarUrl(item.pageUrl, reg),
+    pagina: urlApresentada(item.pageUrl),
     estado: texto(item.stateId),
     viewport: texto(item.viewportId),
     gravidade: item.gravidade.atual === null ? null : texto(item.gravidade.atual),

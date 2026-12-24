@@ -4,12 +4,52 @@ import { SCHEMA_VERSION } from '../contracts/findings.js';
 
 /*
  * Três versões independentes: esquema do comparison.json, política de comparação (normalização,
- * prova mínima e decisões) e mapa de compatibilidade (equivalências de versão de regra revisadas).
- * Mudar qualquer uma delas não altera as outras.
+ * redação, prova mínima e decisões) e mapa de compatibilidade (equivalências de versão de regra
+ * revisadas). Mudar qualquer uma delas não altera as outras.
  */
 export const VERSAO_ESQUEMA_COMPARACAO = '1.1.0';
-export const VERSAO_POLITICA_COMPARACAO = '1.0.0';
+/**
+ * 1.1.0: o artefato passa a redigir URLs (query, fragmento, credenciais e dados sensíveis no caminho).
+ * 1.2.0: o ambiente publica só o campo divergente e, para o valor, só formato estritamente permitido
+ * (ver FORMATO_VALOR_AMBIENTE). A decisão de comparabilidade continua usando os valores completos.
+ * 1.3.0: a redação do caminho cobre segredo com hífen (secret-1234567890-abcd, marcado como
+ * redigido-segredo) e telefone com hífen e prefixo (telefone-1191234-5678 → telefone-redigido-telefone),
+ * também com hífen codificado (telefone%2D1191234%2D5678 → telefone%2Dredigido-telefone).
+ * Na 1.2.0 esses segmentos saíam intactos.
+ */
+export const VERSAO_POLITICA_COMPARACAO = '1.3.0';
+/**
+ * Políticas anteriores: o contrato as lê para que o relatório possa recusá-las com a mensagem de
+ * geração nova. Nenhuma delas é aceita como artefato compartilhável atual.
+ */
+export const POLITICAS_ANTERIORES_COMPARACAO = ['1.0.0', '1.1.0', '1.2.0'] as const;
 export const VERSAO_MAPA_COMPATIBILIDADE = '1.0.0';
+
+/** Marca no lugar de um valor de ambiente que não sai do artefato. */
+export const VALOR_AMBIENTE_OMITIDO = '[omitido]';
+
+/*
+ * Formato estrito dos valores de ambiente publicáveis. Valores livres (userAgent, texto de política
+ * de autoplay) e campos fora desta tabela nunca saem: o artefato mostra só o nome do campo divergente.
+ */
+const FORMATO_VALOR_AMBIENTE = new Map<string, RegExp>([
+  ['ferramenta.nome', /^[A-Za-z][A-Za-z0-9-]{0,63}$/],
+  ['ferramenta.versao', /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]{1,32})?$/],
+  ['node', /^v\d+(?:\.\d+){0,2}$/],
+  ['icu', /^\d+(?:\.\d+){0,3}$/],
+  ['cldr', /^\d+(?:\.\d+){0,3}$/],
+  ['plataforma', /^[a-z0-9_]{1,32}(?:-[a-z0-9_]{1,32})?$/],
+  ['navegador.versao', /^\d+(?:\.\d+){0,3}$/],
+  ['axe.usado', /^(?:true|false)$/],
+  ['axe.versao', /^(?:null|\d+\.\d+\.\d+)$/],
+  ['tabelaWcag.recomendacao', /^\d{1,2} \p{L}+ \d{4}$/u],
+  ['tabelaWcag.sha256', /^[0-9a-f]{64}$/],
+]);
+
+/** Verdadeiro se o valor (já convertido para texto) pode ser publicado no campo indicado. */
+export function valorAmbientePublicavel(campo: string, valor: string): boolean {
+  return FORMATO_VALOR_AMBIENTE.get(campo)?.test(valor) === true;
+}
 
 /** Esquema de findings.json usado na decisão, inclusive após migração. */
 export const ESQUEMA_FINDINGS_ACEITO = SCHEMA_VERSION;

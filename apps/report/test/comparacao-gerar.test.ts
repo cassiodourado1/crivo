@@ -2,12 +2,13 @@ import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { compararAuditorias } from '@validador/core';
+import { compararAuditorias, serializarComparacao } from '@validador/core';
 import {
   lerRun,
   lerTexto,
   EXECUCOES,
   DADOS,
+  recalcular,
 } from '../../../packages/core/test/comparacao-helpers.ts';
 import { gerarRelatorioComparacao } from '../lib/comparacao/gerar.ts';
 import { ErroEntradaRelatorioComparacao } from '../lib/comparacao/gerar.ts';
@@ -31,7 +32,8 @@ async function entradas(
   const resultado = compararAuditorias({ base: lerTexto(baseNome), atual: lerTexto(atualNome) });
   if (!resultado.ok) throw new Error('par controlado recusado');
   await mkdir(pasta, { recursive: true });
-  const texto = `${JSON.stringify(resultado.comparacao, null, 2)}\n`;
+  // Mesma serialização da CLI: o artefato copiável já sai redigido.
+  const texto = serializarComparacao(resultado.comparacao);
   const comparacao = join(pasta, 'comparison.json');
   await writeFile(comparacao, texto, 'utf8');
   return {
@@ -258,5 +260,100 @@ describe('relatório do comparativo: conclusões ligadas aos insumos', () => {
     });
 
     expect(r.itens).toBe(4);
+  });
+});
+
+describe('relatório do comparativo: URLs com query no comparison.json copiável', () => {
+  const TOKEN = 'SEGREDO-relatorio-9f8e7d6c5b4a3928';
+
+  /** Mesmo par controlado, com token na query das URLs solicitadas e finais (dado sintético). */
+  async function paresComToken(pasta: string) {
+    const comTokenNaQuery = (nome: string) => {
+      const run = lerRun(nome);
+      for (const pagina of run.sampledPages) {
+        pagina.requestedUrl = `${pagina.requestedUrl}?token=${TOKEN}#sessao`;
+        for (const carregamento of pagina.loads) {
+          if (carregamento.finalUrl !== null)
+            carregamento.finalUrl = `${carregamento.finalUrl}?token=${TOKEN}`;
+        }
+      }
+      return JSON.stringify(recalcular(run));
+    };
+    const base = comTokenNaQuery(EXECUCOES.defeitoA);
+    const atual = comTokenNaQuery(EXECUCOES.corrigidoB);
+    const resultado = compararAuditorias({ base, atual });
+    if (!resultado.ok) throw new Error('par com token recusado');
+    await mkdir(pasta, { recursive: true });
+    const comparacao = join(pasta, 'comparison.json');
+    await writeFile(comparacao, serializarComparacao(resultado.comparacao), 'utf8');
+    const baseArq = join(pasta, 'base.json');
+    const atualArq = join(pasta, 'atual.json');
+    await writeFile(baseArq, base, 'utf8');
+    await writeFile(atualArq, atual, 'utf8');
+    return { comparacao, base: baseArq, atual: atualArq, resultado: resultado.comparacao };
+  }
+
+  it('gera o relatório, reconcilia o artefato redigido e não grava o token em nenhum arquivo', async () => {
+    const e = await paresComToken(join(dir, 'entrada'));
+    const saida = join(dir, 'saida');
+    const r = await gerarRelatorioComparacao({
+      comparacao: e.comparacao,
+      base: e.base,
+      atual: e.atual,
+      saida,
+    });
+    expect(r.itens).toBe(4);
+    for (const nome of ['index.html', 'comparison.json']) {
+      expect(await readFile(join(saida, nome), 'utf8')).not.toContain(TOKEN);
+    }
+  });
+
+  it.each(['1.0.0', '1.1.0', '1.2.0'])(
+    'recusa comparison.json de política %s com mensagem para gerar de novo',
+    async (politica) => {
+      const e = await paresComToken(join(dir, `legado-${politica}`));
+      const legado = { ...e.resultado, policyVersion: politica };
+      await writeFile(e.comparacao, JSON.stringify(legado), 'utf8');
+      await expect(
+        gerarRelatorioComparacao({
+          comparacao: e.comparacao,
+          base: e.base,
+          atual: e.atual,
+          saida: join(dir, `saida-legado-${politica}`),
+        }),
+      ).rejects.toThrow(/é anterior à política 1\.3\.0 \(.+\)\. Gere-o de novo com a CLI\./);
+    },
+  );
+});
+
+describe('relatório do comparativo: valores livres do ambiente', () => {
+  const MARCADOR = 'MARCADOR-SINTETICO-relatorio-ambiente-3e7a';
+
+  it('a cópia do comparison.json e o index.html não gravam valores livres do ambiente', async () => {
+    const base = lerRun(EXECUCOES.defeitoA);
+    base.environment.userAgent = `Mozilla/5.0 ${MARCADOR}`;
+    const atual = lerRun(EXECUCOES.corrigidoB);
+    atual.environment.userAgent = `Mozilla/5.0 outro ${MARCADOR}`;
+    atual.environment.autoplayPolicy = `texto livre ${MARCADOR}`;
+    const baseTexto = JSON.stringify(recalcular(base));
+    const atualTexto = JSON.stringify(recalcular(atual));
+    const resultado = compararAuditorias({ base: baseTexto, atual: atualTexto });
+    if (!resultado.ok) throw new Error('par com marcador recusado');
+    const entrada = join(dir, 'entrada');
+    await mkdir(entrada, { recursive: true });
+    const comparacao = join(entrada, 'comparison.json');
+    await writeFile(comparacao, serializarComparacao(resultado.comparacao), 'utf8');
+    const baseArq = join(entrada, 'base.json');
+    const atualArq = join(entrada, 'atual.json');
+    await writeFile(baseArq, baseTexto, 'utf8');
+    await writeFile(atualArq, atualTexto, 'utf8');
+    const saida = join(dir, 'saida');
+    await gerarRelatorioComparacao({ comparacao, base: baseArq, atual: atualArq, saida });
+    for (const nome of ['index.html', 'comparison.json']) {
+      expect(await readFile(join(saida, nome), 'utf8')).not.toContain(MARCADOR);
+    }
+    const html = await readFile(join(saida, 'index.html'), 'utf8');
+    expect(html).toContain('navegador.userAgent');
+    expect(html).toContain('[omitido]');
   });
 });

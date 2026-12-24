@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import {
   compararAuditorias,
   ErroOrcamentoComparacao,
+  ErroRedacaoComparacao,
   LIMITES_COMPARACAO_PADRAO,
   MOTIVOS,
   serializarComparacao,
@@ -158,7 +159,11 @@ export async function comparar(
     comparacao = resultado.comparacao;
     conteudo = serializarComparacao(comparacao);
   } catch (erro) {
-    if (erro instanceof ErroEntradaComparacao || erro instanceof ErroOrcamentoComparacao) {
+    if (
+      erro instanceof ErroEntradaComparacao ||
+      erro instanceof ErroOrcamentoComparacao ||
+      erro instanceof ErroRedacaoComparacao
+    ) {
       io.err(`Erro: ${erro.message}`);
       return exit.uso;
     }

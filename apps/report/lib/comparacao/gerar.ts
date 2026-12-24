@@ -138,12 +138,13 @@ export async function gerarRelatorioComparacao(
   };
   let visao: VisaoComparacao;
   try {
-    // Conclusões ligadas aos insumos: o núcleo recalcula a comparação e precisa reproduzir o artefato.
-    conferirComparacaoContraInsumos(comparacao, {
+    // Conclusões ligadas aos insumos: o núcleo recalcula a comparação e precisa reproduzir o artefato
+    // redigido. A visão usa o recálculo com URLs completas, para casar cada item com sua página.
+    const completa = conferirComparacaoContraInsumos(comparacao, {
       base: lidas.base.texto,
       atual: lidas.atual.texto,
     });
-    visao = montarVisaoComparacao(comparacao, { base: lidas.base.run, atual: lidas.atual.run });
+    visao = montarVisaoComparacao(completa, { base: lidas.base.run, atual: lidas.atual.run });
   } catch (erro) {
     if (erro instanceof ErroVisaoComparacao) {
       throw new ErroEntradaRelatorioComparacao(erro.message);

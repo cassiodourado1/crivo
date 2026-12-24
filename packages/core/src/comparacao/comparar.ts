@@ -37,11 +37,14 @@ import {
   provaAusencia,
   regraDocumental,
   temEquivalencia,
+  VALOR_AMBIENTE_OMITIDO,
+  valorAmbientePublicavel,
   VERSAO_ESQUEMA_COMPARACAO,
   VERSAO_POLITICA_COMPARACAO,
   type LimitesComparacao,
   type MapaCompatibilidade,
 } from './politica.js';
+import { verificarIdentidadesDePagina } from './redacao.js';
 import { normalizarUrlHttp, origemHttp } from './url.js';
 
 export interface EntradaComparacao {
@@ -475,11 +478,18 @@ const CAMPOS_AMBIENTE: readonly (readonly [string, (a: AuditRun['environment']) 
   ['politicaAutoplay', (a) => a.autoplayPolicy],
 ];
 
+/*
+ * A comparação decide com os valores completos. O que vai ao artefato é só o campo divergente e,
+ * para cada lado, o valor quando ele tem o formato estrito do campo; senão, a marca de omissão.
+ */
 function diferencasAmbiente(a: AuditRun['environment'], b: AuditRun['environment']) {
+  const publicado = (campo: string, valor: string) =>
+    valorAmbientePublicavel(campo, valor) ? valor : VALOR_AMBIENTE_OMITIDO;
   return CAMPOS_AMBIENTE.flatMap(([campo, valor]) => {
     const vb = String(valor(a));
     const va = String(valor(b));
-    return vb === va ? [] : [{ campo, base: vb, atual: va }];
+    if (vb === va) return [];
+    return [{ campo, base: publicado(campo, vb), atual: publicado(campo, va) }];
   });
 }
 
@@ -720,7 +730,8 @@ const ordenados = <T extends string>(valores: Iterable<T>): T[] => [...valores].
 /**
  * Compara duas auditorias da mesma origem, migrando os esquemas históricos aceitos.
  * A função é pura e produz a mesma saída para as mesmas entradas. Entradas inválidas devolvem diagnósticos
- * e nenhuma comparação; orçamentos excedidos lançam ErroOrcamentoComparacao.
+ * e nenhuma comparação; orçamentos excedidos lançam ErroOrcamentoComparacao. Páginas distintas que
+ * ficariam com a mesma URL redigida (considerando todas as páginas amostradas) lançam ErroRedacaoComparacao.
  */
 export function compararAuditorias(
   entrada: EntradaComparacao,
@@ -748,6 +759,8 @@ export function compararAuditorias(
 
   const iBase = indexar('base', base);
   const iAtual = indexar('atual', atual);
+  // Antes de qualquer resumo de escopo: páginas comuns sem itens também entram na verificação.
+  verificarIdentidadesDePagina([...iBase.urls, ...iAtual.urls]);
   const diferencas = diferencasAmbiente(base.run.environment, atual.run.environment);
   const chaves = new Set([...iBase.porChave.keys(), ...iAtual.porChave.keys()]);
   if (chaves.size > limites.maxChavesComparadas) {
