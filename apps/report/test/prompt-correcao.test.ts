@@ -1285,6 +1285,7 @@ describe('telefone brasileiro em texto livre (M11.1)', () => {
     ['+55 11987650432', '[telefone omitido]'],
     ['+55 1134567890', '[telefone omitido]'],
     ['0055 1134567890', '[telefone omitido]'],
+    ['0055 11987650432', '[telefone omitido]'],
     ['+55-11-98765-0432', '[telefone omitido]'],
     ['+55-11-3456-7890', '[telefone omitido]'],
   ])('prefixo internacional de %s é omitido em uma única passada', (candidato, marcador) => {
@@ -1383,5 +1384,129 @@ describe('telefone brasileiro em texto livre (M11.1)', () => {
     for (const bruto of ['%2B55', '%2D04', '98765', '0432', '0433', '0434']) {
       expect(pacote.texto, bruto).not.toContain(bruto);
     }
+  });
+
+  // Correção M11.1 (parecer Codex, revisão 3): limite por candidato, contagem exata.
+  it('quatro telefones codificados separados por espaço literal viram quatro marcadores', () => {
+    const reg: Registro = { redacoes: 0 };
+    const saida = higienizarTexto(
+      'Lista %2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433 %2B55%20%2811%29%2098765%2D0434 %2B55%20%2811%29%2098765%2D0435 fim.',
+      reg,
+    );
+    expect(saida).toBe(
+      'Lista [telefone omitido] [telefone omitido] [telefone omitido] [telefone omitido] fim.',
+    );
+    expect(reg.redacoes).toBe(4);
+  });
+
+  it('três telefones em formatos misturados têm contagem exata e separadores intactos', () => {
+    const reg: Registro = { redacoes: 0 };
+    const saida = higienizarTexto(
+      'Lista %2B55%20%2811%29%2098765%2D0432 11 98765-0433 %2B55%20%2811%29%2098765%2D0434%20fim.',
+      reg,
+    );
+    expect(saida).toBe(
+      'Lista [telefone omitido] [telefone omitido] [telefone omitido]%20fim.',
+    );
+    expect(reg.redacoes).toBe(3);
+  });
+
+  it('três telefones codificados separados por %20 mantêm a grafia do separador', () => {
+    const reg: Registro = { redacoes: 0 };
+    const saida = higienizarTexto(
+      'Contatos %2B55%20%2811%29%2098765%2D0432%20%2B55%20%2811%29%2098765%2D0433%20%2B55%20%2811%29%2098765%2D0434.',
+      reg,
+    );
+    expect(saida).toBe('Contatos [telefone omitido]%20[telefone omitido]%20[telefone omitido].');
+    expect(reg.redacoes).toBe(3);
+  });
+
+  it('um telefone codificado seguido de %20ok perde só o telefone', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Contato: %2B55%20%2811%29%2098765%2D0432%20ok.', reg)).toBe(
+      'Contato: [telefone omitido]%20ok.',
+    );
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('prompt completo: três telefones contíguos têm contagem exata e nenhum fragmento', () => {
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction =
+        'Contatos %2B55%20%2811%29%2098765%2D0432%20%2B55%20%2811%29%2098765%2D0433%20%2B55%20%2811%29%2098765%2D0434.';
+    };
+    const pacote = promptComOcorrencia(alterar);
+    expect(pacote.texto).toContain(
+      'Contatos [telefone omitido]%20[telefone omitido]%20[telefone omitido].',
+    );
+    expect(pacote.texto.split('[telefone omitido]').length - 1).toBe(3);
+    for (const bruto of ['%2B55', '98765', '0432', '0433', '0434']) {
+      expect(pacote.texto, bruto).not.toContain(bruto);
+    }
+  });
+
+  // Correção M11.1 (parecer Codex, revisão 3): uma camada UTF-8 nas duas bordas do candidato.
+  it.each(['%41', '%C3%A9', '%F0%90%90%80'])(
+    'letra UTF-8 %s antes do telefone codificado bloqueia a redação, sem marcador',
+    (letra) => {
+      const original = `Contato: ${letra}%2B55%20%2811%29%2098765%2D0432.`;
+      const reg: Registro = { redacoes: 0 };
+      expect(higienizarTexto(original, reg)).toBe(original);
+      expect(reg.redacoes).toBe(0);
+    },
+  );
+
+  it.each(['%41', '%C3%A9', '%F0%90%90%80'])(
+    'letra UTF-8 %s depois do telefone codificado bloqueia a redação, sem marcador',
+    (letra) => {
+      const original = `Contato: %2B55%20%2811%29%2098765%2D0432${letra}.`;
+      const reg: Registro = { redacoes: 0 };
+      expect(higienizarTexto(original, reg)).toBe(original);
+      expect(reg.redacoes).toBe(0);
+    },
+  );
+
+  it('emoji UTF-8 colado nas duas bordas do telefone codificado: uma redação, emoji preservado', () => {
+    const emoji = '%F0%9F%98%80';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(`Contato: ${emoji}%2B55%20%2811%29%2098765%2D0432${emoji}.`, reg)).toBe(
+      `Contato: ${emoji}[telefone omitido]${emoji}.`,
+    );
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('telefone elegível depois de um candidato colado continua sendo redigido', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(
+      higienizarTexto(
+        'Contato: %41%2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433.',
+        reg,
+      ),
+    ).toBe('Contato: %41%2B55%20%2811%29%2098765%2D0432 [telefone omitido].');
+    expect(reg.redacoes).toBe(1);
+  });
+
+  // Correção M11.1 (parecer Codex, revisão 3): hífen-letra depois de telefone com espaço ou DDD
+  // parentetizado volta a ser redigido; o sufixo permanece.
+  it.each([
+    ['Contato: (11) 98765-0432-beta.', 'Contato: [telefone omitido]-beta.'],
+    ['Contato: 11 98765-0432-b.', 'Contato: [telefone omitido]-b.'],
+    ['Contato: %2811%29%2098765%2D0432-beta.', 'Contato: [telefone omitido]-beta.'],
+    ['Contato: %2B55%20%2811%29%2098765%2D0432-beta.', 'Contato: [telefone omitido]-beta.'],
+    ['Contato: +55 11 98765-0432-beta.', 'Contato: [telefone omitido]-beta.'],
+    ['Contato: +55 (11) 98765-0432-beta.', 'Contato: [telefone omitido]-beta.'],
+  ])('telefone com espaço ou DDD parentetizado e sufixo hífen-letra: %s', (original, esperado) => {
+    expect(redigido(original)).toBe(esperado);
+  });
+
+  // Correção M11.1 (parecer Codex, revisão 3): slugs originais continuam intactos.
+  it.each([
+    'Código abc-12-34567890.',
+    'Código 12-34567890-beta.',
+    'Código abc%2D12%2D34567890.',
+    'Código 12%2D34567890%2Dbeta.',
+    'Rota pedido-1134567890 falhou.',
+  ])('slug literal ou codificado continua intacto: %s', (original) => {
+    expect(redigido(original)).toBe(original);
   });
 });

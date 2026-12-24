@@ -410,3 +410,37 @@ describe('texto apresentado no comparativo: slugs e telefones (M11.1)', () => {
     expect(saida).toBe('Contatos [telefone omitido] [telefone omitido] e ([telefone omitido]).');
   });
 });
+
+/** Correção M11.1 (parecer Codex, revisão 3): limite por candidato e hífen-letra no comparativo. */
+describe('texto apresentado no comparativo: candidatos e sufixos (M11.1)', () => {
+  it('três telefones codificados contíguos saem com contagem exata e separadores preservados', () => {
+    expect(
+      textoApresentado(
+        'Contatos %2B55%20%2811%29%2098765%2D0432%20%2B55%20%2811%29%2098765%2D0433%20%2B55%20%2811%29%2098765%2D0434 fim.',
+      ),
+    ).toBe('Contatos [telefone omitido]%20[telefone omitido]%20[telefone omitido] fim.');
+  });
+
+  it('quatro telefones com espaço literal saem com contagem exata', () => {
+    expect(
+      textoApresentado(
+        'Lista %2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433 11 98765-0434 %2B55%20%2811%29%2098765%2D0435.',
+      ),
+    ).toBe(
+      'Lista [telefone omitido] [telefone omitido] [telefone omitido] [telefone omitido].',
+    );
+  });
+
+  it('telefone codificado seguido de %20ok perde só o telefone', () => {
+    expect(textoApresentado('Contato %2B55%20%2811%29%2098765%2D0432%20ok.')).toBe(
+      'Contato [telefone omitido]%20ok.',
+    );
+  });
+
+  it('telefone com DDD parentetizado e sufixo hífen-letra é redigido; slug continua intacto', () => {
+    expect(textoApresentado('Contato: (11) 98765-0432-beta.')).toBe(
+      'Contato: [telefone omitido]-beta.',
+    );
+    expect(textoApresentado('Código abc-12-34567890.')).toBe('Código abc-12-34567890.');
+  });
+});
