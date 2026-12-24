@@ -167,34 +167,87 @@ interface CaractereComOrigem {
   fim: number;
 }
 
-/** Uma rodada de decodificação ASCII. Escape não ASCII (ex.: UTF-8) fica como está: CPF só usa ASCII. */
+/** Escape `%XX` completo que começa na posição: o byte e o último item que ele ocupa. */
+interface EscapeEmItens {
+  byte: number;
+  ultimo: CaractereComOrigem;
+}
+
+function escapeEm(itens: readonly CaractereComOrigem[], posicao: number): EscapeEmItens | null {
+  const pct = itens[posicao];
+  const alto = itens[posicao + 1];
+  const baixo = itens[posicao + 2];
+  if (pct?.caractere !== '%' || alto === undefined || baixo === undefined) return null;
+  if (!HEXADECIMAL.test(alto.caractere) || !HEXADECIMAL.test(baixo.caractere)) return null;
+  return { byte: Number.parseInt(alto.caractere + baixo.caractere, 16), ultimo: baixo };
+}
+
+/** Quantos bytes ocupa a sequência UTF-8 que começa com este byte (0 se não começa uma). */
+function tamanhoUtf8(byte: number): number {
+  if (byte >= 0xc2 && byte <= 0xdf) return 2;
+  if (byte >= 0xe0 && byte <= 0xef) return 3;
+  if (byte >= 0xf0 && byte <= 0xf4) return 4;
+  return 0;
+}
+
+const DECODIFICADOR_UTF8 = new TextDecoder('utf-8', { fatal: true });
+
+/**
+ * Sequência UTF-8 válida de escapes na posição, decodificada como um caractere só (com NFKC). Um
+ * caractere de vários bytes (é, emoji) vira um item só, ocupando todos os seus escapes: assim o
+ * último byte deixa de ser lido como dígito ASCII. Sequência incompleta ou inválida devolve null.
+ */
+function sequenciaUtf8(
+  itens: readonly CaractereComOrigem[],
+  posicao: number,
+): { caractere: string; ultimo: CaractereComOrigem; consumidos: number } | null {
+  const primeiro = escapeEm(itens, posicao);
+  if (primeiro === null) return null;
+  const tamanho = tamanhoUtf8(primeiro.byte);
+  if (tamanho === 0) return null;
+  const bytes = [primeiro.byte];
+  let ultimo = primeiro.ultimo;
+  for (let k = 1; k < tamanho; k += 1) {
+    const continuacao = escapeEm(itens, posicao + 3 * k);
+    if (continuacao === null) return null;
+    bytes.push(continuacao.byte);
+    ultimo = continuacao.ultimo;
+  }
+  try {
+    const caractere = DECODIFICADOR_UTF8.decode(Uint8Array.from(bytes)).normalize('NFKC');
+    return { caractere, ultimo, consumidos: 3 * tamanho };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Uma rodada de decodificação: escape ASCII vira o caractere, e sequência UTF-8 válida vira um
+ * caractere só (ocupando todos os escapes). Escape inválido fica como está, byte a byte.
+ */
 function rodadaDeDecodificacao(itens: readonly CaractereComOrigem[]): CaractereComOrigem[] {
   const saida: CaractereComOrigem[] = [];
   let i = 0;
   while (i < itens.length) {
     const atual = itens[i];
-    const alto = itens[i + 1];
-    const baixo = itens[i + 2];
-    if (
-      atual !== undefined &&
-      atual.caractere === '%' &&
-      alto !== undefined &&
-      baixo !== undefined &&
-      HEXADECIMAL.test(alto.caractere) &&
-      HEXADECIMAL.test(baixo.caractere)
-    ) {
-      const codigo = Number.parseInt(alto.caractere + baixo.caractere, 16);
-      if (codigo < 0x80) {
-        saida.push({
-          caractere: String.fromCharCode(codigo),
-          inicio: atual.inicio,
-          fim: baixo.fim,
-        });
-        i += 3;
-        continue;
-      }
+    if (atual === undefined) break;
+    const ascii = escapeEm(itens, i);
+    if (ascii !== null && ascii.byte < 0x80) {
+      saida.push({
+        caractere: String.fromCharCode(ascii.byte),
+        inicio: atual.inicio,
+        fim: ascii.ultimo.fim,
+      });
+      i += 3;
+      continue;
     }
-    if (atual !== undefined) saida.push(atual);
+    const utf8 = ascii === null ? null : sequenciaUtf8(itens, i);
+    if (utf8 !== null) {
+      saida.push({ caractere: utf8.caractere, inicio: atual.inicio, fim: utf8.ultimo.fim });
+      i += utf8.consumidos;
+      continue;
+    }
+    saida.push(atual);
     i += 1;
   }
   return saida;
@@ -223,13 +276,22 @@ function decodificarComOrigem(texto: string): CaractereComOrigem[] {
 function redigirCpfEmTrecho(segmentoOriginal: string): string {
   const segmento = segmentoOriginal.normalize('NFKC');
   const itens = decodificarComOrigem(segmento);
-  const decodificado = itens.map((i) => i.caractere).join('');
+  // Texto decodificado e, para cada unidade de código dele, o item que a produziu (um caractere
+  // decodificado pode ter mais de uma unidade, como um emoji).
+  let decodificado = '';
+  const itemDaUnidade: number[] = [];
+  itens.forEach((item, k) => {
+    decodificado += item.caractere;
+    // Uma entrada por unidade de código (length), não por caractere de código point.
+    itemDaUnidade.push(...new Array<number>(item.caractere.length).fill(k));
+  });
   let saida = '';
   let cursor = 0;
   let trocou = false;
   for (const achado of decodificado.matchAll(CPF_DECODIFICADO)) {
-    const primeiro = itens[achado.index ?? -1];
-    const ultimo = itens[(achado.index ?? -1) + achado[0].length - 1];
+    const inicio = achado.index ?? -1;
+    const primeiro = itens[itemDaUnidade[inicio] ?? -1];
+    const ultimo = itens[itemDaUnidade[inicio + achado[0].length - 1] ?? -1];
     if (primeiro === undefined || ultimo === undefined) continue;
     saida += segmento.slice(cursor, primeiro.inicio) + 'redigido-cpf';
     cursor = ultimo.fim;
