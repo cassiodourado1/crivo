@@ -61,10 +61,14 @@ function montar(base: AuditRun, atual: AuditRun): VisaoComparacao {
     throw new Error(`par recusado: ${JSON.stringify(resultado.diagnosticos)}`);
   }
   const comparacao = parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao)));
-  return montarVisaoComparacao(comparacao, {
-    base: parseFindingsJson(JSON.stringify(base)),
-    atual: parseFindingsJson(JSON.stringify(atual)),
-  });
+  return montarVisaoComparacao(
+    comparacao,
+    {
+      base: parseFindingsJson(JSON.stringify(base)),
+      atual: parseFindingsJson(JSON.stringify(atual)),
+    },
+    resultado.identidades,
+  );
 }
 
 describe('escopo por execução: números do próprio findings.json', () => {

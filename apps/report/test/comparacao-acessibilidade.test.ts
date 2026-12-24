@@ -35,7 +35,11 @@ beforeAll(async () => {
   });
   if (!resultado.ok) throw new Error('par controlado recusado');
   const comparacao = join(dir, 'comparison.json');
-  await writeFile(comparacao, serializarComparacao(resultado.comparacao), 'utf8');
+  await writeFile(
+    comparacao,
+    serializarComparacao(resultado.comparacao, resultado.identidades),
+    'utf8',
+  );
   const saida = join(dir, 'relatorio');
   await gerarRelatorioComparacao({
     comparacao,

@@ -73,10 +73,14 @@ function montarCenario(): { visao: VisaoComparacao; base: string; atual: string 
   }
   // Forma interna (URLs completas, com a query sintética): a visão precisa dela para casar as páginas.
   const comparacao = ComparacaoSchema.parse(JSON.parse(JSON.stringify(resultado.comparacao)));
-  const visao = montarVisaoComparacao(comparacao, {
-    base: parseFindingsJson(base),
-    atual: parseFindingsJson(atual),
-  });
+  const visao = montarVisaoComparacao(
+    comparacao,
+    {
+      base: parseFindingsJson(base),
+      atual: parseFindingsJson(atual),
+    },
+    resultado.identidades,
+  );
   return { visao, base: visao.execucoes.base.runId, atual: visao.execucoes.atual.runId };
 }
 

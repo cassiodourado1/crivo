@@ -20,6 +20,7 @@ import {
   type Coverage,
   type Comparacao,
   type ItemComparacao,
+  type MapaIdentidades,
   type Motivo,
   type Occurrence,
   type ResumoComparacao,
@@ -102,7 +103,10 @@ export interface ItemVisao {
   rotuloStatus: string;
   checkId: string;
   regraTitulo: string | null;
+  /** Identificador público da página: URL redigida ou alias `/~variante-N` (texto, sem link). */
   pageUrl: string;
+  /** Ordinal da variante quando a página só difere de outra pela query; null nos demais casos. */
+  variante: number | null;
   stateId: string;
   viewportId: string;
   gravidade: { base: string | null; atual: string | null };
@@ -373,21 +377,28 @@ function presencaDo(item: ItemComparacao): PresencaOcorrencia {
 const normalizado = (valor: unknown): Record<string, unknown> =>
   JSON.parse(JSON.stringify(valor)) as Record<string, unknown>;
 
+/** Recálculo conferido: comparação interna (URLs completas) e o mapa de identidades públicas. */
+export interface ComparacaoConferida {
+  readonly comparacao: Comparacao;
+  readonly identidades: MapaIdentidades;
+}
+
 /**
  * Vincula as conclusões do comparison.json aos insumos: recalcula a comparação pelo núcleo a
  * partir dos dois findings.json (textos originais) e exige que o artefato seja exatamente a forma
- * redigida desse recálculo, em todas as seções (itens, resumo, escopo, lacunas, ambiente e
- * versões). Sem isso, um findings.json trocado que preserva runId, referências e contagens poderia
+ * pública desse recálculo, em todas as seções (itens, resumo, escopo, lacunas, ambiente e
+ * versões). Os aliases de variante entram nessa comparação: alias forjado, trocado ou ausente diverge
+ * e é recusado. Sem isso, um findings.json trocado que preserva runId, referências e contagens poderia
  * sustentar um status que os resultados recebidos não sustentam.
  *
- * Devolve o recálculo com as URLs completas. A visão precisa delas para casar cada item com a
- * página de origem; o artefato copiado tem só as URLs redigidas. Lança ErroVisaoComparacao com as
- * seções divergentes.
+ * Devolve o recálculo com as URLs completas e o mapa de identidades. A visão precisa delas para casar
+ * cada item com a página de origem e para exibir o identificador público. Lança ErroVisaoComparacao
+ * com as seções divergentes.
  */
 export function conferirComparacaoContraInsumos(
   comparacao: Comparacao,
   textos: { base: string; atual: string },
-): Comparacao {
+): ComparacaoConferida {
   if (comparacao.policyVersion !== VERSAO_POLITICA_COMPARACAO) {
     throw new ErroVisaoComparacao(
       `comparison.json de política ${comparacao.policyVersion} é anterior à política ${VERSAO_POLITICA_COMPARACAO} (redação de URLs, formato de ambiente e segredo ou telefone com hífen no caminho). Gere-o de novo com a CLI.`,
@@ -410,7 +421,7 @@ export function conferirComparacaoContraInsumos(
   }
   let esperado: ReturnType<typeof normalizado>;
   try {
-    esperado = normalizado(redigirComparacao(resultado.comparacao));
+    esperado = normalizado(redigirComparacao(resultado.comparacao, resultado.identidades));
   } catch (erro) {
     if (erro instanceof ErroRedacaoComparacao) {
       throw new ErroVisaoComparacao(`recálculo não pode ser redigido: ${erro.message}`);
@@ -418,7 +429,9 @@ export function conferirComparacaoContraInsumos(
     throw erro;
   }
   const recebido = normalizado(comparacao);
-  if (isDeepStrictEqual(esperado, recebido)) return resultado.comparacao;
+  if (isDeepStrictEqual(esperado, recebido)) {
+    return { comparacao: resultado.comparacao, identidades: resultado.identidades };
+  }
   const secoes = Object.keys(esperado).filter(
     (chave) => !isDeepStrictEqual(esperado[chave], recebido[chave]),
   );
@@ -434,7 +447,17 @@ export function conferirComparacaoContraInsumos(
 export function montarVisaoComparacao(
   comparacao: Comparacao,
   execucoes: Record<Lado, AuditRun>,
+  identidades: MapaIdentidades,
 ): VisaoComparacao {
+  const publica = (url: string): string => {
+    const identidade = identidades.get(url);
+    if (identidade === undefined) {
+      throw new ErroVisaoComparacao(
+        'página do comparison.json sem identidade pública correspondente.',
+      );
+    }
+    return identidade.url;
+  };
   for (const lado of ['base', 'atual'] as const) {
     const run = execucoes[lado];
     const esperada = comparacao.execucoes[lado];
@@ -468,7 +491,8 @@ export function montarVisaoComparacao(
       regraTitulo:
         TITULO_DO_CHECK(execucoes.atual, item.checkId) ??
         TITULO_DO_CHECK(execucoes.base, item.checkId),
-      pageUrl: item.pageUrl,
+      pageUrl: publica(item.pageUrl),
+      variante: identidades.get(item.pageUrl)?.variante ?? null,
       stateId: item.stateId,
       viewportId: item.viewportId,
       gravidade: {
@@ -521,7 +545,14 @@ export function montarVisaoComparacao(
       atual: escopoDaExecucao('atual', execucoes.atual),
     },
     resumo: { ...comparacao.resumo },
-    escopo: comparacao.escopo,
+    escopo: {
+      ...comparacao.escopo,
+      paginas: {
+        ...comparacao.escopo.paginas,
+        somenteBase: comparacao.escopo.paginas.somenteBase.map(publica),
+        somenteAtual: comparacao.escopo.paginas.somenteAtual.map(publica),
+      },
+    },
     ambiente: {
       comparavel: comparacao.ambiente.comparavel,
       diferencas: comparacao.ambiente.diferencas.map((d) => ({ ...d })),

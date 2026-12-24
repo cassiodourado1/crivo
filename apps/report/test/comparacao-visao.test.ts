@@ -4,6 +4,7 @@ import {
   parseComparacao,
   type AuditRun,
   type Comparacao,
+  type MapaIdentidades,
 } from '@validador/core';
 import { lerRun, lerTexto, EXECUCOES } from '../../../packages/core/test/comparacao-helpers.ts';
 import {
@@ -17,13 +18,18 @@ import {
 function comparar(
   base: string,
   atual: string,
-): { comparacao: Comparacao; runs: Record<'base' | 'atual', AuditRun> } {
+): {
+  comparacao: Comparacao;
+  runs: Record<'base' | 'atual', AuditRun>;
+  identidades: MapaIdentidades;
+} {
   const resultado = compararAuditorias({ base: lerTexto(base), atual: lerTexto(atual) });
   if (!resultado.ok)
     throw new Error(`par controlado recusado: ${JSON.stringify(resultado.diagnosticos)}`);
   return {
     comparacao: parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao))),
     runs: { base: lerRun(base), atual: lerRun(atual) },
+    identidades: resultado.identidades,
   };
 }
 
@@ -34,8 +40,8 @@ const BE = () => comparar(EXECUCOES.corrigidoB, EXECUCOES.corrigidoE);
 
 describe('visão do comparativo: transições com pares controlados', () => {
   it('A→B: dois resolvidos (um por viewport), ausência documental com prova na atual', () => {
-    const { comparacao, runs } = AB();
-    const visao = montarVisaoComparacao(comparacao, runs);
+    const { comparacao, runs, identidades } = AB();
+    const visao = montarVisaoComparacao(comparacao, runs, identidades);
 
     expect(visao.resumo).toMatchObject({ itens: 4, resolvidos: 2, transicoesConfirmadas: 2 });
     const resolvidos = filtrarItens(visao.itens, { status: 'resolved' });
@@ -56,8 +62,8 @@ describe('visão do comparativo: transições com pares controlados', () => {
   });
 
   it('C→D: dois persistentes com ocorrências nos dois lados', () => {
-    const { comparacao, runs } = CD();
-    const visao = montarVisaoComparacao(comparacao, runs);
+    const { comparacao, runs, identidades } = CD();
+    const visao = montarVisaoComparacao(comparacao, runs, identidades);
 
     expect(visao.resumo).toMatchObject({
       resolvidos: 0,
@@ -73,8 +79,8 @@ describe('visão do comparativo: transições com pares controlados', () => {
   });
 
   it('A→B: nenhum item resolvido sem prova de ausência; não comparáveis preservam o motivo', () => {
-    const { comparacao, runs } = AB();
-    const visao = montarVisaoComparacao(comparacao, runs);
+    const { comparacao, runs, identidades } = AB();
+    const visao = montarVisaoComparacao(comparacao, runs, identidades);
     const naoComparaveis = filtrarItens(visao.itens, { status: 'not-comparable' });
 
     expect(naoComparaveis).toHaveLength(2);
@@ -88,8 +94,8 @@ describe('visão do comparativo: transições com pares controlados', () => {
 
 describe('visão do comparativo: abstenções com pares controlados', () => {
   it('A→F: página ausente na amostra atual gera não verificado, sem transição', () => {
-    const { comparacao, runs } = AF();
-    const visao = montarVisaoComparacao(comparacao, runs);
+    const { comparacao, runs, identidades } = AF();
+    const visao = montarVisaoComparacao(comparacao, runs, identidades);
 
     expect(visao.resumo).toMatchObject({
       resolvidos: 0,
@@ -109,8 +115,8 @@ describe('visão do comparativo: abstenções com pares controlados', () => {
   });
 
   it('B→E: totalmente inconclusivo nas lacunas, sem resolvido', () => {
-    const { comparacao, runs } = BE();
-    const visao = montarVisaoComparacao(comparacao, runs);
+    const { comparacao, runs, identidades } = BE();
+    const visao = montarVisaoComparacao(comparacao, runs, identidades);
 
     expect(visao.resumo.transicoesConfirmadas).toBe(0);
     expect(visao.escopo.unidadesVerificadasNosDoisLados).toBe(8);
@@ -120,56 +126,60 @@ describe('visão do comparativo: abstenções com pares controlados', () => {
 
 describe('visão do comparativo: validação contra as execuções entregues', () => {
   it('recusa execuções trocadas (base e atual invertidas)', () => {
-    const { comparacao, runs } = AB();
-    expect(() => montarVisaoComparacao(comparacao, { base: runs.atual, atual: runs.base })).toThrow(
-      ErroVisaoComparacao,
-    );
+    const { comparacao, runs, identidades } = AB();
+    expect(() =>
+      montarVisaoComparacao(comparacao, { base: runs.atual, atual: runs.base }, identidades),
+    ).toThrow(ErroVisaoComparacao);
   });
 
   it('recusa execução de outro par (runId diferente)', () => {
-    const { comparacao, runs } = AB();
+    const { comparacao, runs, identidades } = AB();
     const outra = CD().runs.base;
-    expect(() => montarVisaoComparacao(comparacao, { base: outra, atual: runs.atual })).toThrow(
-      /runId .* diverge/,
-    );
+    expect(() =>
+      montarVisaoComparacao(comparacao, { base: outra, atual: runs.atual }, identidades),
+    ).toThrow(/runId .* diverge/);
   });
 
   it('recusa referência a ocorrência inexistente na execução', () => {
-    const { comparacao, runs } = CD();
+    const { comparacao, runs, identidades } = CD();
     const adulterado = structuredClone(comparacao);
     const item = adulterado.itens.find((i) => i.status === 'persistent');
     if (!item || !('baseRef' in item) || !item.baseRef) throw new Error('fixture sem persistente');
     item.baseRef = { ...item.baseRef, occurrenceIds: ['ocorrencia-que-nao-existe'] };
-    expect(() => montarVisaoComparacao(adulterado, runs)).toThrow(
+    expect(() => montarVisaoComparacao(adulterado, runs, identidades)).toThrow(
       /ocorrência ocorrencia-que-nao-existe/,
     );
   });
 
   it('recusa referência de unidade que não corresponde à página ou regra do item', () => {
-    const { comparacao, runs } = CD();
+    const { comparacao, runs, identidades } = CD();
     const adulterado = structuredClone(comparacao);
     const item = adulterado.itens.find((i) => i.status === 'persistent');
     if (!item || !('atualRef' in item) || !item.atualRef)
       throw new Error('fixture sem persistente');
     item.pageUrl = 'http://127.0.0.1:4187/outra-pagina.html';
-    expect(() => montarVisaoComparacao(adulterado, runs)).toThrow(/não corresponde ao item/);
+    expect(() => montarVisaoComparacao(adulterado, runs, identidades)).toThrow(
+      /não corresponde ao item/,
+    );
   });
 
   it('recusa resumo que não confere com os itens', () => {
-    const { comparacao, runs } = AB();
+    const { comparacao, runs, identidades } = AB();
     const adulterado = { ...comparacao, resumo: { ...comparacao.resumo, resolvidos: 9 } };
-    expect(() => montarVisaoComparacao(adulterado, runs)).toThrow(/resumo\.resolvidos diverge/);
+    expect(() => montarVisaoComparacao(adulterado, runs, identidades)).toThrow(
+      /resumo\.resolvidos diverge/,
+    );
   });
 
   it('não expõe captura com caminho inseguro (fora de capturas/ ou com ..)', () => {
-    const { comparacao, runs } = CD();
+    const { comparacao, runs, identidades } = CD();
     const base = structuredClone(runs.base);
     for (const unidade of base.results) {
       for (const o of unidade.occurrences) {
         o.evidence.screenshot = { path: '../segredo.png', highlight: null };
       }
     }
-    const visao = montarVisaoComparacao(comparacao, { base, atual: runs.atual });
+    const visao = montarVisaoComparacao(comparacao, { base, atual: runs.atual }, identidades);
     const comCaptura = visao.itens.flatMap((i) => i.base?.ocorrencias ?? []);
     expect(comCaptura.length).toBeGreaterThan(0);
     expect(comCaptura.every((o) => o.evidencia.captura === null)).toBe(true);
@@ -178,8 +188,8 @@ describe('visão do comparativo: validação contra as execuções entregues', (
 
 describe('visão do comparativo: filtros e opções', () => {
   it('filtra por status, página, regra e presença de ocorrência em A→B', () => {
-    const { comparacao, runs } = AB();
-    const visao = montarVisaoComparacao(comparacao, runs);
+    const { comparacao, runs, identidades } = AB();
+    const visao = montarVisaoComparacao(comparacao, runs, identidades);
     const pagina = 'http://127.0.0.1:4187/idioma/sem-lang.html';
 
     expect(filtrarItens(visao.itens, { pagina })).toHaveLength(2);
@@ -190,8 +200,8 @@ describe('visão do comparativo: filtros e opções', () => {
   });
 
   it('opções são determinísticas e o período fica indisponível com motivo', () => {
-    const { comparacao, runs } = AB();
-    const visao = montarVisaoComparacao(comparacao, runs);
+    const { comparacao, runs, identidades } = AB();
+    const visao = montarVisaoComparacao(comparacao, runs, identidades);
 
     expect(visao.opcoes.regras.map((r) => r.checkId)).toEqual([
       'content-image-alternative',
@@ -204,8 +214,8 @@ describe('visão do comparativo: filtros e opções', () => {
   });
 
   it('mantém versões e proveniência da comparação', () => {
-    const { comparacao, runs } = AB();
-    const visao = montarVisaoComparacao(comparacao, runs);
+    const { comparacao, runs, identidades } = AB();
+    const visao = montarVisaoComparacao(comparacao, runs, identidades);
     expect(visao.versoes).toEqual({
       esquema: comparacao.schemaVersion,
       politica: comparacao.policyVersion,

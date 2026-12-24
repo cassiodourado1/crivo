@@ -234,7 +234,7 @@ function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
 <th scope="row">${esc(item.id)}</th>
 <td>${esc(item.rotuloStatus)}</td>
 <td>${esc(item.checkId)}${item.regraTitulo ? `<br><span class="nota">${esc(textoApresentado(item.regraTitulo))}</span>` : ''}</td>
-<td><span class="url">${esc(pagina)}</span><br><span class="nota">${esc(item.stateId)} · ${esc(item.viewportId)}</span></td>
+<td><span class="url">${esc(pagina)}</span>${item.variante === null ? '' : `<br><span class="nota">variante ${item.variante}</span>`}<br><span class="nota">${esc(item.stateId)} · ${esc(item.viewportId)}</span></td>
 <td>${esc(grav)}</td>
 <td>${esc(ROTULO_PRESENCA[item.presenca])}</td>
 <td><ul class="motivos">${motivos}</ul></td>
@@ -387,8 +387,11 @@ ${selecao(
 ${selecao(
   'pagina',
   'Página',
-  // Duas URLs que a redação torna iguais aparecem como uma opção: o filtro não separa o que a tela não mostra.
-  [...new Set(visao.opcoes.paginas.map(urlApresentada))].map((p) => opt(p, p)),
+  // Identificadores públicos: uma variante (alias) é uma opção própria, com o rótulo textual da variante.
+  [...new Set(visao.opcoes.paginas.map(urlApresentada))].map((p) => {
+    const variante = visao.itens.find((i) => urlApresentada(i.pageUrl) === p)?.variante;
+    return opt(p, variante === null || variante === undefined ? p : `${p} (variante ${variante})`);
+  }),
 )}
 ${selecao(
   'regra',

@@ -4,6 +4,7 @@ import {
   parseComparacao,
   type AuditRun,
   type Comparacao,
+  type MapaIdentidades,
 } from '@validador/core';
 import {
   lerRun,
@@ -18,12 +19,17 @@ import { montarVisaoComparacao, type VisaoComparacao } from '../lib/comparacao/v
 function preparar(
   base: string,
   atual: string,
-): { comparacao: Comparacao; runs: Record<'base' | 'atual', AuditRun> } {
+): {
+  comparacao: Comparacao;
+  runs: Record<'base' | 'atual', AuditRun>;
+  identidades: MapaIdentidades;
+} {
   const resultado = compararAuditorias({ base: lerTexto(base), atual: lerTexto(atual) });
   if (!resultado.ok) throw new Error('par controlado recusado');
   return {
     comparacao: parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao))),
     runs: { base: lerRun(base), atual: lerRun(atual) },
+    identidades: resultado.identidades,
   };
 }
 
@@ -32,7 +38,7 @@ function html(
   visaoAlterada?: (v: VisaoComparacao) => void,
   capturas = new Set<string>(),
 ) {
-  const visao = montarVisaoComparacao(par.comparacao, par.runs);
+  const visao = montarVisaoComparacao(par.comparacao, par.runs, par.identidades);
   visaoAlterada?.(visao);
   return renderizarComparacao(visao, { capturasDisponiveis: capturas });
 }
@@ -173,9 +179,10 @@ describe('HTML do comparativo: visões, contagens e acessibilidade', () => {
     });
     if (!resultado.ok) throw new Error('par inconclusivo recusado');
     const comparacao = parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao)));
-    const doc = renderizarComparacao(montarVisaoComparacao(comparacao, { base, atual }), {
-      capturasDisponiveis: new Set(),
-    });
+    const doc = renderizarComparacao(
+      montarVisaoComparacao(comparacao, { base, atual }, resultado.identidades),
+      { capturasDisponiveis: new Set() },
+    );
     expect(comparacao.escopo.unidadesVerificadasNosDoisLados).toBe(0);
     expect(doc).toContain('Comparação inteiramente inconclusiva');
     expect(doc).toContain('Não há correções verificadas.');
@@ -190,7 +197,7 @@ describe('HTML do comparativo: capturas', () => {
 
   it('captura copiada vira imagem local com texto alternativo genérico', () => {
     const par = AB();
-    const visao = montarVisaoComparacao(par.comparacao, par.runs);
+    const visao = montarVisaoComparacao(par.comparacao, par.runs, par.identidades);
     const item = visao.itens.find((i) => i.base?.ocorrencias[0]?.evidencia.captura);
     if (!item?.base) return; // dados sem captura nesta execução: nada a afirmar
     const src = item.base.ocorrencias[0]!.evidencia.captura!.src;

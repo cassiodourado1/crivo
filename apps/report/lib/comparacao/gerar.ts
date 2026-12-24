@@ -140,11 +140,15 @@ export async function gerarRelatorioComparacao(
   try {
     // Conclusões ligadas aos insumos: o núcleo recalcula a comparação e precisa reproduzir o artefato
     // redigido. A visão usa o recálculo com URLs completas, para casar cada item com sua página.
-    const completa = conferirComparacaoContraInsumos(comparacao, {
+    const conferida = conferirComparacaoContraInsumos(comparacao, {
       base: lidas.base.texto,
       atual: lidas.atual.texto,
     });
-    visao = montarVisaoComparacao(completa, { base: lidas.base.run, atual: lidas.atual.run });
+    visao = montarVisaoComparacao(
+      conferida.comparacao,
+      { base: lidas.base.run, atual: lidas.atual.run },
+      conferida.identidades,
+    );
   } catch (erro) {
     if (erro instanceof ErroVisaoComparacao) {
       throw new ErroEntradaRelatorioComparacao(erro.message);

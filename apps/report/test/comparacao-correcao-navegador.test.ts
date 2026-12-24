@@ -43,6 +43,7 @@ beforeAll(async () => {
   visao = montarVisaoComparacao(
     parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao))),
     runs,
+    resultado.identidades,
   );
   const saida = join(dir, 'relatorio');
   await gerarRelatorioComparacao({
