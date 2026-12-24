@@ -284,48 +284,167 @@ function marca(reg: Registro, troca: string): string {
 }
 
 /**
- * Telefone brasileiro com DDD e separador: `(11) 98765-0432`, `11 3456-7890`, `11-98765-0432`,
- * com prefixo `+55` ou `0055` opcional. Sem colagem a letra, dígito ou `_` nas bordas.
+ * Prefixo internacional brasileiro: `+55` ou `0055`, com espaço ou hífen opcional depois de `+55`.
+ * Sempre colado ao candidato, para o telefone sair inteiro, prefixo incluído.
  */
-const TELEFONE_SEPARADO =
-  /(?<![\p{L}\p{N}_])(?:(?:\+|00)55\s?)?(?:\(\d{2}\)\s?|\d{2}[\s-])9?\d{4}-?\d{4}(?![\p{L}\p{N}_])/gu;
+const PREFIXO_BR = String.raw`(?:\+55[\s-]?|0055\s?)`;
 /**
- * Telefone brasileiro corrido, 10 dígitos (fixo) ou 11 (celular), com DDD e prefixo opcional.
+ * Corpo do telefone com DDD: parênteses, separador (espaço ou hífen) ou nenhum.
+ * Fixo (8 dígitos) ou celular (9 dígitos com o 9 inicial).
+ */
+const CORPO_COM_DDD_SEPARADO = String.raw`(?:\(\d{2}\)\s?|\d{2}[\s-])9?\d{4}-?\d{4}`;
+const CORPO_COM_DDD_CORRIDO = String.raw`\d{2}9?\d{4}\d{4}`;
+
+/**
+ * Telefone brasileiro com prefixo internacional, com ou sem separador depois do DDD. Roda antes do
+ * CPF: `+55 11987650432` é uma omissão única, não um CPF com prefixo colado.
+ */
+const TELEFONE_PREFIXADO = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_])${PREFIXO_BR}(?:\(\d{2}\)\s?|\d{2}[\s-]?)9?\d{4}-?\d{4}(?![\p{L}\p{N}_])(?!-[\p{L}\p{N}])`,
+  'gu',
+);
+/**
+ * Telefone brasileiro com DDD e separador: `(11) 98765-0432`, `11 3456-7890`, `11-98765-0432`.
+ * Sem colagem a letra, dígito ou `_` nas bordas. Slug como `abc-12-34567890` e
+ * `12-34567890-beta` não é alvo: letra antes do hífen ou depois dele bloqueia a correspondência.
+ */
+const TELEFONE_SEPARADO = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_])(?<![\p{L}\p{N}_]-)${CORPO_COM_DDD_SEPARADO}(?![\p{L}\p{N}_])(?!-[\p{L}\p{N}])`,
+  'gu',
+);
+/**
+ * Telefone brasileiro corrido, 10 dígitos (fixo) ou 11 (celular), com DDD.
  * Sequência isolada de 11 dígitos é indistinguível de CPF, então o CPF já cobre esse caso.
  * `palavra-1134567890` (slug) não é alvo: letra e hífen antes do número bloqueiam a correspondência.
  */
-const TELEFONE_CORRIDO =
-  /(?<![\p{L}\p{N}_])(?<![\p{L}\p{N}_]-)(?:(?:\+|00)55)?\d{2}9?\d{4}\d{4}(?![\p{L}\p{N}_])(?!-[\p{L}\p{N}])/gu;
+const TELEFONE_CORRIDO = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_])(?<![\p{L}\p{N}_]-)${CORPO_COM_DDD_CORRIDO}(?![\p{L}\p{N}_])(?!-[\p{L}\p{N}])`,
+  'gu',
+);
 /** Candidato inteiro, já decodificado, que é telefone brasileiro. Usado na passada de escapes. */
-const TELEFONE_INTEIRO = /^(?:(?:\+|00)55\s?)?(?:\(\d{2}\)\s?|\d{2}[\s-]?)9?\d{4}-?\d{4}$/;
+const TELEFONE_INTEIRO = new RegExp(
+  String.raw`^(?:${PREFIXO_BR})?(?:\(\d{2}\)\s?|\d{2}[\s-]?)9?\d{4}-?\d{4}$`,
+);
 /**
  * Candidato codificado em percent-encoding: um escape ou um dígito/`+`/`(` no início, até 47
  * unidades de escape, dígito, `+`, `(`, `)`, espaço ou `-`. Escape inválido (`%ZZ`) não entra.
  * A borda de início aceita escape inválido imediatamente antes, para não deixar telefone colado.
  */
-const CANDIDATO_CODIFICADO =
-  /(?:(?<![\p{L}\p{N}_+-])|(?<=%[\p{L}\p{N}]{2}))(?:%[0-9A-Fa-f]{2}|[+(0-9])(?:%[0-9A-Fa-f]{2}|[+()0-9 -]){0,47}/gu;
+const CANDIDATO_CODIFICADO = /(?:%[0-9A-Fa-f]{2}|[+(0-9])(?:%[0-9A-Fa-f]{2}|[+()0-9 -]){0,47}/gu;
+/** Unidade de texto codificado: um escape válido ou um caractere (ponto de código) literal. */
+const UNIDADE = /%[0-9A-Fa-f]{2}|[\s\S]/gu;
+
+/** Caractere decodificado imediatamente antes de `inicio` (escape válido decodificado), ou nulo. */
+function caractereAntes(texto: string, inicio: number): { ch: string | null; inicio: number } {
+  if (inicio <= 0) return { ch: null, inicio };
+  const escape = texto.slice(inicio - 3, inicio);
+  if (inicio >= 3 && /^%[0-9A-Fa-f]{2}$/.test(escape)) {
+    return {
+      ch: String.fromCharCode(Number.parseInt(escape.slice(1), 16)),
+      inicio: inicio - 3,
+    };
+  }
+  // Escape inválido colado (`%ZZ`) é tratado como separador, como antes.
+  if (inicio >= 3 && /^%[\p{L}\p{N}]{2}$/u.test(escape)) return { ch: null, inicio };
+  const cp = Array.from(texto.slice(Math.max(0, inicio - 2), inicio)).pop() ?? null;
+  return { ch: cp, inicio: inicio - (cp?.length ?? 1) };
+}
+
+/** Caractere decodificado que começa em `inicio`, ou nulo se é escape inválido ou fim do texto. */
+function caractereDepois(texto: string, inicio: number): { ch: string | null; fim: number } {
+  if (inicio >= texto.length) return { ch: null, fim: inicio };
+  const escape = texto.slice(inicio, inicio + 3);
+  if (/^%[0-9A-Fa-f]{2}$/.test(escape)) {
+    return { ch: String.fromCharCode(Number.parseInt(escape.slice(1), 16)), fim: inicio + 3 };
+  }
+  if (/^%[\p{L}\p{N}]{2}$/u.test(escape)) return { ch: null, fim: inicio };
+  const cp = String.fromCodePoint(texto.codePointAt(inicio) ?? 0);
+  return { ch: cp, fim: inicio + cp.length };
+}
+
+const ALFANUMERICO = /^[\p{L}\p{N}_]$/u;
 
 /**
- * Uma camada de percent-encoding, só em candidato delimitado. Decodifica o candidato inteiro e
- * só aceita o resultado se for telefone brasileiro; então substitui a forma codificada inteira.
- * Qualquer outro escape (dupla codificação, letra, `%`) deixa o candidato na forma original.
- * Espaços soltos antes ou depois do candidato permanecem.
+ * Fronteiras do candidato codificado no texto completo, por ponto de código e decodificando escape
+ * válido. Letra, dígito ou `_` colados bloqueiam; hífen bloqueia quando liga a um alfanumérico.
+ */
+function fronteirasLivres(texto: string, inicio: number, fim: number): boolean {
+  const antes = caractereAntes(texto, inicio);
+  if (antes.ch !== null) {
+    if (ALFANUMERICO.test(antes.ch)) return false;
+    if (antes.ch === '-') {
+      const anterior = caractereAntes(texto, antes.inicio);
+      if (anterior.ch !== null && ALFANUMERICO.test(anterior.ch)) return false;
+    }
+  }
+  const depois = caractereDepois(texto, fim);
+  if (depois.ch !== null) {
+    if (ALFANUMERICO.test(depois.ch)) return false;
+    if (depois.ch === '-') {
+      const seguinte = caractereDepois(texto, depois.fim);
+      if (seguinte.ch !== null && ALFANUMERICO.test(seguinte.ch)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Uma camada de percent-encoding, só em candidato delimitado. Procura, dentro do trecho codificado,
+ * subsequências contíguas que decodificam (uma única vez) em telefone brasileiro, da maior para a
+ * menor. Cada uma sai como um marcador; parênteses, espaços e outros caracteres ficam. Escapes
+ * alheios e dupla codificação permanecem na forma original.
  */
 function redigirCandidatosCodificados(texto: string, reg: Registro): string {
   return texto.replace(
     CANDIDATO_CODIFICADO,
     (bruto: string, deslocamento: number, todo: string): string => {
+      if (!bruto.includes('%')) return bruto;
+      // Corrida colada a letra ou dígito sai inteira: nenhum trecho interno vira marcador parcial.
+      // A corrida começa no primeiro candidato possível: `+` ou `-` antes dela também bloqueia.
       const nucleo = bruto.replace(/ +$/, '');
-      if (!nucleo.includes('%')) return bruto;
-      if (/[\p{L}\p{N}_-]/u.test(todo.charAt(deslocamento + nucleo.length))) return bruto;
-      const decodificado = nucleo.replace(/%([0-9A-Fa-f]{2})/g, (_m, hex: string) =>
-        String.fromCharCode(Number.parseInt(hex, 16)),
-      );
-      if (!/^[0-9+() -]+$/.test(decodificado) || !TELEFONE_INTEIRO.test(decodificado)) {
-        return bruto;
+      const antes = caractereAntes(todo, deslocamento).ch;
+      if (antes === '+' || antes === '-') return bruto;
+      if (!fronteirasLivres(todo, deslocamento, deslocamento + nucleo.length)) return bruto;
+      const unidades = Array.from(bruto.matchAll(UNIDADE), (m) => ({
+        texto: m[0],
+        pos: m.index ?? 0,
+      }));
+      const trechos: { ini: number; fim: number }[] = [];
+      let s = 0;
+      while (s < unidades.length) {
+        let achado: { ini: number; fim: number } | null = null;
+        for (let e = unidades.length; e > s && achado === null; e -= 1) {
+          const ini = unidades[s]?.pos ?? 0;
+          const fim = unidades[e]?.pos ?? bruto.length;
+          const sub = bruto.slice(ini, fim);
+          if (!sub.includes('%') || sub.startsWith(' ') || sub.endsWith(' ')) continue;
+          const decodificado = sub.replace(/%([0-9A-Fa-f]{2})/g, (_m, hex: string) =>
+            String.fromCharCode(Number.parseInt(hex, 16)),
+          );
+          if (!/^[0-9+() -]+$/.test(decodificado) || !TELEFONE_INTEIRO.test(decodificado)) {
+            continue;
+          }
+          const absIni = deslocamento + ini;
+          const absFim = deslocamento + fim;
+          if (!fronteirasLivres(todo, absIni, absFim)) continue;
+          achado = { ini, fim };
+        }
+        if (achado === null) {
+          s += 1;
+        } else {
+          trechos.push(achado);
+          const proximo = unidades.findIndex((u) => u.pos >= achado.fim);
+          s = proximo === -1 ? unidades.length : proximo;
+        }
       }
-      return marca(reg, '[telefone omitido]') + bruto.slice(nucleo.length);
+      if (trechos.length === 0) return bruto;
+      let saida = '';
+      let cursor = 0;
+      for (const t of trechos) {
+        saida += bruto.slice(cursor, t.ini) + marca(reg, '[telefone omitido]');
+        cursor = t.fim;
+      }
+      return saida + bruto.slice(cursor);
     },
   );
 }
@@ -333,6 +452,7 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): string {
 /** Padrões de conteúdo sensível com forma reconhecível. Não dependem de palavras. */
 const PADROES: readonly { re: RegExp; troca: string }[] = [
   { re: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, troca: '[e-mail omitido]' },
+  { re: TELEFONE_PREFIXADO, troca: '[telefone omitido]' },
   { re: /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, troca: '[CPF omitido]' },
   { re: TELEFONE_SEPARADO, troca: '[telefone omitido]' },
   { re: TELEFONE_CORRIDO, troca: '[telefone omitido]' },
