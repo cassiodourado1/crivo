@@ -390,7 +390,7 @@ export function conferirComparacaoContraInsumos(
 ): Comparacao {
   if (comparacao.policyVersion !== VERSAO_POLITICA_COMPARACAO) {
     throw new ErroVisaoComparacao(
-      `comparison.json de política ${comparacao.policyVersion} é anterior à política ${VERSAO_POLITICA_COMPARACAO} (redação de URLs e formato de ambiente). Gere-o de novo com a CLI.`,
+      `comparison.json de política ${comparacao.policyVersion} é anterior à política ${VERSAO_POLITICA_COMPARACAO} (redação de URLs, formato de ambiente e segredo ou telefone com hífen no caminho). Gere-o de novo com a CLI.`,
     );
   }
   let resultado: ReturnType<typeof compararAuditorias>;

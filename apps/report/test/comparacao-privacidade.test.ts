@@ -4,6 +4,7 @@ import {
   ComparacaoSchema,
   computeAnalysis,
   parseFindingsJson,
+  redigirUrlCompartilhavel,
   type AuditRun,
 } from '@validador/core';
 import { lerRun, EXECUCOES } from '../../../packages/core/test/comparacao-helpers.ts';
@@ -325,6 +326,15 @@ describe('caminhos com segredo ou telefone: tabela, texto, href, data-pagina e J
     expect(textoApresentado('Ver /produto/camiseta-azul-algodao.')).toContain(
       '/produto/camiseta-azul-algodao.',
     );
+  });
+
+  it('tela e comparison.json redigem o mesmo caminho em todos os vetores (política 1.3.0)', () => {
+    for (const v of VETORES_DE_CAMINHO) {
+      const url = `https://exemplo.test${v.caminho}?token=SEGREDO#topo`;
+      expect(urlApresentada(url), v.caminho).toBe(
+        redigirUrlCompartilhavel(url.split('?')[0] ?? url),
+      );
+    }
   });
 
   it('HTML gerado (tabela, filtro, data-pagina, evidências) e bloco de correção não contêm os números', () => {

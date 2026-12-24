@@ -364,20 +364,20 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
   `value`, `on*`, `data-*`) em todo texto exibido, inclusive na seção técnica (seletores, trechos
   HTML, mensagens, medidas e instruções de reprodução). Isso reduz a exposição; não garante a
   ausência de dados pessoais ou credenciais.
-  - **O `comparison.json` é redigido.** O copiado é o mesmo que a CLI grava (política 1.2.0): sem
+  - **O `comparison.json` é redigido.** O copiado é o mesmo que a CLI grava (política 1.3.0): sem
     query, fragmento nem credenciais nas URLs de página, e com dados sensíveis do caminho trocados
-    por marcador (`redigido-email`, `redigido-cpf`, `redigido-segredo` etc.). No ambiente, aparecem
-    só os campos divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e
-    valores livres, como o userAgent, saem como `[omitido]`. Status, motivos, referências e resumo
-    não mudam. Um `comparison.json` de política anterior (1.0.0 ou 1.1.0) é recusado pelo relatório,
-    com a mensagem para gerar de novo pela CLI.
-  - **Tela e `comparison.json` redigem diferente em segmentos com hífen.** Na tela (tabela, filtro,
-    `data-pagina`, texto e `href`), o segmento de caminho com segredo e hífen (`secret-1234567890-abcd`)
-    e o telefone com prefixo (`telefone-11912345678`) saem por marcador (`redigido-segredo`,
-    `telefone-redigido-cpf`). O `comparison.json` (política 1.2.0) ainda não faz isso: esses segmentos
-    saem como estão. Revise o `comparison.json` antes de compartilhá-lo. Na tela, um segmento com hífen
-    de mais de 20 caracteres com letras e dígitos vira `redigido-segredo` mesmo quando é slug legível
-    (ex.: `produto-tenis-42-preto-premium`); duas páginas assim podem aparecer como uma só.
+    por marcador (`redigido-email`, `redigido-cpf`, `redigido-segredo` etc.). Segredo com hífen
+    (`secret-1234567890-abcd`) vira `redigido-segredo`; telefone com hífen e prefixo
+    (`telefone-1191234-5678`) vira `telefone-redigido-telefone`. No ambiente, aparecem só os campos
+    divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e valores livres,
+    como o userAgent, saem como `[omitido]`. Status, motivos, referências e resumo não mudam. Um
+    `comparison.json` de política anterior (1.0.0, 1.1.0 ou 1.2.0) é recusado pelo relatório, com a
+    mensagem para gerar de novo pela CLI.
+  - **Tela e `comparison.json` redigem o mesmo caminho.** A tabela, o filtro, o `data-pagina`, o texto
+    e o `href` usam a redação do núcleo (política 1.3.0), com o sanitizador anterior como rede de
+    segurança. Limite conhecido: um segmento com hífen de mais de 20 caracteres, com bloco de 8 ou
+    mais dígitos e letras, sai como `redigido-segredo` mesmo quando é slug legível com código longo
+    (ex.: `produto-codigo-12345678-azul`); duas páginas assim podem aparecer como uma só.
   - **A redação do `comparison.json` é heurística.** Ela cobre formas reconhecíveis (e-mail, CPF,
     telefone nacional ou internacional, corrido, com separadores ou percent-encoded, número longo e
     segredo). Não garante a ausência de dado pessoal. Um número de 10 ou 11 dígitos sozinho no

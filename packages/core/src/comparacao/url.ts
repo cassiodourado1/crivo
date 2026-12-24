@@ -87,6 +87,51 @@ function decodificarSegmento(segmento: string): string {
   return atual;
 }
 
+/*
+ * Segredo com hífen (política 1.3.0): segmento só com letras, dígitos e hífens, de mais de 20 caracteres,
+ * com um bloco de 8 ou mais dígitos e alguma letra (ex.: secret-1234567890-abcd). Slugs com
+ * número curto (camiseta-azul-42-algodao-premium-2026) não casam. Falso positivo conhecido: slug
+ * com código numérico longo, como produto-codigo-12345678-azul, sai como segredo.
+ */
+function pareceSegredoComHifen(texto: string): boolean {
+  if (texto.length <= 20 || !/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+$/.test(texto)) return false;
+  const partes = texto.split('-');
+  return partes.some((p) => /^\d{8,}$/.test(p)) && partes.some((p) => /[A-Za-z]/.test(p));
+}
+
+/** Janela máxima de blocos separados por hífen, para um telefone com separadores (ex.: +55-11-91234-5678). */
+const JANELA_MAXIMA = 4;
+
+/**
+ * Dado sensível formado por blocos separados por hífen (política 1.3.0): troca só a janela de blocos
+ * que casa com um padrão (ex.: `telefone-1191234-5678` → `telefone-redigido-telefone`) e mantém o
+ * resto do segmento. Cada janela é testada decodificada e normalizada, como o segmento inteiro.
+ */
+function redigirJanelas(segmento: string): string {
+  const partes = segmento.split('-');
+  if (partes.length < 2) return segmento;
+  const decodificadas = partes.map((p) => decodificarSegmento(p).normalize('NFKC'));
+  const saida: string[] = [];
+  let i = 0;
+  while (i < partes.length) {
+    let marca: string | undefined;
+    let fim = i;
+    for (let j = Math.min(partes.length - 1, i + JANELA_MAXIMA - 1); j >= i && !marca; j -= 1) {
+      const janela = decodificadas.slice(i, j + 1).join('-');
+      marca = PADROES_DE_SEGMENTO.find((p) => p.teste(janela))?.marca;
+      fim = j;
+    }
+    if (marca !== undefined) {
+      saida.push(marca);
+      i = fim + 1;
+    } else {
+      saida.push(partes[i] ?? '');
+      i += 1;
+    }
+  }
+  return saida.join('-');
+}
+
 function segmentoRedigido(segmento: string): string {
   const decodificado = decodificarSegmento(segmento);
   // Forma bruta, decodificada e normalizada (NFKC converte dígitos de largura total em ASCII).
@@ -100,7 +145,10 @@ function segmentoRedigido(segmento: string): string {
     const achado = PADROES_DE_SEGMENTO.find((p) => p.teste(candidato));
     if (achado) return achado.marca;
   }
-  return segmento;
+  for (const candidato of candidatos) {
+    if (pareceSegredoComHifen(candidato)) return 'redigido-segredo';
+  }
+  return redigirJanelas(segmento);
 }
 
 /**

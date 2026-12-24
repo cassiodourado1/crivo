@@ -20,15 +20,15 @@ URL inicial (ver [privacidade](#privacidade)); não os envie para fora da equipe
 
 ## Ambiente
 
-| Item                             | Valor                              |
-| -------------------------------- | ---------------------------------- |
-| Ferramenta                       | validador-acessibilidade 0.1.0     |
-| Node / ICU / CLDR                | v22.24.0 / 78.3 / 48.0             |
-| Navegador                        | Chromium 159.0.8154.6 (Playwright) |
-| axe-core                         | 4.14.1                             |
-| Tabela WCAG                      | recomendação de 12/12/2024         |
-| Esquema de comparação / política | 1.1.0 / 1.2.0 (redação e ambiente) |
-| Viewports                        | celular 390×844 e desktop 1366×768 |
+| Item                             | Valor                                                    |
+| -------------------------------- | -------------------------------------------------------- |
+| Ferramenta                       | validador-acessibilidade 0.1.0                           |
+| Node / ICU / CLDR                | v22.24.0 / 78.3 / 48.0                                   |
+| Navegador                        | Chromium 159.0.8154.6 (Playwright)                       |
+| axe-core                         | 4.14.1                                                   |
+| Tabela WCAG                      | recomendação de 12/12/2024                               |
+| Esquema de comparação / política | 1.1.0 / 1.2.0 (redação e ambiente; registro da execução) |
+| Viewports                        | celular 390×844 e desktop 1366×768                       |
 
 ## Execuções
 
@@ -134,7 +134,10 @@ indicador de foco.
   CLI recusa com código 2 e não grava nada, em vez de publicar itens duplicados. Sites com paginação
   por parâmetro não conseguem gerar o comparativo nesta versão.
 - **Segredo em segmento de caminho.** Um segmento com 20 ou mais caracteres, letras e dígitos e
-  sem hífen é trocado por marcador. Um segredo com hífen ou menor que 20 caracteres pode passar.
+  sem hífen é trocado por marcador. Desde a política 1.3.0, um segmento com hífen de mais de 20
+  caracteres, com bloco de 8 ou mais dígitos e letras, sai como `redigido-segredo`. Segredo com hífen
+  sem bloco numérico longo pode passar. Os `comparison.json` deste piloto foram gerados com a
+  política 1.2.0, antes dessa mudança: gere-os de novo com a CLI para ter a 1.3.0.
 - **Origem não redigida.** `findings.json`, capturas e a comparação interna mantêm as URLs
   completas. Só o `comparison.json` gravado pela CLI e a cópia do relatório são redigidos.
 - **Sem leitor de tela real** e sem percurso completo de teclado (ver acima).

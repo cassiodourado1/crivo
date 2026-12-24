@@ -308,7 +308,7 @@ describe('relatório do comparativo: URLs com query no comparison.json copiável
     }
   });
 
-  it.each(['1.0.0', '1.1.0'])(
+  it.each(['1.0.0', '1.1.0', '1.2.0'])(
     'recusa comparison.json de política %s com mensagem para gerar de novo',
     async (politica) => {
       const e = await paresComToken(join(dir, `legado-${politica}`));
@@ -321,7 +321,7 @@ describe('relatório do comparativo: URLs com query no comparison.json copiável
           atual: e.atual,
           saida: join(dir, `saida-legado-${politica}`),
         }),
-      ).rejects.toThrow(/é anterior à política 1\.2\.0 \(.+\)\. Gere-o de novo com a CLI\./);
+      ).rejects.toThrow(/é anterior à política 1\.3\.0 \(.+\)\. Gere-o de novo com a CLI\./);
     },
   );
 });

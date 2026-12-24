@@ -46,44 +46,25 @@ const MARCAS_EM_URL: Readonly<Record<string, string>> = {
 };
 
 /**
- * Número corrido de 10 a 13 dígitos dentro de um segmento com hífen (ex.: telefone-11912345678).
- * O núcleo não separa esse caso porque o segmento tem letras; o sanitizador anterior exige o hífen
- * do formato nacional. Redige só o trecho numérico, com a regra do núcleo.
- */
-const DIGITOS_CORRIDOS = /^\d{10,13}$/;
-
-function redigirSubsegmento(sub: string): string {
-  if (!DIGITOS_CORRIDOS.test(sub)) return sub;
-  const url = new URL(redigirUrlCompartilhavel(`https://pagina.invalido/${sub}`));
-  return url.pathname.slice(1);
-}
-
-/**
  * URL como aparece na tela, nos três pontos que a expõem: tabela, filtro/data-pagina e texto.
  * Duas redações em sequência:
- * 1. núcleo (redigirUrlCompartilhavel): remove query, fragmento e credenciais; troca segmento com
- *    forma de CPF, telefone, e-mail ou segredo (sem hífen) pelo marcador do núcleo;
- * 2. dígitos corridos entre hífens (telefone-11912345678) e o sanitizador anterior (higienizarUrl),
- *    que pega segredo com hífen (secret-1234567890-abcd) e telefone formatado (telefone-1191234-5678).
- * Esquema que não é http(s) vira marcador. Assim a tela, o filtro e o artefato mostram a mesma página.
- * Limite conhecido: segmento com hífen, mais de 20 caracteres, dígito e letra vira segredo mesmo
- * sendo slug legível (ex.: produto-tenis-42-preto-premium). Duas páginas assim podem ficar iguais na tela.
+ * 1. núcleo (redigirUrlCompartilhavel, política 1.3.0): remove query, fragmento e credenciais e troca
+ *    o dado sensível do caminho (CPF, telefone, e-mail, segredo, inclusive com hífen) pelo mesmo
+ *    marcador do comparison.json;
+ * 2. sanitizador anterior (higienizarUrl), sobre o resultado do núcleo, como rede de segurança; as
+ *    marcas dele são trocadas pela grafia do núcleo.
+ * Assim a tela, o filtro e o artefato mostram a mesma página. Esquema que não é http(s) vira marcador.
+ * Limite conhecido: segmento com hífen, de 20 caracteres ou mais, com bloco de 8 ou mais dígitos e
+ * letras, sai como redigido-segredo mesmo quando é slug legível com código longo.
  */
 export function urlApresentada(valor: string): string {
   try {
     const nucleo = redigirUrlCompartilhavel(valor);
-    // Primeiro o sanitizador anterior, sobre a URL inteira: segredo com hífen precisa do segmento
-    // completo. Depois os dígitos corridos, que sobram quando o segmento já tem marca de outro tipo.
     const marcada = higienizarUrl(nucleo, novoRegistro()).replace(
       /\[[^\]]* omitido\]/g,
       (marca) => MARCAS_EM_URL[marca] ?? marca,
     );
-    const url = new URL(marcada);
-    url.pathname = url.pathname
-      .split('/')
-      .map((segmento) => segmento.split('-').map(redigirSubsegmento).join('-'))
-      .join('/');
-    return url.href;
+    return new URL(marcada).href;
   } catch {
     return '[URL omitida]';
   }
@@ -463,7 +444,7 @@ export function renderizarComparacao(visao: VisaoComparacao, opcoes: OpcoesHtml)
     renderProveniencia(visao),
     opcoes.correcao ?? '',
     `</main>`,
-    `<footer><p class="nota">Gerado pelo Validador de Acessibilidade a partir de comparison.json, com as duas execuções em findings.json. Revise antes de compartilhar.</p><p class="nota"><strong>Dados sensíveis:</strong> as redações valem só para o texto desta página. O <code>comparison.json</code> copiado tem as URLs de página redigidas (sem query, fragmento nem dados sensíveis no caminho) e, no ambiente, só valores de formato técnico. A redação é heurística: ela cobre formas reconhecíveis, não todo dado pessoal. Revise também o <code>comparison.json</code> antes de compartilhá-lo. As capturas em <code>evidencias/</code> são cópias fiéis das execuções e podem mostrar dados pessoais do site. Compartilhe a pasta somente com quem deve ver esses dados.</p></footer>`,
+    `<footer><p class="nota">Gerado pelo Validador de Acessibilidade a partir de comparison.json, com as duas execuções em findings.json. Revise antes de compartilhar.</p><p class="nota"><strong>Dados sensíveis:</strong> a redação desta página e a do <code>comparison.json</code> são heurísticas: cobrem formas reconhecíveis (e-mail, CPF, telefone, número longo e segredo, inclusive com hífen), não todo dado pessoal. O <code>comparison.json</code> copiado tem as URLs de página sem query nem fragmento; dado reconhecível no caminho sai como marcador (ex.: <code>redigido-cpf</code>), e não se garante que nenhum dado sobrou. No ambiente, só valores de formato técnico. Revise também o <code>comparison.json</code> antes de compartilhá-lo. As capturas em <code>evidencias/</code> são cópias fiéis das execuções e podem mostrar dados pessoais do site. Compartilhe a pasta somente com quem deve ver esses dados.</p></footer>`,
   ].join('\n');
   return `<!doctype html>
 <html lang="pt-BR">

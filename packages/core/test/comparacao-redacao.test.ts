@@ -49,6 +49,19 @@ describe('redação de URL do comparison.json compartilhável', () => {
       'https://exemplo.test/confirma/redigido-segredo',
     ],
     ['https://exemplo.test/%40ana@exemplo.test', 'https://exemplo.test/redigido-email'],
+    // Política 1.3.0 (regressão do PR #62): segredo com hífen e telefone formatado com prefixo.
+    [
+      'https://exemplo.test/reset/secret-1234567890-abcd',
+      'https://exemplo.test/reset/redigido-segredo',
+    ],
+    [
+      'https://exemplo.test/contato/telefone-1191234-5678',
+      'https://exemplo.test/contato/telefone-redigido-telefone',
+    ],
+    [
+      'https://exemplo.test/contato/telefone-1191234-5678/ana@exemplo.test',
+      'https://exemplo.test/contato/telefone-redigido-telefone/redigido-email',
+    ],
   ])('dado sensível no caminho sai: %s', (entrada, esperada) => {
     expect(redigirUrlCompartilhavel(entrada)).toBe(esperada);
   });
@@ -284,7 +297,7 @@ describe('contrato rejeita comparison.json copiável que ainda tenha URL sensív
     if (!r.ok) throw new Error('fixture inválida');
     const legado = { ...r.comparacao, policyVersion: '1.0.0' as const };
     expect(() => parseComparacao(legado as unknown)).not.toThrow();
-    expect(() => parseComparacao({ ...legado, policyVersion: '1.2.0' })).toThrow();
+    expect(() => parseComparacao({ ...legado, policyVersion: '1.3.0' })).toThrow();
   });
 
   it('artefato de política 1.1.0 (redação de URLs, sem formato de ambiente) também é lido pelo contrato', () => {
@@ -387,6 +400,48 @@ describe('ambiente publica só o campo divergente e valor de formato estrito', (
       expect(valor).not.toContain(MARCADOR_AMBIENTE);
     }
     expect(texto).not.toContain(MARCADOR_AMBIENTE);
+  });
+});
+
+/* Regressão do PR #62 (política 1.2.0): segredo com hífen e telefone com prefixo no caminho saíam
+ * intactos no comparison.json. Os vetores falham na política anterior e passam na 1.3.0. */
+describe('segredo e telefone com hífen no caminho não saem no comparison.json (política 1.3.0)', () => {
+  const VETORES: readonly { caminho: string; proibido: string; marca: string }[] = [
+    {
+      caminho: '/reset/secret-1234567890-abcd',
+      proibido: '1234567890-abcd',
+      marca: 'redigido-segredo',
+    },
+    {
+      caminho: '/contato/telefone-1191234-5678',
+      proibido: '1191234-5678',
+      marca: 'telefone-redigido-telefone',
+    },
+  ];
+
+  const comCaminho = (run: AuditRun, caminho: string): AuditRun => {
+    const c = structuredClone(run);
+    for (const pagina of c.sampledPages) {
+      pagina.requestedUrl = `${pagina.requestedUrl}${caminho}`;
+      for (const carregamento of pagina.loads) {
+        if (carregamento.finalUrl !== null)
+          carregamento.finalUrl = `${carregamento.finalUrl}${caminho}`;
+      }
+    }
+    return recalcular(c);
+  };
+
+  it.each(VETORES)('$caminho sai do artefato e a marca aparece', ({ caminho, proibido, marca }) => {
+    const r = compararAuditorias({
+      base: JSON.stringify(comCaminho(lerRun(EXECUCOES.defeitoA), caminho)),
+      atual: JSON.stringify(comCaminho(lerRun(EXECUCOES.corrigidoB), caminho)),
+    });
+    if (!r.ok) throw new Error(JSON.stringify(r.diagnosticos));
+    const texto = serializarComparacao(r.comparacao);
+    expect(texto).not.toContain(proibido);
+    expect(texto).toContain(marca);
+    expect(JSON.parse(texto).policyVersion).toBe('1.3.0');
+    expect(() => parseComparacao(JSON.parse(texto))).not.toThrow();
   });
 });
 
