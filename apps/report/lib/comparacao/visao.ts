@@ -343,7 +343,7 @@ function ladoVisao(
   run: AuditRun,
   item: ItemComparacao,
   referencia: { runId: string; unitId: string; occurrenceIds: string[] },
-  paginaExibida: () => string,
+  exibirSolicitada: (url: string) => string,
 ): LadoVisao {
   const unidade = run.results.find((r) => r.unitId === referencia.unitId);
   if (!unidade) {
@@ -363,15 +363,12 @@ function ladoVisao(
       `${lado}: a unidade ${referencia.unitId} não corresponde ao item (regra, página, estado ou viewport)`,
     );
   }
-  // A evidência mostra a página do item quando a URL solicitada é a dela; senão, só a redação.
-  const solicitadaDe = (url: string): string =>
-    normalizarUrlHttp(url) === item.pageUrl ? paginaExibida() : urlApresentada(url);
   const ocorrencias = referencia.occurrenceIds.map((id) => {
     const achada = unidade.occurrences.find((o) => o.occurrenceId === id);
     if (!achada) {
       throw new ErroVisaoComparacao(`${lado}: ocorrência ${id} ausente da unidade`);
     }
-    return ocorrenciaVisao(achada, solicitadaDe(achada.evidence.requestedUrl));
+    return ocorrenciaVisao(achada, exibirSolicitada(achada.evidence.requestedUrl));
   });
   return {
     runId: referencia.runId,
@@ -379,7 +376,7 @@ function ladoVisao(
     statusUnidade: unidade.status,
     motivoUnidade: unidade.reason,
     ocorrencias,
-    evidencias: unidade.evidence.map((ev) => evidenciaVisao(ev, solicitadaDe(ev.requestedUrl))),
+    evidencias: unidade.evidence.map((ev) => evidenciaVisao(ev, exibirSolicitada(ev.requestedUrl))),
   };
 }
 
@@ -502,14 +499,19 @@ export function montarVisaoComparacao(
     }
   }
 
+  // URL solicitada de uma evidência: o identificador do mapa quando a URL é de uma página amostrada
+  // (a mesma forma da tabela e do filtro); senão, só a redação de urlApresentada. Calculado só depois
+  // da conferência do item, para preservar a ordem de erros.
+  const exibirSolicitada = (url: string): string => {
+    const normal = normalizarUrlHttp(url);
+    return normal !== null && identidades.has(normal) ? publica(normal) : urlApresentada(url);
+  };
   const itens: ItemVisao[] = comparacao.itens.map((item, indice) => {
-    // Identificador exibido calculado só quando a conferência do item passou (ordem de erros preservada).
-    const paginaExibida = () => publica(item.pageUrl);
     const base = item.baseRef
-      ? ladoVisao('base', execucoes.base, item, item.baseRef, paginaExibida)
+      ? ladoVisao('base', execucoes.base, item, item.baseRef, exibirSolicitada)
       : null;
     const atual = item.atualRef
-      ? ladoVisao('atual', execucoes.atual, item, item.atualRef, paginaExibida)
+      ? ladoVisao('atual', execucoes.atual, item, item.atualRef, exibirSolicitada)
       : null;
     return {
       id: `c${indice + 1}`,
@@ -519,7 +521,7 @@ export function montarVisaoComparacao(
       regraTitulo:
         TITULO_DO_CHECK(execucoes.atual, item.checkId) ??
         TITULO_DO_CHECK(execucoes.base, item.checkId),
-      pageUrl: paginaExibida(),
+      pageUrl: publica(item.pageUrl),
       variante: identidades.get(item.pageUrl)?.variante ?? null,
       stateId: item.stateId,
       viewportId: item.viewportId,

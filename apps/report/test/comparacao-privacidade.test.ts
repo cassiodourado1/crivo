@@ -10,6 +10,7 @@ import {
 import { lerRun, EXECUCOES } from '../../../packages/core/test/comparacao-helpers.ts';
 import { montarVisaoComparacao, type VisaoComparacao } from '../lib/comparacao/visao.ts';
 import { montarInstrucoes, renderizarSecaoCorrecao } from '../lib/comparacao/correcao.ts';
+import { ORIGEM } from './comparacao-par.ts';
 import { urlApresentada } from '../lib/comparacao/apresentacao.ts';
 import {
   caminhoApresentado,
@@ -64,9 +65,24 @@ function comDadosSinteticos(nome: string): string {
   return JSON.stringify(run);
 }
 
-function montarCenario(): { visao: VisaoComparacao; base: string; atual: string } {
-  const base = comDadosSinteticos(EXECUCOES.defeitoC);
-  const atual = comDadosSinteticos(EXECUCOES.defeitoD);
+/**
+ * `trocarCaminho` recebe o caminho da página persistente e devolve outro. A troca entra nas execuções
+ * de origem, antes da comparação: a redação acontece no pipeline (núcleo e mapa de identificadores),
+ * e a visão montada não é alterada à mão.
+ */
+function montarCenario(trocarCaminho?: (caminhoAtual: string) => string): {
+  visao: VisaoComparacao;
+  base: string;
+  atual: string;
+} {
+  let base = comDadosSinteticos(EXECUCOES.defeitoC);
+  let atual = comDadosSinteticos(EXECUCOES.defeitoD);
+  if (trocarCaminho !== undefined) {
+    const alvo = new URL(caminhoPersistente(montarCenario().visao));
+    const novo = `${alvo.origin}${trocarCaminho(alvo.pathname)}`;
+    base = base.split(`${alvo.href}?`).join(`${novo}?`);
+    atual = atual.split(`${alvo.href}?`).join(`${novo}?`);
+  }
   const resultado = compararAuditorias({ base, atual });
   if (!resultado.ok) {
     throw new Error(`par sintético recusado: ${JSON.stringify(resultado.diagnosticos)}`);
@@ -203,15 +219,11 @@ describe('dados sensíveis na apresentação (HTML gerado)', () => {
 
   it('telefone corrido no caminho não aparece na tabela, no filtro, nos detalhes nem em data-pagina', () => {
     // Número de 10 dígitos corridos no segmento: a redação do núcleo o troca por marcador.
-    const { visao } = montarCenario();
-    const caminho = caminhoPersistente(visao);
-    const comTelefone = caminho + '/1134567890';
-    const alterada = JSON.parse(
-      JSON.stringify(visao).split(caminho).join(comTelefone),
-    ) as VisaoComparacao;
-    const html = renderizarComparacao(alterada, {
+    const caminho = caminhoPersistente(montarCenario().visao);
+    const { visao } = montarCenario((c) => `${c}/1134567890`);
+    const html = renderizarComparacao(visao, {
       capturasDisponiveis: new Set(),
-      correcao: renderizarSecaoCorrecao(alterada),
+      correcao: renderizarSecaoCorrecao(visao),
     });
 
     expect(html).not.toContain('1134567890');
@@ -358,25 +370,19 @@ describe('caminhos com segredo ou telefone: tabela, texto, href, data-pagina e J
   });
 
   it('HTML gerado (tabela, filtro, data-pagina, evidências) e bloco de correção não contêm os números', () => {
-    const { visao, base, atual } = montarCenario();
-    const original = caminhoPersistente(visao);
-
     for (const v of VETORES_DE_CAMINHO) {
-      const url = `https://exemplo.test${v.caminho}`;
-      const alterada = JSON.parse(
-        JSON.stringify(visao).split(original).join(url),
-      ) as VisaoComparacao;
-      const html = renderizarComparacao(alterada, {
+      const { visao, base, atual } = montarCenario(() => v.caminho);
+      const html = renderizarComparacao(visao, {
         capturasDisponiveis: new Set(),
-        correcao: renderizarSecaoCorrecao(alterada),
+        correcao: renderizarSecaoCorrecao(visao),
       });
 
       for (const p of v.proibidos) expect(html, v.caminho).not.toContain(p);
-      expect(html, v.caminho).toContain(`data-pagina="${urlApresentada(url)}"`);
+      expect(html, v.caminho).toContain(`data-pagina="${urlApresentada(`${ORIGEM}${v.caminho}`)}"`);
       expect(html, v.caminho).toContain(v.esperado);
 
-      const persistentes = alterada.itens.filter((i) => i.status === 'persistent').map((i) => i.id);
-      const r = montarInstrucoes(alterada, { anterior: base, posterior: atual }, persistentes);
+      const persistentes = visao.itens.filter((i) => i.status === 'persistent').map((i) => i.id);
+      const r = montarInstrucoes(visao, { anterior: base, posterior: atual }, persistentes);
       if (!r.ok) throw new Error(r.motivo);
       for (const p of v.proibidos) expect(r.texto, v.caminho).not.toContain(p);
       expect(r.texto, v.caminho).toContain(v.esperado);

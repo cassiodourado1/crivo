@@ -143,7 +143,7 @@ function renderEvidencia(ev: EvidenciaVisao, lado: Lado, opcoes: OpcoesHtml, id:
   }
   const seletor = ev.seletor === null ? null : seletorApresentado(ev.seletor);
   const trecho = ev.trechoHtml === null ? null : trechoApresentado(ev.trechoHtml);
-  return `<dl class="evidencia">${linhaDl('URL solicitada', urlApresentada(ev.paginaSolicitada))}${linhaDl('URL final', urlApresentada(ev.finalUrl))}${linhaDl('Viewport', ev.viewportId)}${linhaDl('Estado', ev.stateId)}${linhaDl('Seletor', seletor)}${linhaDl('Medida', textoOpcional(ev.medida))}${linhaDl('Limiar', textoOpcional(ev.limiar))}${linhaDl('Reprodução', textoApresentado(ev.reproducao))}${linhaDl('Sugestão', textoOpcional(ev.sugestao))}</dl>${
+  return `<dl class="evidencia">${linhaDl('URL solicitada', ev.paginaSolicitada)}${linhaDl('URL final', urlApresentada(ev.finalUrl))}${linhaDl('Viewport', ev.viewportId)}${linhaDl('Estado', ev.stateId)}${linhaDl('Seletor', seletor)}${linhaDl('Medida', textoOpcional(ev.medida))}${linhaDl('Limiar', textoOpcional(ev.limiar))}${linhaDl('Reprodução', textoApresentado(ev.reproducao))}${linhaDl('Sugestão', textoOpcional(ev.sugestao))}</dl>${
     trecho !== null
       ? `<p class="rotulo">Trecho capturado (texto, não HTML)${ev.trechoTruncado ? ' — truncado' : ''}:</p><pre class="trecho">${esc(trecho)}</pre>`
       : ''
@@ -176,9 +176,9 @@ function renderLado(
 function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
   const grav = `${item.gravidade.base ?? '—'} → ${item.gravidade.atual ?? '—'}`;
   const motivos = item.motivos.map((m) => `<li>${esc(textoApresentado(m.mensagem))}</li>`).join('');
-  // visao.ts já entrega o identificador exibido, único na apresentação. A redação aqui é a rede de
-  // segurança: é idempotente nessas formas, então não muda o identificador.
-  const pagina = urlApresentada(item.pageUrl);
+  // Identificador final do mapa (visao.ts), único na apresentação. Não se redige de novo: a segunda
+  // passada do sanitizador troca formas já redigidas por outras (ex.: catalogo-…-redigido-cpf → redigido-segredo).
+  const pagina = item.pageUrl;
   const dados = [
     `data-status="${esc(item.status)}"`,
     `data-pagina="${esc(pagina)}"`,
@@ -343,9 +343,9 @@ ${selecao(
 ${selecao(
   'pagina',
   'Página',
-  // Identificadores públicos: uma variante (alias) é uma opção própria, com o rótulo textual da variante.
-  [...new Set(visao.opcoes.paginas.map(urlApresentada))].map((p) => {
-    const variante = visao.itens.find((i) => urlApresentada(i.pageUrl) === p)?.variante;
+  // Identificadores finais do mapa: uma variante (alias) é uma opção própria, com o rótulo textual da variante.
+  [...new Set(visao.opcoes.paginas)].map((p) => {
+    const variante = visao.itens.find((i) => i.pageUrl === p)?.variante;
     return opt(p, variante === null || variante === undefined ? p : `${p} (variante ${variante})`);
   }),
 )}

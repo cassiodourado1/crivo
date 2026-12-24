@@ -71,8 +71,8 @@ function neutralizar(texto: string): string {
  */
 function dadosDoItem(item: ItemVisao): unknown {
   const reg: Registro = { redacoes: 0 };
-  // URLs dentro do texto (ex.: instrução de reprodução) recebem a mesma redação das URLs de página.
   // Mesmas funções da tela: URLs e caminhos no texto e no trecho recebem a redação de urlApresentada.
+  // Identificador de página não passa por redação de novo: já é o identificador final do mapa.
   const texto = textoApresentado;
   const ocorrencias = (lado: 'base' | 'atual') =>
     (item[lado]?.ocorrencias ?? []).map((o) => {
@@ -91,7 +91,7 @@ function dadosDoItem(item: ItemVisao): unknown {
   return {
     regra: texto(item.checkId),
     regraTitulo: item.regraTitulo === null ? null : texto(item.regraTitulo),
-    pagina: urlApresentada(item.pageUrl),
+    pagina: item.pageUrl,
     estado: texto(item.stateId),
     viewport: texto(item.viewportId),
     gravidade: item.gravidade.atual === null ? null : texto(item.gravidade.atual),
@@ -164,7 +164,7 @@ export function renderizarSecaoCorrecao(visao: VisaoComparacao): string {
       : `<fieldset class="correcao-itens"><legend>Itens para correção (${elegiveis.length})</legend>${elegiveis
           .map(
             (i) =>
-              `<label class="correcao-item"><input type="checkbox" name="correcao-item" value="${esc(i.id)}"> <span>${esc(i.id)} · ${esc(i.rotuloStatus)} · ${esc(i.checkId)} · ${esc(urlApresentada(i.pageUrl))}</span></label>`,
+              `<label class="correcao-item"><input type="checkbox" name="correcao-item" value="${esc(i.id)}"> <span>${esc(i.id)} · ${esc(i.rotuloStatus)} · ${esc(i.checkId)} · ${esc(i.pageUrl)}</span></label>`,
           )
           .join('')}</fieldset>`;
   // As duas execuções aparecem nos dois grupos: a escolha errada precisa ser possível para ser
