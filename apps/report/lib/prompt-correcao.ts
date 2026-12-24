@@ -466,6 +466,15 @@ function fronteirasLivres(
       atualFim = proximo;
       continue;
     }
+    // Junção por prefixo (`+55`) ou por parêntese logo após o elo: também é elo da cadeia.
+    if (depois.cp === '+' || depois.cp === '(') {
+      const proximo = maiorCandidato(unidades, atualFim, false);
+      if (proximo >= 0) {
+        atualInicio = atualFim;
+        atualFim = proximo;
+        continue;
+      }
+    }
     const decodificado = unidades
       .slice(atualInicio, atualFim)
       .map((u) => u.cp)
