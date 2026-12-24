@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { LIMITES_COMPARACAO_PADRAO, parseComparacao } from '@validador/core';
 import {
   DADOS,
+  duplicarPagina,
   EXECUCOES,
   lerRun,
   recalcular,
@@ -300,4 +301,56 @@ test('falha operacional de escrita não deixa comparação nem arquivo temporár
   assert.match(falha.stderr, /Erro operacional ao gravar/);
   assert.deepEqual(await readdir(dir), ['arquivo']);
   assert.equal(await readFile(bloqueio, 'utf8'), 'original');
+});
+
+/* Redação do comparison.json copiável (M10.4): nada de query, fragmento ou token nas URLs. */
+const TOKEN_CLI = 'SEGREDO-cli-9f8e7d6c5b4a3928';
+
+function comTokenNaQuery(run) {
+  const c = structuredClone(run);
+  for (const pagina of c.sampledPages) {
+    pagina.requestedUrl = `${pagina.requestedUrl}?token=${TOKEN_CLI}&ordem=1#sessao-${TOKEN_CLI}`;
+    for (const carregamento of pagina.loads) {
+      if (carregamento.finalUrl !== null) {
+        carregamento.finalUrl = `${carregamento.finalUrl}?token=${TOKEN_CLI}`;
+      }
+    }
+  }
+  return recalcular(c);
+}
+
+test('comparison.json copiável não grava query, fragmento nem token; a comparação é a mesma', async (t) => {
+  const dir = await pasta(t);
+  const base = join(dir, 'base.json');
+  const atual = join(dir, 'atual.json');
+  await gravar(base, comTokenNaQuery(lerRun(EXECUCOES.defeitoA)));
+  await gravar(atual, comTokenNaQuery(lerRun(EXECUCOES.corrigidoB)));
+  const com = await comparar(base, atual, join(dir, 'com-token'));
+  assert.equal(com.texto.includes(TOKEN_CLI), false);
+  for (const item of com.dados.itens) {
+    const url = new URL(item.pageUrl);
+    assert.equal(url.search, '');
+    assert.equal(url.hash, '');
+  }
+  const sem = await comparar(A, B, join(dir, 'sem-token'));
+  assert.deepEqual(com.dados.resumo, sem.dados.resumo);
+  assert.deepEqual(
+    com.dados.itens.map((i) => [i.checkId, i.stateId, i.viewportId, i.status, i.motivos]),
+    sem.dados.itens.map((i) => [i.checkId, i.stateId, i.viewportId, i.status, i.motivos]),
+  );
+});
+
+test('páginas distintas que só diferem na query são recusadas com código 2 e sem artefato', async (t) => {
+  const dir = await pasta(t);
+  const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
+  const copia = base.sampledPages.find((p) => p.pageId === 'p9');
+  if (!copia) throw new Error('fixture sem a cópia');
+  copia.requestedUrl = `${copia.requestedUrl}?pagina=2`;
+  const arquivoBase = join(dir, 'base.json');
+  await gravar(arquivoBase, base);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  assert.match(execucao.stderr, /mesma URL/);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
 });
