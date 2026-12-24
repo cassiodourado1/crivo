@@ -439,37 +439,44 @@ function maiorCandidato(
 /**
  * Fronteiras do candidato `[inicio, fim)` em unidades. Letra, dígito ou `_` colados bloqueiam; `+`
  * ou `-` logo antes também bloqueiam. Hífen-letra depois bloqueia só sem espaço ou parênteses.
- * Dígito colado depois só é aceito quando um segundo telefone completo começa ali (DDD), e esse
- * segundo telefone tem fronteira livre. `encadear` impede a cadeia de se estender além de um par.
+ * Dígito colado depois só é aceito quando outro telefone completo começa ali (DDD). A cadeia de
+ * telefones colados é seguida até o fim: a fronteira é livre só se o último telefone tiver
+ * fronteira livre. Qualquer elo bloqueado bloqueia a cadeia inteira.
  */
 function fronteirasLivres(
   unidades: readonly Unidade[],
   inicio: number,
   fim: number,
   colado: boolean,
-  encadear = true,
 ): boolean {
   // `colado`: o candidato começa logo depois de um telefone já reconhecido, e esse fim é fronteira.
   const antes = unidades[inicio - 1]?.cp;
   if (antes === '+' || antes === '-') return false;
   if (!colado && antes !== undefined && ALFANUMERICO.test(antes)) return false;
-  const depois = unidades[fim];
-  if (depois === undefined) return true;
-  if (ALFANUMERICO.test(depois.cp)) {
-    if (!encadear || !/^[0-9]$/.test(depois.cp)) return false;
-    const proximo = maiorCandidato(unidades, fim, false);
-    return proximo >= 0 && fronteirasLivres(unidades, fim, proximo, true, false);
+  let atualInicio = inicio;
+  let atualFim = fim;
+  for (;;) {
+    const depois = unidades[atualFim];
+    if (depois === undefined) return true;
+    if (ALFANUMERICO.test(depois.cp)) {
+      if (!/^[0-9]$/.test(depois.cp)) return false;
+      const proximo = maiorCandidato(unidades, atualFim, false);
+      if (proximo < 0) return false;
+      atualInicio = atualFim;
+      atualFim = proximo;
+      continue;
+    }
+    const decodificado = unidades
+      .slice(atualInicio, atualFim)
+      .map((u) => u.cp)
+      .join('');
+    const comDelimitador = /[\s()]/.test(decodificado);
+    if (depois.cp === '-' && !comDelimitador) {
+      const seguinte = unidades[atualFim + 1];
+      if (seguinte !== undefined && ALFANUMERICO.test(seguinte.cp)) return false;
+    }
+    return true;
   }
-  const decodificado = unidades
-    .slice(inicio, fim)
-    .map((u) => u.cp)
-    .join('');
-  const comDelimitador = /[\s()]/.test(decodificado);
-  if (depois.cp === '-' && !comDelimitador) {
-    const seguinte = unidades[fim + 1];
-    if (seguinte !== undefined && ALFANUMERICO.test(seguinte.cp)) return false;
-  }
-  return true;
 }
 
 /**
