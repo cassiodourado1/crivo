@@ -19,6 +19,7 @@ import {
   DADOS,
   duplicarPagina,
   EXECUCOES,
+  estadosOpostos,
   lerRun,
   recalcular,
   removerPagina,
@@ -418,19 +419,31 @@ test('telefone em forma corrida, internacional ou percent-encoded não sai no co
   }
 });
 
-test('página comum sem itens colidindo com página exclusiva da atual é recusada com código 2', async (t) => {
+/* Política 1.4.0: páginas que só diferem pela query recebem alias /~variante-N; colisões que não são só
+ * de query (fragmento, caminho com dado sensível ou mistas) continuam com código 2 e sem artefato. */
+
+function semItens(run, pageId = 'p1') {
+  const c = structuredClone(run);
+  const removidas = new Set(
+    c.executionPlan.units.filter((u) => u.pageId === pageId).map((u) => u.unitId),
+  );
+  c.executionPlan.units = c.executionPlan.units.filter((u) => !removidas.has(u.unitId));
+  c.results = c.results.filter((r) => !removidas.has(r.unitId));
+  c.groupedFindings = [];
+  return c;
+}
+
+function comCopiaComQuery(run, query) {
+  const c = duplicarPagina(run, 'p1', 'p9');
+  const copia = c.sampledPages.find((p) => p.pageId === 'p9');
+  if (!copia) throw new Error('fixture sem a cópia');
+  copia.requestedUrl = `${copia.requestedUrl}${query}`;
+  return recalcular(c);
+}
+
+test('página comum sem itens e exclusiva da atual só com outra query: aceitas com alias (código 0)', async (t) => {
   const dir = await pasta(t);
   const origem = lerRun(EXECUCOES.defeitoA);
-  const semItens = (run) => {
-    const c = structuredClone(run);
-    const removidas = new Set(
-      c.executionPlan.units.filter((u) => u.pageId === 'p1').map((u) => u.unitId),
-    );
-    c.executionPlan.units = c.executionPlan.units.filter((u) => !removidas.has(u.unitId));
-    c.results = c.results.filter((r) => !removidas.has(r.unitId));
-    c.groupedFindings = [];
-    return c;
-  };
   const base = recalcular(semItens(origem));
   const atual = semItens(lerRun(EXECUCOES.corrigidoB));
   const p1 = atual.sampledPages.find((p) => p.pageId === 'p1');
@@ -443,22 +456,293 @@ test('página comum sem itens colidindo com página exclusiva da atual é recusa
   const arquivoAtual = await gravar(join(dir, 'atual.json'), recalcular(atual));
   const saida = join(dir, 'saida');
   const execucao = comando(arquivoBase, arquivoAtual, saida);
-  assert.equal(execucao.status, 2, execucao.stderr);
-  assert.match(execucao.stderr, /mesma URL/);
-  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+  assert.equal(execucao.status, 0, execucao.stderr);
+  const dados = parseComparacao(JSON.parse(await readFile(join(saida, 'comparison.json'), 'utf8')));
+  assert.equal(dados.escopo.paginas.somenteAtual.length, 1);
+  assert.match(dados.escopo.paginas.somenteAtual[0], /\/~variante-2$/);
+  assert.equal(dados.escopo.paginas.somenteBase.length, 0);
+  assert.equal(execucao.stderr, '');
 });
 
-test('páginas distintas que só diferem na query são recusadas com código 2 e sem artefato', async (t) => {
+test('páginas distintas que só diferem na query recebem aliases e o artefato não contém a query', async (t) => {
   const dir = await pasta(t);
-  const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
-  const copia = base.sampledPages.find((p) => p.pageId === 'p9');
-  if (!copia) throw new Error('fixture sem a cópia');
-  copia.requestedUrl = `${copia.requestedUrl}?pagina=2`;
-  const arquivoBase = join(dir, 'base.json');
-  await gravar(arquivoBase, base);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), '?pagina=2');
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const saida = join(dir, 'saida');
+  const comArtefato = await comparar(arquivoBase, B, saida);
+  assert.match(comArtefato.texto, /~variante-1/);
+  assert.match(comArtefato.texto, /~variante-2/);
+  assert.equal(comArtefato.texto.includes('pagina=2'), false);
+  assert.match(comArtefato.stdout, /Itens:/);
+});
+
+test('o alias é o mesmo em duas execuções seguidas e com a ordem de páginas invertida no arquivo', async (t) => {
+  const dir = await pasta(t);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), '?pagina=2');
+  const invertida = structuredClone(base);
+  invertida.sampledPages.reverse();
+  invertida.executionPlan.units.reverse();
+  invertida.results.reverse();
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const arquivoInvertido = await gravar(join(dir, 'invertido.json'), invertida);
+  const um = await comparar(arquivoBase, B, join(dir, 'um'));
+  const dois = await comparar(arquivoBase, B, join(dir, 'dois'));
+  const tres = await comparar(arquivoInvertido, B, join(dir, 'tres'));
+  assert.equal(um.texto, dois.texto);
+  assert.equal(um.texto, tres.texto);
+});
+
+test('colisão por fragmento é recusada com código 2 e sem artefato', async (t) => {
+  const dir = await pasta(t);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), '#secao');
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
   const saida = join(dir, 'saida');
   const execucao = comando(arquivoBase, B, saida);
   assert.equal(execucao.status, 2, execucao.stderr);
   assert.match(execucao.stderr, /mesma URL/);
+  assert.doesNotMatch(execucao.stderr, /#secao/);
   await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
 });
+
+test('colisão mista (query e fragmento) é recusada com código 2 e a mensagem usa só a URL redigida', async (t) => {
+  const dir = await pasta(t);
+  const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
+  const copia = base.sampledPages.find((p) => p.pageId === 'p9');
+  copia.requestedUrl = `${copia.requestedUrl}?x=1#fim`;
+  const p10 = structuredClone(copia);
+  p10.pageId = 'p10';
+  p10.requestedUrl = copia.requestedUrl.replace('?x=1#fim', '?x=2');
+  base.sampledPages.push(p10);
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  assert.doesNotMatch(execucao.stderr, /\?x=|#fim/);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+});
+
+test('colisão por caminho com dado sensível redigido é recusada com código 2', async (t) => {
+  const dir = await pasta(t);
+  const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
+  const pagina = (n) => `http://127.0.0.1:4187/contato/telefone-1191234-567${n}`;
+  base.sampledPages.find((p) => p.pageId === 'p1').requestedUrl = pagina(8);
+  base.sampledPages.find((p) => p.pageId === 'p9').requestedUrl = pagina(9);
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  assert.doesNotMatch(execucao.stderr, /1191234/);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+});
+
+test('página comum sem itens e exclusiva da base só com outra query: aceita com alias (código 0)', async (t) => {
+  const dir = await pasta(t);
+  const base = semItens(lerRun(EXECUCOES.defeitoA));
+  const atual = recalcular(semItens(lerRun(EXECUCOES.corrigidoB)));
+  const p1 = base.sampledPages.find((p) => p.pageId === 'p1');
+  base.sampledPages.push({
+    ...structuredClone(p1),
+    pageId: 'p9',
+    requestedUrl: `${p1.requestedUrl}?x=1`,
+  });
+  const arquivoBase = await gravar(join(dir, 'base.json'), recalcular(base));
+  const arquivoAtual = await gravar(join(dir, 'atual.json'), atual);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, arquivoAtual, saida);
+  assert.equal(execucao.status, 0, execucao.stderr);
+  const dados = parseComparacao(JSON.parse(await readFile(join(saida, 'comparison.json'), 'utf8')));
+  assert.equal(dados.escopo.paginas.somenteBase.length, 1);
+  assert.match(dados.escopo.paginas.somenteBase[0], /\/~variante-2$/);
+  assert.equal(dados.escopo.paginas.somenteAtual.length, 0);
+  assert.equal(execucao.stderr, '');
+});
+
+/*
+ * Marcadores sintéticos na query não saem no terminal nem no comparison.json, nem na forma
+ * percent-encoded ou HTML-escapada. Mesma regra para o relatório (ver testes do relatório).
+ */
+const MARCA_CLI = 'MARCA-SEG-CLI';
+
+function formasDoMarcador() {
+  return [
+    MARCA_CLI,
+    encodeURIComponent(MARCA_CLI).toLowerCase(),
+    '%3cb%3e',
+    '&lt;b&gt;',
+    '\\u003cb',
+  ];
+}
+
+test('marcadores de query no terminal e no comparison.json: nenhuma forma bruta ou escapada aparece', async (t) => {
+  const dir = await pasta(t);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), `?token=${MARCA_CLI}&senha=<b>x</b>`);
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 0, execucao.stderr);
+  const comparacao = await readFile(join(saida, 'comparison.json'), 'utf8');
+  const terminal = `${execucao.stdout}\n${execucao.stderr}`.toLowerCase();
+  for (const forma of formasDoMarcador()) {
+    assert.equal(comparacao.toLowerCase().includes(forma.toLowerCase()), false, forma);
+    assert.equal(terminal.includes(forma.toLowerCase()), false, forma);
+  }
+  assert.equal(terminal.includes('senha'), false);
+});
+
+test('credencial em URL solicitada é recusada com código 2: nada sai no terminal nem no arquivo', async (t) => {
+  const dir = await pasta(t);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), '?x=1');
+  const copia = base.sampledPages.find((p) => p.pageId === 'p9');
+  copia.requestedUrl = `http://usuario:${MARCA_CLI}@127.0.0.1:4187/idioma/sem-lang.html?x=1`;
+  const arquivoBase = await gravar(join(dir, 'base.json'), recalcular(base));
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  const terminal = `${execucao.stdout}\n${execucao.stderr}`;
+  assert.equal(terminal.includes(MARCA_CLI), false);
+  assert.equal(terminal.includes('usuario'), false);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+});
+
+/* Política 1.5.0 (parecer M11.2, revisão 3): CPF formatado no caminho com extensão não sai no artefato
+ * da CLI nem no terminal, com e sem query, e a forma percent-encoded também não. */
+
+const CPF_CLI = /123(?:\.|%2E|%252E)456(?:\.|%2E|%252E)789(?:-|%2D|%252D)00/i;
+const CATALOGO_CLI = 'http://127.0.0.1:4187/catalogo-2026-123.456.789-00.foo';
+const CATALOGO_CLI_PCT = 'http://127.0.0.1:4187/catalogo-2026-123%2E456%2E789%2D00%2Efoo';
+
+for (const [forma, urls] of [
+  ['par original', { p1: CATALOGO_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' }],
+  ['só query', { p1: `${CATALOGO_CLI}?pagina=1`, p9: `${CATALOGO_CLI}?pagina=2` }],
+  [
+    'só query, percent-encoded',
+    { p1: `${CATALOGO_CLI_PCT}?pagina=1`, p9: `${CATALOGO_CLI_PCT}?pagina=2` },
+  ],
+]) {
+  test(`CPF formatado no caminho (${forma}) não sai no comparison.json nem no terminal (código 0 ou 2)`, async (t) => {
+    const dir = await pasta(t);
+    const { base, atual } = estadosOpostos(urls);
+    const arquivoBase = await gravar(join(dir, 'base.json'), base);
+    const arquivoAtual = await gravar(join(dir, 'atual.json'), atual);
+    const saida = join(dir, 'saida');
+    const execucao = comando(arquivoBase, arquivoAtual, saida);
+    assert.equal(execucao.status, 0, execucao.stderr);
+    const texto = await readFile(join(saida, 'comparison.json'), 'utf8');
+    assert.equal(CPF_CLI.test(texto), false, forma);
+    assert.equal(CPF_CLI.test(`${execucao.stdout}\n${execucao.stderr}`), false, forma);
+    parseComparacao(JSON.parse(texto));
+  });
+}
+
+/* Parecer M11.2, revisão 4: dígitos do CPF percent-encoded (total ou parcial), com e sem query. Depois
+ * de decodificar as percent-escapes em qualquer profundidade, o CPF não pode aparecer no artefato
+ * nem no terminal, e os identificadores públicos distintos continuam distintos. */
+
+function cpfVisivelAposDecodificacao(texto) {
+  let atual = texto;
+  for (let rodada = 0; rodada < 4; rodada += 1) {
+    if (/123\.?456\.?789-?00/.test(atual)) return true;
+    const proximo = atual.replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
+      try {
+        return decodeURIComponent(m);
+      } catch {
+        return m;
+      }
+    });
+    if (proximo === atual) break;
+    atual = proximo;
+  }
+  return /123\.?456\.?789-?00/.test(atual);
+}
+
+const DIGITOS_TOTAL_CLI =
+  'http://127.0.0.1:4187/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30%2Efoo';
+const DIGITOS_PARCIAL_CLI = 'http://127.0.0.1:4187/catalogo-2026-123.456.7%38%39-00.foo';
+// Dupla codificação mista (revisão 5): o `%` do segundo nível como %25 e dígitos ou separadores como %33%31 ou %32E.
+const MISTO_CLI = 'http://127.0.0.1:4187/catalogo-2026-%25%33%3123.456.789-00.foo';
+const SEPARADOR_MISTO_CLI = 'http://127.0.0.1:4187/catalogo-2026-123%25%32E456%25%32E789-00.foo';
+// Prefixo UTF-8 adjacente (revisão 6): é (%C3%A9) ou emoji colado ao CPF, simples, duplo ou misto.
+const PREFIXO_SIMPLES_CLI = 'http://127.0.0.1:4187/%C3%A9123.456.789-00.foo';
+const PREFIXO_DUPLO_CLI = 'http://127.0.0.1:4187/%25C3%25A9123.456.789-00.foo';
+const PREFIXO_EMOJI_CLI = 'http://127.0.0.1:4187/%F0%9F%98%80123.456.789-00.foo';
+const PREFIXO_MISTO_CLI = 'http://127.0.0.1:4187/%C3%A9%25%33%3123.456.789-00.foo';
+// U+FEFF codificado antes do CPF (revisão 7): o BOM (EF BB BF, simples ou duplo) não pode sumir na decodificação.
+const BOM_SIMPLES_CLI = 'http://127.0.0.1:4187/x0%EF%BB%BF%25%33%3123.456.789-00.foo';
+const BOM_DUPLO_CLI = 'http://127.0.0.1:4187/x0%25EF%25BB%25BF%25%33%3123.456.789-00.foo';
+
+for (const [forma, urls] of [
+  [
+    'dígitos totais, par original',
+    { p1: DIGITOS_TOTAL_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'dígitos parciais, par original',
+    { p1: DIGITOS_PARCIAL_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'dígitos totais, só query',
+    { p1: `${DIGITOS_TOTAL_CLI}?pagina=1`, p9: `${DIGITOS_TOTAL_CLI}?pagina=2` },
+  ],
+  [
+    'dígitos parciais, só query',
+    { p1: `${DIGITOS_PARCIAL_CLI}?pagina=1`, p9: `${DIGITOS_PARCIAL_CLI}?pagina=2` },
+  ],
+  [
+    'dupla codificação mista, par original',
+    { p1: MISTO_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'dupla codificação mista, só query',
+    { p1: `${MISTO_CLI}?pagina=1`, p9: `${MISTO_CLI}?pagina=2` },
+  ],
+  [
+    'separador misto, só query',
+    { p1: `${SEPARADOR_MISTO_CLI}?pagina=1`, p9: `${SEPARADOR_MISTO_CLI}?pagina=2` },
+  ],
+  [
+    'prefixo UTF-8 simples, par original',
+    { p1: PREFIXO_SIMPLES_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'prefixo UTF-8 duplo, só query',
+    { p1: `${PREFIXO_DUPLO_CLI}?pagina=1`, p9: `${PREFIXO_DUPLO_CLI}?pagina=2` },
+  ],
+  [
+    'prefixo UTF-8 emoji, só query',
+    { p1: `${PREFIXO_EMOJI_CLI}?pagina=1`, p9: `${PREFIXO_EMOJI_CLI}?pagina=2` },
+  ],
+  [
+    'prefixo UTF-8 misto, par original',
+    { p1: PREFIXO_MISTO_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'U+FEFF codificado simples, par original',
+    { p1: BOM_SIMPLES_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'U+FEFF codificado duplo, só query',
+    { p1: `${BOM_DUPLO_CLI}?pagina=1`, p9: `${BOM_DUPLO_CLI}?pagina=2` },
+  ],
+]) {
+  test(`CPF com dígitos codificados (${forma}) não sai no comparison.json nem no terminal, depois de decodificar`, async (t) => {
+    const dir = await pasta(t);
+    const { base, atual } = estadosOpostos(urls);
+    const arquivoBase = await gravar(join(dir, 'base.json'), base);
+    const arquivoAtual = await gravar(join(dir, 'atual.json'), atual);
+    const saida = join(dir, 'saida');
+    const execucao = comando(arquivoBase, arquivoAtual, saida);
+    assert.equal(execucao.status, 0, execucao.stderr);
+    const texto = await readFile(join(saida, 'comparison.json'), 'utf8');
+    assert.equal(cpfVisivelAposDecodificacao(texto), false, forma);
+    assert.equal(
+      cpfVisivelAposDecodificacao(`${execucao.stdout}\n${execucao.stderr}`),
+      false,
+      forma,
+    );
+    assert.equal(CPF_CLI.test(texto), false, forma);
+    const dados = parseComparacao(JSON.parse(texto));
+    const publicos = dados.itens.map((i) => i.pageUrl);
+    for (const url of publicos)
+      assert.equal(cpfVisivelAposDecodificacao(decodeURIComponent(url)), false, forma);
+  });
+}

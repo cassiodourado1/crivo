@@ -157,7 +157,7 @@ export async function comparar(
       return exit.uso;
     }
     comparacao = resultado.comparacao;
-    conteudo = serializarComparacao(comparacao);
+    conteudo = serializarComparacao(comparacao, resultado.identidades);
   } catch (erro) {
     if (
       erro instanceof ErroEntradaComparacao ||

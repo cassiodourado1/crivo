@@ -25,7 +25,11 @@ function visaoDe(
   if (!resultado.ok) throw new Error('par controlado recusado');
   const comparacao = parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao)));
   const runs = { base: lerRun(base), atual: lerRun(atual) };
-  return { visao: montarVisaoComparacao(comparacao, runs), comparacao, runs };
+  return {
+    visao: montarVisaoComparacao(comparacao, runs, resultado.identidades),
+    comparacao,
+    runs,
+  };
 }
 
 const CD = () => visaoDe(EXECUCOES.defeitoC, EXECUCOES.defeitoD);

@@ -44,7 +44,7 @@ import {
   type LimitesComparacao,
   type MapaCompatibilidade,
 } from './politica.js';
-import { verificarIdentidadesDePagina } from './redacao.js';
+import { construirIdentidades, type MapaIdentidades } from './redacao.js';
 import { normalizarUrlHttp, origemHttp } from './url.js';
 
 export interface EntradaComparacao {
@@ -76,7 +76,13 @@ export interface Diagnostico {
 }
 
 export type ResultadoComparacao =
-  | { readonly ok: true; readonly comparacao: Comparacao }
+  | {
+      readonly ok: true;
+      /** Comparação interna, com URLs de página completas (o pareamento usa essas URLs). */
+      readonly comparacao: Comparacao;
+      /** Identidades públicas das páginas: a serialização e o relatório consomem o mesmo mapa. */
+      readonly identidades: MapaIdentidades;
+    }
   | { readonly ok: false; readonly diagnosticos: readonly Diagnostico[] };
 
 /** Orçamento excedido: a comparação não é publicada parcialmente. */
@@ -414,6 +420,11 @@ function validarPar(base: AuditRun, atual: AuditRun): Diagnostico[] {
   return diagnosticos;
 }
 
+/** URLs normalizadas das páginas amostradas de uma execução, na ordem lexical de pageId. */
+function ordenadasPorPagina(exec: Execucao): string[] {
+  return [...exec.urlPagina.entries()].sort(([a], [b]) => comparaTexto(a, b)).map(([, url]) => url);
+}
+
 function indexar(lado: Lado, exec: Execucao): Indice {
   const { run } = exec;
   const regras = new Map<string, AssertionCheckMeta>();
@@ -731,7 +742,8 @@ const ordenados = <T extends string>(valores: Iterable<T>): T[] => [...valores].
  * Compara duas auditorias da mesma origem, migrando os esquemas históricos aceitos.
  * A função é pura e produz a mesma saída para as mesmas entradas. Entradas inválidas devolvem diagnósticos
  * e nenhuma comparação; orçamentos excedidos lançam ErroOrcamentoComparacao. Páginas distintas que
- * ficariam com a mesma URL redigida (considerando todas as páginas amostradas) lançam ErroRedacaoComparacao.
+ * ficariam com a mesma URL redigida (considerando todas as páginas amostradas) recebem alias por query
+ * quando são elegíveis; colisões não elegíveis lançam ErroRedacaoComparacao.
  */
 export function compararAuditorias(
   entrada: EntradaComparacao,
@@ -759,8 +771,12 @@ export function compararAuditorias(
 
   const iBase = indexar('base', base);
   const iAtual = indexar('atual', atual);
-  // Antes de qualquer resumo de escopo: páginas comuns sem itens também entram na verificação.
-  verificarIdentidadesDePagina([...iBase.urls, ...iAtual.urls]);
+  // Antes de qualquer resumo de escopo: páginas comuns sem itens também entram na identidade pública.
+  // A ordem de primeira aparição é do par: base por pageId, depois a atual por pageId.
+  const identidades = construirIdentidades([
+    ...ordenadasPorPagina(base),
+    ...ordenadasPorPagina(atual),
+  ]);
   const diferencas = diferencasAmbiente(base.run.environment, atual.run.environment);
   const chaves = new Set([...iBase.porChave.keys(), ...iAtual.porChave.keys()]);
   if (chaves.size > limites.maxChavesComparadas) {
@@ -841,5 +857,5 @@ export function compararAuditorias(
     // Derivado exclusivamente dos itens; o contrato confere a mesma derivação.
     resumo: resumirItens(itens),
   };
-  return { ok: true, comparacao: ComparacaoSchema.parse(comparacao) };
+  return { ok: true, comparacao: ComparacaoSchema.parse(comparacao), identidades };
 }

@@ -452,7 +452,7 @@ atômico, sem sobrescrita. O sistema de arquivos de saída precisa oferecer essa
 | `1`    | Erro operacional, como uma falha ao criar ou gravar a saída.                                                                                        |
 | `2`    | Erro de uso ou de entrada, como argumento ausente, arquivo ilegível, JSON ou contrato inválido, orçamento excedido ou caminho de saída em conflito. |
 
-O esquema de saída 1.1.0 usa a política 1.3.0. Ela redige as URLs de página (sem query, fragmento
+O esquema de saída 1.1.0 usa a política 1.5.0. Ela redige as URLs de página (sem query, fragmento
 nem credenciais, e com dados sensíveis do caminho trocados por marcador, inclusive segredo e telefone
 com hífen) e publica no ambiente só o campo divergente, com valor apenas quando ele tem formato
 estrito (versões, hashes e flags); valores livres como o userAgent saem como `[omitido]`. A decisão de

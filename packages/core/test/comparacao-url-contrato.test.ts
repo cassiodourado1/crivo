@@ -131,9 +131,15 @@ describe('contrato do comparison.json', () => {
   it('a saída real é válida pelo contrato e reserializa igual', () => {
     const c = real();
     expect(() => parseComparacao(c)).not.toThrow();
-    expect(serializarComparacao(parseComparacao(JSON.parse(serializarComparacao(c))))).toBe(
-      serializarComparacao(c),
+    const mapa = new Map(
+      c.itens.map((i) => [i.pageUrl, { url: i.pageUrl, variante: null }] as const),
     );
+    expect(
+      serializarComparacao(
+        parseComparacao(JSON.parse(serializarComparacao(c, mapa))),
+        new Map(c.itens.map((i) => [i.pageUrl, { url: i.pageUrl, variante: null }] as const)),
+      ),
+    ).toBe(serializarComparacao(c, mapa));
   });
 
   it('rejeita transição resolvida sem ocorrência na base', () => {

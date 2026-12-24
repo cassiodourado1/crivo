@@ -127,3 +127,160 @@ export function textosDe(valor: unknown): string[] {
   if (valor !== null && typeof valor === 'object') return Object.values(valor).flatMap(textosDe);
   return [];
 }
+
+/** Acrescenta um marcador sintético às mensagens e à reprodução das ocorrências de uma página. */
+export function marcarPagina(run: AuditRun, pageId: string, marca: string): AuditRun {
+  const c = structuredClone(run);
+  for (const r of c.results) {
+    if (r.pageId !== pageId) continue;
+    r.occurrences = r.occurrences.map((o) => ({
+      ...o,
+      message: `${o.message} ${marca}`,
+      evidence: { ...o.evidence, reproduction: `${o.evidence.reproduction} ${marca}` },
+    }));
+  }
+  return recalcular(c);
+}
+
+/**
+ * Substitui os resultados de uma página (já existente em `run`) pelos resultados da página p1 de
+ * `fonte`, casados por regra, estado e viewport. A identidade de unidade vem de `run`, então o
+ * plano continua consistente. Ocorrências recebem o marcador e a URL solicitada da página.
+ */
+export function comResultadosDe(
+  run: AuditRun,
+  fonte: AuditRun,
+  pageId: string,
+  marca: string,
+): AuditRun {
+  const c = structuredClone(run);
+  const pagina = c.sampledPages.find((p) => p.pageId === pageId);
+  if (!pagina) throw new Error(`página ${pageId} ausente`);
+  const requestedUrl = pagina.requestedUrl;
+  const chave = (r: { checkId: string; stateId: string; viewportId: string }) =>
+    `${r.checkId}|${r.stateId}|${r.viewportId}`;
+  const daFonte = new Map(
+    fonte.results.filter((r) => r.pageId === 'p1').map((r) => [chave(r), r] as const),
+  );
+  c.results = c.results.map((r) => {
+    if (r.pageId !== pageId) return r;
+    const origem = daFonte.get(chave(r));
+    if (!origem) throw new Error(`resultado de origem ausente para ${chave(r)}`);
+    const copia = structuredClone(origem);
+    copia.unitId = r.unitId;
+    copia.pageId = pageId;
+    copia.occurrences = copia.occurrences.map((o) => ({
+      ...o,
+      unitId: r.unitId,
+      occurrenceId: o.occurrenceId.replace(origem.unitId, r.unitId),
+      message: `${o.message} ${marca}`,
+      evidence: {
+        ...o.evidence,
+        requestedUrl,
+        reproduction: `${o.evidence.reproduction} ${marca}`,
+      },
+    }));
+    copia.evidence = copia.evidence.map((e) => ({ ...e, requestedUrl }));
+    return copia;
+  }) as AuditRun['results'];
+  return recalcular(c);
+}
+
+/**
+ * Página nova (novoPageId) com a URL dada e os resultados de `fonte` (página p1). Equivale a
+ * duplicar p1 e trocar os resultados por os de `fonte`.
+ */
+export function copiaComResultadosDe(
+  run: AuditRun,
+  fonte: AuditRun,
+  novoPageId: string,
+  requestedUrl: string,
+  marca: string,
+): AuditRun {
+  const c = duplicarPagina(run, 'p1', novoPageId);
+  const pagina = c.sampledPages.find((p) => p.pageId === novoPageId);
+  if (!pagina) throw new Error(`página ${novoPageId} ausente após a cópia`);
+  pagina.requestedUrl = requestedUrl;
+  return comResultadosDe(c, fonte, novoPageId, marca);
+}
+
+/**
+ * Par com estados opostos em todas as páginas de `urls` (pageId → URL): a base tem os resultados
+ * de B e a posterior os de A (regra content-page-language falha em A e passa em B). Assim cada
+ * página recebe um item novo na posterior, com marcador próprio por lado (MARCA-BASE-<id> e
+ * MARCA-ATUAL-<id>).
+ */
+export function estadosOpostos(urls: Record<string, string>): { base: AuditRun; atual: AuditRun } {
+  const a = lerRun(EXECUCOES.defeitoA);
+  const b = lerRun(EXECUCOES.corrigidoB);
+  const comUrls = (run: AuditRun) => {
+    let c = run;
+    for (const id of Object.keys(urls)) {
+      if (id !== 'p1' && !c.sampledPages.some((p) => p.pageId === id)) {
+        c = duplicarPagina(c, 'p1', id);
+      }
+    }
+    return c;
+  };
+  let base = comUrls(a);
+  let atual = comUrls(b);
+  for (const [id, url] of Object.entries(urls)) {
+    for (const run of [base, atual]) {
+      const pagina = run.sampledPages.find((p) => p.pageId === id);
+      if (pagina) pagina.requestedUrl = url;
+    }
+  }
+  base = recalcular(base);
+  atual = recalcular(atual);
+  for (const id of Object.keys(urls)) {
+    base = comResultadosDe(base, b, id, `MARCA-BASE-${id}`);
+    atual = comResultadosDe(atual, a, id, `MARCA-ATUAL-${id}`);
+  }
+  return { base, atual };
+}
+/**
+ * Par com estados opostos por URL completa, sobre o A→B (regra content-page-language: falha em A,
+ * passa em B). A página sem query é resolvida; a mesma página com `query` recebe um item novo. Cada
+ * lado tem marcadores próprios (`MARCA-<LADO>-<SEM|COM>-QUERY`) nas ocorrências das duas páginas.
+ */
+export function parOpostoPorQuery(query: string): { base: AuditRun; atual: AuditRun } {
+  const a = lerRun(EXECUCOES.defeitoA);
+  const b = lerRun(EXECUCOES.corrigidoB);
+  const url = a.sampledPages.find((p) => p.pageId === 'p1')?.requestedUrl ?? '';
+  const base = copiaComResultadosDe(
+    marcarPagina(a, 'p1', 'MARCA-BASE-SEM-QUERY'),
+    b,
+    'p9',
+    `${url}${query}`,
+    'MARCA-BASE-COM-QUERY',
+  );
+  const atual = copiaComResultadosDe(
+    marcarPagina(b, 'p1', 'MARCA-ATUAL-SEM-QUERY'),
+    a,
+    'p9',
+    `${url}${query}`,
+    'MARCA-ATUAL-COM-QUERY',
+  );
+  return { base, atual };
+}
+
+/**
+ * CPF visível em um texto depois de decodificar todas as percent-escapes, em qualquer profundidade
+ * (até três rodadas, como a redação). Cobre dígitos e separadores codificados, totais ou parciais.
+ */
+export function cpfVisivelAposDecodificacao(texto: string): boolean {
+  let atual = texto;
+  for (let rodada = 0; rodada < 4; rodada += 1) {
+    if (/123\.?456\.?789-?00/.test(atual)) return true;
+    const proximo = atual.replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
+      try {
+        return decodeURIComponent(m);
+      } catch {
+        return m;
+      }
+    });
+    if (proximo === atual) break;
+    atual = proximo;
+  }
+  return /123\.?456\.?789-?00/.test(atual);
+}

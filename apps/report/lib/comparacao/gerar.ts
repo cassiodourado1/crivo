@@ -140,11 +140,15 @@ export async function gerarRelatorioComparacao(
   try {
     // Conclusões ligadas aos insumos: o núcleo recalcula a comparação e precisa reproduzir o artefato
     // redigido. A visão usa o recálculo com URLs completas, para casar cada item com sua página.
-    const completa = conferirComparacaoContraInsumos(comparacao, {
+    const conferida = conferirComparacaoContraInsumos(comparacao, {
       base: lidas.base.texto,
       atual: lidas.atual.texto,
     });
-    visao = montarVisaoComparacao(completa, { base: lidas.base.run, atual: lidas.atual.run });
+    visao = montarVisaoComparacao(
+      conferida.comparacao,
+      { base: lidas.base.run, atual: lidas.atual.run },
+      conferida.identidades,
+    );
   } catch (erro) {
     if (erro instanceof ErroVisaoComparacao) {
       throw new ErroEntradaRelatorioComparacao(erro.message);
@@ -167,8 +171,14 @@ export async function gerarRelatorioComparacao(
   await writeFile(join(saida, 'index.html'), html, 'utf8');
   await writeFile(join(saida, 'comparacao.css'), await readFile(join(ESTATICO, 'comparacao.css')));
   await writeFile(join(saida, 'comparacao.js'), await readFile(join(ESTATICO, 'comparacao.js')));
-  // Cópia exata do artefato validado: o relatório mantém a mesma prova que a CLI publicou.
-  await writeFile(join(saida, 'comparison.json'), textoComparacao, 'utf8');
+  // Serialização canônica do objeto validado, não o texto recebido. JSON.parse fica com o último valor
+  // de um campo repetido; o texto original ainda teria o primeiro, e nele podem estar query, fragmento
+  // ou credencial já descartados pelo parser. Mesma forma que a CLI grava para o mesmo comparativo.
+  await writeFile(
+    join(saida, 'comparison.json'),
+    `${JSON.stringify(comparacao, null, 2)}\n`,
+    'utf8',
+  );
 
   return {
     index: join(saida, 'index.html'),

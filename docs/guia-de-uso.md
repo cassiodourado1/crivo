@@ -336,9 +336,18 @@ sem esse arquivo. Uma comparação inteiramente inconclusiva também produz o ar
 `0`. O código `1` indica erro operacional e `2` indica erro de uso ou entrada.
 
 O `comparison.json` já sai redigido: as URLs de página não têm query, fragmento nem credenciais.
-Duas páginas distintas que ficariam com a mesma URL depois disso (por exemplo, `/lista?pagina=1` e
-`/lista?pagina=2`) fazem o comando recusar com código `2`, sem gravar nada. Nesta versão, um site
-com páginas que só diferem por parâmetro de query não consegue gerar o comparativo.
+Páginas que só diferem pela query (por exemplo, `/lista?pagina=1` e `/lista?pagina=2`) continuam
+distintas: recebem um identificador público de variante, o caminho redigido com o sufixo
+`/~variante-N` (por exemplo, `/lista/~variante-1` e `/lista/~variante-2`). A numeração segue a ordem
+das execuções (a anterior primeiro, depois as páginas exclusivas da posterior) e vale só para o par
+comparado. No relatório, esse identificador aparece como texto e com o rótulo "variante N"; não é um
+link. Na tela, o identificador de cada página é o mesmo do `comparison.json`: a tabela, o filtro, a
+URL solicitada da evidência e os blocos de correção usam esse valor, sem nova redação. Por isso
+`/catalogo-premium-2026` e `/catalogo-premium-2027` continuam distintos na tela, mesmo que um
+sanitizador de texto trocasse esses segmentos por `redigido-segredo`. Nesta versão não há sufixo
+`/~apresentacao-N`: como os identificadores já são distintos entre si, ele não é gerado. Colisões que
+não são só de query (fragmento diferente, caminho com dado sensível redigido ou mistas) continuam
+recusadas com código `2`, sem gravar nada.
 Consulte o [contrato, os tetos e a política de prova](arquitetura-comparacao-auditorias.md#comparação-local-pela-cli-m102).
 
 ## Relatório comparativo (M10.3)
@@ -364,21 +373,33 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
   `value`, `on*`, `data-*`) em todo texto exibido, inclusive na seção técnica (seletores, trechos
   HTML, mensagens, medidas e instruções de reprodução). Isso reduz a exposição; não garante a
   ausência de dados pessoais ou credenciais.
-  - **O `comparison.json` é redigido.** O copiado é o mesmo que a CLI grava (política 1.3.0): sem
+  - **O `comparison.json` é redigido.** O copiado é o mesmo que a CLI grava (política 1.5.0): sem
     query, fragmento nem credenciais nas URLs de página, e com dados sensíveis do caminho trocados
     por marcador (`redigido-email`, `redigido-cpf`, `redigido-segredo` etc.). Segredo com hífen
     (`secret-1234567890-abcd`) vira `redigido-segredo`; telefone com hífen e prefixo
     (`telefone-1191234-5678`) vira `telefone-redigido-telefone`; o mesmo vale com hífen codificado
-    (`telefone%2D1191234%2D5678` vira `telefone%2Dredigido-telefone`). No ambiente, aparecem só os campos
+    (`telefone%2D1191234%2D5678` vira `telefone%2Dredigido-telefone`). CPF formatado dentro de um trecho
+    com extensão sai como `redigido-cpf`: `catalogo-2026-123.456.789-00.foo` vira
+    `catalogo-2026-redigido-cpf.foo`, e as formas percent-encoded (`123%2E456%2E789%2D00`, e com dígitos
+    codificados, totais ou parciais, como `%31%32%33.456.789-00`, e em qualquer mistura de até três níveis
+    de codificação, como `%25%33%31%32%33.456.789-00`) também; acima de três níveis o CPF não é reconhecido. Um caractere UTF-8
+    colado ao CPF (`%C3%A9`, emoji, e U+FEFF codificado como `%EF%BB%BF`) não conta como dígito: `%C3%A9123.456.789-00.foo`
+    vira `%C3%A9redigido-cpf.foo`, e um dígito realmente adjacente (cru ou codificado) impede a troca, porque não é CPF. A
+    política 1.4.0 publicava esse CPF no `comparison.json`; por isso artefatos 1.4.0 são recusados. No
+    ambiente, aparecem só os campos
     divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e valores livres,
     como o userAgent, saem como `[omitido]`. Status, motivos, referências e resumo não mudam. Um
-    `comparison.json` de política anterior (1.0.0, 1.1.0 ou 1.2.0) é recusado pelo relatório, com a
-    mensagem para gerar de novo pela CLI.
-  - **Tela e `comparison.json` redigem o mesmo caminho.** A tabela, o filtro, o `data-pagina`, o texto
-    e o `href` usam a redação do núcleo (política 1.3.0), com o sanitizador anterior como rede de
-    segurança. Limite conhecido: um segmento com hífen de mais de 20 caracteres, com bloco de 8 ou
-    mais dígitos e letras, sai como `redigido-segredo` mesmo quando é slug legível com código longo
-    (ex.: `produto-codigo-12345678-azul`); duas páginas assim podem aparecer como uma só.
+    `comparison.json` de política anterior (1.0.0 a 1.4.0) é recusado pelo relatório, com a mensagem
+    para gerar de novo pela CLI.
+  - **Tela e `comparison.json` mostram a mesma página.** Os identificadores de página (tabela, filtro,
+    `data-pagina`, URL solicitada da evidência e blocos de correção) são os do núcleo (política 1.5.0),
+    os mesmos do `comparison.json`. Origem, URL final e texto livre continuam passando pelo sanitizador
+    de URL como rede de segurança. Limite conhecido: um segmento com hífen de mais de 20 caracteres, com
+    bloco de 8 ou mais dígitos e letras, sai como `redigido-segredo` mesmo quando é slug legível com
+    código longo (ex.: `produto-codigo-12345678-azul`). Se duas páginas distintas ficarem com a mesma
+    forma redigida e a colisão não puder receber alias (fragmento diferente, caminho com dado sensível
+    redigido ou mistura dessas causas), a CLI recusa a comparação com código `2`, sem gravar nada.
+    Páginas que só diferem pela query não são recusadas: recebem alias `/~variante-N`.
   - **A redação do `comparison.json` é heurística.** Ela cobre formas reconhecíveis (e-mail, CPF,
     telefone nacional ou internacional, corrido, com separadores ou percent-encoded, número longo e
     segredo). Não garante a ausência de dado pessoal. Um número de 10 ou 11 dígitos sozinho no

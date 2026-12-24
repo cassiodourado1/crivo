@@ -8,14 +8,8 @@
  * teclado e leitor de tela percorram o conteúdo na ordem do documento.
  */
 import { REPORT_CSP } from '../postprocess.ts';
-import {
-  higienizarSeletor,
-  higienizarTexto,
-  higienizarTrechoHtml,
-  higienizarUrl,
-  type Registro,
-} from '../prompt-correcao.ts';
-import { redigirUrlCompartilhavel } from '@validador/core';
+import { higienizarSeletor, higienizarTexto, higienizarTrechoHtml } from '../prompt-correcao.ts';
+import { novoRegistro, urlApresentada } from './apresentacao.ts';
 import {
   ROTULO_PRESENCA,
   type EscopoExecucaoVisao,
@@ -29,46 +23,6 @@ import {
   ROTULO_STATUS,
 } from './visao.ts';
 import type { StatusItem } from '@validador/core';
-
-const novoRegistro = (): Registro => ({ redacoes: 0 });
-
-/**
- * Marcas do sanitizador anterior (higienizarUrl) com a grafia do núcleo (`redigido-*`). Sem
- * colchetes nem espaço: uma URL segue como um token só dentro de um texto, e o texto trata `[...]`
- * como atributo. Mesmo vocabulário do comparison.json, para que a tela e o artefato digam a mesma coisa.
- */
-const MARCAS_EM_URL: Readonly<Record<string, string>> = {
-  '[e-mail omitido]': 'redigido-email',
-  '[CPF omitido]': 'redigido-cpf',
-  '[telefone omitido]': 'redigido-telefone',
-  '[número omitido]': 'redigido-numero',
-  '[segredo omitido]': 'redigido-segredo',
-};
-
-/**
- * URL como aparece na tela, nos três pontos que a expõem: tabela, filtro/data-pagina e texto.
- * Duas redações em sequência:
- * 1. núcleo (redigirUrlCompartilhavel, política 1.3.0): remove query, fragmento e credenciais e troca
- *    o dado sensível do caminho (CPF, telefone, e-mail, segredo, inclusive com hífen) pelo mesmo
- *    marcador do comparison.json;
- * 2. sanitizador anterior (higienizarUrl), sobre o resultado do núcleo, como rede de segurança; as
- *    marcas dele são trocadas pela grafia do núcleo.
- * Assim a tela, o filtro e o artefato mostram a mesma página. Esquema que não é http(s) vira marcador.
- * Limite conhecido: segmento com hífen, de 20 caracteres ou mais, com bloco de 8 ou mais dígitos e
- * letras, sai como redigido-segredo mesmo quando é slug legível com código longo.
- */
-export function urlApresentada(valor: string): string {
-  try {
-    const nucleo = redigirUrlCompartilhavel(valor);
-    const marcada = higienizarUrl(nucleo, novoRegistro()).replace(
-      /\[[^\]]* omitido\]/g,
-      (marca) => MARCAS_EM_URL[marca] ?? marca,
-    );
-    return new URL(marcada).href;
-  } catch {
-    return '[URL omitida]';
-  }
-}
 
 /** Caminho relativo à origem (ex.: href="/reset/…"): a mesma redação de urlApresentada, sem origem. */
 const BASE_RELATIVA = 'https://pagina.invalido';
@@ -189,7 +143,7 @@ function renderEvidencia(ev: EvidenciaVisao, lado: Lado, opcoes: OpcoesHtml, id:
   }
   const seletor = ev.seletor === null ? null : seletorApresentado(ev.seletor);
   const trecho = ev.trechoHtml === null ? null : trechoApresentado(ev.trechoHtml);
-  return `<dl class="evidencia">${linhaDl('URL solicitada', urlApresentada(ev.requestedUrl))}${linhaDl('URL final', urlApresentada(ev.finalUrl))}${linhaDl('Viewport', ev.viewportId)}${linhaDl('Estado', ev.stateId)}${linhaDl('Seletor', seletor)}${linhaDl('Medida', textoOpcional(ev.medida))}${linhaDl('Limiar', textoOpcional(ev.limiar))}${linhaDl('Reprodução', textoApresentado(ev.reproducao))}${linhaDl('Sugestão', textoOpcional(ev.sugestao))}</dl>${
+  return `<dl class="evidencia">${linhaDl('URL solicitada', ev.paginaSolicitada)}${linhaDl('URL final', urlApresentada(ev.finalUrl))}${linhaDl('Viewport', ev.viewportId)}${linhaDl('Estado', ev.stateId)}${linhaDl('Seletor', seletor)}${linhaDl('Medida', textoOpcional(ev.medida))}${linhaDl('Limiar', textoOpcional(ev.limiar))}${linhaDl('Reprodução', textoApresentado(ev.reproducao))}${linhaDl('Sugestão', textoOpcional(ev.sugestao))}</dl>${
     trecho !== null
       ? `<p class="rotulo">Trecho capturado (texto, não HTML)${ev.trechoTruncado ? ' — truncado' : ''}:</p><pre class="trecho">${esc(trecho)}</pre>`
       : ''
@@ -222,7 +176,9 @@ function renderLado(
 function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
   const grav = `${item.gravidade.base ?? '—'} → ${item.gravidade.atual ?? '—'}`;
   const motivos = item.motivos.map((m) => `<li>${esc(textoApresentado(m.mensagem))}</li>`).join('');
-  const pagina = urlApresentada(item.pageUrl);
+  // Identificador do mapa do núcleo (visao.ts), o mesmo do comparison.json. Não se redige de novo: o
+  // sanitizador de URL troca formas já redigidas por outras (ex.: catalogo-…-redigido-cpf → redigido-segredo).
+  const pagina = item.pageUrl;
   const dados = [
     `data-status="${esc(item.status)}"`,
     `data-pagina="${esc(pagina)}"`,
@@ -234,7 +190,7 @@ function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
 <th scope="row">${esc(item.id)}</th>
 <td>${esc(item.rotuloStatus)}</td>
 <td>${esc(item.checkId)}${item.regraTitulo ? `<br><span class="nota">${esc(textoApresentado(item.regraTitulo))}</span>` : ''}</td>
-<td><span class="url">${esc(pagina)}</span><br><span class="nota">${esc(item.stateId)} · ${esc(item.viewportId)}</span></td>
+<td><span class="url">${esc(pagina)}</span>${item.variante === null ? '' : `<br><span class="nota">variante ${item.variante}</span>`}<br><span class="nota">${esc(item.stateId)} · ${esc(item.viewportId)}</span></td>
 <td>${esc(grav)}</td>
 <td>${esc(ROTULO_PRESENCA[item.presenca])}</td>
 <td><ul class="motivos">${motivos}</ul></td>
@@ -387,8 +343,11 @@ ${selecao(
 ${selecao(
   'pagina',
   'Página',
-  // Duas URLs que a redação torna iguais aparecem como uma opção: o filtro não separa o que a tela não mostra.
-  [...new Set(visao.opcoes.paginas.map(urlApresentada))].map((p) => opt(p, p)),
+  // Identificadores finais do mapa: uma variante (alias) é uma opção própria, com o rótulo textual da variante.
+  [...new Set(visao.opcoes.paginas)].map((p) => {
+    const variante = visao.itens.find((i) => i.pageUrl === p)?.variante;
+    return opt(p, variante === null || variante === undefined ? p : `${p} (variante ${variante})`);
+  }),
 )}
 ${selecao(
   'regra',
