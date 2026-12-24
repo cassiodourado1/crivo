@@ -565,7 +565,7 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): Pedaco[] {
     // Precedência do segredo: se a sequência contínua de letras, dígitos e hífens que contém o
     // início da cadeia tem forma de segredo inteiro, ela sai como segredo. O restante da cadeia
     // segue pelo mesmo caminho de antes, a partir do primeiro caractere depois do segredo.
-    const [a, b] = corridaDePalavra(unidades, i, cursor);
+    const [a, b] = corridaDePalavra(unidades, i, cursor, true);
     const primeiraDaCorrida = unidades[a];
     if (
       b > a &&
@@ -637,20 +637,31 @@ function textoDasUnidades(unidades: readonly Unidade[], a: number, b: number): s
 }
 
 /**
- * Sequência contínua de caracteres de palavra e hífen, literais (sem escape), que contém a unidade
- * `inicio`. Não olha antes de `limite` (texto já emitido). Devolve `[a, b)` em unidades; `a === b`
- * quando a unidade `inicio` não é caractere de palavra.
+ * Sequência contínua de caracteres de palavra e hífen que contém a unidade `inicio`. Caracteres
+ * literais contam sempre. Um escape conta quando é a própria unidade `inicio` (o último elo
+ * percent-encoded, `%34`), para que a redação cubra esse escape inteiro. Com `escapesNaCorrida`
+ * (corrida que começa a cadeia), todo escape de palavra conta, para que um `%61` colado ao segredo
+ * também saia. Na corrida do fim da cadeia os escapes vizinhos (`%2D` no meio de uma cadeia
+ * bloqueada) ficam de fora, e a cadeia bloqueada segue preservada byte a byte. Não olha antes de
+ * `limite` (texto já emitido). Devolve `[a, b)` em unidades; `a === b` quando a unidade `inicio`
+ * não é caractere de palavra.
  */
 function corridaDePalavra(
   unidades: readonly Unidade[],
   inicio: number,
   limite: number,
+  escapesNaCorrida = false,
 ): [number, number] {
-  const palavra = (u: Unidade | undefined) => u !== undefined && !u.esc && /^[\w-]$/.test(u.cp);
+  const palavra = (indice: number) => {
+    const u = unidades[indice];
+    return (
+      u !== undefined && (!u.esc || escapesNaCorrida || indice === inicio) && /^[\w-]$/.test(u.cp)
+    );
+  };
   let a = inicio;
-  while (a > 0 && (unidades[a - 1]?.ini ?? -1) >= limite && palavra(unidades[a - 1])) a -= 1;
+  while (a > 0 && (unidades[a - 1]?.ini ?? -1) >= limite && palavra(a - 1)) a -= 1;
   let b = inicio;
-  while (palavra(unidades[b])) b += 1;
+  while (palavra(b)) b += 1;
   return [a, b];
 }
 
