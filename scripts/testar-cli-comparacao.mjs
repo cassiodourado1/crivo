@@ -533,3 +533,72 @@ test('colisão por caminho com dado sensível redigido é recusada com código 2
   assert.doesNotMatch(execucao.stderr, /1191234/);
   await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
 });
+
+test('página comum sem itens e exclusiva da base só com outra query: aceita com alias (código 0)', async (t) => {
+  const dir = await pasta(t);
+  const base = semItens(lerRun(EXECUCOES.defeitoA));
+  const atual = recalcular(semItens(lerRun(EXECUCOES.corrigidoB)));
+  const p1 = base.sampledPages.find((p) => p.pageId === 'p1');
+  base.sampledPages.push({
+    ...structuredClone(p1),
+    pageId: 'p9',
+    requestedUrl: `${p1.requestedUrl}?x=1`,
+  });
+  const arquivoBase = await gravar(join(dir, 'base.json'), recalcular(base));
+  const arquivoAtual = await gravar(join(dir, 'atual.json'), atual);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, arquivoAtual, saida);
+  assert.equal(execucao.status, 0, execucao.stderr);
+  const dados = parseComparacao(JSON.parse(await readFile(join(saida, 'comparison.json'), 'utf8')));
+  assert.equal(dados.escopo.paginas.somenteBase.length, 1);
+  assert.match(dados.escopo.paginas.somenteBase[0], /\/~variante-2$/);
+  assert.equal(dados.escopo.paginas.somenteAtual.length, 0);
+  assert.equal(execucao.stderr, '');
+});
+
+/*
+ * Marcadores sintéticos na query não saem no terminal nem no comparison.json, nem na forma
+ * percent-encoded ou HTML-escapada. Mesma regra para o relatório (ver testes do relatório).
+ */
+const MARCA_CLI = 'MARCA-SEG-CLI';
+
+function formasDoMarcador() {
+  return [
+    MARCA_CLI,
+    encodeURIComponent(MARCA_CLI).toLowerCase(),
+    '%3cb%3e',
+    '&lt;b&gt;',
+    '\\u003cb',
+  ];
+}
+
+test('marcadores de query no terminal e no comparison.json: nenhuma forma bruta ou escapada aparece', async (t) => {
+  const dir = await pasta(t);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), `?token=${MARCA_CLI}&senha=<b>x</b>`);
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 0, execucao.stderr);
+  const comparacao = await readFile(join(saida, 'comparison.json'), 'utf8');
+  const terminal = `${execucao.stdout}\n${execucao.stderr}`.toLowerCase();
+  for (const forma of formasDoMarcador()) {
+    assert.equal(comparacao.toLowerCase().includes(forma.toLowerCase()), false, forma);
+    assert.equal(terminal.includes(forma.toLowerCase()), false, forma);
+  }
+  assert.equal(terminal.includes('senha'), false);
+});
+
+test('credencial em URL solicitada é recusada com código 2: nada sai no terminal nem no arquivo', async (t) => {
+  const dir = await pasta(t);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), '?x=1');
+  const copia = base.sampledPages.find((p) => p.pageId === 'p9');
+  copia.requestedUrl = `http://usuario:${MARCA_CLI}@127.0.0.1:4187/idioma/sem-lang.html?x=1`;
+  const arquivoBase = await gravar(join(dir, 'base.json'), recalcular(base));
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  const terminal = `${execucao.stdout}\n${execucao.stderr}`;
+  assert.equal(terminal.includes(MARCA_CLI), false);
+  assert.equal(terminal.includes('usuario'), false);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+});

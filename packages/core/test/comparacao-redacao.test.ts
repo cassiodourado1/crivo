@@ -17,6 +17,7 @@ import {
   EXECUCOES,
   lerRun,
   lerTexto,
+  parOpostoPorQuery,
   recalcular,
   textosDe,
 } from './comparacao-helpers.js';
@@ -378,26 +379,19 @@ const comQueryNaCopia = (run: AuditRun, query: string): AuditRun => {
 describe('páginas que diferem só pela query: alias público (política 1.4.0)', () => {
   const B = 'https://exemplo.test/loja';
 
-  it('mesmo caminho com queries distintas nas duas auditorias: páginas separadas e transições do item certo', () => {
-    const r = compararAuditorias({
-      base: JSON.stringify(comQueryNaCopia(lerRun(EXECUCOES.defeitoA), '?pagina=2')),
-      atual: JSON.stringify(comQueryNaCopia(lerRun(EXECUCOES.corrigidoB), '?pagina=2')),
-    });
+  it('estados opostos por URL completa: a página sem query é resolvida e a com query tem item novo', () => {
+    const { base, atual } = parOpostoPorQuery('?pagina=2');
+    const r = compararAuditorias({ base: JSON.stringify(base), atual: JSON.stringify(atual) });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const url = urlDaPagina(lerRun(EXECUCOES.defeitoA), 'p1');
-    const aliasUm = r.identidades.get(url)?.url;
-    const aliasDois = r.identidades.get(`${url}?pagina=2`)?.url;
-    expect(aliasUm).toBeDefined();
-    expect(aliasDois).toBeDefined();
-    expect(aliasUm).not.toBe(aliasDois);
-    // Os itens da página sem query são os mesmos da comparação sem a cópia: nada é atribuído ao outro item.
-    const referencia = compararAuditorias({
-      base: lerTexto(EXECUCOES.defeitoA),
-      atual: lerTexto(EXECUCOES.corrigidoB),
-    });
-    if (!referencia.ok) throw new Error('referência recusada');
+    const aliasSem = r.identidades.get(url)?.url;
+    const aliasCom = r.identidades.get(`${url}?pagina=2`)?.url;
+    expect(aliasSem).toBeDefined();
+    expect(aliasCom).toBeDefined();
+    expect(aliasSem).not.toBe(aliasCom);
     const pub = redigirComparacao(r.comparacao, r.identidades);
+    const deAlias = (alias: string | undefined) => pub.itens.filter((i) => i.pageUrl === alias);
     const resumoDe = (itens: Comparacao['itens']) =>
       itens.map((i) => ({
         checkId: i.checkId,
@@ -405,14 +399,48 @@ describe('páginas que diferem só pela query: alias público (política 1.4.0)'
         viewportId: i.viewportId,
         status: i.status,
         motivos: i.motivos,
+        baseRef: i.baseRef ?? null,
+        atualRef: i.atualRef ?? null,
       }));
-    const redigidaU = redigirUrlCompartilhavel(url);
+
+    // Sem query: a mesma página, nos mesmos estados, que a comparação A→B sem a cópia.
+    const referencia = compararAuditorias({
+      base: lerTexto(EXECUCOES.defeitoA),
+      atual: lerTexto(EXECUCOES.corrigidoB),
+    });
+    if (!referencia.ok) throw new Error('referência recusada');
     const daReferencia = redigirComparacao(referencia.comparacao, referencia.identidades).itens;
-    expect(resumoDe(pub.itens.filter((i) => i.pageUrl === aliasUm))).toEqual(
-      resumoDe(daReferencia.filter((i) => i.pageUrl === redigidaU)),
+    expect(resumoDe(deAlias(aliasSem))).toEqual(
+      resumoDe(daReferencia.filter((i) => i.pageUrl === redigirUrlCompartilhavel(url))),
     );
-    expect(resumoDe(pub.itens.filter((i) => i.pageUrl === aliasUm)).length).toBeGreaterThan(0);
-    expect(pub.itens.some((i) => i.pageUrl === aliasDois)).toBe(true);
+    const semQuery = deAlias(aliasSem).filter((i) => i.checkId === 'content-page-language');
+    expect(semQuery.map((i) => [i.stateId, i.viewportId, i.status])).toEqual([
+      ['loaded', 'desktop', 'resolved'],
+      ['loaded', 'mobile', 'resolved'],
+    ]);
+    for (const i of semQuery) {
+      expect(i.baseRef?.unitId).toBe(`content-page-language::p1::${i.stateId}::${i.viewportId}`);
+      expect(i.baseRef?.occurrenceIds.length).toBe(1);
+      expect(i.atualRef?.occurrenceIds).toEqual([]);
+    }
+
+    // Com query: o mesmo caminho, com resultados opostos. Item novo, referenciado só pela posterior.
+    const comQuery = deAlias(aliasCom).filter((i) => i.checkId === 'content-page-language');
+    expect(comQuery.map((i) => [i.stateId, i.viewportId, i.status])).toEqual([
+      ['loaded', 'desktop', 'new'],
+      ['loaded', 'mobile', 'new'],
+    ]);
+    for (const i of comQuery) {
+      expect(i.atualRef?.unitId).toBe(`content-page-language::p9::${i.stateId}::${i.viewportId}`);
+      expect(i.atualRef?.occurrenceIds.length).toBe(1);
+      expect(i.baseRef?.occurrenceIds).toEqual([]);
+    }
+    // Os dois aliases não compartilham nenhuma referência de unidade.
+    const unidades = (itens: Comparacao['itens']) =>
+      itens.flatMap((i) => [i.baseRef?.unitId, i.atualRef?.unitId]).filter(Boolean);
+    expect(unidades(deAlias(aliasSem)).some((u) => unidades(deAlias(aliasCom)).includes(u))).toBe(
+      false,
+    );
   });
 
   it('o artefato publica só aliases: sem query, sem o token e reserializa igual', () => {

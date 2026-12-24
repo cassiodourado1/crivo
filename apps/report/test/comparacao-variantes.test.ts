@@ -10,8 +10,10 @@ import {
 } from '@validador/core';
 import {
   duplicarPagina,
+  estadosOpostos,
   EXECUCOES,
   lerRun,
+  parOpostoPorQuery,
   recalcular,
 } from '../../../packages/core/test/comparacao-helpers.ts';
 import {
@@ -19,6 +21,8 @@ import {
   gerarRelatorioComparacao,
 } from '../lib/comparacao/gerar.ts';
 import { conferirComparacaoContraInsumos, montarVisaoComparacao } from '../lib/comparacao/visao.ts';
+import { montarBlocos } from '../lib/comparacao/correcao.ts';
+import { gravarPar, linhasDaTabela, ORIGEM } from './comparacao-par.ts';
 
 let dir: string;
 
@@ -67,43 +71,95 @@ const gerar = (e: { comparacao: string; base: string; atual: string }, saida: st
   gerarRelatorioComparacao({ comparacao: e.comparacao, base: e.base, atual: e.atual, saida });
 
 describe('relatório: páginas que diferem só pela query aparecem como variantes', () => {
-  it('gera o relatório com aliases distintos, rótulo textual e sem link para o alias', async () => {
-    const e = await par();
-    const saida = join(dir, 'saida');
-    await gerar(e, saida);
-    const html = await readFile(join(saida, 'index.html'), 'utf8');
-    expect(html).toContain('variante 1');
-    expect(html).toContain('variante 2');
-    expect(html).toMatch(/~variante-1/);
-    expect(html).toMatch(/~variante-2/);
-    expect(html).not.toContain('pagina=2');
-    expect(html).not.toMatch(/href="[^"]*~variante/);
-    // O mesmo identificador vale para o filtro (data-pagina) depois do segundo sanitizador.
-    expect(html).toMatch(/data-pagina="[^"]*~variante-2"/);
-    // O alias é texto de identificação: nenhum destino de navegação aponta para ele.
-    expect(html).not.toMatch(/<a [^>]*href="https?:\/\/[^"]*~variante/);
+  const SEM = `${ORIGEM}/idioma/sem-lang.html/~variante-1`;
+  const COM = `${ORIGEM}/idioma/sem-lang.html/~variante-2`;
+
+  it('estados opostos por URL: cada alias mostra o seu status, a sua referência e a sua evidência', async () => {
+    const { base, atual } = parOpostoPorQuery('?pagina=2');
+    const e = await gravarPar(dir, base, atual);
+    await gerar(e, join(dir, 'saida'));
+    const html = await readFile(join(dir, 'saida', 'index.html'), 'utf8');
+    const linhas = linhasDaTabela(html).filter((l) => l.regra === 'content-page-language');
+    const sem = linhas.filter((l) => l.pagina === SEM);
+    const com = linhas.filter((l) => l.pagina === COM);
+    expect(sem.map((l) => l.status)).toEqual(['resolved', 'resolved']);
+    expect(com.map((l) => l.status)).toEqual(['new', 'new']);
+    for (const l of sem) {
+      expect(l.texto).toContain('unidade content-page-language::p1::loaded::');
+      expect(l.texto).toContain('MARCA-BASE-SEM-QUERY');
+      expect(l.texto).not.toContain('MARCA-ATUAL-SEM-QUERY');
+      expect(l.texto).not.toContain('MARCA-ATUAL-COM-QUERY');
+    }
+    for (const l of com) {
+      expect(l.texto).toContain('unidade content-page-language::p9::loaded::');
+      expect(l.texto).toContain('MARCA-ATUAL-COM-QUERY');
+      expect(l.texto).not.toContain('MARCA-BASE-SEM-QUERY');
+      expect(l.texto).not.toContain('MARCA-ATUAL-SEM-QUERY');
+    }
   });
 
-  it('o filtro de página separa as duas variantes', async () => {
-    const e = await par();
+  it('o prompt de cada alias traz o próprio marcador: o resolvido fica fora e o novo entra só com o seu', async () => {
+    const { base, atual } = parOpostoPorQuery('?pagina=2');
     const conferida = conferirComparacaoContraInsumos(
-      parseComparacao(JSON.parse(e.texto) as unknown),
-      { base: await readFile(e.base, 'utf8'), atual: await readFile(e.atual, 'utf8') },
+      parseComparacao(JSON.parse((await gravarPar(dir, base, atual)).texto) as unknown),
+      { base: JSON.stringify(base), atual: JSON.stringify(atual) },
     );
     const visao = montarVisaoComparacao(
       conferida.comparacao,
-      {
-        base: JSON.parse(await readFile(e.base, 'utf8')) as AuditRun,
-        atual: JSON.parse(await readFile(e.atual, 'utf8')) as AuditRun,
-      },
+      { base, atual },
       conferida.identidades,
     );
-    const variantes = visao.opcoes.paginas.filter((u) => u.includes('~variante-'));
-    expect(variantes).toHaveLength(2);
-    expect(new Set(variantes).size).toBe(2);
-    expect(
-      [...new Set(visao.itens.map((i) => i.variante))].filter((v) => v !== null).sort(),
-    ).toEqual([1, 2]);
+    const blocos = montarBlocos(visao).map((b) => b.texto);
+    const doAlias = (alias: string) => blocos.filter((t) => t.includes(`"pagina": "${alias}"`));
+    expect(doAlias(SEM).filter((t) => t.includes('"regra": "content-page-language"'))).toEqual([]);
+    const novos = doAlias(COM).filter((t) => t.includes('"regra": "content-page-language"'));
+    expect(novos).toHaveLength(2);
+    for (const t of novos) {
+      expect(t).toContain('MARCA-ATUAL-COM-QUERY');
+      expect(t).not.toContain('MARCA-BASE-SEM-QUERY');
+      expect(t).not.toContain('MARCA-ATUAL-SEM-QUERY');
+    }
+  });
+
+  it('matriz de query: vazia, ausente, repetição, ordem e caixa geram identificadores distintos sem vazar marcador', async () => {
+    const queries = [
+      '',
+      '?',
+      '?token=MARCA-SEG&senha=<b>MARCA-SEG</b>',
+      '?senha=<b>MARCA-SEG</b>&token=MARCA-SEG',
+      '?TOKEN=MARCA-SEG&senha=<b>MARCA-SEG</b>',
+      '?token=MARCA-SEG&token=MARCA-SEG',
+    ];
+    const ids = ['p1', 'p9', 'p10', 'p11', 'p12', 'p13'];
+    const urls = Object.fromEntries(
+      ids.map((id, k) => [id, `${ORIGEM}/idioma/sem-lang.html${queries[k] ?? ''}`]),
+    );
+    const { base, atual } = estadosOpostos(urls);
+    const e = await gravarPar(dir, base, atual);
+    await gerar(e, join(dir, 'saida'));
+    const saida = join(dir, 'saida');
+    const html = await readFile(join(saida, 'index.html'), 'utf8');
+    const publicado = await readFile(join(saida, 'comparison.json'), 'utf8');
+
+    const aliases = new Set(
+      linhasDaTabela(html)
+        .map((l) => l.pagina)
+        .filter((p) => p.startsWith(`${ORIGEM}/idioma/sem-lang.html/`)),
+    );
+    expect(aliases.size).toBe(6);
+    for (const alias of aliases) expect(alias).toMatch(/\/~variante-\d+$/);
+
+    // Marcador bruto e escapado (percent, HTML e JSON) não aparece em nenhum artefato.
+    for (const texto of [html, publicado]) {
+      expect(texto).not.toContain('MARCA-SEG');
+      expect(texto).not.toContain('senha');
+      expect(texto).not.toMatch(/%3c/i);
+      expect(texto).not.toContain('&lt;b');
+      expect(texto).not.toMatch(/\\u003c/i);
+      expect(texto).not.toMatch(/\?token|\?TOKEN|token=/);
+    }
+    // O prompt está no próprio index.html (blocos ocultos) e vale a mesma regra.
+    expect(html).toContain('correcao-bloco');
   });
 
   it('artefato com alias forjado é recusado pelo recálculo', async () => {
