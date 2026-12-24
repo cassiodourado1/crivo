@@ -2,7 +2,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { estadosOpostos } from '../../../packages/core/test/comparacao-helpers.ts';
+import {
+  cpfVisivelAposDecodificacao,
+  estadosOpostos,
+} from '../../../packages/core/test/comparacao-helpers.ts';
 import { gerarRelatorioComparacao } from '../lib/comparacao/gerar.ts';
 import { gravarPar, linhasDaTabela, ORIGEM } from './comparacao-par.ts';
 
@@ -71,5 +74,49 @@ describe('CPF formatado no caminho não sai no relatório nem na cópia do compa
     }
     const paginas = new Set(linhasDaTabela(html).map((l) => l.pagina));
     for (const alias of esperados) expect(paginas.has(alias)).toBe(true);
+  });
+});
+
+/*
+ * Parecer M11.2, revisão 4: CPF com dígitos percent-encoded (total ou parcial), com e sem query. A
+ * cópia, a tabela e o HTML não podem mostrar o CPF nem depois de decodificar, e os identificadores
+ * públicos decodificados também não.
+ */
+const DIGITOS_TOTAL = `${ORIGEM}/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30%2Efoo`;
+const DIGITOS_PARCIAL = `${ORIGEM}/catalogo-2026-123.456.7%38%39-00.foo`;
+
+describe('CPF com dígitos percent-encoded não sai no relatório (revisão 4)', () => {
+  it.each([
+    ['total, sem query', { p1: DIGITOS_TOTAL, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['parcial, sem query', { p1: DIGITOS_PARCIAL, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    [
+      'total, só query',
+      { p1: `${DIGITOS_TOTAL}?pagina=1`, p9: `${DIGITOS_TOTAL}?pagina=2` },
+    ],
+    [
+      'parcial, só query',
+      { p1: `${DIGITOS_PARCIAL}?pagina=1`, p9: `${DIGITOS_PARCIAL}?pagina=2` },
+    ],
+  ])('%s: sem CPF depois de decodificar na tela nem na cópia, e cópia igual à da CLI', async (_, urls) => {
+    const { html, publicado, cli } = await gerar(urls);
+    expect(cpfVisivelAposDecodificacao(publicado)).toBe(false);
+    expect(cpfVisivelAposDecodificacao(html)).toBe(false);
+    expect(publicado).not.toMatch(/\?|pagina=/);
+    expect(publicado).toBe(cli);
+  });
+
+  it('parcial, só query: as duas páginas aparecem com aliases distintos e sem CPF na tabela', async () => {
+    const { html, publicado } = await gerar({
+      p1: `${DIGITOS_PARCIAL}?pagina=1`,
+      p9: `${DIGITOS_PARCIAL}?pagina=2`,
+    });
+    const esperados = [
+      `${ORIGEM}/catalogo-2026-redigido-cpf.foo/~variante-1`,
+      `${ORIGEM}/catalogo-2026-redigido-cpf.foo/~variante-2`,
+    ];
+    for (const alias of esperados) expect(publicado).toContain(`"${alias}"`);
+    const paginas = new Set(linhasDaTabela(html).map((l) => l.pagina));
+    for (const alias of esperados) expect(paginas.has(alias)).toBe(true);
+    for (const pagina of paginas) expect(cpfVisivelAposDecodificacao(pagina)).toBe(false);
   });
 });

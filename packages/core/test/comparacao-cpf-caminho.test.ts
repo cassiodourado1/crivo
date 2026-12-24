@@ -6,7 +6,7 @@ import {
   redigirUrlCompartilhavel,
   serializarComparacao,
 } from '@validador/core';
-import { estadosOpostos } from './comparacao-helpers.js';
+import { cpfVisivelAposDecodificacao, estadosOpostos } from './comparacao-helpers.js';
 
 /*
  * CPF formatado dentro de um segmento com extensão (ex.: `catalogo-2026-123.456.789-00.foo`) não
@@ -96,5 +96,88 @@ describe('CPF formatado no caminho com extensão é redigido (política 1.5.0)',
     for (const item of publico.itens) expect(identidades.has(item.pageUrl)).toBe(true);
     // Mesma entrada, mesmos bytes.
     expect(serializarComparacao(r.comparacao, r.identidades)).toBe(texto);
+  });
+});
+
+/*
+ * Dígitos percent-encoded (parecer M11.2, revisão 4). O CPF pode ter todos os dígitos codificados
+ * ou só alguns, com separadores codificados ou não. A redação reconhece o CPF nessas formas com o
+ * caminho e a extensão preservados, e a fronteira numérica vale para dígito codificado também.
+ */
+const DIGITOS_TOTAL = '/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30%2Efoo';
+const DIGITOS_TOTAL_PONTOS = '/catalogo-2026-%31%32%33.456.789-00.foo';
+const DIGITOS_PARCIAL = '/catalogo-2026-123.456.7%38%39-00.foo';
+const DIGITOS_PARCIAL_FIM = '/catalogo-2026-123.456.789-%30%30.foo';
+const DIGITOS_DUPLO = '/catalogo-2026-%2531%2532%2533.456.789-00.foo';
+
+describe('CPF com dígitos percent-encoded é redigido (política 1.5.0, revisão 4)', () => {
+  it.each([
+    [DIGITOS_TOTAL, '/catalogo-2026-redigido-cpf%2Efoo'],
+    [DIGITOS_TOTAL_PONTOS, '/catalogo-2026-redigido-cpf.foo'],
+    [DIGITOS_PARCIAL, '/catalogo-2026-redigido-cpf.foo'],
+    [DIGITOS_PARCIAL_FIM, '/catalogo-2026-redigido-cpf.foo'],
+    [DIGITOS_DUPLO, '/catalogo-2026-redigido-cpf.foo'],
+    // Sem extensão, a janela de blocos já cuidava disso: o comportamento não pode regredir.
+    [
+      '/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30',
+      '/catalogo-2026-redigido-cpf',
+    ],
+  ])('%s → %s', (caminho, esperado) => {
+    const redigida = redigirUrlCompartilhavel(`${ORIGEM}${caminho}`);
+    expect(redigida).toBe(`${ORIGEM}${esperado}`);
+    expect(cpfVisivelAposDecodificacao(redigida)).toBe(false);
+  });
+
+  it.each([
+    // Um dígito codificado a mais na fronteira: não é CPF, o trecho permanece como veio.
+    '/x%31234.456.789-00.foo',
+    '/catalogo-2026-%31%32%33.456.789-00%31.foo',
+  ])('fronteira numérica com dígito codificado permanece: %s', (caminho) => {
+    const url = `${ORIGEM}${caminho}`;
+    expect(redigirUrlCompartilhavel(url)).toBe(url);
+  });
+
+  it.each([
+    ['total, só query, forma legível', DIGITOS_TOTAL_PONTOS, 'legível'],
+    ['total, só query, separadores codificados', DIGITOS_TOTAL, 'codificada'],
+    ['parcial, só query', DIGITOS_PARCIAL, 'parcial'],
+    ['parcial no fim, só query', DIGITOS_PARCIAL_FIM, 'parcial-fim'],
+    ['duplo, só query', DIGITOS_DUPLO, 'duplo'],
+  ])('par que só difere pela query (%s): aliases distintos e sem CPF decodificado', (_, caminho) => {
+    const base = `${ORIGEM}${caminho}`;
+    const mapa = construirIdentidades([`${base}?pagina=1`, `${base}?pagina=2`]);
+    const publicos = [...mapa.values()].map((i) => i.url);
+    expect(publicos).toHaveLength(2);
+    expect(new Set(publicos).size).toBe(2);
+    for (const url of publicos) {
+      expect(url).toMatch(/\/~variante-[12]$/);
+      expect(url).not.toContain('?');
+      expect(cpfVisivelAposDecodificacao(url)).toBe(false);
+    }
+  });
+
+  it('par que só difere pela query, sem query no caminho: identificadores decodificados sem CPF', () => {
+    const base = `${ORIGEM}${DIGITOS_PARCIAL}`;
+    const mapa = construirIdentidades([base, `${base}?pagina=2`]);
+    for (const { url } of mapa.values()) {
+      expect(decodeURIComponent(url)).not.toMatch(/123\.?456\.?789-?00/);
+    }
+  });
+
+  it.each([
+    ['dígitos totais codificados', { p1: `${ORIGEM}${DIGITOS_TOTAL}?pagina=1`, p9: `${ORIGEM}${DIGITOS_TOTAL}?pagina=2` }],
+    ['dígitos parciais codificados', { p1: `${ORIGEM}${DIGITOS_PARCIAL}?pagina=1`, p9: `${ORIGEM}${DIGITOS_PARCIAL}?pagina=2` }],
+    ['dígitos parciais, par com a página sem query', { p1: `${ORIGEM}${DIGITOS_PARCIAL_FIM}`, p9: `${ORIGEM}${DIGITOS_PARCIAL_FIM}?pagina=2` }],
+  ])('serialização (%s): sem CPF nem após decodificação, e cópia igual à da CLI', (_, urls) => {
+    const { base, atual } = estadosOpostos(urls);
+    const r = compararAuditorias({ base: JSON.stringify(base), atual: JSON.stringify(atual) });
+    expect(r.ok, r.ok ? '' : JSON.stringify(r.diagnosticos)).toBe(true);
+    if (!r.ok) return;
+    const texto = serializarComparacao(r.comparacao, r.identidades);
+    expect(cpfVisivelAposDecodificacao(texto)).toBe(false);
+    expect(texto).not.toMatch(/\?|pagina=/);
+    for (const { url } of r.identidades.values()) {
+      expect(cpfVisivelAposDecodificacao(url)).toBe(false);
+    }
   });
 });

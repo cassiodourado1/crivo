@@ -263,3 +263,24 @@ export function parOpostoPorQuery(query: string): { base: AuditRun; atual: Audit
   );
   return { base, atual };
 }
+
+/**
+ * CPF visível em um texto depois de decodificar todas as percent-escapes, em qualquer profundidade
+ * (até três rodadas, como a redação). Cobre dígitos e separadores codificados, totais ou parciais.
+ */
+export function cpfVisivelAposDecodificacao(texto: string): boolean {
+  let atual = texto;
+  for (let rodada = 0; rodada < 4; rodada += 1) {
+    if (/123\.?456\.?789-?00/.test(atual)) return true;
+    const proximo = atual.replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
+      try {
+        return decodeURIComponent(m);
+      } catch {
+        return m;
+      }
+    });
+    if (proximo === atual) break;
+    atual = proximo;
+  }
+  return /123\.?456\.?789-?00/.test(atual);
+}
