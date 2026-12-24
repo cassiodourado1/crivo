@@ -1,6 +1,7 @@
 # Arquitetura da comparação entre auditorias
 
-Proposta para revisão, M9.3 · 23/12/2026 · Base `1a060f5`.
+Proposta para revisão, M9.3 · 23/12/2026 · Base inicial `1a060f5`.
+Revisão de 24/12/2026 sobre `6f6324c`, incluindo M9.1 e M9.2.
 
 O M10 deve fechar o ciclo iniciado por “Preparar correção com IA”. A pessoa
 escolhe uma auditoria anterior, reaudita o site e recebe uma comparação que
@@ -55,6 +56,14 @@ são estáveis para integração. Textos para pessoas ficam em pt-BR.
 | Unidade         | Identidade da regra, identidade de página, estado equivalente e configuração efetiva de viewport. Comparar largura, altura, escala, toque e modo móvel. O rótulo e o ID de viewport servem à apresentação e às referências internas. |
 | Ocorrência      | Causa da regra e identidade do alvo dentro da unidade. `occurrenceId` local pode mudar a cada execução. Cruzar apenas com prova de correspondência ou verificação exaustiva da unidade quando a conclusão for ausência de falha.     |
 | Achado agrupado | `groupId`, números de cartões e agrupamentos de apresentação valem no relatório de origem. Projetar as transições dos membros depois da comparação; agrupamento e separação de cartões podem mudar.                                  |
+
+No motor atual, [run-audit.ts](../packages/core/src/engine/run-audit.ts)
+numera ocorrências pela posição na unidade, a partir de 1.
+[grouping.ts](../packages/core/src/engine/grouping.ts) inclui a ordem de
+criação no ID de grupo. Inserir uma ocorrência antes de outra pode mudar
+seu ID e atribuir o valor antigo a outro alvo. Testar as duas situações.
+O catálogo deve reservar IDs retirados e registrar mudanças de significado
+por versão. Um ID de regra reciclado invalida a comparação automática.
 
 Usar parser WHATWG de URL com política versionada e vetores de teste. Aceitar
 HTTP(S) sem credenciais e serializar esquema, host, porta canônica e caminho.
@@ -143,6 +152,25 @@ fica inconclusivo. `p1` da base pode ser `p3` na atual.
    executiva de melhora. A mesma falha detectada duas vezes num grupo conta
    uma vez na visão por grupo e aparece com os dois detectores vinculados.
 
+### Como aplicar a integridade do M9.1
+
+Derivar a situação dos dois arquivos com `avaliarIntegridade`. Preservar o
+diagnóstico de cada página, mesmo após filtrar os itens no relatório.
+Página `inacessivel`, `falha-tecnica` ou `nao-auditada` bloqueia confirmações
+naquela página. Em página `parcial`, exigir prova de que a lacuna não afeta
+a unidade comparada. Por exemplo, orçamento esgotado antes do celular pode
+preservar a evidência já completa do desktop. A página continua parcial,
+sem conclusão positiva global.
+
+Mesmo em página `auditada`, uma unidade `needs-review` pode contar como
+concluída para a integridade. Para confirmar qualquer transição automática,
+exigir em **ambos** os lados uma assertion `conclusive-capable`, completa,
+com resultado conclusivo do detector relevante e contexto comparável.
+Uma unidade agregadora completa ainda exige inspeção da sub-regra.
+Aplicar a mesma prova de ausência na base para `new` e na atual para
+`resolved`. Duas aprovações entram apenas no escopo comum. Duas falhas
+sem identidade demonstrável ficam pendentes de investigação.
+
 ### Decisão sobre ausência
 
 Para declarar resolução, exigir falha conclusiva de origem com referência
@@ -226,6 +254,25 @@ deixar claro por que o resumo não contém correções verificadas. Na interface
 os estados têm rótulos textuais, navegação por teclado, foco visível e
 semântica de tabela. Nenhuma diferença depende só de cor.
 
+### Exemplo de reconciliação dos totais
+
+Considere quatro verificações documentais independentes, cada falha com
+uma ocorrência, sem sobreposição de detectores. Em duas execuções com o
+mesmo método e viewport, a base tem três falhas e a atual tem duas.
+
+- Em /ajuda, a falha passou com prova de abrangência. Uma resolução.
+- Em /contato, a página saiu da amostra sem explicação. Uma lacuna.
+- Em /sobre, a mesma condição falhou duas vezes. Uma persistência.
+- Em /busca, a aprovação anterior abrangia a condição que agora falhou.
+  Uma nova barreira.
+
+O relatório deve mostrar três verificações comparáveis e uma sem
+verificação atual. Dentro da interseção há duas falhas em cada data.
+A queda bruta de três para duas inclui a perda de escopo. Como teste de
+regressão, substituir a lacuna por uma aprovação comprovada em /contato.
+O total atual continua em duas falhas, mas agora há quatro verificações
+comparáveis e duas resoluções.
+
 ## Exemplos de JSON
 
 Recorte ilustrativo de uma unidade atual em `findings.json` 0.4.0.
@@ -274,7 +321,7 @@ amostra atual. Os IDs de ocorrência são ilustrativos.
       "pageUrl": "https://exemplo.test/ajuda",
       "baseRef": {
         "unitId": "content-page-language::p1::loaded::desktop",
-        "occurrenceId": "ocorrencia-17"
+        "occurrenceId": "content-page-language::p1::loaded::desktop#1"
       },
       "currentRef": {
         "unitId": "content-page-language::p3::loaded::desktop"
@@ -286,7 +333,7 @@ amostra atual. Os IDs de ocorrência são ilustrativos.
       "pageUrl": "https://exemplo.test/contato",
       "baseRef": {
         "unitId": "content-page-language::p2::loaded::desktop",
-        "occurrenceId": "ocorrencia-32"
+        "occurrenceId": "content-page-language::p2::loaded::desktop#1"
       },
       "currentRef": null
     }
@@ -335,16 +382,24 @@ Usar caminhos fornecidos pelo operador. URLs, caminhos de screenshots,
 seletores e texto do site são dados não confiáveis. Renderizar trechos como
 texto, nunca navegar a URLs contidas na entrada para completar prova, e
 reutilizar as validações de caminhos do relatório quando houver imagens
-locais. O artefato referencia o evidence original; não replica HTML, dados
+locais. O artefato referencia a evidência original; não replica HTML, dados
 pessoais ou capturas. O M10 local não requer novo serviço, armazenamento
 remoto, IA ou dependência externa. Zod, Vitest e o pipeline de relatório
 existente são dependências previstas.
 
 ## Casos de teste e aceite
 
+Servir as variantes em sequência na mesma origem e rota. Usar
+`fixtures/site/pages/idioma/sem-lang.html` como falha e acrescentar
+`lang="pt-BR"` ao elemento raiz para o sucesso. Para a ambiguidade,
+repetir com `fixtures/site/pages/prontidao/continua.html` na segunda
+coleta. Com `continuous-updates`, as regras podem executar, mas a
+prontidão impede provar ausência. Esperar `not-verified` para a transição.
+A troca da URL da fixture durante o teste exercitaria outra decisão.
+
 | Caso a preparar em M10                                                                                            | Saída esperada                                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Auditoria da fixture `idioma/sem-lang.html` e cópia corrigida com idioma válido, mesmo catálogo e configurações   | Regra documental resolve com prova; inverter o cenário com novas datas comprova surgimento. Confirmar o comportamento da regra e do axe separadamente. |
+| Auditoria da fixture `idioma/sem-lang.html` e versão corrigida na mesma URL, mesmo catálogo e configurações       | Regra documental resolve com prova; inverter o cenário com novas datas comprova surgimento. Confirmar o comportamento da regra e do axe separadamente. |
 | Mesmo defeito em ambos, ordem de páginas muda, `p1` vira `p3`                                                     | Persistente com referências locais distintas.                                                                                                          |
 | Âncora demonstrável preservada com seletor novo; classes geradas, nó movido e caso de âncoras duplicadas          | Primeiro par persiste com seletor alterado. Casos sem identidade forte não geram dupla contagem nem falsa resolução.                                   |
 | Unidade tem falhas em dois elementos e apenas um some dos dados                                                   | Sem resolução sem prova do alvo; caso com corte de nós axe também impede inferência.                                                                   |
