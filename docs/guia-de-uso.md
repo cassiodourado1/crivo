@@ -383,8 +383,8 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
     `catalogo-2026-redigido-cpf.foo`, e as formas percent-encoded (`123%2E456%2E789%2D00`, e com dígitos
     codificados, totais ou parciais, como `%31%32%33.456.789-00`, e em qualquer mistura de até três níveis
     de codificação, como `%25%33%31%32%33.456.789-00`) também; acima de três níveis o CPF não é reconhecido. Um caractere UTF-8
-    colado ao CPF (`%C3%A9`, emoji) não conta como dígito: `%C3%A9123.456.789-00.foo` vira `%C3%A9redigido-cpf.foo`,
-    e um dígito realmente adjacente (cru ou codificado) impede a troca, porque não é CPF. A
+    colado ao CPF (`%C3%A9`, emoji, e U+FEFF codificado como `%EF%BB%BF`) não conta como dígito: `%C3%A9123.456.789-00.foo`
+    vira `%C3%A9redigido-cpf.foo`, e um dígito realmente adjacente (cru ou codificado) impede a troca, porque não é CPF. A
     política 1.4.0 publicava esse CPF no `comparison.json`; por isso artefatos 1.4.0 são recusados. No
     ambiente, aparecem só os campos
     divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e valores livres,
