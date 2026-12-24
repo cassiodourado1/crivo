@@ -21,7 +21,7 @@ import type {
 import { plainFor } from './linguagem.ts';
 import { buildReportView } from './view-model.ts';
 
-export const PROMPT_VERSION = '1.1.0';
+export const PROMPT_VERSION = '1.1.1';
 /** Quantidade máxima de ocorrências confirmadas exibidas como exemplo por achado. */
 export const MAX_EXEMPLOS = 3;
 export const ROTULO_FALHA = 'Falha na verificação automatizada';
@@ -283,18 +283,66 @@ function marca(reg: Registro, troca: string): string {
   return troca;
 }
 
+/**
+ * Telefone brasileiro com DDD e separador: `(11) 98765-0432`, `11 3456-7890`, `11-98765-0432`,
+ * com prefixo `+55` ou `0055` opcional. Sem colagem a letra, dígito ou `_` nas bordas.
+ */
+const TELEFONE_SEPARADO =
+  /(?<![\p{L}\p{N}_])(?:(?:\+|00)55\s?)?(?:\(\d{2}\)\s?|\d{2}[\s-])9?\d{4}-?\d{4}(?![\p{L}\p{N}_])/gu;
+/**
+ * Telefone brasileiro corrido, 10 dígitos (fixo) ou 11 (celular), com DDD e prefixo opcional.
+ * Sequência isolada de 11 dígitos é indistinguível de CPF, então o CPF já cobre esse caso.
+ * `palavra-1134567890` (slug) não é alvo: letra e hífen antes do número bloqueiam a correspondência.
+ */
+const TELEFONE_CORRIDO =
+  /(?<![\p{L}\p{N}_])(?<![\p{L}\p{N}_]-)(?:(?:\+|00)55)?\d{2}9?\d{4}\d{4}(?![\p{L}\p{N}_])(?!-[\p{L}\p{N}])/gu;
+/** Candidato inteiro, já decodificado, que é telefone brasileiro. Usado na passada de escapes. */
+const TELEFONE_INTEIRO = /^(?:(?:\+|00)55\s?)?(?:\(\d{2}\)\s?|\d{2}[\s-]?)9?\d{4}-?\d{4}$/;
+/**
+ * Candidato codificado em percent-encoding: um escape ou um dígito/`+`/`(` no início, até 47
+ * unidades de escape, dígito, `+`, `(`, `)`, espaço ou `-`. Escape inválido (`%ZZ`) não entra.
+ * A borda de início aceita escape inválido imediatamente antes, para não deixar telefone colado.
+ */
+const CANDIDATO_CODIFICADO =
+  /(?:(?<![\p{L}\p{N}_+-])|(?<=%[\p{L}\p{N}]{2}))(?:%[0-9A-Fa-f]{2}|[+(0-9])(?:%[0-9A-Fa-f]{2}|[+()0-9 -]){0,47}/gu;
+
+/**
+ * Uma camada de percent-encoding, só em candidato delimitado. Decodifica o candidato inteiro e
+ * só aceita o resultado se for telefone brasileiro; então substitui a forma codificada inteira.
+ * Qualquer outro escape (dupla codificação, letra, `%`) deixa o candidato na forma original.
+ * Espaços soltos antes ou depois do candidato permanecem.
+ */
+function redigirCandidatosCodificados(texto: string, reg: Registro): string {
+  return texto.replace(
+    CANDIDATO_CODIFICADO,
+    (bruto: string, deslocamento: number, todo: string): string => {
+      const nucleo = bruto.replace(/ +$/, '');
+      if (!nucleo.includes('%')) return bruto;
+      if (/[\p{L}\p{N}_-]/u.test(todo.charAt(deslocamento + nucleo.length))) return bruto;
+      const decodificado = nucleo.replace(/%([0-9A-Fa-f]{2})/g, (_m, hex: string) =>
+        String.fromCharCode(Number.parseInt(hex, 16)),
+      );
+      if (!/^[0-9+() -]+$/.test(decodificado) || !TELEFONE_INTEIRO.test(decodificado)) {
+        return bruto;
+      }
+      return marca(reg, '[telefone omitido]') + bruto.slice(nucleo.length);
+    },
+  );
+}
+
 /** Padrões de conteúdo sensível com forma reconhecível. Não dependem de palavras. */
 const PADROES: readonly { re: RegExp; troca: string }[] = [
   { re: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, troca: '[e-mail omitido]' },
   { re: /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, troca: '[CPF omitido]' },
-  { re: /\(?\b\d{2}\)?\s?9?\d{4}-\d{4}\b/g, troca: '[telefone omitido]' },
+  { re: TELEFONE_SEPARADO, troca: '[telefone omitido]' },
+  { re: TELEFONE_CORRIDO, troca: '[telefone omitido]' },
   { re: /\b(?:\d[ -]?){13,19}\b/g, troca: '[número omitido]' },
   { re: /\beyJ[\w-]{5,}\.[\w-]+\.[\w-]+/g, troca: '[segredo omitido]' },
   { re: /(?=[\w-]*\d)(?=[\w-]*[a-zA-Z])[\w-]{20,}/g, troca: '[segredo omitido]' },
 ];
 
 function aplicarPadroes(texto: string, reg: Registro): string {
-  let saida = texto;
+  let saida = redigirCandidatosCodificados(texto, reg);
   for (const p of PADROES) {
     saida = saida.replace(p.re, () => marca(reg, p.troca));
   }
