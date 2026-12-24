@@ -12,9 +12,9 @@ import {
   higienizarSeletor,
   higienizarTexto,
   higienizarTrechoHtml,
-  higienizarUrl,
   type Registro,
 } from '../prompt-correcao.ts';
+import { redigirUrlCompartilhavel } from '@validador/core';
 import {
   ROTULO_PRESENCA,
   type EscopoExecucaoVisao,
@@ -32,21 +32,40 @@ import type { StatusItem } from '@validador/core';
 const novoRegistro = (): Registro => ({ redacoes: 0 });
 
 /**
- * URL como aparece na tela: saneamento do fluxo de correção (sem query, fragmento nem credenciais;
- * padrões de dado pessoal e de segredo trocados por marcador). O comparison.json copiado usa a
- * redação própria do núcleo (redigirUrlCompartilhavel), que remove query e fragmento e troca dados
- * sensíveis do caminho por marcadores de segmento; a apresentação não altera o artefato.
+ * URL como aparece na tela: a mesma redação do comparison.json (redigirUrlCompartilhavel do núcleo).
+ * Remove query, fragmento e credenciais e troca por marcador qualquer segmento do caminho com forma
+ * de dado sensível, inclusive número de telefone corrido. Esquema que não é http(s) vira marcador.
+ * Assim a tela, o filtro (data-pagina) e o artefato mostram a mesma página.
  */
 export function urlApresentada(valor: string): string {
-  return higienizarUrl(valor, novoRegistro());
+  try {
+    return redigirUrlCompartilhavel(valor);
+  } catch {
+    return '[URL omitida]';
+  }
+}
+
+/** Token de URL dentro de um texto: começa em http(s) e vai até espaço ou aspas. */
+const URL_EM_TEXTO = /https?:\/\/[^\s"'<>[\]]+/gi;
+
+/**
+ * URLs que aparecem dentro de um texto (por exemplo, a instrução de reprodução) recebem a mesma
+ * redação de urlApresentada. Pontuação final da frase fica de fora da URL.
+ */
+export function redigirUrlsEmTexto(texto: string): string {
+  return texto.replace(URL_EM_TEXTO, (token) => {
+    const nucleo = token.replace(/[.,;:!?)]+$/, '');
+    return urlApresentada(nucleo) + token.slice(nucleo.length);
+  });
 }
 
 /**
- * Texto vindo do site ou de uma execução (mensagem, medida, instrução, causa): mesmo saneamento do
- * texto copiável. Aplicado antes do escape HTML, porque escapar não remove dado pessoal nem segredo.
+ * Texto vindo do site ou de uma execução (mensagem, medida, instrução, causa): URLs dentro dele
+ * recebem a redação de urlApresentada, e o restante passa pelo saneamento do texto copiável. Aplicado
+ * antes do escape HTML, porque escapar não remove dado pessoal nem segredo.
  */
 export function textoApresentado(valor: string): string {
-  return higienizarTexto(valor, novoRegistro());
+  return higienizarTexto(redigirUrlsEmTexto(valor), novoRegistro());
 }
 
 /** Seletor CSS vindo da página: sai com as regras de higienizarSeletor (atributos e texto). */
@@ -56,10 +75,11 @@ export function seletorApresentado(valor: string): string {
 
 /**
  * Trecho HTML capturado, como texto: atributos de valor, conteúdo digitado e estruturas
- * desconhecidas saem; padrões de e-mail, CPF e segredo viram marcador.
+ * desconhecidas saem; padrões de e-mail, CPF e segredo viram marcador. URLs em atributos (href,
+ * src) recebem a redação de urlApresentada antes do saneamento do trecho.
  */
 export function trechoApresentado(valor: string): string {
-  return higienizarTrechoHtml(valor, novoRegistro());
+  return higienizarTrechoHtml(redigirUrlsEmTexto(valor), novoRegistro());
 }
 
 export function esc(valor: string): string {

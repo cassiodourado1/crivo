@@ -9,7 +9,12 @@ import {
 import { lerRun, EXECUCOES } from '../../../packages/core/test/comparacao-helpers.ts';
 import { montarVisaoComparacao, type VisaoComparacao } from '../lib/comparacao/visao.ts';
 import { montarInstrucoes, renderizarSecaoCorrecao } from '../lib/comparacao/correcao.ts';
-import { renderizarComparacao } from '../lib/comparacao/html.ts';
+import {
+  renderizarComparacao,
+  textoApresentado,
+  trechoApresentado,
+  urlApresentada,
+} from '../lib/comparacao/html.ts';
 
 /**
  * Dados sintéticos de regressão: nenhum valor real. Cada página recebe uma query com token e CPF
@@ -188,6 +193,39 @@ describe('dados sensíveis na apresentação (HTML gerado)', () => {
       expect(dl).not.toContain('12345678909');
       expect(dl).not.toContain('ana@exemplo.test');
     }
+  });
+
+  it('telefone corrido no caminho não aparece na tabela, no filtro, nos detalhes nem em data-pagina', () => {
+    // Número de 10 dígitos corridos no segmento: a redação do núcleo o troca por marcador.
+    const { visao } = montarCenario();
+    const caminho = caminhoPersistente(visao);
+    const comTelefone = caminho + '/1134567890';
+    const alterada = JSON.parse(
+      JSON.stringify(visao).split(caminho).join(comTelefone),
+    ) as VisaoComparacao;
+    const html = renderizarComparacao(alterada, {
+      capturasDisponiveis: new Set(),
+      correcao: renderizarSecaoCorrecao(alterada),
+    });
+
+    expect(html).not.toContain('1134567890');
+    expect(html).toContain(`${caminho}/redigido-telefone`);
+    expect(html).toContain(`data-pagina="${caminho}/redigido-telefone"`);
+  });
+
+  it('telefone corrido em URL, texto e trecho HTML recebe a mesma redação', () => {
+    const url = 'https://exemplo.test/contato/1134567890?origem=site#topo';
+    expect(urlApresentada(url)).toBe('https://exemplo.test/contato/redigido-telefone');
+    expect(urlApresentada('javascript:alert(1)')).toBe('[URL omitida]');
+    expect(urlApresentada('não é url')).toBe('[URL omitida]');
+
+    const texto = textoApresentado(`Abrir ${url}, depois confira.`);
+    expect(texto).toContain('https://exemplo.test/contato/redigido-telefone, depois confira.');
+    expect(texto).not.toContain('1134567890');
+
+    const trecho = trechoApresentado('<a href="https://exemplo.test/contato/1134567890">ligue</a>');
+    expect(trecho).not.toContain('1134567890');
+    expect(trecho).toContain('redigido-telefone');
   });
 
   it('o filtro de página tem uma opção por página', () => {
