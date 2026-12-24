@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   compararAuditorias,
   construirIdentidades,
+  ErroRedacaoComparacao,
   parseComparacao,
   redigirUrlCompartilhavel,
   serializarComparacao,
@@ -178,6 +179,91 @@ describe('CPF com dígitos percent-encoded é redigido (política 1.5.0, revisã
       { p1: `${ORIGEM}${DIGITOS_PARCIAL_FIM}`, p9: `${ORIGEM}${DIGITOS_PARCIAL_FIM}?pagina=2` },
     ],
   ])('serialização (%s): sem CPF nem após decodificação, e cópia igual à da CLI', (_, urls) => {
+    const { base, atual } = estadosOpostos(urls);
+    const r = compararAuditorias({ base: JSON.stringify(base), atual: JSON.stringify(atual) });
+    expect(r.ok, r.ok ? '' : JSON.stringify(r.diagnosticos)).toBe(true);
+    if (!r.ok) return;
+    const texto = serializarComparacao(r.comparacao, r.identidades);
+    expect(cpfVisivelAposDecodificacao(texto)).toBe(false);
+    expect(texto).not.toMatch(/\?|pagina=/);
+    for (const { url } of r.identidades.values()) {
+      expect(cpfVisivelAposDecodificacao(url)).toBe(false);
+    }
+  });
+});
+
+/*
+ * Dupla codificação mista (parecer M11.2, revisão 5). Depois de duas decodificações, `%25%33%31` é
+ * `%31`, que é `1`: o `%` do segundo nível vem como %25 e cada dígito ou separador pode vir como
+ * escape de primeiro ou de segundo nível, em qualquer mistura. São o mesmo CPF e precisam sair como
+ * o CPF simples, com e sem query, sem mudar o resto do caminho.
+ */
+const MISTO_PARECER = '/catalogo-2026-%25%33%3123.456.789-00.foo';
+const MISTO_TODOS_DIGITOS = '/catalogo-2026-%25%33%31%25%33%32%25%33%33.456.789-00.foo';
+const MISTO_DIGITO_PARCIAL = '/catalogo-2026-%253%31%32%33.456.789-00.foo';
+const MISTO_DIGITO_PARCIAL_2 = '/catalogo-2026-%25%331%32%33.456.789-00.foo';
+const MISTO_SEPARADOR = '/catalogo-2026-123%25%32E456%25%32E789-00.foo';
+const MISTO_SEPARADOR_HIFEN = '/catalogo-2026-123.456.789%25%32D00.foo';
+
+describe('CPF com dupla codificação mista é redigido (política 1.5.0, revisão 5)', () => {
+  it.each([
+    [MISTO_PARECER, '/catalogo-2026-redigido-cpf.foo'],
+    [MISTO_TODOS_DIGITOS, '/catalogo-2026-redigido-cpf.foo'],
+    [MISTO_DIGITO_PARCIAL, '/catalogo-2026-redigido-cpf.foo'],
+    [MISTO_DIGITO_PARCIAL_2, '/catalogo-2026-redigido-cpf.foo'],
+    [MISTO_SEPARADOR, '/catalogo-2026-redigido-cpf.foo'],
+    [MISTO_SEPARADOR_HIFEN, '/catalogo-2026-redigido-cpf.foo'],
+  ])('%s → %s', (caminho, esperado) => {
+    const redigida = redigirUrlCompartilhavel(`${ORIGEM}${caminho}`);
+    expect(redigida).toBe(`${ORIGEM}${esperado}`);
+    expect(cpfVisivelAposDecodificacao(redigida)).toBe(false);
+  });
+
+  it.each([
+    // Um dígito codificado colado na fronteira, em qualquer das duas codificações: não é CPF.
+    '/x%25%33%31234.456.789-00.foo',
+    '/catalogo-2026-%25%33%31%25%33%32%25%33%33.456.789-00%25%33%31.foo',
+  ])('fronteira numérica com dupla codificação permanece: %s', (caminho) => {
+    const url = `${ORIGEM}${caminho}`;
+    expect(redigirUrlCompartilhavel(url)).toBe(url);
+  });
+
+  it.each([
+    ['misto, parecer, só query', MISTO_PARECER],
+    ['misto, todos os dígitos, só query', MISTO_TODOS_DIGITOS],
+    ['misto, dígito parcial, só query', MISTO_DIGITO_PARCIAL],
+    ['misto, separador, só query', MISTO_SEPARADOR],
+  ])('par que só difere pela query (%s): aliases exatos e sem CPF decodificado', (_, caminho) => {
+    const base = `${ORIGEM}${caminho}`;
+    const mapa = construirIdentidades([`${base}?pagina=1`, `${base}?pagina=2`]);
+    const publicos = [...mapa.values()].map((i) => i.url).sort();
+    expect(publicos).toEqual([
+      `${ORIGEM}/catalogo-2026-redigido-cpf.foo/~variante-1`,
+      `${ORIGEM}/catalogo-2026-redigido-cpf.foo/~variante-2`,
+    ]);
+    for (const url of publicos) expect(cpfVisivelAposDecodificacao(url)).toBe(false);
+  });
+
+  it('duas formas cruas do mesmo CPF sem query: colisão não elegível, recusada sem vazar', () => {
+    // Mesma forma redigida, caminhos crus diferentes: não é alias (só a query pode diferir).
+    const ate = (caminho: string) => `${ORIGEM}${caminho}`;
+    expect(() => construirIdentidades([ate(MISTO_PARECER), ate(MISTO_DIGITO_PARCIAL)])).toThrow(
+      ErroRedacaoComparacao,
+    );
+    try {
+      construirIdentidades([ate(MISTO_PARECER), ate(MISTO_DIGITO_PARCIAL)]);
+    } catch (erro) {
+      expect(cpfVisivelAposDecodificacao(String((erro as Error).message))).toBe(false);
+    }
+  });
+
+  it.each([
+    ['misto, sem query', { p1: `${ORIGEM}${MISTO_PARECER}`, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    [
+      'misto, só query',
+      { p1: `${ORIGEM}${MISTO_PARECER}?pagina=1`, p9: `${ORIGEM}${MISTO_PARECER}?pagina=2` },
+    ],
+  ])('serialização (%s): sem CPF nem após decodificação, e identidades sem CPF', (_, urls) => {
     const { base, atual } = estadosOpostos(urls);
     const r = compararAuditorias({ base: JSON.stringify(base), atual: JSON.stringify(atual) });
     expect(r.ok, r.ok ? '' : JSON.stringify(r.diagnosticos)).toBe(true);

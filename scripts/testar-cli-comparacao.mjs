@@ -658,6 +658,9 @@ function cpfVisivelAposDecodificacao(texto) {
 const DIGITOS_TOTAL_CLI =
   'http://127.0.0.1:4187/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30%2Efoo';
 const DIGITOS_PARCIAL_CLI = 'http://127.0.0.1:4187/catalogo-2026-123.456.7%38%39-00.foo';
+// Dupla codificação mista (revisão 5): o `%` do segundo nível como %25 e dígitos ou separadores como %33%31 ou %32E.
+const MISTO_CLI = 'http://127.0.0.1:4187/catalogo-2026-%25%33%3123.456.789-00.foo';
+const SEPARADOR_MISTO_CLI = 'http://127.0.0.1:4187/catalogo-2026-123%25%32E456%25%32E789-00.foo';
 
 for (const [forma, urls] of [
   [
@@ -675,6 +678,18 @@ for (const [forma, urls] of [
   [
     'dígitos parciais, só query',
     { p1: `${DIGITOS_PARCIAL_CLI}?pagina=1`, p9: `${DIGITOS_PARCIAL_CLI}?pagina=2` },
+  ],
+  [
+    'dupla codificação mista, par original',
+    { p1: MISTO_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'dupla codificação mista, só query',
+    { p1: `${MISTO_CLI}?pagina=1`, p9: `${MISTO_CLI}?pagina=2` },
+  ],
+  [
+    'separador misto, só query',
+    { p1: `${SEPARADOR_MISTO_CLI}?pagina=1`, p9: `${SEPARADOR_MISTO_CLI}?pagina=2` },
   ],
 ]) {
   test(`CPF com dígitos codificados (${forma}) não sai no comparison.json nem no terminal, depois de decodificar`, async (t) => {

@@ -84,6 +84,7 @@ describe('CPF formatado no caminho não sai no relatório nem na cópia do compa
  */
 const DIGITOS_TOTAL = `${ORIGEM}/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30%2Efoo`;
 const DIGITOS_PARCIAL = `${ORIGEM}/catalogo-2026-123.456.7%38%39-00.foo`;
+const MISTO = `${ORIGEM}/catalogo-2026-%25%33%3123.456.789-00.foo`;
 
 describe('CPF com dígitos percent-encoded não sai no relatório (revisão 4)', () => {
   it.each([
@@ -91,6 +92,8 @@ describe('CPF com dígitos percent-encoded não sai no relatório (revisão 4)',
     ['parcial, sem query', { p1: DIGITOS_PARCIAL, p9: `${ORIGEM}/redigido-segredo.foo` }],
     ['total, só query', { p1: `${DIGITOS_TOTAL}?pagina=1`, p9: `${DIGITOS_TOTAL}?pagina=2` }],
     ['parcial, só query', { p1: `${DIGITOS_PARCIAL}?pagina=1`, p9: `${DIGITOS_PARCIAL}?pagina=2` }],
+    ['misto, sem query', { p1: MISTO, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['misto, só query', { p1: `${MISTO}?pagina=1`, p9: `${MISTO}?pagina=2` }],
   ])(
     '%s: sem CPF depois de decodificar na tela nem na cópia, e cópia igual à da CLI',
     async (_, urls) => {
