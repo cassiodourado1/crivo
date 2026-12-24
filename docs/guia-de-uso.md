@@ -380,7 +380,8 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
     (`telefone-1191234-5678`) vira `telefone-redigido-telefone`; o mesmo vale com hífen codificado
     (`telefone%2D1191234%2D5678` vira `telefone%2Dredigido-telefone`). CPF formatado dentro de um trecho
     com extensão sai como `redigido-cpf`: `catalogo-2026-123.456.789-00.foo` vira
-    `catalogo-2026-redigido-cpf.foo`, e a forma percent-encoded (`123%2E456%2E789%2D00`) também. A
+    `catalogo-2026-redigido-cpf.foo`, e as formas percent-encoded (`123%2E456%2E789%2D00`, e com dígitos
+    codificados, totais ou parciais, como `%31%32%33.456.789-00`) também. A
     política 1.4.0 publicava esse CPF no `comparison.json`; por isso artefatos 1.4.0 são recusados. No
     ambiente, aparecem só os campos
     divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e valores livres,
@@ -393,7 +394,9 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
     de URL como rede de segurança. Limite conhecido: um segmento com hífen de mais de 20 caracteres, com
     bloco de 8 ou mais dígitos e letras, sai como `redigido-segredo` mesmo quando é slug legível com
     código longo (ex.: `produto-codigo-12345678-azul`). Se duas páginas distintas ficarem com a mesma
-    forma redigida, a CLI recusa a comparação com código `2`, sem gravar nada.
+    forma redigida e a colisão não puder receber alias (fragmento diferente, caminho com dado sensível
+    redigido ou mistura dessas causas), a CLI recusa a comparação com código `2`, sem gravar nada.
+    Páginas que só diferem pela query não são recusadas: recebem alias `/~variante-N`.
   - **A redação do `comparison.json` é heurística.** Ela cobre formas reconhecíveis (e-mail, CPF,
     telefone nacional ou internacional, corrido, com separadores ou percent-encoded, número longo e
     segredo). Não garante a ausência de dado pessoal. Um número de 10 ou 11 dígitos sozinho no
