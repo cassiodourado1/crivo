@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   mkdtemp,
   mkdir,
@@ -243,6 +243,7 @@ test('JSON inválido, esquema futuro e limites excedidos rejeitam sem artefato',
   const saida = join(dir, 'saida');
   const casos = [
     ['{?', /JSON válido/],
+    [Buffer.from([0xff]), /UTF-8 válido/],
     [JSON.stringify({ schemaVersion: '9.0.0' }), /fora do recorte/],
     [
       JSON.stringify({ schemaVersion: '0.4.0', sampledPages: Array(2001).fill(null) }),
@@ -300,4 +301,24 @@ test('falha operacional de escrita não deixa comparação nem arquivo temporár
   assert.match(falha.stderr, /Erro operacional ao gravar/);
   assert.deepEqual(await readdir(dir), ['arquivo']);
   assert.equal(await readFile(bloqueio, 'utf8'), 'original');
+});
+
+test('duas publicações simultâneas preservam uma única comparação íntegra', async (t) => {
+  const dir = await pasta(t);
+  const referencia = await comparar(A, B, join(dir, 'referencia'));
+  const saida = join(dir, 'concorrente');
+  const publicar = () =>
+    new Promise((resolve, reject) => {
+      const processo = spawn(
+        process.execPath,
+        [CLI, 'comparar', '--base', A, '--atual', B, '--saida', saida],
+        { stdio: 'ignore', timeout: 20_000 },
+      );
+      processo.once('error', reject);
+      processo.once('close', resolve);
+    });
+  const codigos = await Promise.all([publicar(), publicar()]);
+  assert.deepEqual(codigos.sort(), [0, 2]);
+  assert.deepEqual(await readdir(saida), ['comparison.json']);
+  assert.equal(await readFile(join(saida, 'comparison.json'), 'utf8'), referencia.texto);
 });
