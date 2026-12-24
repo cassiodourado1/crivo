@@ -161,11 +161,38 @@ export class ResourceCache {
 
 const CACHEABLE_TYPES = new Set(['script', 'stylesheet', 'image', 'font']);
 
+/**
+ * Custo medido de uma etapa. Os campos de contexto são opcionais: quando a etapa pertence a
+ * uma página, viewport, estado ou regra, eles são informados. `nested` marca custo já contido
+ * em outro evento (captura e passo de regra dentro de uma verificação): quem soma os eventos
+ * deve ignorá-los para não contar duas vezes.
+ */
 export interface TimingEvent {
-  kind: 'context' | 'navigation' | 'readiness' | 'probe' | 'check' | 'capture' | 'rule-step';
+  kind:
+    | 'startup'
+    | 'discovery'
+    | 'context'
+    | 'navigation'
+    | 'readiness'
+    | 'probe'
+    | 'transition'
+    | 'check'
+    | 'capture'
+    | 'rule-step'
+    | 'close'
+    | 'aggregation'
+    | 'finalize'
+    | 'output';
   label: string;
   ms: number;
+  pageId?: string;
+  viewportId?: string;
+  stateId?: StateId;
+  checkId?: string;
+  nested?: boolean;
 }
+
+type TimingContext = Omit<TimingEvent, 'kind' | 'label' | 'ms'>;
 
 /** Máximo de capturas de evidência por unidade. */
 export const MAX_CAPTURES_PER_UNIT = 20;
@@ -254,23 +281,35 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
 
   const limitations = [...BASE_LIMITATIONS];
   const cache = options.cacheResources === false ? null : new ResourceCache();
-  const timing = (kind: TimingEvent['kind'], label: string, start: number) =>
-    options.onTiming?.({ kind, label, ms: Date.now() - start });
+  const timing = (event: TimingEvent | Omit<TimingEvent, 'ms'>, start: number) =>
+    options.onTiming?.({ ...event, ms: Date.now() - start });
+  // Mede uma etapa assíncrona, mesmo quando ela falha (o evento sai no finally).
+  const medir = async <T>(event: Omit<TimingEvent, 'ms'>, work: () => Promise<T>): Promise<T> => {
+    const t0 = Date.now();
+    try {
+      return await work();
+    } finally {
+      timing(event, t0);
+    }
+  };
   const captureCount = new Map<string, number>();
   const captureFor =
-    (page: Page, unitId: string): CheckContext['capture'] =>
+    (page: Page, unitId: string, ids: TimingContext, nested: boolean): CheckContext['capture'] =>
     async (opts = {}) => {
       if (!options.artifactsDir) return null;
       const n = (captureCount.get(unitId) ?? 0) + 1;
       if (n > MAX_CAPTURES_PER_UNIT) return null;
       captureCount.set(unitId, n);
-      const t0 = Date.now();
       const suffix = opts.name ? opts.name.replace(/[^a-z0-9-]+/gi, '_').slice(0, 40) : String(n);
       const name = `${unitId.replace(/[^a-z0-9-]+/gi, '_')}-${suffix}.png`;
       const dir = join(options.artifactsDir, 'capturas');
-      await mkdir(dir, { recursive: true });
-      await page.screenshot({ path: join(dir, name), ...(opts.clip ? { clip: opts.clip } : {}) });
-      timing('capture', 'captura de evidência', t0);
+      await medir({ kind: 'capture', label: 'captura de evidência', ...ids, nested }, async () => {
+        await mkdir(dir, { recursive: true });
+        await page.screenshot({
+          path: join(dir, name),
+          ...(opts.clip ? { clip: opts.clip } : {}),
+        });
+      });
       return { path: `capturas/${name}`, highlight: opts.highlight ?? null };
     };
   let browser: Browser | undefined;
@@ -278,22 +317,24 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   let userAgent: string | null = null;
   let browserFailure: BrowserStartupDiagnosis | null = null;
   try {
-    const started = await startBrowserWithDeadline(
-      options.startupTimeoutMs ?? DEFAULT_BROWSER_STARTUP_TIMEOUT_MS,
-      async (track) => {
-        const launched = await (
-          options.launchBrowser ??
-          (() =>
-            chromium.launch({
-              headless: true,
-              ...(options.egressProxy ? egressLaunchOptions(options.egressProxy) : {}),
-            }))
-        )();
-        track(launched);
-        const version = launched.version();
-        const ua = await identifiableUserAgent(launched);
-        return { launched, version, ua };
-      },
+    const started = await medir({ kind: 'startup', label: 'inicialização do navegador' }, () =>
+      startBrowserWithDeadline(
+        options.startupTimeoutMs ?? DEFAULT_BROWSER_STARTUP_TIMEOUT_MS,
+        async (track) => {
+          const launched = await (
+            options.launchBrowser ??
+            (() =>
+              chromium.launch({
+                headless: true,
+                ...(options.egressProxy ? egressLaunchOptions(options.egressProxy) : {}),
+              }))
+          )();
+          track(launched);
+          const version = launched.version();
+          const ua = await identifiableUserAgent(launched);
+          return { launched, version, ua };
+        },
+      ),
     );
     browser = started.launched;
     browserVersion = started.version;
@@ -316,13 +357,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   };
   if (requestedPages > 1) {
     const home = new URL((resolved.pages[0] as { url: string }).url);
-    const found = await discover(
-      browser,
-      home,
-      requestedPages,
-      userAgent,
-      limits,
-      options.egressProxy,
+    const found = await medir({ kind: 'discovery', label: 'descoberta de páginas' }, () =>
+      discover(browser, home, requestedPages, userAgent, limits, options.egressProxy),
     );
     targets = found.pages.map((p, i) => ({
       pageId: `p${i + 1}`,
@@ -392,18 +428,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
 
         let context: BrowserContext | undefined;
         try {
-          context = await newGuardedContext(
-            browser,
-            viewport,
-            userAgent,
-            resolved.origin,
-            null,
-            cache,
+          const ids = { pageId: target.pageId, viewportId: viewport.viewportId };
+          context = await medir({ kind: 'context', label: 'contexto da sondagem', ...ids }, () =>
+            newGuardedContext(browser, viewport, userAgent, resolved.origin, null, cache),
           );
           // Carregamento de sondagem: registra a página e procura gatilhos de estado.
-          const tProbe = Date.now();
-          const probe = await loadPage(context, target.url, resolved.origin, limits, viewport);
-          timing('navigation', 'sondagem', tProbe);
+          const probe = await medir({ kind: 'navigation', label: 'sondagem', ...ids }, () =>
+            loadPage(context as BrowserContext, target.url, resolved.origin, limits, viewport),
+          );
           sampled.loads.push(probe.load);
           if (!probe.page) {
             const reason = `Página não carregada: ${probe.load.error ?? 'motivo desconhecido'}`;
@@ -411,16 +443,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             continue;
           }
           // Política de prontidão: a tela de carregamento não é avaliada como conteúdo real.
-          const tReady = Date.now();
-          const ready = await waitForReadiness(probe.page, {
-            timeoutMs: limits.readinessTimeoutMs,
-          });
-          timing('readiness', `sondagem: ${ready.status}`, tReady);
+          const ready = await medir({ kind: 'readiness', label: 'sondagem', ...ids }, () =>
+            waitForReadiness(probe.page as Page, { timeoutMs: limits.readinessTimeoutMs }),
+          );
           const shot =
             ready.status === 'not-ready'
               ? await captureFor(
                   probe.page,
                   `prontidao-${target.pageId}-${viewport.viewportId}`,
+                  ids,
+                  false,
                 )({ name: 'nao-pronta' }).catch(() => null)
               : null;
           const { fingerprint: _fingerprint, ...observed } = ready;
@@ -461,15 +493,17 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           );
           // Detecção só lê o DOM; os gatilhos também servem às regras de teclado no loaded.
           try {
-            const t0 = Date.now();
-            triggers = await detectTriggers(probe.page);
-            timing('probe', 'detecção de gatilhos', t0);
+            triggers = await medir({ kind: 'probe', label: 'detecção de gatilhos', ...ids }, () =>
+              detectTriggers(probe.page as Page),
+            );
           } catch (error) {
             limitations.push(
               `Detecção de estados falhou em ${target.pageId}/${viewport.viewportId}: ${errorMessage(error)}`,
             );
           }
-          await probe.page.close().catch(() => undefined);
+          await medir({ kind: 'close', label: 'fechar página da sondagem', ...ids }, () =>
+            (probe.page as Page).close().catch(() => undefined),
+          );
 
           const states: StateId[] = ['loaded'];
           if (wantsInteractive) {
@@ -533,22 +567,22 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 interacts ||
                 conditions !== null ||
                 group.some((c) => c.isolation === 'context');
-              const tContext = Date.now();
+              const ids = { pageId: target.pageId, viewportId: viewport.viewportId, stateId };
               const runContext = dedicated
-                ? await newGuardedContext(
-                    browser,
-                    viewport,
-                    userAgent,
-                    resolved.origin,
-                    conditions,
-                    cache,
+                ? await medir({ kind: 'context', label: 'contexto descartável', ...ids }, () =>
+                    newGuardedContext(
+                      browser as Browser,
+                      viewport,
+                      userAgent,
+                      resolved.origin,
+                      conditions,
+                      cache,
+                    ),
                   )
                 : context;
-              if (dedicated) timing('context', 'contexto descartável', tContext);
               try {
-                const tNav = Date.now();
                 const prepared = await preparePage(
-                  runContext,
+                  runContext as BrowserContext,
                   target.url,
                   resolved.origin,
                   limits,
@@ -558,11 +592,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   interacts,
                   requireStability,
                   reference,
-                );
-                timing(
-                  'navigation',
-                  `${stateId}${stateId === 'loaded' ? '' : ' (com transição)'}`,
-                  tNav,
+                  ids,
+                  medir,
                 );
                 if (!prepared.page) {
                   units.forEach((u) => notExecuted(u, prepared.reason));
@@ -578,7 +609,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                     if (!page) {
                       // A regra anterior do grupo estourou o tempo: página nova para a seguinte.
                       const again = await preparePage(
-                        runContext,
+                        runContext as BrowserContext,
                         target.url,
                         resolved.origin,
                         limits,
@@ -588,6 +619,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                         interacts,
                         requireStability,
                         reference,
+                        ids,
+                        medir,
                       );
                       if (!again.page) {
                         notExecuted(unit, again.reason);
@@ -610,22 +643,32 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                       },
                       triggers,
                       conditions,
-                      capture: captureFor(page, unit.unitId),
+                      capture: captureFor(
+                        page,
+                        unit.unitId,
+                        { ...ids, checkId: check.meta.id },
+                        true,
+                      ),
                       timing: (label: string, ms: number) =>
                         options.onTiming?.({
                           kind: 'rule-step',
                           label: `${check.meta.id}: ${label}`,
                           ms,
+                          ...ids,
+                          checkId: check.meta.id,
+                          nested: true,
                         }),
                     };
-                    const tCheck = Date.now();
-                    const result = await executeCheck(
-                      check,
-                      metaById.get(check.meta.id) as CheckMeta,
-                      ctx,
-                      limits.checkTimeoutMs,
+                    const result = await medir(
+                      { kind: 'check', label: check.meta.id, ...ids, checkId: check.meta.id },
+                      () =>
+                        executeCheck(
+                          check,
+                          metaById.get(check.meta.id) as CheckMeta,
+                          ctx,
+                          limits.checkTimeoutMs,
+                        ),
                     );
-                    timing('check', check.meta.id, tCheck);
                     plan.set(unit.unitId, { ...stripReason(unit), executed: true });
                     results.set(unit.unitId, result);
                     if (
@@ -634,15 +677,25 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                     ) {
                       // Fecha a página para interromper a regra pendente; as seguintes do grupo
                       // recebem uma página nova (isolamento preservado).
-                      await page.close().catch(() => undefined);
+                      const pendente = page;
+                      await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
+                        pendente.close().catch(() => undefined),
+                      );
                       page = null;
                     }
                   }
                 } finally {
-                  await page?.close().catch(() => undefined);
+                  const aberta = page;
+                  if (aberta)
+                    await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
+                      aberta.close().catch(() => undefined),
+                    );
                 }
               } finally {
-                if (dedicated) await runContext.close().catch(() => undefined);
+                if (dedicated)
+                  await medir({ kind: 'close', label: 'fechar contexto descartável', ...ids }, () =>
+                    (runContext as BrowserContext).close().catch(() => undefined),
+                  );
               }
             }
             if (stateId !== 'loaded') {
@@ -670,15 +723,30 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             }
           }
         } finally {
-          await context?.close().catch(() => undefined);
+          const contextoViewport = context;
+          if (contextoViewport)
+            await medir(
+              {
+                kind: 'close',
+                label: 'fechar contexto da página',
+                pageId: target.pageId,
+                viewportId: viewport.viewportId,
+              },
+              () => contextoViewport.close().catch(() => undefined),
+            );
         }
       }
     }
   } finally {
-    await browser?.close().catch(() => undefined);
+    const navegador = browser;
+    if (navegador)
+      await medir({ kind: 'close', label: 'fechar navegador' }, () =>
+        navegador.close().catch(() => undefined),
+      );
   }
 
   // Agregação entre páginas (ex.: títulos repetidos), por regra, viewport e estado.
+  const tAgregacao = Date.now();
   for (const check of options.checks) {
     const aggregate = (check as AssertionCheck).aggregate?.bind(check);
     if (check.meta.kind !== 'assertion' || !aggregate) continue;
@@ -712,6 +780,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     }
   }
 
+  timing({ kind: 'aggregation', label: 'agregação entre páginas' }, tAgregacao);
+  const tFinal = Date.now();
   const planUnits = [...plan.values()];
   for (const unit of planUnits) {
     if (!results.has(unit.unitId)) notExecuted(unit, 'Unidade planejada sem resultado registrado.');
@@ -759,6 +829,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     limitations,
   };
   const parsed = AuditRunSchema.parse(run);
+  timing({ kind: 'finalize', label: 'montagem e validação do resultado' }, tFinal);
   if (browserFailure && options.requireBrowser) {
     throw new BrowserUnavailableError(browserFailure, parsed);
   }
@@ -1058,11 +1129,15 @@ async function preparePage(
   trigger: StateTrigger | undefined,
   armForInteraction = false,
   requireStability = true,
-  reference?: string,
+  reference: string | undefined,
+  ids: TimingContext,
+  medir: <T>(event: Omit<TimingEvent, 'ms'>, work: () => Promise<T>) => Promise<T>,
 ): Promise<
   { page: Page; finalUrl: string } | { page?: undefined; reason: string; stateFailure: boolean }
 > {
-  const loaded = await loadPage(context, url, origin, limits, viewport);
+  const loaded = await medir({ kind: 'navigation', label: stateId, ...ids }, () =>
+    loadPage(context, url, origin, limits, viewport),
+  );
   if (!loaded.page) {
     return {
       reason: `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`,
@@ -1071,11 +1146,13 @@ async function preparePage(
   }
   const page = loaded.page;
   const finalUrl = loaded.load.finalUrl as string;
-  const ready = await waitForReadiness(page, {
-    timeoutMs: limits.readinessTimeoutMs,
-    requireStability,
-    ...(reference ? { referenceFingerprint: reference } : {}),
-  });
+  const ready = await medir({ kind: 'readiness', label: stateId, ...ids }, () =>
+    waitForReadiness(page, {
+      timeoutMs: limits.readinessTimeoutMs,
+      requireStability,
+      ...(reference ? { referenceFingerprint: reference } : {}),
+    }),
+  );
   if (ready.status === 'not-ready') {
     await page.close().catch(() => undefined);
     return { reason: readinessReason(ready), stateFailure: false };
@@ -1091,7 +1168,9 @@ async function preparePage(
   }
   try {
     armNavigationLock(context);
-    const entered = await enterState(page, stateId as InteractiveState, trigger);
+    const entered = await medir({ kind: 'transition', label: stateId, ...ids }, () =>
+      enterState(page, stateId as InteractiveState, trigger),
+    );
     if (entered.reached) return { page, finalUrl };
     await page.close().catch(() => undefined);
     return { reason: `Estado ${stateId} não alcançado: ${entered.detail}.`, stateFailure: true };
