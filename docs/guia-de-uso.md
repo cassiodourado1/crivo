@@ -368,7 +368,8 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
     query, fragmento nem credenciais nas URLs de página, e com dados sensíveis do caminho trocados
     por marcador (`redigido-email`, `redigido-cpf`, `redigido-segredo` etc.). Segredo com hífen
     (`secret-1234567890-abcd`) vira `redigido-segredo`; telefone com hífen e prefixo
-    (`telefone-1191234-5678`) vira `telefone-redigido-telefone`. No ambiente, aparecem só os campos
+    (`telefone-1191234-5678`) vira `telefone-redigido-telefone`; o mesmo vale com hífen codificado
+    (`telefone%2D1191234%2D5678` vira `telefone%2Dredigido-telefone`). No ambiente, aparecem só os campos
     divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e valores livres,
     como o userAgent, saem como `[omitido]`. Status, motivos, referências e resumo não mudam. Um
     `comparison.json` de política anterior (1.0.0, 1.1.0 ou 1.2.0) é recusado pelo relatório, com a
