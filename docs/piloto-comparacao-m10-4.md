@@ -27,7 +27,7 @@ URL inicial (ver [privacidade](#privacidade)); não os envie para fora da equipe
 | Navegador                        | Chromium 159.0.8154.6 (Playwright) |
 | axe-core                         | 4.14.1                             |
 | Tabela WCAG                      | recomendação de 12/12/2024         |
-| Esquema de comparação / política | 1.1.0 / 1.1.0 (redação de URLs)    |
+| Esquema de comparação / política | 1.1.0 / 1.2.0 (redação e ambiente) |
 | Viewports                        | celular 390×844 e desktop 1366×768 |
 
 ## Execuções
@@ -42,6 +42,13 @@ sintéticos; o servidor ignora a query):
 | -------- | -------- | ------------------- | ---------- | --------- | ---------- | ------- | --------------- | -------------------- |
 | Antes    | parcial  | 390                 | 312        | 61        | 7          | 72      | 118             | 61/97 (62,9%)        |
 | Depois   | parcial  | 390                 | 312        | 66        | 4          | 72      | 116             | 62/97 (63,9%)        |
+
+Esta tabela é da execução original do piloto (política 1.1.0). Após as correções da revisão, o piloto
+foi refeito com a política 1.2.0: a comparação deu o mesmo resultado (7 itens, 2 resolvidos, 5 não
+comparáveis, 0 novos, 0 persistentes), mas a reauditoria "antes" saiu com 60 aprovadas em vez de 61.
+A diferença é uma única unidade, `keyboard-traversal` da página `sem-lang.html` (p1) no celular, que
+excedeu o limite de 30 s e ficou não verificada. Não houve mudança na regra; é a mesma classe de
+timeout de navegador que aparece na suíte completa deste ambiente.
 
 A situação é "parcial" porque a página 404 (`nao-existe.html`) não tem conteúdo a verificar: as
 78 unidades não executadas são todas dela. A página `prontidao/continua.html` foi executada, mas
