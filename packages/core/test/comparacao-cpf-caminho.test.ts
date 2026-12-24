@@ -310,7 +310,7 @@ describe('CPF colado a prefixo UTF-8 é redigido (política 1.5.0, revisão 6)',
     // Dígito realmente adjacente, cru ou codificado: não é CPF, o trecho permanece como veio.
     '/%C3%A91123.456.789-00.foo',
     '/%25C3%25A91123.456.789-00.foo',
-    '/%C3%A9%3123.456.789-00.foo',
+    '/%C3%A9%30123.456.789-00.foo',
     '/%C3%A9%25%33%31123.456.789-00.foo',
   ])('dígito adjacente após prefixo UTF-8 permanece: %s', (caminho) => {
     const url = `${ORIGEM}${caminho}`;

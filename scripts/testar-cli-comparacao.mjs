@@ -661,6 +661,11 @@ const DIGITOS_PARCIAL_CLI = 'http://127.0.0.1:4187/catalogo-2026-123.456.7%38%39
 // Dupla codificação mista (revisão 5): o `%` do segundo nível como %25 e dígitos ou separadores como %33%31 ou %32E.
 const MISTO_CLI = 'http://127.0.0.1:4187/catalogo-2026-%25%33%3123.456.789-00.foo';
 const SEPARADOR_MISTO_CLI = 'http://127.0.0.1:4187/catalogo-2026-123%25%32E456%25%32E789-00.foo';
+// Prefixo UTF-8 adjacente (revisão 6): é (%C3%A9) ou emoji colado ao CPF, simples, duplo ou misto.
+const PREFIXO_SIMPLES_CLI = 'http://127.0.0.1:4187/%C3%A9123.456.789-00.foo';
+const PREFIXO_DUPLO_CLI = 'http://127.0.0.1:4187/%25C3%25A9123.456.789-00.foo';
+const PREFIXO_EMOJI_CLI = 'http://127.0.0.1:4187/%F0%9F%98%80123.456.789-00.foo';
+const PREFIXO_MISTO_CLI = 'http://127.0.0.1:4187/%C3%A9%25%33%3123.456.789-00.foo';
 
 for (const [forma, urls] of [
   [
@@ -690,6 +695,22 @@ for (const [forma, urls] of [
   [
     'separador misto, só query',
     { p1: `${SEPARADOR_MISTO_CLI}?pagina=1`, p9: `${SEPARADOR_MISTO_CLI}?pagina=2` },
+  ],
+  [
+    'prefixo UTF-8 simples, par original',
+    { p1: PREFIXO_SIMPLES_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'prefixo UTF-8 duplo, só query',
+    { p1: `${PREFIXO_DUPLO_CLI}?pagina=1`, p9: `${PREFIXO_DUPLO_CLI}?pagina=2` },
+  ],
+  [
+    'prefixo UTF-8 emoji, só query',
+    { p1: `${PREFIXO_EMOJI_CLI}?pagina=1`, p9: `${PREFIXO_EMOJI_CLI}?pagina=2` },
+  ],
+  [
+    'prefixo UTF-8 misto, par original',
+    { p1: PREFIXO_MISTO_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
   ],
 ]) {
   test(`CPF com dígitos codificados (${forma}) não sai no comparison.json nem no terminal, depois de decodificar`, async (t) => {

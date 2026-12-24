@@ -120,3 +120,31 @@ describe('CPF com dígitos percent-encoded não sai no relatório (revisão 4)',
     for (const pagina of paginas) expect(cpfVisivelAposDecodificacao(pagina)).toBe(false);
   });
 });
+
+/*
+ * Parecer M11.2, revisão 6: CPF colado a prefixo UTF-8 (é, emoji), simples, duplo ou misto. A cópia,
+ * a tabela e o HTML não podem mostrar o CPF depois de decodificar, e a cópia é a da CLI.
+ */
+const PREFIXO_SIMPLES = `${ORIGEM}/%C3%A9123.456.789-00.foo`;
+const PREFIXO_DUPLO = `${ORIGEM}/%25C3%25A9123.456.789-00.foo`;
+const PREFIXO_EMOJI = `${ORIGEM}/%F0%9F%98%80123.456.789-00.foo`;
+const PREFIXO_MISTO = `${ORIGEM}/%C3%A9%25%33%3123.456.789-00.foo`;
+
+describe('CPF colado a prefixo UTF-8 não sai no relatório (revisão 6)', () => {
+  it.each([
+    ['simples, sem query', { p1: PREFIXO_SIMPLES, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['duplo, sem query', { p1: PREFIXO_DUPLO, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['emoji, sem query', { p1: PREFIXO_EMOJI, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['misto, sem query', { p1: PREFIXO_MISTO, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['simples, só query', { p1: `${PREFIXO_SIMPLES}?pagina=1`, p9: `${PREFIXO_SIMPLES}?pagina=2` }],
+    ['duplo, só query', { p1: `${PREFIXO_DUPLO}?pagina=1`, p9: `${PREFIXO_DUPLO}?pagina=2` }],
+  ])(
+    '%s: sem CPF depois de decodificar na tela nem na cópia, e cópia igual à da CLI',
+    async (_, urls) => {
+      const { html, publicado, cli } = await gerar(urls);
+      expect(cpfVisivelAposDecodificacao(publicado)).toBe(false);
+      expect(cpfVisivelAposDecodificacao(html)).toBe(false);
+      expect(publicado).toBe(cli);
+    },
+  );
+});
