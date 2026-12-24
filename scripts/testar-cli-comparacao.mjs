@@ -340,6 +340,31 @@ test('comparison.json copiável não grava query, fragmento nem token; a compara
   );
 });
 
+/* Valores livres do ambiente vêm dos findings.json (insumo não confiável): nada além do campo divergente
+ * e de valores de formato estrito chega ao comparison.json nem ao resumo do terminal. */
+const MARCADOR_AMBIENTE_CLI = 'MARCADOR-SINTETICO-ambiente-cli-5a9c';
+
+test('marcador sintético em valor livre do ambiente não aparece no comparison.json nem no terminal', async (t) => {
+  const dir = await pasta(t);
+  const base = lerRun(EXECUCOES.defeitoA);
+  const atual = lerRun(EXECUCOES.corrigidoB);
+  base.environment.userAgent = `Mozilla/5.0 ${MARCADOR_AMBIENTE_CLI}`;
+  atual.environment.userAgent = `Mozilla/5.0 outro ${MARCADOR_AMBIENTE_CLI}`;
+  atual.environment.autoplayPolicy = `texto livre ${MARCADOR_AMBIENTE_CLI}`;
+  atual.environment.platform = `linux-x64 ${MARCADOR_AMBIENTE_CLI}`;
+  const arquivoBase = await gravar(join(dir, 'base.json'), recalcular(base));
+  const arquivoAtual = await gravar(join(dir, 'atual.json'), recalcular(atual));
+  const com = await comparar(arquivoBase, arquivoAtual, join(dir, 'saida'));
+  assert.equal(com.texto.includes(MARCADOR_AMBIENTE_CLI), false);
+  assert.equal(com.stdout.includes(MARCADOR_AMBIENTE_CLI), false);
+  assert.equal(com.dados.ambiente.comparavel, false);
+  assert.deepEqual(com.dados.ambiente.diferencas, [
+    { campo: 'plataforma', base: 'linux-x64', atual: '[omitido]' },
+    { campo: 'navegador.userAgent', base: '[omitido]', atual: '[omitido]' },
+    { campo: 'politicaAutoplay', base: '[omitido]', atual: '[omitido]' },
+  ]);
+});
+
 test('páginas distintas que só diferem na query são recusadas com código 2 e sem artefato', async (t) => {
   const dir = await pasta(t);
   const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));

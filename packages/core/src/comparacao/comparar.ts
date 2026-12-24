@@ -37,6 +37,8 @@ import {
   provaAusencia,
   regraDocumental,
   temEquivalencia,
+  VALOR_AMBIENTE_OMITIDO,
+  valorAmbientePublicavel,
   VERSAO_ESQUEMA_COMPARACAO,
   VERSAO_POLITICA_COMPARACAO,
   type LimitesComparacao,
@@ -475,11 +477,18 @@ const CAMPOS_AMBIENTE: readonly (readonly [string, (a: AuditRun['environment']) 
   ['politicaAutoplay', (a) => a.autoplayPolicy],
 ];
 
+/*
+ * A comparação decide com os valores completos. O que vai ao artefato é só o campo divergente e,
+ * para cada lado, o valor quando ele tem o formato estrito do campo; senão, a marca de omissão.
+ */
 function diferencasAmbiente(a: AuditRun['environment'], b: AuditRun['environment']) {
+  const publicado = (campo: string, valor: string) =>
+    valorAmbientePublicavel(campo, valor) ? valor : VALOR_AMBIENTE_OMITIDO;
   return CAMPOS_AMBIENTE.flatMap(([campo, valor]) => {
     const vb = String(valor(a));
     const va = String(valor(b));
-    return vb === va ? [] : [{ campo, base: vb, atual: va }];
+    if (vb === va) return [];
+    return [{ campo, base: publicado(campo, vb), atual: publicado(campo, va) }];
   });
 }
 

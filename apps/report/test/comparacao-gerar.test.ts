@@ -319,6 +319,38 @@ describe('relatório do comparativo: URLs com query no comparison.json copiável
         atual: e.atual,
         saida: join(dir, 'saida-legado'),
       }),
-    ).rejects.toThrow(/anterior à redação de URLs/);
+    ).rejects.toThrow(/é anterior à política 1\.2\.0/);
+  });
+});
+
+describe('relatório do comparativo: valores livres do ambiente', () => {
+  const MARCADOR = 'MARCADOR-SINTETICO-relatorio-ambiente-3e7a';
+
+  it('a cópia do comparison.json e o index.html não gravam valores livres do ambiente', async () => {
+    const base = lerRun(EXECUCOES.defeitoA);
+    base.environment.userAgent = `Mozilla/5.0 ${MARCADOR}`;
+    const atual = lerRun(EXECUCOES.corrigidoB);
+    atual.environment.userAgent = `Mozilla/5.0 outro ${MARCADOR}`;
+    atual.environment.autoplayPolicy = `texto livre ${MARCADOR}`;
+    const baseTexto = JSON.stringify(recalcular(base));
+    const atualTexto = JSON.stringify(recalcular(atual));
+    const resultado = compararAuditorias({ base: baseTexto, atual: atualTexto });
+    if (!resultado.ok) throw new Error('par com marcador recusado');
+    const entrada = join(dir, 'entrada');
+    await mkdir(entrada, { recursive: true });
+    const comparacao = join(entrada, 'comparison.json');
+    await writeFile(comparacao, serializarComparacao(resultado.comparacao), 'utf8');
+    const baseArq = join(entrada, 'base.json');
+    const atualArq = join(entrada, 'atual.json');
+    await writeFile(baseArq, baseTexto, 'utf8');
+    await writeFile(atualArq, atualTexto, 'utf8');
+    const saida = join(dir, 'saida');
+    await gerarRelatorioComparacao({ comparacao, base: baseArq, atual: atualArq, saida });
+    for (const nome of ['index.html', 'comparison.json']) {
+      expect(await readFile(join(saida, nome), 'utf8')).not.toContain(MARCADOR);
+    }
+    const html = await readFile(join(saida, 'index.html'), 'utf8');
+    expect(html).toContain('navegador.userAgent');
+    expect(html).toContain('[omitido]');
   });
 });

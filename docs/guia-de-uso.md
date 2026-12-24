@@ -364,11 +364,13 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
   `value`, `on*`, `data-*`) em todo texto exibido, inclusive na seção técnica (seletores, trechos
   HTML, mensagens, medidas e instruções de reprodução). Isso reduz a exposição; não garante a
   ausência de dados pessoais ou credenciais.
-  - **O `comparison.json` é redigido.** O copiado é o mesmo que a CLI grava (política 1.1.0): sem
+  - **O `comparison.json` é redigido.** O copiado é o mesmo que a CLI grava (política 1.2.0): sem
     query, fragmento nem credenciais nas URLs de página, e com dados sensíveis do caminho trocados
-    por marcador (`redigido-email`, `redigido-cpf`, `redigido-segredo` etc.). Status, motivos,
-    referências e resumo não mudam. Um `comparison.json` gerado antes dessa versão (política 1.0.0)
-    é recusado pelo relatório, com a mensagem para gerar de novo pela CLI.
+    por marcador (`redigido-email`, `redigido-cpf`, `redigido-segredo` etc.). No ambiente, aparecem
+    só os campos divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e
+    valores livres, como o userAgent, saem como `[omitido]`. Status, motivos, referências e resumo
+    não mudam. Um `comparison.json` de política anterior (1.0.0 ou 1.1.0) é recusado pelo relatório,
+    com a mensagem para gerar de novo pela CLI.
   - **Os `findings.json` e as capturas não são redigidos.** Os `findings.json` guardam as URLs
     completas, o HTML capturado e valores digitados. As capturas em `evidencias/` são cópias das
     imagens da execução e podem mostrar dados pessoais que aparecem na tela do site. Não envie esses

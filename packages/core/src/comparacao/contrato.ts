@@ -5,6 +5,8 @@ import { SCHEMA_VERSION_V020, SCHEMA_VERSION_V030 } from '../contracts/findings.
 import { StateIdSchema, ViewportIdSchema } from '../contracts/result.js';
 import {
   ESQUEMA_FINDINGS_ACEITO,
+  VALOR_AMBIENTE_OMITIDO,
+  valorAmbientePublicavel,
   VERSAO_ESQUEMA_COMPARACAO,
   VERSAO_POLITICA_COMPARACAO,
 } from './politica.js';
@@ -547,12 +549,25 @@ const origemSemCaminho = (valor: string): boolean => {
 
 /**
  * Contrato do artefato copiável: a estrutura de ComparacaoSchema mais a redação. Na política
- * 1.1.0, toda URL de página precisa estar redigida (sem query, fragmento ou credencial, e sem dado
- * sensível no caminho). Artefatos 1.0.0 não passam por essa exigência, por isso a leitura deles
- * continua possível, mas o relatório recusa a conferência sem a redação.
+ * atual, toda URL de página precisa estar redigida (sem query, fragmento ou credencial, e sem dado
+ * sensível no caminho), e cada valor de ambiente é omitido ou tem o formato publicável do campo.
+ * Artefatos de política anterior não passam por essas exigências, por isso a leitura deles
+ * continua possível, mas o relatório recusa a conferência.
  */
 export const ComparacaoCompartilhavelSchema = ComparacaoSchema.superRefine((c, ctx) => {
   if (c.policyVersion !== VERSAO_POLITICA_COMPARACAO) return;
+  c.ambiente.diferencas.forEach((d, i) => {
+    for (const lado of ['base', 'atual'] as const) {
+      const valor = d[lado];
+      if (valor !== VALOR_AMBIENTE_OMITIDO && !valorAmbientePublicavel(d.campo, valor)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ambiente', 'diferencas', i, lado],
+          message: `valor de ambiente fora do formato publicável para ${d.campo}`,
+        });
+      }
+    }
+  });
   const pagina = (valor: string, path: (string | number)[]) => {
     if (!urlSemDadosSensiveis(valor)) {
       ctx.addIssue({

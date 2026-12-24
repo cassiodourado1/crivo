@@ -10,7 +10,14 @@ import {
   type AuditRun,
   type Comparacao,
 } from '@validador/core';
-import { duplicarPagina, EXECUCOES, lerRun, lerTexto, recalcular } from './comparacao-helpers.js';
+import {
+  duplicarPagina,
+  EXECUCOES,
+  lerRun,
+  lerTexto,
+  recalcular,
+  textosDe,
+} from './comparacao-helpers.js';
 
 /* Vetores de redação de URL no comparison.json copiável (query, fragmento, credenciais e
  * dados sensíveis no caminho, com a mesma família de padrões do HTML). */
@@ -191,6 +198,96 @@ describe('contrato rejeita comparison.json copiável que ainda tenha URL sensív
     if (!r.ok) throw new Error('fixture inválida');
     const legado = { ...r.comparacao, policyVersion: '1.0.0' as const };
     expect(() => parseComparacao(legado as unknown)).not.toThrow();
-    expect(() => parseComparacao({ ...legado, policyVersion: '1.1.0' })).toThrow();
+    expect(() => parseComparacao({ ...legado, policyVersion: '1.2.0' })).toThrow();
+  });
+});
+
+/* Valores livres do ambiente vêm do insumo (não confiável). Só o campo divergente e valores de
+ * formato estrito saem; a comparabilidade continua decidida pelos valores completos. */
+const MARCADOR_AMBIENTE = 'MARCADOR-SINTETICO-ambiente-4b2e';
+
+function ambienteAlterado(alterar: (env: AuditRun['environment']) => void) {
+  const atual = lerRun(EXECUCOES.corrigidoB);
+  alterar(atual.environment);
+  const resultado = compararAuditorias({
+    base: lerTexto(EXECUCOES.defeitoA),
+    atual: JSON.stringify(atual),
+  });
+  if (!resultado.ok) throw new Error(JSON.stringify(resultado.diagnosticos));
+  return resultado.comparacao;
+}
+
+describe('ambiente publica só o campo divergente e valor de formato estrito', () => {
+  it('userAgent com marcador: o campo aparece, os valores são omitidos e o marcador não sai', () => {
+    const c = ambienteAlterado((env) => {
+      env.userAgent = `Mozilla/5.0 (X11) ${MARCADOR_AMBIENTE}`;
+    });
+    expect(c.ambiente.comparavel).toBe(false);
+    expect(c.ambiente.diferencas).toEqual([
+      { campo: 'navegador.userAgent', base: '[omitido]', atual: '[omitido]' },
+    ]);
+    const texto = serializarComparacao(c);
+    expect(texto).not.toContain(MARCADOR_AMBIENTE);
+    expect(textosDe(JSON.parse(texto))).not.toContainEqual(
+      expect.stringContaining(MARCADOR_AMBIENTE),
+    );
+  });
+
+  it('texto livre de política de autoplay nunca é publicado, mesmo sem marcador', () => {
+    const c = ambienteAlterado((env) => {
+      env.autoplayPolicy = 'Política livre do insumo, sem marcador';
+    });
+    expect(c.ambiente.diferencas).toEqual([
+      expect.objectContaining({ campo: 'politicaAutoplay', base: '[omitido]', atual: '[omitido]' }),
+    ]);
+    expect(serializarComparacao(c)).not.toContain('Política livre');
+  });
+
+  it('valor fora do formato do campo é omitido; o mesmo campo com formato válido é publicado', () => {
+    const invalido = ambienteAlterado((env) => {
+      env.platform = `linux-x64 ${MARCADOR_AMBIENTE}`;
+    });
+    expect(invalido.ambiente.diferencas).toEqual([
+      { campo: 'plataforma', base: 'linux-x64', atual: '[omitido]' },
+    ]);
+    const valido = ambienteAlterado((env) => {
+      env.browser.version = '999.0.0.0';
+    });
+    expect(valido.ambiente.diferencas).toEqual([
+      { campo: 'navegador.versao', base: '159.0.8154.6', atual: '999.0.0.0' },
+    ]);
+  });
+
+  it('dois valores completos distintos que viram [omitido] continuam tornando o par não comparável', () => {
+    const c = ambienteAlterado((env) => {
+      env.userAgent = `Mozilla/5.0 agente-a ${MARCADOR_AMBIENTE}`;
+    });
+    expect(c.ambiente.comparavel).toBe(false);
+    expect(c.ambiente.diferencas).toHaveLength(1);
+  });
+
+  it('o contrato compartilhável rejeita valor livre publicado no lugar da omissão', () => {
+    const c = ambienteAlterado((env) => {
+      env.browser.version = '999.0.0.0';
+    });
+    const dados = JSON.parse(serializarComparacao(c)) as Record<string, unknown>;
+    const ambiente = dados.ambiente as { diferencas: { campo: string; atual: string }[] };
+    const diferenca = ambiente.diferencas.find((d) => d.campo === 'navegador.versao');
+    if (!diferenca) throw new Error('fixture sem a diferença');
+    diferenca.atual = `999.0.0.0 ${MARCADOR_AMBIENTE}`;
+    expect(() => parseComparacao(dados)).toThrow();
+  });
+
+  it('o artefato serializado não contém nenhum marcador de valor livre em nenhuma string', () => {
+    const c = ambienteAlterado((env) => {
+      env.userAgent = `Mozilla/5.0 ${MARCADOR_AMBIENTE}`;
+      env.autoplayPolicy = `texto ${MARCADOR_AMBIENTE}`;
+      env.platform = `plataforma ${MARCADOR_AMBIENTE}`;
+    });
+    const texto = serializarComparacao(c);
+    for (const valor of textosDe(JSON.parse(texto))) {
+      expect(valor).not.toContain(MARCADOR_AMBIENTE);
+    }
+    expect(texto).not.toContain(MARCADOR_AMBIENTE);
   });
 });
