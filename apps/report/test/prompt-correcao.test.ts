@@ -1405,9 +1405,7 @@ describe('telefone brasileiro em texto livre (M11.1)', () => {
       'Lista %2B55%20%2811%29%2098765%2D0432 11 98765-0433 %2B55%20%2811%29%2098765%2D0434%20fim.',
       reg,
     );
-    expect(saida).toBe(
-      'Lista [telefone omitido] [telefone omitido] [telefone omitido]%20fim.',
-    );
+    expect(saida).toBe('Lista [telefone omitido] [telefone omitido] [telefone omitido]%20fim.');
     expect(reg.redacoes).toBe(3);
   });
 
@@ -1427,6 +1425,17 @@ describe('telefone brasileiro em texto livre (M11.1)', () => {
       'Contato: [telefone omitido]%20ok.',
     );
     expect(reg.redacoes).toBe(1);
+  });
+
+  it('três telefones codificados colados, sem separador, saem todos; o início depois de um telefone é fronteira', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(
+      higienizarTexto(
+        'Contatos %2B55%20%2811%29%2098765%2D0432%2B55%20%2811%29%2098765%2D0433%2B55%20%2811%29%2098765%2D0434.',
+        reg,
+      ),
+    ).toBe('Contatos [telefone omitido][telefone omitido][telefone omitido].');
+    expect(reg.redacoes).toBe(3);
   });
 
   it('prompt completo: três telefones contíguos têm contagem exata e nenhum fragmento', () => {

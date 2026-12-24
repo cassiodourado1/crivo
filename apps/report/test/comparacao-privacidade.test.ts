@@ -426,9 +426,7 @@ describe('texto apresentado no comparativo: candidatos e sufixos (M11.1)', () =>
       textoApresentado(
         'Lista %2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433 11 98765-0434 %2B55%20%2811%29%2098765%2D0435.',
       ),
-    ).toBe(
-      'Lista [telefone omitido] [telefone omitido] [telefone omitido] [telefone omitido].',
-    );
+    ).toBe('Lista [telefone omitido] [telefone omitido] [telefone omitido] [telefone omitido].');
   });
 
   it('telefone codificado seguido de %20ok perde só o telefone', () => {
