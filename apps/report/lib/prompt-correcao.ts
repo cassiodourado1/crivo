@@ -516,8 +516,10 @@ function fronteiraDoFimDaCadeia(
  * Cadeia bloqueada: o trecho inteiro (até o último elo percorrido) sai byte a byte. Ele vira um
  * pedaço protegido, separado do texto, e não passa pelos padrões seguintes. Sem delimitador dentro
  * do texto, nenhum conteúdo do site (inclusive caracteres de uso privado) interfere na separação.
- * Exceção: se a sequência de palavra que contém o início da cadeia tem forma de segredo inteiro,
- * ela sai como `[segredo omitido]` (precedência do segredo) e a cadeia segue a partir dali.
+ * Exceção (precedência do segredo sobre a cadeia): se a sequência de palavra que contém o início da
+ * cadeia, ou a que contém o último elo, tem forma de segredo inteiro, ela sai como
+ * `[segredo omitido]`. O trecho antes dela continua preservado; o restante da cadeia segue as
+ * regras de sempre. Um segredo que cruza o fim da cadeia (`…0434abcdefghijklmnopqrst`) sai inteiro.
  */
 function redigirCandidatosCodificados(texto: string, reg: Registro): Pedaco[] {
   const unidades = unidadesDoTexto(texto);
@@ -564,16 +566,38 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): Pedaco[] {
     // início da cadeia tem forma de segredo inteiro, ela sai como segredo. O restante da cadeia
     // segue pelo mesmo caminho de antes, a partir do primeiro caractere depois do segredo.
     const [a, b] = corridaDePalavra(unidades, i, cursor);
-    const corrida = unidades
-      .slice(a, b)
-      .map((u) => u.cp)
-      .join('');
     const primeiraDaCorrida = unidades[a];
-    if (b > a && primeiraDaCorrida !== undefined && SEGREDO_GENERICO_INTEIRO.test(corrida)) {
+    if (
+      b > a &&
+      primeiraDaCorrida !== undefined &&
+      SEGREDO_GENERICO_INTEIRO.test(textoDasUnidades(unidades, a, b))
+    ) {
       saida += texto.slice(cursor, primeiraDaCorrida.ini) + marca(reg, '[segredo omitido]');
       cursor = unidades[b - 1]?.fim ?? cursor;
       fimRedigido = b;
       i = b;
+      continue;
+    }
+    // Segredo que cruza o fim da cadeia: a corrida que contém o último elo, quando começa dentro da
+    // cadeia e tem forma de segredo, sai inteira. O trecho antes dela segue preservado.
+    const ultimoElo = cadeia.fim - 1;
+    const [c, d] = corridaDePalavra(unidades, ultimoElo, cursor);
+    const primeiraDoSegredoFinal = unidades[c];
+    if (
+      c > i &&
+      d > c &&
+      primeiraDoSegredoFinal !== undefined &&
+      SEGREDO_GENERICO_INTEIRO.test(textoDasUnidades(unidades, c, d))
+    ) {
+      saida += texto.slice(cursor, primeira.ini);
+      pedacos.push(
+        { valor: saida, protegido: false },
+        { valor: texto.slice(primeira.ini, primeiraDoSegredoFinal.ini), protegido: true },
+      );
+      saida = marca(reg, '[segredo omitido]');
+      cursor = unidades[d - 1]?.fim ?? cursor;
+      fimRedigido = d;
+      i = d;
       continue;
     }
     const fimDoTrecho = unidades[cadeia.fim - 1]?.fim ?? ultima.fim;
@@ -603,6 +627,14 @@ interface Pedaco {
 
 /** Segredo genérico inteiro: 20 ou mais caracteres de palavra ou hífen, com dígito e letra. */
 const SEGREDO_GENERICO_INTEIRO = /^(?=[\w-]*\d)(?=[\w-]*[a-zA-Z])[\w-]{20,}$/;
+
+/** Texto decodificado das unidades `[a, b)`. */
+function textoDasUnidades(unidades: readonly Unidade[], a: number, b: number): string {
+  return unidades
+    .slice(a, b)
+    .map((u) => u.cp)
+    .join('');
+}
 
 /**
  * Sequência contínua de caracteres de palavra e hífen, literais (sem escape), que contém a unidade

@@ -1898,10 +1898,12 @@ describe('varredura de cadeias coladas: bloqueadas e livres (M11.1, revisão 7)'
             const reg: Registro = { redacoes: 0 };
             const saida = higienizarTexto(entrada, reg);
             // Cauda bloqueante: a cadeia sai byte a byte, salvo quando a sequência colada forma um
-            // segredo inteiro (precedência do segredo, revisão 8): então sai como segredo, sem dígito.
+            // segredo inteiro (precedência do segredo, revisões 8 e 9): então o segredo sai como
+            // marcador e nenhum dígito dele vaza. O prefixo da cadeia antes do segredo (DDD, +55)
+            // continua preservado, como na variante `ab…+55 (11) [segredo omitido].`.
             const ok = bloqueia
               ? (saida === entrada && reg.redacoes === 0) ||
-                (saida.includes('[segredo omitido]') && !/\d/.test(saida))
+                (saida.includes('[segredo omitido]') && !/98765|11987650437|043[2-7]/.test(saida))
               : !vazamento.test(saida.replace(/%2B55|%2811|%2998|%2D/g, ''));
             if (!ok) falhas.push(`${entrada} => ${saida}`);
           }
