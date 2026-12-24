@@ -13,7 +13,8 @@ export const VERSAO_ESQUEMA_COMPARACAO = '1.1.0';
  * 1.2.0: o ambiente publica só o campo divergente e, para o valor, só formato estritamente permitido
  * (ver FORMATO_VALOR_AMBIENTE). A decisão de comparabilidade continua usando os valores completos.
  * 1.3.0: a redação do caminho cobre segredo com hífen (secret-1234567890-abcd, marcado como
- * redigido-segredo) e telefone com hífen e prefixo (telefone-1191234-5678 → telefone-redigido-telefone).
+ * redigido-segredo) e telefone com hífen e prefixo (telefone-1191234-5678 → telefone-redigido-telefone),
+ * também com hífen codificado (telefone%2D1191234%2D5678 → telefone%2Dredigido-telefone).
  * Na 1.2.0 esses segmentos saíam intactos.
  */
 export const VERSAO_POLITICA_COMPARACAO = '1.3.0';

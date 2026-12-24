@@ -102,34 +102,45 @@ function pareceSegredoComHifen(texto: string): boolean {
 /** Janela máxima de blocos separados por hífen, para um telefone com separadores (ex.: +55-11-91234-5678). */
 const JANELA_MAXIMA = 4;
 
+/*
+ * Separador entre blocos: hífen literal ou hífen codificado (%2D, em qualquer caixa e com a codificação
+ * repetida, como %252D). Ao navegar, o hífen codificado é o mesmo separador; por isso conta como tal.
+ */
+const SEPARADOR_DE_BLOCO = /(-|%(?:25)*2[dD])/;
+
 /**
  * Dado sensível formado por blocos separados por hífen (política 1.3.0): troca só a janela de blocos
  * que casa com um padrão (ex.: `telefone-1191234-5678` → `telefone-redigido-telefone`) e mantém o
- * resto do segmento. Cada janela é testada decodificada e normalizada, como o segmento inteiro.
+ * resto do segmento, inclusive o separador como veio (`telefone%2D1191234%2D5678` →
+ * `telefone%2Dredigido-telefone`). Cada janela é testada decodificada e normalizada, como o segmento inteiro.
  */
 function redigirJanelas(segmento: string): string {
-  const partes = segmento.split('-');
-  if (partes.length < 2) return segmento;
-  const decodificadas = partes.map((p) => decodificarSegmento(p).normalize('NFKC'));
-  const saida: string[] = [];
+  // split com grupo de captura: posições pares são blocos, ímpares são os separadores.
+  const pedacos = segmento.split(SEPARADOR_DE_BLOCO);
+  if (pedacos.length < 3) return segmento;
+  const blocos = pedacos.filter((_, k) => k % 2 === 0);
+  const separadores = pedacos.filter((_, k) => k % 2 === 1);
+  const decodificados = blocos.map((b) => decodificarSegmento(b).normalize('NFKC'));
+  let saida = '';
   let i = 0;
-  while (i < partes.length) {
+  while (i < blocos.length) {
     let marca: string | undefined;
     let fim = i;
-    for (let j = Math.min(partes.length - 1, i + JANELA_MAXIMA - 1); j >= i && !marca; j -= 1) {
-      const janela = decodificadas.slice(i, j + 1).join('-');
+    for (let j = Math.min(blocos.length - 1, i + JANELA_MAXIMA - 1); j >= i && !marca; j -= 1) {
+      const janela = decodificados.slice(i, j + 1).join('-');
       marca = PADROES_DE_SEGMENTO.find((p) => p.teste(janela))?.marca;
       fim = j;
     }
+    const separador = i === 0 ? '' : (separadores[i - 1] ?? '-');
     if (marca !== undefined) {
-      saida.push(marca);
+      saida += separador + marca;
       i = fim + 1;
     } else {
-      saida.push(partes[i] ?? '');
+      saida += separador + (blocos[i] ?? '');
       i += 1;
     }
   }
-  return saida.join('-');
+  return saida;
 }
 
 function segmentoRedigido(segmento: string): string {
