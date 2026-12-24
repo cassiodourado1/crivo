@@ -26,7 +26,9 @@ import {
   type AuditOptions,
   type AuditRun,
   type Integridade,
+  type TimingEvent,
 } from '@validador/core';
+import { gravarTempos } from './tempos.js';
 import {
   parseDesempenho,
   runDesempenho,
@@ -92,6 +94,10 @@ auditar
   (apenas http/https). Reutilizar a pasta sobrescreve o findings.json existente.
 
   -o, --saida <pasta>   Pasta de saída (padrão: ./auditoria-<data-hora>)
+  --medir-tempos        Grava tempos.json na pasta de saída: tempo total da auditoria e custo
+                        medido por fase, página, viewport, estado e regra, com o resíduo sem
+                        atribuição explícito. Opt-in: sem a opção, nada além do findings.json
+                        é gravado. Não altera os resultados. Também vale no resultado parcial.
   -p, --paginas <n>     Total de páginas (1 a ${MAX_DISCOVERED_PAGES}). Com n > 1, informe uma única URL
                         inicial: a ferramenta seleciona a home e páginas de modelos distintos
                         pelo menu (nav/header) e pelo sitemap (robots.txt e /sitemap.xml),
@@ -518,6 +524,7 @@ export async function runCli(
         pacote: { type: 'string' },
         'inspecionar-pdf': { type: 'boolean' },
         'instituicao-federal': { type: 'boolean' },
+        'medir-tempos': { type: 'boolean' },
         ajuda: { type: 'boolean', short: 'h' },
       },
     });
@@ -551,6 +558,10 @@ export async function runCli(
   }
   if (parsed.values.base !== undefined || parsed.values.atual !== undefined) {
     io.err('Erro: --base e --atual só se aplicam ao comando comparar.');
+    return EXIT.uso;
+  }
+  if (command !== 'auditar' && parsed.values['medir-tempos'] !== undefined) {
+    io.err('Erro: --medir-tempos só se aplica ao comando auditar.');
     return EXIT.uso;
   }
   if (command === 'migrar') {
@@ -634,6 +645,19 @@ export async function runCli(
   const outputDir =
     parsed.values.saida ?? `auditoria-${timestamp((overrides.now ?? (() => new Date()))())}`;
 
+  // Medição opt-in (--medir-tempos): os eventos só são guardados quando a opção está ativa.
+  const medirTempos = parsed.values['medir-tempos'] === true;
+  const eventosTempo: TimingEvent[] = [];
+  const registrar = (ev: TimingEvent) => {
+    if (medirTempos) eventosTempo.push(ev);
+  };
+  const inicioAuditoria = Date.now();
+  const gravarSaida = async (run: AuditRun): Promise<string> => {
+    const t0 = Date.now();
+    const file = await writeAuditOutput(run, outputDir);
+    registrar({ kind: 'output', label: 'gravação da saída', ms: Date.now() - t0 });
+    return file;
+  };
   try {
     const p = progresso(io);
     io.progress?.(
@@ -641,7 +665,8 @@ export async function runCli(
     );
     let regras = 0;
     let ultimo = 0;
-    const onTiming = (ev: { kind: string; label: string; ms: number }) => {
+    const onTiming = (ev: TimingEvent) => {
+      registrar(ev);
       if (ev.kind === 'navigation')
         p(`carregando página (estado ${ev.label}) · ${regras} verificações concluídas`);
       if (ev.kind === 'check') {
@@ -661,7 +686,12 @@ export async function runCli(
       requireBrowser: true,
       ...overrides.audit,
     });
-    const file = await writeAuditOutput(run, outputDir);
+    const file = await gravarSaida(run);
+    if (medirTempos) {
+      const total = Date.now() - inicioAuditoria;
+      const arquivoTempos = await gravarTempos(outputDir, run, eventosTempo, total);
+      io.out(`Tempos medidos gravados em ${arquivoTempos}`);
+    }
     const integ = avaliarIntegridade(run);
     printSummary(run, file, integ, io);
     if (integ.situacao === 'nao-auditada') {
@@ -673,7 +703,10 @@ export async function runCli(
     if (error instanceof BrowserUnavailableError) {
       // Nenhuma unidade rodou: não há auditoria a comunicar. O resultado parcial fica gravado
       // com o motivo, para que a falha seja registrada, mas o código de saída é de erro.
-      const file = await writeAuditOutput(error.run, outputDir);
+      const file = await gravarSaida(error.run);
+      if (medirTempos) {
+        await gravarTempos(outputDir, error.run, eventosTempo, Date.now() - inicioAuditoria);
+      }
       io.err('Erro: o navegador não pôde ser iniciado, então nenhuma verificação foi executada.');
       io.err(`Motivo: ${error.diagnosis.motivo}`);
       io.err(`Como resolver: ${error.diagnosis.sugestao}`);

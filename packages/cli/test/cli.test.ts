@@ -534,3 +534,70 @@ describe('integridade na CLI (M9.1): execução sem verificação não parece su
     expect(out).toMatch(/p2 \[user-provided\] .*: inacessível/);
   }, 120_000);
 });
+
+describe('validador auditar --medir-tempos (opt-in)', () => {
+  it('sem a opção: não grava tempos.json; com a opção: grava tempos.json que fecha com o total', async () => {
+    const semMedir = join(dir, 'sem-medir');
+    expect(await runCli(['auditar', server.url, '--saida', semMedir], captureIo())).toBe(EXIT.ok);
+    await expect(readFile(join(semMedir, 'tempos.json'), 'utf8')).rejects.toThrow();
+
+    const medido = join(dir, 'medido');
+    const io = captureIo();
+    expect(await runCli(['auditar', server.url, '--saida', medido, '--medir-tempos'], io)).toBe(
+      EXIT.ok,
+    );
+    expect(io.stdout.join('\n')).toContain('Tempos medidos gravados em');
+    const run = parseFindingsJson(await readFile(join(medido, 'findings.json'), 'utf8'));
+    const t = JSON.parse(await readFile(join(medido, 'tempos.json'), 'utf8')) as {
+      schemaVersion: string;
+      runId: string;
+      totalParedeMs: number;
+      somaNaoAninhadosMs: number;
+      residuoNaoAtribuidoMs: number;
+      consistente: boolean;
+      execucao: { paginas: { pageId: string }[]; unidades: number };
+      fases: { chave: string; somaMs: number }[];
+      paginas: { chave: string; somaMs: number }[];
+      viewports: { chave: string; somaMs: number }[];
+      estados: { chave: string; somaMs: number }[];
+      regras: { chave: string; somaMs: number }[];
+      eventosAninhados: { fase: string }[];
+    };
+    expect(t.schemaVersion).toBe('0.1.0');
+    expect(t.runId).toBe(run.runId);
+    expect(t.execucao.paginas.map((p) => p.pageId)).toEqual(['p1']);
+    expect(t.execucao.unidades).toBe(run.results.length);
+    const fases = t.fases.map((f) => f.chave);
+    for (const fase of ['startup', 'navigation', 'readiness', 'check', 'output']) {
+      expect(fases).toContain(fase);
+    }
+    expect(t.consistente).toBe(true);
+    expect(t.residuoNaoAtribuidoMs).toBeGreaterThanOrEqual(0);
+    expect(t.somaNaoAninhadosMs + t.residuoNaoAtribuidoMs).toBe(t.totalParedeMs);
+    // Cada tabela por dimensão fecha com o total de parede (resíduo incluso).
+    for (const tabela of [t.fases, t.paginas, t.viewports, t.estados, t.regras]) {
+      expect(tabela.reduce((soma, l) => soma + l.somaMs, 0)).toBe(t.totalParedeMs);
+    }
+    // Capturas e passos de regra não entram na soma; aparecem à parte.
+    expect(fases).not.toContain('capture');
+    expect(fases).not.toContain('rule-step');
+    expect(t.eventosAninhados.every((e) => e.fase === 'capture' || e.fase === 'rule-step')).toBe(
+      true,
+    );
+    // O findings.json continua válido e com as mesmas unidades.
+    expect(run.results.length).toBeGreaterThan(0);
+  }, 300_000);
+
+  it('--medir-tempos fora de auditar: erro de uso; ajuda documenta a opção', async () => {
+    const io = captureIo();
+    expect(
+      await runCli(
+        ['comparar', '--base', 'a.json', '--atual', 'b.json', '--saida', dir, '--medir-tempos'],
+        io,
+      ),
+    ).toBe(EXIT.uso);
+    const ajuda = captureIo();
+    expect(await runCli(['--ajuda'], ajuda)).toBe(EXIT.ok);
+    expect(ajuda.stdout.join('\n')).toContain('--medir-tempos');
+  });
+});
