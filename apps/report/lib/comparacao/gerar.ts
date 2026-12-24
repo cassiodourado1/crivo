@@ -171,8 +171,10 @@ export async function gerarRelatorioComparacao(
   await writeFile(join(saida, 'index.html'), html, 'utf8');
   await writeFile(join(saida, 'comparacao.css'), await readFile(join(ESTATICO, 'comparacao.css')));
   await writeFile(join(saida, 'comparacao.js'), await readFile(join(ESTATICO, 'comparacao.js')));
-  // Cópia exata do artefato validado: o relatório mantém a mesma prova que a CLI publicou.
-  await writeFile(join(saida, 'comparison.json'), textoComparacao, 'utf8');
+  // Serialização canônica do objeto validado, não o texto recebido. JSON.parse fica com o último valor
+  // de um campo repetido; o texto original ainda teria o primeiro, e nele podem estar query, fragmento
+  // ou credencial já descartados pelo parser. Mesma forma que a CLI grava para o mesmo comparativo.
+  await writeFile(join(saida, 'comparison.json'), `${JSON.stringify(comparacao, null, 2)}\n`, 'utf8');
 
   return {
     index: join(saida, 'index.html'),
