@@ -13,6 +13,7 @@ import {
   compararAuditorias,
   ErroRedacaoComparacao,
   MOTIVOS,
+  normalizarUrlHttp,
   redigirComparacao,
   resumirItens,
   VERSAO_POLITICA_COMPARACAO,
@@ -341,7 +342,9 @@ function ladoVisao(
     unidade.checkId !== item.checkId ||
     unidade.stateId !== item.stateId ||
     unidade.viewportId !== item.viewportId ||
-    pagina?.requestedUrl !== item.pageUrl
+    // A URL solicitada é comparada pela mesma normalização do núcleo (esquema e host em minúsculas,
+    // query e fragmento preservados). Comparar a grafia crua recusava referência correta.
+    (pagina === undefined || normalizarUrlHttp(pagina.requestedUrl) !== item.pageUrl)
   ) {
     throw new ErroVisaoComparacao(
       `${lado}: a unidade ${referencia.unitId} não corresponde ao item (regra, página, estado ou viewport)`,
