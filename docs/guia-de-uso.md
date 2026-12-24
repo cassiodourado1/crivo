@@ -381,7 +381,8 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
     (`telefone%2D1191234%2D5678` vira `telefone%2Dredigido-telefone`). CPF formatado dentro de um trecho
     com extensão sai como `redigido-cpf`: `catalogo-2026-123.456.789-00.foo` vira
     `catalogo-2026-redigido-cpf.foo`, e as formas percent-encoded (`123%2E456%2E789%2D00`, e com dígitos
-    codificados, totais ou parciais, como `%31%32%33.456.789-00`) também. A
+    codificados, totais ou parciais, como `%31%32%33.456.789-00`, e em qualquer mistura de até três níveis
+    de codificação, como `%25%33%31%32%33.456.789-00`) também; acima de três níveis o CPF não é reconhecido. A
     política 1.4.0 publicava esse CPF no `comparison.json`; por isso artefatos 1.4.0 são recusados. No
     ambiente, aparecem só os campos
     divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e valores livres,
