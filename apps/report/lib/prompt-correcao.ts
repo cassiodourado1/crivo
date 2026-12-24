@@ -513,17 +513,15 @@ function fronteiraDoFimDaCadeia(
  * redigido (corpo colado ou separado) ou logo depois de um escape (`%20` antes de corpo literal).
  * Um candidato bloqueado não autoriza o seguinte: só o fim de um telefone redigido conta.
  *
- * Cadeia bloqueada: o trecho inteiro (até o último elo percorrido) sai byte a byte. Ele é trocado
- * por marcador de posição em `protegidos` e não volta a ser examinado pelos padrões seguintes,
- * que restauram o trecho original ao final de `aplicarPadroes`.
+ * Cadeia bloqueada: o trecho inteiro (até o último elo percorrido) sai byte a byte. Ele vira um
+ * pedaço protegido, separado do texto, e não passa pelos padrões seguintes. Sem delimitador dentro
+ * do texto, nenhum conteúdo do site (inclusive caracteres de uso privado) interfere na separação.
+ * Exceção: se a sequência de palavra que contém o início da cadeia tem forma de segredo inteiro,
+ * ela sai como `[segredo omitido]` (precedência do segredo) e a cadeia segue a partir dali.
  */
-function redigirCandidatosCodificados(
-  texto: string,
-  reg: Registro,
-  delim: string,
-  protegidos: string[],
-): string {
+function redigirCandidatosCodificados(texto: string, reg: Registro): Pedaco[] {
   const unidades = unidadesDoTexto(texto);
+  const pedacos: Pedaco[] = [];
   let saida = '';
   let cursor = 0;
   let i = 0;
@@ -562,32 +560,66 @@ function redigirCandidatosCodificados(
       i = fim;
       continue;
     }
+    // Precedência do segredo: se a sequência contínua de letras, dígitos e hífens que contém o
+    // início da cadeia tem forma de segredo inteiro, ela sai como segredo. O restante da cadeia
+    // segue pelo mesmo caminho de antes, a partir do primeiro caractere depois do segredo.
+    const [a, b] = corridaDePalavra(unidades, i, cursor);
+    const corrida = unidades
+      .slice(a, b)
+      .map((u) => u.cp)
+      .join('');
+    const primeiraDaCorrida = unidades[a];
+    if (b > a && primeiraDaCorrida !== undefined && SEGREDO_GENERICO_INTEIRO.test(corrida)) {
+      saida += texto.slice(cursor, primeiraDaCorrida.ini) + marca(reg, '[segredo omitido]');
+      cursor = unidades[b - 1]?.fim ?? cursor;
+      fimRedigido = b;
+      i = b;
+      continue;
+    }
     const fimDoTrecho = unidades[cadeia.fim - 1]?.fim ?? ultima.fim;
-    protegidos.push(texto.slice(primeira.ini, fimDoTrecho));
-    saida += texto.slice(cursor, primeira.ini) + marcaDeTrecho(delim, protegidos.length - 1);
+    saida += texto.slice(cursor, primeira.ini);
+    pedacos.push(
+      { valor: saida, protegido: false },
+      {
+        valor: texto.slice(primeira.ini, fimDoTrecho),
+        protegido: true,
+      },
+    );
+    saida = '';
     cursor = fimDoTrecho;
     i = cadeia.fim;
   }
-  return saida + texto.slice(cursor);
+  saida += texto.slice(cursor);
+  pedacos.push({ valor: saida, protegido: false });
+  return pedacos;
 }
+
+/** Pedaço do texto depois da passagem codificada: texto para os padrões, ou trecho protegido. */
+interface Pedaco {
+  valor: string;
+  /** Trecho de cadeia bloqueada: sai byte a byte, sem passar pelos padrões seguintes. */
+  protegido: boolean;
+}
+
+/** Segredo genérico inteiro: 20 ou mais caracteres de palavra ou hífen, com dígito e letra. */
+const SEGREDO_GENERICO_INTEIRO = /^(?=[\w-]*\d)(?=[\w-]*[a-zA-Z])[\w-]{20,}$/;
 
 /**
- * Delimitador de trecho protegido: um caractere de uso privado que não está no texto. Não é letra,
- * dígito nem `\w`, então um telefone vizinho enxerga o trecho como fronteira (como o `%` original)
- * e nenhuma sequência de letras ou dígitos se forma com ele.
+ * Sequência contínua de caracteres de palavra e hífen, literais (sem escape), que contém a unidade
+ * `inicio`. Não olha antes de `limite` (texto já emitido). Devolve `[a, b)` em unidades; `a === b`
+ * quando a unidade `inicio` não é caractere de palavra.
  */
-function delimitadorDeTrecho(texto: string): string {
-  for (let cp = 0xe000; cp <= 0xf8ff; cp += 1) {
-    const c = String.fromCodePoint(cp);
-    if (!texto.includes(c)) return c;
-  }
-  throw new Error('sem delimitador livre para trechos protegidos');
-}
-
-/** Marcador de posição do trecho `indice`: o número escrito com letras `a` a `j`. */
-function marcaDeTrecho(delim: string, indice: number): string {
-  const codigo = [...String(indice)].map((d) => 'abcdefghij'[Number(d)] ?? '').join('');
-  return `${delim}${codigo}${delim}`;
+function corridaDePalavra(
+  unidades: readonly Unidade[],
+  inicio: number,
+  limite: number,
+): [number, number] {
+  const palavra = (u: Unidade | undefined) => u !== undefined && !u.esc && /^[\w-]$/.test(u.cp);
+  let a = inicio;
+  while (a > 0 && (unidades[a - 1]?.ini ?? -1) >= limite && palavra(unidades[a - 1])) a -= 1;
+  let b = inicio;
+  while (palavra(unidades[b])) b += 1;
+  return [a, b];
 }
 
 /**
@@ -616,21 +648,24 @@ const PADROES: readonly { re: RegExp; troca: string; comGuardaDeSlug?: boolean }
 ];
 
 function aplicarPadroes(texto: string, reg: Registro): string {
-  const delim = delimitadorDeTrecho(texto);
-  const protegidos: string[] = [];
-  let saida = redigirCandidatosCodificados(texto, reg, delim, protegidos);
+  return redigirCandidatosCodificados(texto, reg)
+    .map((pedaco) => (pedaco.protegido ? pedaco.valor : aplicarPadroesDeTexto(pedaco.valor, reg)))
+    .join('');
+}
+
+/**
+ * Padrões de conteúdo sensível sobre um pedaço de texto livre, em ordem. Cada pedaço começa e
+ * termina como início e fim de texto: a fronteira de um trecho protegido vizinho é equivalente a
+ * isso, porque o trecho começa e termina com caractere que não é letra, dígito, `_` nem `-`.
+ */
+function aplicarPadroesDeTexto(texto: string, reg: Registro): string {
+  let saida = texto;
   for (const p of PADROES) {
     saida = p.comGuardaDeSlug
       ? redigirComGuardaDeSlug(saida, p.re, reg)
       : saida.replace(p.re, () => marca(reg, p.troca));
   }
-  if (protegidos.length === 0) return saida;
-  // Restaura os trechos bloqueados, byte a byte, sem contar redação.
-  const marcador = new RegExp(`${delim}([a-j]+)${delim}`, 'gu');
-  return saida.replace(marcador, (_bruto: string, codigo: string): string => {
-    const indice = Number([...codigo].map((c) => c.charCodeAt(0) - 97).join(''));
-    return protegidos[indice] ?? '';
-  });
+  return saida;
 }
 
 const ATRIBUTOS_DE_URL = new Set([
