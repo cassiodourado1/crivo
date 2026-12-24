@@ -108,9 +108,8 @@ export interface ItemVisao {
   checkId: string;
   regraTitulo: string | null;
   /**
-   * Identificador exibido da página (texto, sem link): URL redigida, alias `/~variante-N` ou sufixo
-   * `/~apresentacao-N` quando páginas distintas ficam iguais depois da segunda redação. Único entre
-   * todas as páginas da apresentação.
+   * Identificador exibido da página (texto, sem link): o identificador do mapa do núcleo, URL redigida
+   * ou alias `/~variante-N`, igual ao do comparison.json. Distinto entre as páginas da apresentação.
    */
   pageUrl: string;
   /** Ordinal da variante quando a página só difere de outra pela query; null nos demais casos. */
@@ -465,7 +464,9 @@ export function montarVisaoComparacao(
   execucoes: Record<Lado, AuditRun>,
   identidades: MapaIdentidades,
 ): VisaoComparacao {
-  // Identificadores exibidos sobre o conjunto inteiro de páginas amostradas: únicos na apresentação.
+  // Identificadores exibidos sobre o conjunto inteiro de páginas amostradas. São exatamente os do mapa
+  // do núcleo (os mesmos do comparison.json): sem nova redação, porque o sanitizador de urlApresentada
+  // trocaria `catalogo-2026-redigido-cpf.foo` por `redigido-segredo.foo` e colidiria as duas páginas.
   const exibidas = identificadoresDeApresentacao([...identidades.values()].map((i) => i.url));
   const publica = (url: string): string => {
     const identidade = identidades.get(url);

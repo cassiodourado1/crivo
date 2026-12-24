@@ -593,7 +593,7 @@ describe('contrato rejeita comparison.json copiável que ainda tenha URL sensív
     if (!r.ok) throw new Error('fixture inválida');
     const legado = { ...r.comparacao, policyVersion: '1.0.0' as const };
     expect(() => parseComparacao(legado as unknown)).not.toThrow();
-    expect(() => parseComparacao({ ...legado, policyVersion: '1.4.0' })).toThrow();
+    expect(() => parseComparacao({ ...legado, policyVersion: '1.5.0' })).toThrow();
   });
 
   it('artefato de política 1.1.0 (redação de URLs, sem formato de ambiente) também é lido pelo contrato', () => {
@@ -605,7 +605,7 @@ describe('contrato rejeita comparison.json copiável que ainda tenha URL sensív
     if (!r.ok) throw new Error('fixture inválida');
     const legado = { ...r.comparacao, policyVersion: '1.1.0' as const };
     expect(() => parseComparacao(legado as unknown)).not.toThrow();
-    expect(() => parseComparacao({ ...legado, policyVersion: '1.4.0' })).toThrow();
+    expect(() => parseComparacao({ ...legado, policyVersion: '1.5.0' })).toThrow();
   });
 });
 

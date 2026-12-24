@@ -143,7 +143,33 @@ function redigirJanelas(segmento: string): string {
   return saida;
 }
 
-function segmentoRedigido(segmento: string): string {
+/*
+ * CPF formatado (ddd.ddd.ddd-dd) dentro de um trecho com outros caracteres, como
+ * `catalogo-2026-123.456.789-00.foo`: o padrão de segmento inteiro não o pega, porque o `.foo` fica
+ * depois do CPF, e a janela de blocos também não, porque a extensão muda o último bloco. Separadores
+ * podem vir percent-encoded (%2E, %2D e as formas duplas %252E, %252D). A fronteira é um não dígito,
+ * então um número maior não é tratado como CPF. Só o CPF é trocado: o resto do segmento fica como veio.
+ */
+const SEPARADOR_PONTO = '(?:\\.|%(?:25)*2[eE])';
+const SEPARADOR_HIFEN_CPF = '(?:-|%(?:25)*2[dD])';
+const CPF_EM_TRECHO = new RegExp(
+  `(?<![0-9])[0-9]{3}${SEPARADOR_PONTO}[0-9]{3}${SEPARADOR_PONTO}[0-9]{3}${SEPARADOR_HIFEN_CPF}[0-9]{2}(?![0-9])`,
+  'g',
+);
+
+/**
+ * Troca o CPF formatado que aparece dentro do segmento. NFKC só é aplicado quando há troca, para que
+ * dígitos de largura total também saiam; segmento sem CPF volta como veio. Idempotente: a forma já
+ * trocada não tem mais o padrão.
+ */
+function redigirCpfEmTrecho(segmento: string): string {
+  const normal = segmento.normalize('NFKC');
+  const trocado = normal.replace(CPF_EM_TRECHO, 'redigido-cpf');
+  return trocado === normal ? segmento : trocado;
+}
+
+function segmentoRedigido(segmentoOriginal: string): string {
+  const segmento = redigirCpfEmTrecho(segmentoOriginal);
   const decodificado = decodificarSegmento(segmento);
   // Forma bruta, decodificada e normalizada (NFKC converte dígitos de largura total em ASCII).
   const candidatos = new Set([

@@ -19,13 +19,22 @@ export const VERSAO_ESQUEMA_COMPARACAO = '1.1.0';
  * 1.4.0: páginas que só diferem pela query deixam de ser recusadas e recebem alias público
  * (`<caminho>/~variante-N`, sufixo de apresentação); colisões por fragmento, por caminho ou mistas
  * continuam recusadas. Os aliases são numerados pela ordem do par, sem entrar na query.
+ * 1.5.0: CPF formatado (ddd.ddd.ddd-dd) dentro de um trecho com outros caracteres, como
+ * catalogo-2026-123.456.789-00.foo, sai como redigido-cpf (catalogo-2026-redigido-cpf.foo), também com
+ * separadores percent-encoded. Na 1.4.0 o CPF saía no comparison.json; a tela já o redigia.
  */
-export const VERSAO_POLITICA_COMPARACAO = '1.4.0';
+export const VERSAO_POLITICA_COMPARACAO = '1.5.0';
 /**
  * Políticas anteriores: o contrato as lê para que o relatório possa recusá-las com a mensagem de
  * geração nova. Nenhuma delas é aceita como artefato compartilhável atual.
  */
-export const POLITICAS_ANTERIORES_COMPARACAO = ['1.0.0', '1.1.0', '1.2.0', '1.3.0'] as const;
+export const POLITICAS_ANTERIORES_COMPARACAO = [
+  '1.0.0',
+  '1.1.0',
+  '1.2.0',
+  '1.3.0',
+  '1.4.0',
+] as const;
 export const VERSAO_MAPA_COMPATIBILIDADE = '1.0.0';
 
 /** Marca no lugar de um valor de ambiente que não sai do artefato. */

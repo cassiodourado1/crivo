@@ -17,7 +17,10 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-/** Quatro páginas que viram o mesmo identificador depois do segundo sanitizador (segmento de segredo). */
+/**
+ * Quatro páginas que só diferem pela query (dois caminhos, cada um com duas queries). O núcleo dá a cada
+ * uma um identificador próprio (alias `/~variante-N`), e a apresentação mostra exatamente esse identificador.
+ */
 const COLIDEM = {
   p1: `${ORIGEM}/catalogo-premium-2026`,
   p9: `${ORIGEM}/catalogo-premium-2026?pagina=2`,
@@ -25,7 +28,7 @@ const COLIDEM = {
   p11: `${ORIGEM}/catalogo-premium-2027?pagina=2`,
 };
 
-const EXIBIDAS = `${ORIGEM}/redigido-segredo/`;
+const EXIBIDAS = `${ORIGEM}/catalogo-premium-`;
 
 /** Par com estados opostos em cada página: cada uma tem um item novo na posterior. */
 async function parDe(
@@ -45,7 +48,7 @@ async function gerar(e: { comparacao: string; base: string; atual: string }) {
 }
 
 describe('identificadores de página são únicos em toda a apresentação (parecer M11.2, item 1)', () => {
-  it('tabela e filtro: quatro páginas que colidem após o segundo sanitizador têm quatro identificadores', async () => {
+  it('tabela e filtro: quatro páginas que só diferem pela query têm quatro identificadores', async () => {
     const e = await parDe(COLIDEM, COLIDEM);
     const { html, publicado } = await gerar(e);
     const publicas = new Set(parseComparacao(JSON.parse(publicado)).itens.map((i) => i.pageUrl));
@@ -63,7 +66,7 @@ describe('identificadores de página são únicos em toda a apresentação (pare
     expect(opcoes.length).toBe(publicas.size);
   });
 
-  it('prompt: cada página colidente recebe um campo "pagina" próprio nos blocos de correção', async () => {
+  it('prompt: cada página que só difere pela query recebe um campo "pagina" próprio nos blocos de correção', async () => {
     const e = await parDe(COLIDEM, COLIDEM);
     const comparacao = parseComparacao(JSON.parse(await readFile(e.comparacao, 'utf8')));
     const conferida = conferirComparacaoContraInsumos(comparacao, {
@@ -112,8 +115,8 @@ describe('identificadores de página são únicos em toda a apresentação (pare
     expect(new Set(exclusivas).size).toBe(2);
   });
 
-  it('caminho legítimo igual à forma exibida também não colide com os identificadores das páginas', async () => {
-    const legitima = `${ORIGEM}/redigido-segredo/~variante-1`;
+  it('caminho legítimo igual à forma de alias é reservado: os aliases pulam esse ordinal', async () => {
+    const legitima = `${ORIGEM}/catalogo-premium-2026/~variante-1`;
     const e = await parDe({ ...COLIDEM, p12: legitima }, { ...COLIDEM, p12: legitima });
     const { html } = await gerar(e);
     const exibidas = new Set(
@@ -121,7 +124,7 @@ describe('identificadores de página são únicos em toda a apresentação (pare
         .map((l) => l.pagina)
         .filter((p) => p.startsWith(EXIBIDAS)),
     );
-    // Cinco páginas (quatro colidentes e uma legítima), cinco identificadores.
+    // Cinco páginas (quatro com alias e uma legítima), cinco identificadores distintos.
     expect(exibidas.size).toBe(5);
   });
 });

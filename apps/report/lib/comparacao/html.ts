@@ -176,8 +176,8 @@ function renderLado(
 function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
   const grav = `${item.gravidade.base ?? '—'} → ${item.gravidade.atual ?? '—'}`;
   const motivos = item.motivos.map((m) => `<li>${esc(textoApresentado(m.mensagem))}</li>`).join('');
-  // Identificador final do mapa (visao.ts), único na apresentação. Não se redige de novo: a segunda
-  // passada do sanitizador troca formas já redigidas por outras (ex.: catalogo-…-redigido-cpf → redigido-segredo).
+  // Identificador do mapa do núcleo (visao.ts), o mesmo do comparison.json. Não se redige de novo: o
+  // sanitizador de URL troca formas já redigidas por outras (ex.: catalogo-…-redigido-cpf → redigido-segredo).
   const pagina = item.pageUrl;
   const dados = [
     `data-status="${esc(item.status)}"`,

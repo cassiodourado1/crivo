@@ -1,9 +1,12 @@
 /**
- * Identificadores de página como aparecem na tela (M11.2). Dois passos de redação: o núcleo
- * (redigirUrlCompartilhavel) e o sanitizador de URL (higienizarUrl). O segundo troca um segmento com
- * letras e dígitos de 20 caracteres ou mais por marcador de segredo, então caminhos legítimos distintos
- * podem ficar iguais. identificadoresDeApresentacao garante que cada página tenha um identificador
- * próprio na apresentação inteira, sem mudar a redação.
+ * Redação e identificadores de página como aparecem na tela (M11.2).
+ *
+ * Para URLs de página, o identificador exibido é o do núcleo (mapa de identidades, o mesmo valor do
+ * comparison.json): não passa por nova redação. Para outras URLs (origem, URL final, texto livre),
+ * urlApresentada faz dois passos: o núcleo (redigirUrlCompartilhavel) e o sanitizador de URL
+ * (higienizarUrl), como rede de segurança. Esse sanitizador troca um segmento com letras e dígitos de 20
+ * caracteres ou mais por marcador de segredo; aplicado a um identificador já redigido, ele faria páginas
+ * distintas coincidirem (ex.: catalogo-…-redigido-cpf → redigido-segredo).
  */
 import { higienizarUrl, type Registro } from '../prompt-correcao.ts';
 import { redigirUrlCompartilhavel } from '@validador/core';
@@ -26,7 +29,7 @@ const MARCAS_EM_URL: Readonly<Record<string, string>> = {
 /**
  * URL como aparece na tela, nos três pontos que a expõem: tabela, filtro/data-pagina e texto.
  * Duas redações em sequência:
- * 1. núcleo (redigirUrlCompartilhavel, política 1.3.0): remove query, fragmento e credenciais e troca
+ * 1. núcleo (redigirUrlCompartilhavel, política 1.5.0): remove query, fragmento e credenciais e troca
  *    o dado sensível do caminho (CPF, telefone, e-mail, segredo, inclusive com hífen) pelo mesmo
  *    marcador do comparison.json;
  * 2. sanitizador anterior (higienizarUrl), sobre o resultado do núcleo, como rede de segurança; as
@@ -72,7 +75,7 @@ const comSufixo = (exibida: string, ordinal: number): string => {
  */
 export function identificadoresDeApresentacao(
   publicas: Iterable<string>,
-  exibir: (url: string) => string = urlApresentada,
+  exibir: (url: string) => string = (url) => url,
 ): Map<string, string> {
   const unicas = [...new Set(publicas)].sort(comparaTexto);
   const exibidaDe = new Map(unicas.map((u) => [u, exibir(u)] as const));
