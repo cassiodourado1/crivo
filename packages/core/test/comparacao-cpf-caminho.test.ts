@@ -118,10 +118,7 @@ describe('CPF com dígitos percent-encoded é redigido (política 1.5.0, revisã
     [DIGITOS_PARCIAL_FIM, '/catalogo-2026-redigido-cpf.foo'],
     [DIGITOS_DUPLO, '/catalogo-2026-redigido-cpf.foo'],
     // Sem extensão, a janela de blocos já cuidava disso: o comportamento não pode regredir.
-    [
-      '/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30',
-      '/catalogo-2026-redigido-cpf',
-    ],
+    ['/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30', '/catalogo-2026-redigido-cpf'],
   ])('%s → %s', (caminho, esperado) => {
     const redigida = redigirUrlCompartilhavel(`${ORIGEM}${caminho}`);
     expect(redigida).toBe(`${ORIGEM}${esperado}`);
@@ -143,18 +140,21 @@ describe('CPF com dígitos percent-encoded é redigido (política 1.5.0, revisã
     ['parcial, só query', DIGITOS_PARCIAL, 'parcial'],
     ['parcial no fim, só query', DIGITOS_PARCIAL_FIM, 'parcial-fim'],
     ['duplo, só query', DIGITOS_DUPLO, 'duplo'],
-  ])('par que só difere pela query (%s): aliases distintos e sem CPF decodificado', (_, caminho) => {
-    const base = `${ORIGEM}${caminho}`;
-    const mapa = construirIdentidades([`${base}?pagina=1`, `${base}?pagina=2`]);
-    const publicos = [...mapa.values()].map((i) => i.url);
-    expect(publicos).toHaveLength(2);
-    expect(new Set(publicos).size).toBe(2);
-    for (const url of publicos) {
-      expect(url).toMatch(/\/~variante-[12]$/);
-      expect(url).not.toContain('?');
-      expect(cpfVisivelAposDecodificacao(url)).toBe(false);
-    }
-  });
+  ])(
+    'par que só difere pela query (%s): aliases distintos e sem CPF decodificado',
+    (_, caminho) => {
+      const base = `${ORIGEM}${caminho}`;
+      const mapa = construirIdentidades([`${base}?pagina=1`, `${base}?pagina=2`]);
+      const publicos = [...mapa.values()].map((i) => i.url);
+      expect(publicos).toHaveLength(2);
+      expect(new Set(publicos).size).toBe(2);
+      for (const url of publicos) {
+        expect(url).toMatch(/\/~variante-[12]$/);
+        expect(url).not.toContain('?');
+        expect(cpfVisivelAposDecodificacao(url)).toBe(false);
+      }
+    },
+  );
 
   it('par que só difere pela query, sem query no caminho: identificadores decodificados sem CPF', () => {
     const base = `${ORIGEM}${DIGITOS_PARCIAL}`;
@@ -165,9 +165,18 @@ describe('CPF com dígitos percent-encoded é redigido (política 1.5.0, revisã
   });
 
   it.each([
-    ['dígitos totais codificados', { p1: `${ORIGEM}${DIGITOS_TOTAL}?pagina=1`, p9: `${ORIGEM}${DIGITOS_TOTAL}?pagina=2` }],
-    ['dígitos parciais codificados', { p1: `${ORIGEM}${DIGITOS_PARCIAL}?pagina=1`, p9: `${ORIGEM}${DIGITOS_PARCIAL}?pagina=2` }],
-    ['dígitos parciais, par com a página sem query', { p1: `${ORIGEM}${DIGITOS_PARCIAL_FIM}`, p9: `${ORIGEM}${DIGITOS_PARCIAL_FIM}?pagina=2` }],
+    [
+      'dígitos totais codificados',
+      { p1: `${ORIGEM}${DIGITOS_TOTAL}?pagina=1`, p9: `${ORIGEM}${DIGITOS_TOTAL}?pagina=2` },
+    ],
+    [
+      'dígitos parciais codificados',
+      { p1: `${ORIGEM}${DIGITOS_PARCIAL}?pagina=1`, p9: `${ORIGEM}${DIGITOS_PARCIAL}?pagina=2` },
+    ],
+    [
+      'dígitos parciais, par com a página sem query',
+      { p1: `${ORIGEM}${DIGITOS_PARCIAL_FIM}`, p9: `${ORIGEM}${DIGITOS_PARCIAL_FIM}?pagina=2` },
+    ],
   ])('serialização (%s): sem CPF nem após decodificação, e cópia igual à da CLI', (_, urls) => {
     const { base, atual } = estadosOpostos(urls);
     const r = compararAuditorias({ base: JSON.stringify(base), atual: JSON.stringify(atual) });

@@ -89,21 +89,18 @@ describe('CPF com dígitos percent-encoded não sai no relatório (revisão 4)',
   it.each([
     ['total, sem query', { p1: DIGITOS_TOTAL, p9: `${ORIGEM}/redigido-segredo.foo` }],
     ['parcial, sem query', { p1: DIGITOS_PARCIAL, p9: `${ORIGEM}/redigido-segredo.foo` }],
-    [
-      'total, só query',
-      { p1: `${DIGITOS_TOTAL}?pagina=1`, p9: `${DIGITOS_TOTAL}?pagina=2` },
-    ],
-    [
-      'parcial, só query',
-      { p1: `${DIGITOS_PARCIAL}?pagina=1`, p9: `${DIGITOS_PARCIAL}?pagina=2` },
-    ],
-  ])('%s: sem CPF depois de decodificar na tela nem na cópia, e cópia igual à da CLI', async (_, urls) => {
-    const { html, publicado, cli } = await gerar(urls);
-    expect(cpfVisivelAposDecodificacao(publicado)).toBe(false);
-    expect(cpfVisivelAposDecodificacao(html)).toBe(false);
-    expect(publicado).not.toMatch(/\?|pagina=/);
-    expect(publicado).toBe(cli);
-  });
+    ['total, só query', { p1: `${DIGITOS_TOTAL}?pagina=1`, p9: `${DIGITOS_TOTAL}?pagina=2` }],
+    ['parcial, só query', { p1: `${DIGITOS_PARCIAL}?pagina=1`, p9: `${DIGITOS_PARCIAL}?pagina=2` }],
+  ])(
+    '%s: sem CPF depois de decodificar na tela nem na cópia, e cópia igual à da CLI',
+    async (_, urls) => {
+      const { html, publicado, cli } = await gerar(urls);
+      expect(cpfVisivelAposDecodificacao(publicado)).toBe(false);
+      expect(cpfVisivelAposDecodificacao(html)).toBe(false);
+      expect(publicado).not.toMatch(/\?|pagina=/);
+      expect(publicado).toBe(cli);
+    },
+  );
 
   it('parcial, só query: as duas páginas aparecem com aliases distintos e sem CPF na tabela', async () => {
     const { html, publicado } = await gerar({

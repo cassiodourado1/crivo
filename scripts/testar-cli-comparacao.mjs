@@ -655,14 +655,27 @@ function cpfVisivelAposDecodificacao(texto) {
   return /123\.?456\.?789-?00/.test(atual);
 }
 
-const DIGITOS_TOTAL_CLI = 'http://127.0.0.1:4187/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30%2Efoo';
+const DIGITOS_TOTAL_CLI =
+  'http://127.0.0.1:4187/catalogo-2026-%31%32%33%2E%34%35%36%2E%37%38%39%2D%30%30%2Efoo';
 const DIGITOS_PARCIAL_CLI = 'http://127.0.0.1:4187/catalogo-2026-123.456.7%38%39-00.foo';
 
 for (const [forma, urls] of [
-  ['dígitos totais, par original', { p1: DIGITOS_TOTAL_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' }],
-  ['dígitos parciais, par original', { p1: DIGITOS_PARCIAL_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' }],
-  ['dígitos totais, só query', { p1: `${DIGITOS_TOTAL_CLI}?pagina=1`, p9: `${DIGITOS_TOTAL_CLI}?pagina=2` }],
-  ['dígitos parciais, só query', { p1: `${DIGITOS_PARCIAL_CLI}?pagina=1`, p9: `${DIGITOS_PARCIAL_CLI}?pagina=2` }],
+  [
+    'dígitos totais, par original',
+    { p1: DIGITOS_TOTAL_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'dígitos parciais, par original',
+    { p1: DIGITOS_PARCIAL_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'dígitos totais, só query',
+    { p1: `${DIGITOS_TOTAL_CLI}?pagina=1`, p9: `${DIGITOS_TOTAL_CLI}?pagina=2` },
+  ],
+  [
+    'dígitos parciais, só query',
+    { p1: `${DIGITOS_PARCIAL_CLI}?pagina=1`, p9: `${DIGITOS_PARCIAL_CLI}?pagina=2` },
+  ],
 ]) {
   test(`CPF com dígitos codificados (${forma}) não sai no comparison.json nem no terminal, depois de decodificar`, async (t) => {
     const dir = await pasta(t);
@@ -674,10 +687,15 @@ for (const [forma, urls] of [
     assert.equal(execucao.status, 0, execucao.stderr);
     const texto = await readFile(join(saida, 'comparison.json'), 'utf8');
     assert.equal(cpfVisivelAposDecodificacao(texto), false, forma);
-    assert.equal(cpfVisivelAposDecodificacao(`${execucao.stdout}\n${execucao.stderr}`), false, forma);
+    assert.equal(
+      cpfVisivelAposDecodificacao(`${execucao.stdout}\n${execucao.stderr}`),
+      false,
+      forma,
+    );
     assert.equal(CPF_CLI.test(texto), false, forma);
     const dados = parseComparacao(JSON.parse(texto));
     const publicos = dados.itens.map((i) => i.pageUrl);
-    for (const url of publicos) assert.equal(cpfVisivelAposDecodificacao(decodeURIComponent(url)), false, forma);
+    for (const url of publicos)
+      assert.equal(cpfVisivelAposDecodificacao(decodeURIComponent(url)), false, forma);
   });
 }
