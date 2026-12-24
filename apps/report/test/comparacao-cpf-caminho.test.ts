@@ -1,0 +1,75 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { estadosOpostos } from '../../../packages/core/test/comparacao-helpers.ts';
+import { gerarRelatorioComparacao } from '../lib/comparacao/gerar.ts';
+import { gravarPar, linhasDaTabela, ORIGEM } from './comparacao-par.ts';
+
+/*
+ * Parecer M11.2, revisão 3: CPF formatado no caminho com extensão não pode sair no comparison.json
+ * copiado nem no index.html. A cópia do relatório deve ser byte a byte a serialização da CLI.
+ */
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'crivo-cpf-caminho-'));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const CATALOGO = `${ORIGEM}/catalogo-2026-123.456.789-00.foo`;
+const CATALOGO_PCT = `${ORIGEM}/catalogo-2026-123%2E456%2E789%2D00%2Efoo`;
+const CPF_BRUTO = /123(?:\.|%2E|%252E)456(?:\.|%2E|%252E)789(?:-|%2D|%252D)00/i;
+
+async function gerar(urls: Record<string, string>) {
+  const { base, atual } = estadosOpostos(urls);
+  const par = await gravarPar(dir, base, atual);
+  const saida = join(dir, 'saida');
+  await gerarRelatorioComparacao({
+    comparacao: par.comparacao,
+    base: par.base,
+    atual: par.atual,
+    saida,
+  });
+  return {
+    html: await readFile(join(saida, 'index.html'), 'utf8'),
+    publicado: await readFile(join(saida, 'comparison.json'), 'utf8'),
+    cli: par.texto,
+  };
+}
+
+describe('CPF formatado no caminho não sai no relatório nem na cópia do comparison.json', () => {
+  it.each([
+    ['par original', { p1: CATALOGO, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['só query, forma legível', { p1: `${CATALOGO}?pagina=1`, p9: `${CATALOGO}?pagina=2` }],
+    [
+      'só query, percent-encoded',
+      { p1: `${CATALOGO_PCT}?pagina=1`, p9: `${CATALOGO_PCT}?pagina=2` },
+    ],
+  ])('%s: sem CPF bruto na tela nem na cópia, e cópia igual à da CLI', async (_, urls) => {
+    const { html, publicado, cli } = await gerar(urls);
+    expect(publicado).not.toMatch(CPF_BRUTO);
+    expect(html).not.toMatch(CPF_BRUTO);
+    expect(publicado).not.toMatch(/\?|pagina=/);
+    // Mesma serialização que a CLI grava para o mesmo comparativo.
+    expect(publicado).toBe(cli);
+  });
+
+  it('só query: as duas páginas aparecem com aliases distintos na tabela e no comparison.json', async () => {
+    const { html, publicado } = await gerar({
+      p1: `${CATALOGO}?pagina=1`,
+      p9: `${CATALOGO}?pagina=2`,
+    });
+    const esperados = [
+      `${ORIGEM}/catalogo-2026-redigido-cpf.foo/~variante-1`,
+      `${ORIGEM}/catalogo-2026-redigido-cpf.foo/~variante-2`,
+    ];
+    for (const alias of esperados) {
+      expect(publicado).toContain(`"${alias}"`);
+    }
+    const paginas = new Set(linhasDaTabela(html).map((l) => l.pagina));
+    for (const alias of esperados) expect(paginas.has(alias)).toBe(true);
+  });
+});

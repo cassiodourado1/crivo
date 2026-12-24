@@ -736,7 +736,7 @@ describe('segredo e telefone com hífen no caminho não saem no comparison.json 
     const texto = serializarComparacao(r.comparacao, r.identidades);
     expect(texto).not.toContain(proibido);
     expect(texto).toContain(marca);
-    expect(JSON.parse(texto).policyVersion).toBe('1.4.0');
+    expect(JSON.parse(texto).policyVersion).toBe('1.5.0');
     expect(() => parseComparacao(JSON.parse(texto))).not.toThrow();
   });
 });

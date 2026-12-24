@@ -562,7 +562,7 @@ describe('saída determinística e com bytes estáveis', () => {
     const { base, atual } = par(defeitoA, corrigidoB);
     const texto = serializarPar(base, atual);
     expect(texto.endsWith('}\n')).toBe(true);
-    expect(JSON.parse(texto)).toMatchObject({ schemaVersion: '1.1.0', policyVersion: '1.4.0' });
+    expect(JSON.parse(texto)).toMatchObject({ schemaVersion: '1.1.0', policyVersion: '1.5.0' });
   });
 });
 

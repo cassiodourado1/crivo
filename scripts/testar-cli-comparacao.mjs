@@ -19,6 +19,7 @@ import {
   DADOS,
   duplicarPagina,
   EXECUCOES,
+  estadosOpostos,
   lerRun,
   recalcular,
   removerPagina,
@@ -602,3 +603,33 @@ test('credencial em URL solicitada é recusada com código 2: nada sai no termin
   assert.equal(terminal.includes('usuario'), false);
   await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
 });
+
+/* Política 1.5.0 (parecer M11.2, revisão 3): CPF formatado no caminho com extensão não sai no artefato
+ * da CLI nem no terminal, com e sem query, e a forma percent-encoded também não. */
+
+const CPF_CLI = /123(?:\.|%2E|%252E)456(?:\.|%2E|%252E)789(?:-|%2D|%252D)00/i;
+const CATALOGO_CLI = 'http://127.0.0.1:4187/catalogo-2026-123.456.789-00.foo';
+const CATALOGO_CLI_PCT = 'http://127.0.0.1:4187/catalogo-2026-123%2E456%2E789%2D00%2Efoo';
+
+for (const [forma, urls] of [
+  ['par original', { p1: CATALOGO_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' }],
+  ['só query', { p1: `${CATALOGO_CLI}?pagina=1`, p9: `${CATALOGO_CLI}?pagina=2` }],
+  [
+    'só query, percent-encoded',
+    { p1: `${CATALOGO_CLI_PCT}?pagina=1`, p9: `${CATALOGO_CLI_PCT}?pagina=2` },
+  ],
+]) {
+  test(`CPF formatado no caminho (${forma}) não sai no comparison.json nem no terminal (código 0 ou 2)`, async (t) => {
+    const dir = await pasta(t);
+    const { base, atual } = estadosOpostos(urls);
+    const arquivoBase = await gravar(join(dir, 'base.json'), base);
+    const arquivoAtual = await gravar(join(dir, 'atual.json'), atual);
+    const saida = join(dir, 'saida');
+    const execucao = comando(arquivoBase, arquivoAtual, saida);
+    assert.equal(execucao.status, 0, execucao.stderr);
+    const texto = await readFile(join(saida, 'comparison.json'), 'utf8');
+    assert.equal(CPF_CLI.test(texto), false, forma);
+    assert.equal(CPF_CLI.test(`${execucao.stdout}\n${execucao.stderr}`), false, forma);
+    parseComparacao(JSON.parse(texto));
+  });
+}
