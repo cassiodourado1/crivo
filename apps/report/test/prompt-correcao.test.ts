@@ -1897,8 +1897,11 @@ describe('varredura de cadeias coladas: bloqueadas e livres (M11.1, revisão 7)'
             const entrada = `Contato: ${a}${j}${b}${cauda}`;
             const reg: Registro = { redacoes: 0 };
             const saida = higienizarTexto(entrada, reg);
+            // Cauda bloqueante: a cadeia sai byte a byte, salvo quando a sequência colada forma um
+            // segredo inteiro (precedência do segredo, revisão 8): então sai como segredo, sem dígito.
             const ok = bloqueia
-              ? saida === entrada && reg.redacoes === 0
+              ? (saida === entrada && reg.redacoes === 0) ||
+                (saida.includes('[segredo omitido]') && !/\d/.test(saida))
               : !vazamento.test(saida.replace(/%2B55|%2811|%2998|%2D/g, ''));
             if (!ok) falhas.push(`${entrada} => ${saida}`);
           }
@@ -1906,5 +1909,100 @@ describe('varredura de cadeias coladas: bloqueadas e livres (M11.1, revisão 7)'
       }
     }
     expect(falhas).toEqual([]);
+  });
+});
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 8): segredo que cruza o início ou o fim de uma cadeia
+ * bloqueada. Precedência da redação de segredos sobre a preservação da cadeia, e cadeias sem
+ * outro dado sensível continuam preservadas.
+ */
+describe('segredo cruzando cadeia bloqueada e precedência de segredo (M11.1, revisão 8)', () => {
+  const segredoAntes = 'abcdefghijklmnopqrst11987650432+55 (11) 98765-0434.';
+  const segredoDepois = 'Contato: 11987650432abcdefghijklmnopqrst.';
+
+  it('segredo que começa antes da cadeia é redigido como segredo e o telefone seguinte como telefone', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(segredoAntes, reg)).toBe('[segredo omitido][telefone omitido].');
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('segredo que termina depois da cadeia é redigido por inteiro', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(segredoDepois, reg)).toBe('Contato: [segredo omitido].');
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('prompt completo não exporta o segredo que cruza o início da cadeia', () => {
+    const pacote = promptComOcorrencia((_run, o) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = segredoAntes;
+    });
+    expect(pacote.texto).toContain('[segredo omitido][telefone omitido].');
+    expect(pacote.texto).not.toContain('abcdefghijklmnopqrst');
+    expect(pacote.texto).not.toContain('11987650432');
+    expect(pacote.texto).not.toContain('98765-0434');
+  });
+
+  it('textoApresentado não exporta o segredo que cruza o início da cadeia', () => {
+    const saida = textoApresentado(segredoAntes);
+    expect(saida).not.toContain('abcdefghijklmnopqrst');
+    expect(saida).not.toContain('11987650432');
+    expect(saida).toContain('[segredo omitido]');
+  });
+
+  it('cadeia bloqueada sem outro dado sensível continua preservada byte a byte', () => {
+    const original = 'Contato: ab11987650432+55 (11) 98765-0434.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+});
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 8): o delimitador de trechos protegidos não pode lançar
+ * exceção quando o texto usa todo o bloco de uso privado (U+E000 a U+F8FF). Texto Unicode válido do
+ * site não pode interromper a geração do prompt.
+ */
+describe('bloco de uso privado completo não interrompe a higienização (M11.1, revisão 8)', () => {
+  const usoPrivadoCompleto = Array.from({ length: 6400 }, (_, i) =>
+    String.fromCodePoint(0xe000 + i),
+  ).join('');
+  const bloqueada = 'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434%41.';
+  const livre = 'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434.';
+
+  it('texto sem telefone com todo o bloco de uso privado sai inalterado', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(`${usoPrivadoCompleto} Título`, reg)).toBe(
+      `${usoPrivadoCompleto} Título`,
+    );
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('cadeia bloqueada com todo o bloco de uso privado presente sai byte a byte', () => {
+    const entrada = `${usoPrivadoCompleto} ${bloqueada}`;
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(entrada, reg)).toBe(entrada);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('cadeia livre com todo o bloco de uso privado presente tem três marcadores', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(`${usoPrivadoCompleto} ${livre}`, reg)).toBe(
+      `${usoPrivadoCompleto} Contato: [telefone omitido][telefone omitido][telefone omitido].`,
+    );
+    expect(reg.redacoes).toBe(3);
+  });
+
+  it('prompt completo e textoApresentado não lançam com o bloco de uso privado presente', () => {
+    const pacote = promptComOcorrencia((_run, o) => {
+      o.message = `${usoPrivadoCompleto} Sem dados de contato.`;
+      o.evidence.reproduction = `${bloqueada} ${usoPrivadoCompleto}`;
+    });
+    expect(pacote.texto).toContain(bloqueada);
+    expect(() => textoApresentado(`${usoPrivadoCompleto} ${bloqueada}`)).not.toThrow();
+    expect(textoApresentado(`${usoPrivadoCompleto} ${bloqueada}`)).toBe(
+      `${usoPrivadoCompleto} ${bloqueada}`,
+    );
   });
 });
