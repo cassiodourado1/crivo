@@ -414,10 +414,15 @@ function unidadesDoTexto(texto: string): Unidade[] {
 }
 
 /**
- * Maior candidato que começa em `inicio` e decodifica em telefone brasileiro, com ao menos um
- * escape. Devolve o índice exclusivo da última unidade, ou -1. Limite de 48 unidades por candidato.
+ * Maior candidato que começa em `inicio` e decodifica em telefone brasileiro. Com `exigeEscape`,
+ * ao menos uma unidade precisa ser escape. Devolve o índice exclusivo da última unidade, ou -1.
+ * Limite de 48 unidades por candidato.
  */
-function maiorCandidato(unidades: readonly Unidade[], inicio: number): number {
+function maiorCandidato(
+  unidades: readonly Unidade[],
+  inicio: number,
+  exigeEscape: boolean,
+): number {
   let decodificado = '';
   let comEscape = false;
   let melhor = -1;
@@ -426,7 +431,7 @@ function maiorCandidato(unidades: readonly Unidade[], inicio: number): number {
     if (u === undefined || !CARACTERE_DE_TELEFONE.test(u.cp)) break;
     decodificado += u.cp;
     comEscape = comEscape || u.esc;
-    if (comEscape && TELEFONE_INTEIRO.test(decodificado)) melhor = j + 1;
+    if ((comEscape || !exigeEscape) && TELEFONE_INTEIRO.test(decodificado)) melhor = j + 1;
   }
   return melhor;
 }
@@ -434,12 +439,15 @@ function maiorCandidato(unidades: readonly Unidade[], inicio: number): number {
 /**
  * Fronteiras do candidato `[inicio, fim)` em unidades. Letra, dígito ou `_` colados bloqueiam; `+`
  * ou `-` logo antes também bloqueiam. Hífen-letra depois bloqueia só sem espaço ou parênteses.
+ * Dígito colado depois só é aceito quando um segundo telefone completo começa ali (DDD), e esse
+ * segundo telefone tem fronteira livre. `encadear` impede a cadeia de se estender além de um par.
  */
 function fronteirasLivres(
   unidades: readonly Unidade[],
   inicio: number,
   fim: number,
   colado: boolean,
+  encadear = true,
 ): boolean {
   // `colado`: o candidato começa logo depois de um telefone já reconhecido, e esse fim é fronteira.
   const antes = unidades[inicio - 1]?.cp;
@@ -447,7 +455,11 @@ function fronteirasLivres(
   if (!colado && antes !== undefined && ALFANUMERICO.test(antes)) return false;
   const depois = unidades[fim];
   if (depois === undefined) return true;
-  if (ALFANUMERICO.test(depois.cp)) return false;
+  if (ALFANUMERICO.test(depois.cp)) {
+    if (!encadear || !/^[0-9]$/.test(depois.cp)) return false;
+    const proximo = maiorCandidato(unidades, fim, false);
+    return proximo >= 0 && fronteirasLivres(unidades, fim, proximo, true, false);
+  }
   const decodificado = unidades
     .slice(inicio, fim)
     .map((u) => u.cp)
@@ -466,6 +478,10 @@ function fronteirasLivres(
  * fronteiras a ele e continua depois dele. Candidato bloqueado é pulado inteiro, para o corpo não
  * virar outro telefone. Sem candidato, avança uma unidade. Separadores (espaço literal ou `%20`)
  * ficam com a grafia original. Escapes alheios e dupla codificação permanecem.
+ *
+ * Exigência de escape: um candidato sem escape só é considerado logo depois de um telefone já
+ * redigido (corpo colado ou separado) ou logo depois de um escape (`%20` antes de corpo literal).
+ * Um candidato bloqueado não autoriza o seguinte: só o fim de um telefone redigido conta.
  */
 function redigirCandidatosCodificados(texto: string, reg: Registro): string {
   if (!texto.includes('%')) return texto;
@@ -473,19 +489,20 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): string {
   let saida = '';
   let cursor = 0;
   let i = 0;
-  let fimSintatico = -1;
+  let fimRedigido = -1;
   while (i < unidades.length) {
     const inicio = unidades[i];
-    const fim =
-      inicio !== undefined && /^[+(0-9]$/.test(inicio.cp) ? maiorCandidato(unidades, i) : -1;
+    const colado = i === fimRedigido;
+    const aposEscape = unidades[i - 1]?.esc === true;
+    const podeComecar = inicio !== undefined && /^[+(0-9]$/.test(inicio.cp);
+    const fim = podeComecar ? maiorCandidato(unidades, i, !(colado || aposEscape)) : -1;
     if (fim < 0) {
       i += 1;
       continue;
     }
-    const colado = i === fimSintatico;
-    fimSintatico = fim;
     const primeira = unidades[i];
     const ultima = unidades[fim - 1];
+    fimRedigido = -1;
     if (
       primeira !== undefined &&
       ultima !== undefined &&
@@ -493,6 +510,7 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): string {
     ) {
       saida += texto.slice(cursor, primeira.ini) + marca(reg, '[telefone omitido]');
       cursor = ultima.fim;
+      fimRedigido = fim;
     }
     i = fim;
   }
