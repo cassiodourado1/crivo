@@ -147,13 +147,16 @@ function redigirJanelas(segmento: string): string {
  * CPF formatado (ddd.ddd.ddd-dd) dentro de um trecho com outros caracteres, como
  * `catalogo-2026-123.456.789-00.foo`: o padrão de segmento inteiro não o pega, porque o `.foo` fica
  * depois do CPF, e a janela de blocos também não, porque a extensão muda o último bloco. Separadores
- * podem vir percent-encoded (%2E, %2D e as formas duplas %252E, %252D). A fronteira é um não dígito,
- * então um número maior não é tratado como CPF. Só o CPF é trocado: o resto do segmento fica como veio.
+ * podem vir percent-encoded (%2E, %2D e as formas duplas %252E, %252D), e cada dígito pode vir
+ * percent-encoded também (%31 para `1`, inclusive duplo, %2531), totalmente ou em parte. A fronteira
+ * é um não dígito, literal ou codificado, então um número maior não é tratado como CPF. Só o CPF é
+ * trocado: o resto do segmento fica como veio.
  */
+const DIGITO_CPF = '(?:[0-9]|%(?:25)*3[0-9])';
 const SEPARADOR_PONTO = '(?:\\.|%(?:25)*2[eE])';
 const SEPARADOR_HIFEN_CPF = '(?:-|%(?:25)*2[dD])';
 const CPF_EM_TRECHO = new RegExp(
-  `(?<![0-9])[0-9]{3}${SEPARADOR_PONTO}[0-9]{3}${SEPARADOR_PONTO}[0-9]{3}${SEPARADOR_HIFEN_CPF}[0-9]{2}(?![0-9])`,
+  `(?<!${DIGITO_CPF})${DIGITO_CPF}{3}${SEPARADOR_PONTO}${DIGITO_CPF}{3}${SEPARADOR_PONTO}${DIGITO_CPF}{3}${SEPARADOR_HIFEN_CPF}${DIGITO_CPF}{2}(?!${DIGITO_CPF})`,
   'g',
 );
 
