@@ -379,3 +379,34 @@ describe('caminhos com segredo ou telefone: tabela, texto, href, data-pagina e J
     }
   });
 });
+
+/**
+ * Correção M11.1 (parecer Codex, PR #65): o texto apresentado pelo comparativo usa o mesmo
+ * sanitizador do prompt. Slugs com número longo ficam intactos; telefones redigidos em prosa.
+ */
+describe('texto apresentado no comparativo: slugs e telefones (M11.1)', () => {
+  it.each([
+    'Código abc-12-34567890.',
+    'Código 12-34567890-beta.',
+    'Rota pedido-1134567890 falhou.',
+  ])('slug preservado no texto apresentado: %s', (original) => {
+    expect(textoApresentado(original)).toBe(original);
+  });
+
+  it('telefone em prosa é redigido e controles de 22 e 24 dígitos permanecem', () => {
+    expect(textoApresentado('Contato: 12-34567890.')).toBe('Contato: [telefone omitido].');
+    expect(textoApresentado('Código 1234567890123456789012 aqui.')).toBe(
+      'Código 1234567890123456789012 aqui.',
+    );
+    expect(textoApresentado('Código 123456789012345678901234 aqui.')).toBe(
+      'Código 123456789012345678901234 aqui.',
+    );
+  });
+
+  it('dois telefones codificados e telefone parentetizado saem com contagem exata', () => {
+    const saida = textoApresentado(
+      'Contatos %2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433 e (%2B55%20%2811%29%2098765%2D0434).',
+    );
+    expect(saida).toBe('Contatos [telefone omitido] [telefone omitido] e ([telefone omitido]).');
+  });
+});

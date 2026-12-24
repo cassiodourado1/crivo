@@ -1279,4 +1279,109 @@ describe('telefone brasileiro em texto livre (M11.1)', () => {
     expect(marcadores).toBe(3);
     expect(primeira.bloco.valoresRedigidos).toBeGreaterThanOrEqual(3);
   });
+
+  // Correção M11.1 (parecer Codex, PR #65): prefixo internacional junto do candidato inteiro.
+  it.each([
+    ['+55 11987650432', '[telefone omitido]'],
+    ['+55 1134567890', '[telefone omitido]'],
+    ['0055 1134567890', '[telefone omitido]'],
+    ['+55-11-98765-0432', '[telefone omitido]'],
+    ['+55-11-3456-7890', '[telefone omitido]'],
+  ])('prefixo internacional de %s é omitido em uma única passada', (candidato, marcador) => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(`Contato: ${candidato}.`, reg)).toBe(`Contato: ${marcador}.`);
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('prefixo +55 com DDD parentetizado continua coberto e o CPF formatado não muda', () => {
+    expect(redigido('Contato: +55 (11) 98765-0432 e CPF 123.456.789-09.')).toBe(
+      'Contato: [telefone omitido] e CPF [CPF omitido].',
+    );
+  });
+
+  // Correção M11.1: percent-encoded delimitado por telefone, pontuação externa preservada.
+  it('dois telefones codificados separados por espaço viram dois marcadores', () => {
+    const reg: Registro = { redacoes: 0 };
+    const saida = higienizarTexto(
+      'Contatos: %2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433.',
+      reg,
+    );
+    expect(saida).toBe('Contatos: [telefone omitido] [telefone omitido].');
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('telefone codificado entre parênteses externos preserva os parênteses da frase', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Contato: (%2B55%20%2811%29%2098765%2D0432).', reg)).toBe(
+      'Contato: ([telefone omitido]).',
+    );
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('letra astral colada no fim do token impede redação do telefone codificado', () => {
+    // U+10400 (DESERET CAPITAL LETTER LONG I) é letra; o charAt anterior a deixava passar.
+    const original = 'Contato: \u{10400}%2B55%20%2811%29%2098765%2D0432.';
+    expect(redigido(original)).toBe(original);
+  });
+
+  it('letra astral logo após o telefone codificado também impede redação', () => {
+    const original = 'Contato: %2B55%20%2811%29%2098765%2D0432\u{10400}.';
+    expect(redigido(original)).toBe(original);
+  });
+
+  it('emoji (não letra) antes do telefone codificado não impede a redação', () => {
+    expect(redigido('Contato:\u{1F600}%2B55%20%2811%29%2098765%2D0432.')).toBe(
+      'Contato:\u{1F600}[telefone omitido].',
+    );
+  });
+
+  it('escape inválido colado antes de telefone codificado continua tratado como antes', () => {
+    expect(redigido('Contato: %ZZ%2B55%20%2811%29%2098765%2D0432.')).toBe(
+      'Contato: %ZZ[telefone omitido].',
+    );
+  });
+
+  it('codificação dupla de telefone não é decodificada além de uma camada', () => {
+    expect(redigido('Contato: %252B55%2520%252811%2529%252098765%252D0432.')).toBe(
+      'Contato: %252B55%2520%252811%2529%252098765%252D0432.',
+    );
+  });
+
+  // Correção M11.1: slugs com número longo, antes preservados, não podem ser redigidos em parte.
+  it.each([
+    'Código abc-12-34567890.',
+    'Código 12-34567890-beta.',
+    'Rota pedido-1134567890 falhou.',
+  ])('slug preservado continua intacto: %s', (original) => {
+    expect(redigido(original)).toBe(original);
+  });
+
+  it('número com hífen em prosa, sem slug, continua redigido', () => {
+    expect(redigido('Contato: 12-34567890.')).toBe('Contato: [telefone omitido].');
+  });
+
+  it('códigos corridos de 22 e 24 dígitos e telefone parentetizado seguem como antes', () => {
+    expect(redigido('Código 1234567890123456789012 aqui.')).toBe(
+      'Código 1234567890123456789012 aqui.',
+    );
+    expect(redigido('Código 123456789012345678901234 aqui.')).toBe(
+      'Código 123456789012345678901234 aqui.',
+    );
+    expect(redigido('Contato: (11) 3456-7890.')).toBe('Contato: [telefone omitido].');
+  });
+
+  it('prompt completo: dois telefones codificados e telefone entre parênteses têm contagem exata', () => {
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction =
+        'Contatos %2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433 e (%2B55%20%2811%29%2098765%2D0434).';
+    };
+    const pacote = promptComOcorrencia(alterar);
+    const marcadores = pacote.texto.split('[telefone omitido]').length - 1;
+    expect(marcadores).toBe(3);
+    expect(pacote.texto).toContain('e ([telefone omitido]).');
+    for (const bruto of ['%2B55', '%2D04', '98765', '0432', '0433', '0434']) {
+      expect(pacote.texto, bruto).not.toContain(bruto);
+    }
+  });
 });
