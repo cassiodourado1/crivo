@@ -21,7 +21,8 @@ export const VERSAO_ESQUEMA_COMPARACAO = '1.1.0';
  * continuam recusadas. Os aliases são numerados pela ordem do par, sem entrar na query.
  * 1.5.0: CPF formatado (ddd.ddd.ddd-dd) dentro de um trecho com outros caracteres, como
  * catalogo-2026-123.456.789-00.foo, sai como redigido-cpf (catalogo-2026-redigido-cpf.foo), também com
- * separadores e dígitos percent-encoded (totais ou parciais). Na 1.4.0 o CPF saía no comparison.json;
+ * separadores e dígitos percent-encoded (totais ou parciais, em qualquer mistura de até três níveis de
+ * codificação). Na 1.4.0 o CPF saía no comparison.json;
  * a tela já o redigia.
  */
 export const VERSAO_POLITICA_COMPARACAO = '1.5.0';

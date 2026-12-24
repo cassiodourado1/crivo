@@ -67,6 +67,9 @@ const PADROES_DE_SEGMENTO: readonly PadraoSegmento[] = [
   },
 ];
 
+/** Limite de rodadas de decodificação de um segmento (dado que chega codificado mais de uma vez). */
+const RODADAS_DE_DECODIFICACAO = 3;
+
 /**
  * Decodifica percent-escapes até estabilizar (limite de três rodadas), porque um dado pode chegar
  * codificado duas ou três vezes (%252B). Escape inválido interrompe a decodificação: vale o que já
@@ -74,7 +77,7 @@ const PADROES_DE_SEGMENTO: readonly PadraoSegmento[] = [
  */
 function decodificarSegmento(segmento: string): string {
   let atual = segmento;
-  for (let rodada = 0; rodada < 3; rodada += 1) {
+  for (let rodada = 0; rodada < RODADAS_DE_DECODIFICACAO; rodada += 1) {
     if (!atual.includes('%')) break;
     try {
       const proximo = decodeURIComponent(atual);
@@ -146,29 +149,94 @@ function redigirJanelas(segmento: string): string {
 /*
  * CPF formatado (ddd.ddd.ddd-dd) dentro de um trecho com outros caracteres, como
  * `catalogo-2026-123.456.789-00.foo`: o padrão de segmento inteiro não o pega, porque o `.foo` fica
- * depois do CPF, e a janela de blocos também não, porque a extensão muda o último bloco. Separadores
- * podem vir percent-encoded (%2E, %2D e as formas duplas %252E, %252D), e cada dígito pode vir
- * percent-encoded também (%31 para `1`, inclusive duplo, %2531), totalmente ou em parte. A fronteira
- * é um não dígito, literal ou codificado, então um número maior não é tratado como CPF. Só o CPF é
- * trocado: o resto do segmento fica como veio.
+ * depois do CPF, e a janela de blocos também não, porque a extensão muda o último bloco.
+ *
+ * A busca é feita no texto decodificado, com a mesma profundidade de decodificação do segmento
+ * (três rodadas). Assim, qualquer mistura de níveis conta como o mesmo CPF: `%31`, `%2531`,
+ * `%253%31`, `%25%33%31`, separadores codificados em qualquer nível. A fronteira é um não dígito do
+ * texto decodificado, então um dígito codificado colado ao CPF impede a troca. Só o trecho do CPF é
+ * trocado: o resto do segmento fica como veio, com as mesmas codificações.
  */
-const DIGITO_CPF = '(?:[0-9]|%(?:25)*3[0-9])';
-const SEPARADOR_PONTO = '(?:\\.|%(?:25)*2[eE])';
-const SEPARADOR_HIFEN_CPF = '(?:-|%(?:25)*2[dD])';
-const CPF_EM_TRECHO = new RegExp(
-  `(?<!${DIGITO_CPF})${DIGITO_CPF}{3}${SEPARADOR_PONTO}${DIGITO_CPF}{3}${SEPARADOR_PONTO}${DIGITO_CPF}{3}${SEPARADOR_HIFEN_CPF}${DIGITO_CPF}{2}(?!${DIGITO_CPF})`,
-  'g',
-);
+const CPF_DECODIFICADO = /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/g;
+const HEXADECIMAL = /^[0-9A-Fa-f]$/;
+
+/** Caractere decodificado e o intervalo que ele ocupa no texto original (índices de caractere). */
+interface CaractereComOrigem {
+  caractere: string;
+  inicio: number;
+  fim: number;
+}
+
+/** Uma rodada de decodificação ASCII. Escape não ASCII (ex.: UTF-8) fica como está: CPF só usa ASCII. */
+function rodadaDeDecodificacao(itens: readonly CaractereComOrigem[]): CaractereComOrigem[] {
+  const saida: CaractereComOrigem[] = [];
+  let i = 0;
+  while (i < itens.length) {
+    const atual = itens[i];
+    const alto = itens[i + 1];
+    const baixo = itens[i + 2];
+    if (
+      atual !== undefined &&
+      atual.caractere === '%' &&
+      alto !== undefined &&
+      baixo !== undefined &&
+      HEXADECIMAL.test(alto.caractere) &&
+      HEXADECIMAL.test(baixo.caractere)
+    ) {
+      const codigo = Number.parseInt(alto.caractere + baixo.caractere, 16);
+      if (codigo < 0x80) {
+        saida.push({
+          caractere: String.fromCharCode(codigo),
+          inicio: atual.inicio,
+          fim: baixo.fim,
+        });
+        i += 3;
+        continue;
+      }
+    }
+    if (atual !== undefined) saida.push(atual);
+    i += 1;
+  }
+  return saida;
+}
+
+/** Decodifica até estabilizar (no máximo as rodadas de `decodificarSegmento`), guardando as origens. */
+function decodificarComOrigem(texto: string): CaractereComOrigem[] {
+  let atual: CaractereComOrigem[] = Array.from({ length: texto.length }, (_, i) => ({
+    caractere: texto.charAt(i),
+    inicio: i,
+    fim: i + 1,
+  }));
+  for (let rodada = 0; rodada < RODADAS_DE_DECODIFICACAO; rodada += 1) {
+    const proxima = rodadaDeDecodificacao(atual);
+    if (proxima.length === atual.length) break;
+    atual = proxima;
+  }
+  return atual;
+}
 
 /**
- * Troca o CPF formatado que aparece dentro do segmento. NFKC só é aplicado quando há troca, para que
- * dígitos de largura total também saiam; segmento sem CPF volta como veio. Idempotente: a forma já
- * trocada não tem mais o padrão.
+ * Troca cada CPF encontrado no texto decodificado pela marca, mantendo o resto do segmento (com as
+ * codificações originais). NFKC só é aplicado quando há troca, para que dígitos de largura total
+ * também saiam; segmento sem CPF volta como veio. Idempotente: a marca não tem dígitos.
  */
-function redigirCpfEmTrecho(segmento: string): string {
-  const normal = segmento.normalize('NFKC');
-  const trocado = normal.replace(CPF_EM_TRECHO, 'redigido-cpf');
-  return trocado === normal ? segmento : trocado;
+function redigirCpfEmTrecho(segmentoOriginal: string): string {
+  const segmento = segmentoOriginal.normalize('NFKC');
+  const itens = decodificarComOrigem(segmento);
+  const decodificado = itens.map((i) => i.caractere).join('');
+  let saida = '';
+  let cursor = 0;
+  let trocou = false;
+  for (const achado of decodificado.matchAll(CPF_DECODIFICADO)) {
+    const primeiro = itens[achado.index ?? -1];
+    const ultimo = itens[(achado.index ?? -1) + achado[0].length - 1];
+    if (primeiro === undefined || ultimo === undefined) continue;
+    saida += segmento.slice(cursor, primeiro.inicio) + 'redigido-cpf';
+    cursor = ultimo.fim;
+    trocou = true;
+  }
+  if (!trocou) return segmentoOriginal;
+  return saida + segmento.slice(cursor);
 }
 
 function segmentoRedigido(segmentoOriginal: string): string {
