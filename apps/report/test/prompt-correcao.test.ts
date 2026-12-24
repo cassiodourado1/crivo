@@ -1781,8 +1781,7 @@ describe('cadeia bloqueada preservada nas passagens seguintes (M11.1, revisão 7
   });
 
   it('a cadeia livre com prefixo literal tem três marcadores e nenhum fragmento', () => {
-    const livre =
-      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434.';
+    const livre = 'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434.';
     const reg: Registro = { redacoes: 0 };
     expect(higienizarTexto(livre, reg)).toBe(
       'Contato: [telefone omitido][telefone omitido][telefone omitido].',
@@ -1823,5 +1822,89 @@ describe('cadeia bloqueada preservada nas passagens seguintes (M11.1, revisão 7
   it('textoApresentado preserva a cadeia bloqueada da mesma forma', () => {
     const original = bloqueadas[0] ?? '';
     expect(textoApresentado(original)).toBe(original);
+  });
+});
+
+/**
+ * Correção M11.1 (revisão 7, varredura): telefone literal seguido de junção codificada. A cadeia
+ * inteira é tratada como telefones contíguos, e nenhum elo codificado sai cru.
+ */
+describe('telefone literal seguido de junção codificada (M11.1, revisão 7)', () => {
+  it('telefone literal colado a elo codificado: dois marcadores e nenhum fragmento', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Contato: +55 (11) 98765-0434%2B55%201198765%2D0433.', reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido].',
+    );
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('o mesmo com cauda bloqueante: a cadeia inteira sai byte a byte', () => {
+    const original = 'Contato: +55 (11) 98765-0434%2B55%201198765%2D0433a.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('telefone literal sem junção codificada continua redigido pelo padrão comum', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Contato: +55 (11) 98765-0434 ok.', reg)).toBe(
+      'Contato: [telefone omitido] ok.',
+    );
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('telefone literal separado por espaço de cadeia bloqueada: ele sai, a cadeia não', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Contato: 11 98765-0434 %2B55%20%2811%29%2098765%2D0433a.', reg)).toBe(
+      'Contato: [telefone omitido] %2B55%20%2811%29%2098765%2D0433a.',
+    );
+    expect(reg.redacoes).toBe(1);
+  });
+});
+
+/**
+ * Correção M11.1 (revisão 7): varredura de cadeias de telefones colados. Cauda bloqueante (letra
+ * ou acento codificado colado) preserva a cadeia byte a byte; cauda livre não deixa nenhum elo
+ * cru. Combinações sem prefixo duplicado (não é telefone válido).
+ */
+describe('varredura de cadeias coladas: bloqueadas e livres (M11.1, revisão 7)', () => {
+  const elos = [
+    '%2B55%20%2811%29%2098765%2D0432',
+    '1198765%2D0433',
+    '+55 (11) 98765-0434',
+    '0055 1198765-0435',
+    '+55%2011%2098765%2D0436',
+    '11987650437',
+  ];
+  const juncoes = ['', '%2B55%20', '%2B55', '+55 ', '+55'];
+  const caudas: [string, boolean][] = [
+    ['.', false],
+    ['a.', true],
+    ['%41.', true],
+    ['%C3%A9.', true],
+  ];
+  const prefixoDuplicado = (junção: string, elo: string) =>
+    /55/.test(junção) && /^(\+55|%2B55|0055)/.test(elo);
+  const vazamento = /98765|1198765|043[2-7]|0436|0437/;
+
+  it('cauda bloqueante preserva a cadeia byte a byte; cauda livre não vaza elo algum', () => {
+    const falhas: string[] = [];
+    for (const a of elos) {
+      for (const b of elos) {
+        for (const j of juncoes) {
+          if (prefixoDuplicado(j, b)) continue;
+          for (const [cauda, bloqueia] of caudas) {
+            const entrada = `Contato: ${a}${j}${b}${cauda}`;
+            const reg: Registro = { redacoes: 0 };
+            const saida = higienizarTexto(entrada, reg);
+            const ok = bloqueia
+              ? saida === entrada && reg.redacoes === 0
+              : !vazamento.test(saida.replace(/%2B55|%2811|%2998|%2D/g, ''));
+            if (!ok) falhas.push(`${entrada} => ${saida}`);
+          }
+        }
+      }
+    }
+    expect(falhas).toEqual([]);
   });
 });
