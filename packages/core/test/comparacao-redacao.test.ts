@@ -53,6 +53,48 @@ describe('redação de URL do comparison.json compartilhável', () => {
     expect(redigirUrlCompartilhavel(entrada)).toBe(esperada);
   });
 
+  it.each([
+    // Nacional: corrido, com separadores e com percent-encoding de espaço e parênteses. Onze dígitos
+    // corridos têm a forma de CPF, que é checado antes (como na família do HTML): saem como CPF.
+    ['/contato/11912345678', 'redigido-cpf'],
+    ['/contato/1191234567', 'redigido-telefone'],
+    ['/contato/(11)91234-5678', 'redigido-telefone'],
+    ['/contato/11%2091234-5678', 'redigido-telefone'],
+    ['/contato/%2811%29%2091234-5678', 'redigido-telefone'],
+    ['/contato/11.91234.5678', 'redigido-telefone'],
+    ['/contato/11-91234-5678', 'redigido-telefone'],
+    // Internacional: com +, com 00 de discagem, percent-encoded e codificado duas vezes.
+    ['/contato/+5511912345678', 'redigido-telefone'],
+    ['/contato/%2B5511912345678', 'redigido-telefone'],
+    ['/contato/%2B55%2011%2091234-5678', 'redigido-telefone'],
+    ['/contato/0055%2011%2091234-5678', 'redigido-telefone'],
+    ['/contato/%252B5511912345678', 'redigido-telefone'],
+    ['/contato/5511912345678', 'redigido-telefone'],
+    // Dígitos de largura total, codificados: a normalização NFKC os torna ASCII.
+    [`/contato/${encodeURIComponent('１１９１２３４５６７８')}`, 'redigido-cpf'],
+  ])('telefone no caminho sai: %s → %s', (caminho, marca) => {
+    expect(redigirUrlCompartilhavel(`https://exemplo.test${caminho}`)).toBe(
+      `https://exemplo.test/contato/${marca}`,
+    );
+  });
+
+  it.each([
+    '/contato/fale-conosco',
+    '/pedido/2026-12-23',
+    '/produto/12345',
+    '/produto/camiseta-azul-42',
+  ])('texto que não é telefone permanece: %s', (caminho) => {
+    const url = `https://exemplo.test${caminho}`;
+    expect(redigirUrlCompartilhavel(url)).toBe(url);
+  });
+
+  it('número de 10 ou 11 dígitos sozinho no segmento sai como telefone (falso positivo conhecido)', () => {
+    // Um código numérico de 10 dígitos é indistinguível de um telefone nacional sem contexto.
+    expect(redigirUrlCompartilhavel('https://exemplo.test/pedido/1234567890')).toBe(
+      'https://exemplo.test/pedido/redigido-telefone',
+    );
+  });
+
   it('slug legível com hífens e número curto não é tratado como segredo', () => {
     const slug = 'https://exemplo.test/produto/camiseta-azul-42-algodao-premium-2026';
     expect(redigirUrlCompartilhavel(slug)).toBe(slug);
@@ -289,5 +331,44 @@ describe('ambiente publica só o campo divergente e valor de formato estrito', (
       expect(valor).not.toContain(MARCADOR_AMBIENTE);
     }
     expect(texto).not.toContain(MARCADOR_AMBIENTE);
+  });
+});
+
+/* O JSON inteiro, não só as URLs conhecidas: nenhum texto do artefato pode trazer o número, em
+ * nenhuma forma de escrita. Vale para a forma bruta e para a forma decodificada das strings. */
+describe('telefone em qualquer forma não sai no comparison.json inteiro', () => {
+  const NUMERO = '11987650432';
+  const FORMAS = [
+    NUMERO,
+    `+55${NUMERO}`,
+    '+55%2011%2098765-0432',
+    '%2811%29%2098765-0432',
+    '11%2098765-0432',
+    '0055%2011%2098765-0432',
+    encodeURIComponent('１１９８７６５０４３２'),
+  ];
+
+  it.each(FORMAS)('forma %s não aparece em nenhuma string do JSON', (forma) => {
+    const comTelefone = (run: AuditRun) => {
+      const c = structuredClone(run);
+      const pagina = c.sampledPages.find((p) => p.pageId === 'p1');
+      if (!pagina) throw new Error('fixture sem p1');
+      const url = new URL(pagina.requestedUrl);
+      url.pathname = `/contato/${forma}`;
+      pagina.requestedUrl = url.href;
+      return JSON.stringify(recalcular(c));
+    };
+    const resultado = compararAuditorias({
+      base: comTelefone(lerRun(EXECUCOES.defeitoA)),
+      atual: comTelefone(lerRun(EXECUCOES.corrigidoB)),
+    });
+    if (!resultado.ok) throw new Error(JSON.stringify(resultado.diagnosticos));
+    const texto = serializarComparacao(resultado.comparacao);
+    expect(texto).toMatch(/redigido-(telefone|cpf)/);
+    for (const valor of textosDe(JSON.parse(texto))) {
+      expect(valor.replace(/\D/g, '')).not.toContain(NUMERO.slice(2));
+      expect(valor).not.toContain(NUMERO);
+    }
+    expect(texto).not.toContain(forma);
   });
 });

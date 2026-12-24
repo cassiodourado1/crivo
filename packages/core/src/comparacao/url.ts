@@ -29,27 +29,75 @@ export function origemHttp(texto: string): string | null {
  * segmento inteiro: o segredo precisa ser um segmento só, sem hífen, para que slugs legíveis
  * (ex.: camiseta-azul-42-algodao) não sejam tratados como segredo.
  */
-const PADROES_DE_SEGMENTO: readonly { re: RegExp; marca: string }[] = [
-  { re: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/, marca: 'redigido-email' },
-  { re: /^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/, marca: 'redigido-cpf' },
-  { re: /^\(?\d{2}\)?\s?9?\d{4}-\d{4}$/, marca: 'redigido-telefone' },
-  { re: /^\d{13,19}$/, marca: 'redigido-numero' },
-  { re: /^eyJ[\w-]{5,}\.[\w-]+\.[\w-]+$/, marca: 'redigido-segredo' },
+
+/*
+ * Telefone: só dígitos e separadores comuns (espaço, hífen, ponto e parênteses), com `+` de país
+ * no início. Conta dígitos, não formato: cobre o número corrido, o formatado e o internacional.
+ * Sem `+` nem `00`, aceita 10 ou 11 dígitos (DDD mais número) e 12 ou 13 quando começam por 55
+ * (país) ou 0 (tronco). Onze dígitos corridos têm forma de CPF e saem como CPF, porque o padrão de
+ * CPF é checado antes. Número de 10 ou 11 dígitos sozinho no segmento também sai como telefone:
+ * é um falso positivo conhecido e aceito, porque o artefato é compartilhável.
+ */
+const CARACTERES_TELEFONE = /^\+?[\d\s().-]+$/;
+
+function pareceTelefone(texto: string): boolean {
+  if (!CARACTERES_TELEFONE.test(texto)) return false;
+  const digitos = texto.replace(/\D/g, '');
+  const n = digitos.length;
+  if (texto.startsWith('+')) return n >= 8 && n <= 15;
+  if (digitos.startsWith('00')) return n >= 10 && n <= 17;
+  if (n === 10 || n === 11) return true;
+  return (n === 12 || n === 13) && (digitos.startsWith('55') || digitos.startsWith('0'));
+}
+
+interface PadraoSegmento {
+  teste: (segmento: string) => boolean;
+  marca: string;
+}
+
+const PADROES_DE_SEGMENTO: readonly PadraoSegmento[] = [
+  { teste: (s) => /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.test(s), marca: 'redigido-email' },
+  { teste: (s) => /^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/.test(s), marca: 'redigido-cpf' },
+  { teste: pareceTelefone, marca: 'redigido-telefone' },
+  { teste: (s) => /^\d{13,19}$/.test(s), marca: 'redigido-numero' },
+  { teste: (s) => /^eyJ[\w-]{5,}\.[\w-]+\.[\w-]+$/.test(s), marca: 'redigido-segredo' },
   {
-    re: /^(?=[A-Za-z0-9_]*\d)(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9_]{20,}$/,
+    teste: (s) => /^(?=[A-Za-z0-9_]*\d)(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9_]{20,}$/.test(s),
     marca: 'redigido-segredo',
   },
 ];
 
-function segmentoRedigido(segmento: string): string {
-  let decodificado = segmento;
-  try {
-    decodificado = decodeURIComponent(segmento);
-  } catch {
-    // Sequência de escape inválida: vale o texto bruto, que já foi testado.
+/**
+ * Decodifica percent-escapes até estabilizar (limite de três rodadas), porque um dado pode chegar
+ * codificado duas ou três vezes (%252B). Escape inválido interrompe a decodificação: vale o que já
+ * foi decodificado.
+ */
+function decodificarSegmento(segmento: string): string {
+  let atual = segmento;
+  for (let rodada = 0; rodada < 3; rodada += 1) {
+    if (!atual.includes('%')) break;
+    try {
+      const proximo = decodeURIComponent(atual);
+      if (proximo === atual) break;
+      atual = proximo;
+    } catch {
+      break;
+    }
   }
-  for (const candidato of new Set([segmento, decodificado.normalize('NFKC')])) {
-    const achado = PADROES_DE_SEGMENTO.find((p) => p.re.test(candidato));
+  return atual;
+}
+
+function segmentoRedigido(segmento: string): string {
+  const decodificado = decodificarSegmento(segmento);
+  // Forma bruta, decodificada e normalizada (NFKC converte dígitos de largura total em ASCII).
+  const candidatos = new Set([
+    segmento,
+    decodificado,
+    segmento.normalize('NFKC'),
+    decodificado.normalize('NFKC'),
+  ]);
+  for (const candidato of candidatos) {
+    const achado = PADROES_DE_SEGMENTO.find((p) => p.teste(candidato));
     if (achado) return achado.marca;
   }
   return segmento;

@@ -23,6 +23,7 @@ import {
   recalcular,
   removerPagina,
   removerRegra,
+  textosDe,
   zerarExecucao,
 } from '../packages/core/test/comparacao-helpers.ts';
 
@@ -363,6 +364,37 @@ test('marcador sintético em valor livre do ambiente não aparece no comparison.
     { campo: 'navegador.userAgent', base: '[omitido]', atual: '[omitido]' },
     { campo: 'politicaAutoplay', base: '[omitido]', atual: '[omitido]' },
   ]);
+});
+
+/* Telefone no caminho da página (corrido, internacional e percent-encoded): o JSON inteiro da CLI não
+ * pode trazer o número em nenhuma forma. */
+const NUMERO_TELEFONE_CLI = '11987650432';
+
+test('telefone em forma corrida, internacional ou percent-encoded não sai no comparison.json da CLI', async (t) => {
+  for (const forma of [
+    '%2B55%2011%2098765-0432',
+    '0055%2011%2098765-0432',
+    '%2811%29%2098765-0432',
+    '+5511987650432',
+  ]) {
+    const dir = await pasta(t);
+    const base = lerRun(EXECUCOES.defeitoA);
+    const atual = lerRun(EXECUCOES.corrigidoB);
+    for (const run of [base, atual]) {
+      const pagina = run.sampledPages.find((p) => p.pageId === 'p1');
+      const url = new URL(pagina.requestedUrl);
+      url.pathname = `/contato/${forma}`;
+      pagina.requestedUrl = url.href;
+    }
+    const arquivoBase = await gravar(join(dir, 'base.json'), recalcular(base));
+    const arquivoAtual = await gravar(join(dir, 'atual.json'), recalcular(atual));
+    const com = await comparar(arquivoBase, arquivoAtual, join(dir, 'saida'));
+    assert.match(com.texto, /redigido-(telefone|cpf)/, forma);
+    for (const valor of textosDe(com.dados)) {
+      assert.equal(valor.replace(/\D/g, '').includes(NUMERO_TELEFONE_CLI), false, forma);
+    }
+    assert.equal(com.texto.includes(forma), false, forma);
+  }
 });
 
 test('páginas distintas que só diferem na query são recusadas com código 2 e sem artefato', async (t) => {

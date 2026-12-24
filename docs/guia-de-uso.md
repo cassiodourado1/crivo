@@ -371,6 +371,11 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
     valores livres, como o userAgent, saem como `[omitido]`. Status, motivos, referências e resumo
     não mudam. Um `comparison.json` de política anterior (1.0.0 ou 1.1.0) é recusado pelo relatório,
     com a mensagem para gerar de novo pela CLI.
+  - **A redação do `comparison.json` é heurística.** Ela cobre formas reconhecíveis (e-mail, CPF,
+    telefone nacional ou internacional, corrido, com separadores ou percent-encoded, número longo e
+    segredo). Não garante a ausência de dado pessoal. Um número de 10 ou 11 dígitos sozinho no
+    caminho também pode sair como telefone ou CPF, mesmo sendo um código de pedido. Revise o
+    `comparison.json` antes de compartilhá-lo, como revisa o `index.html`.
   - **Os `findings.json` e as capturas não são redigidos.** Os `findings.json` guardam as URLs
     completas, o HTML capturado e valores digitados. As capturas em `evidencias/` são cópias das
     imagens da execução e podem mostrar dados pessoais que aparecem na tela do site. Não envie esses
