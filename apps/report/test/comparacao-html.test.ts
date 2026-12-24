@@ -119,14 +119,16 @@ describe('HTML do comparativo: visões, contagens e acessibilidade', () => {
       expect(doc).toContain(`<label for="filtro-${nome}">`);
       expect(doc).toContain(`id="filtro-${nome}"`);
     }
-    expect(doc).toContain('<p id="filtro-resultado" role="status" aria-live="polite">');
+    expect(doc).toContain(
+      '<p id="filtro-resultado" role="status" aria-live="polite" aria-atomic="true">',
+    );
     expect(doc).toContain('<a class="pular" href="#conteudo">');
     expect(doc).toContain('<nav aria-label="Seções do comparativo">');
   });
 
   it('tabela de itens tem legenda e cabeçalhos de coluna com escopo', () => {
     const doc = html(AB());
-    expect(doc).toContain('<caption>Itens comparados (4)</caption>');
+    expect(doc).toContain('<caption>Itens comparados no comparativo (4)</caption>');
     // Conta só a tabela de itens: as tabelas de escopo, pendências e lacunas têm cabeçalhos próprios.
     const inicio = doc.indexOf('<table id="tabela-itens">');
     const tabela = doc.slice(inicio, doc.indexOf('</table>', inicio));
@@ -206,5 +208,185 @@ describe('HTML do comparativo: capturas', () => {
     });
     expect(doc).toContain(`src="evidencias/base/${src}"`);
     expect(doc).toMatch(/alt="Captura da execução anterior para c\d+-base"/);
+  });
+});
+
+describe('HTML do comparativo: navegação, tabela, evidências e filtros (M11.3)', () => {
+  /** Trecho da tabela de itens (a tabela de escopo, pendências e lacunas fica de fora). */
+  const tabelaDeItens = (doc: string) => {
+    const inicio = doc.indexOf('<table id="tabela-itens">');
+    return doc.slice(inicio, doc.indexOf('</table>', inicio));
+  };
+
+  it('a navegação segue a ordem das seções no documento', () => {
+    const doc = html(AB());
+    const nav = doc.slice(doc.indexOf('<nav '), doc.indexOf('</nav>'));
+    const links = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+    const secoes = [
+      ...doc.slice(doc.indexOf('<main'), doc.indexOf('</main>')).matchAll(/<section id="([^"]+)"/g),
+    ]
+      .map((m) => m[1])
+      .filter((id) => links.includes(id ?? ''));
+    expect(links).toEqual(secoes);
+  });
+
+  it('o main recebe foco pelo link de salto e não entra na ordem de Tab', () => {
+    const doc = html(AB());
+    expect(doc).toContain('<main id="conteudo" tabindex="-1">');
+    expect(doc).not.toMatch(/<a [^>]*tabindex="(?!-1)/);
+  });
+
+  it('aviso de comparação inconclusiva é texto estático, sem região viva', () => {
+    const base = lerRun(EXECUCOES.defeitoA);
+    const atual = zerarExecucao(lerRun(EXECUCOES.corrigidoB));
+    const resultado = compararAuditorias({
+      base: lerTexto(EXECUCOES.defeitoA),
+      atual: JSON.stringify(atual),
+    });
+    if (!resultado.ok) throw new Error('par inconclusivo recusado');
+    const comparacao = parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao)));
+    const doc = renderizarComparacao(
+      montarVisaoComparacao(comparacao, { base, atual }, resultado.identidades),
+      { capturasDisponiveis: new Set() },
+    );
+    expect(doc).toContain('<p class="aviso">Comparação inteiramente inconclusiva');
+    expect(doc).not.toMatch(/class="aviso"[^>]*role=/);
+  });
+
+  it('cada célula de detalhes referencia o cabeçalho de linha do próprio item', () => {
+    const doc = html(AB());
+    for (const id of ['c1', 'c2', 'c3', 'c4']) {
+      expect(doc).toContain(`<th id="cab-${id}" scope="row">${id}</th>`);
+      expect(doc).toContain(`<td colspan="8" headers="cab-${id}"><details id="det-${id}">`);
+    }
+  });
+
+  it('gravidade explicita os lados em texto, sem seta nem travessão, e não infere um lado do outro', () => {
+    const tabela = tabelaDeItens(html(AB()));
+    expect(tabela).not.toContain('→');
+    expect(tabela).not.toContain('—');
+    expect(tabela).toMatch(/<td>Anterior: [^<]+\. Posterior: [^<]+\.<\/td>/);
+    // Ausência de um lado aparece como ausência, sem copiar o valor do outro lado.
+    const doc = html(AB(), (v) => {
+      const item = v.itens.find((i) => i.id === 'c1');
+      if (item) item.gravidade = { base: 'alta', atual: null };
+    });
+    expect(tabelaDeItens(doc)).toContain(
+      '<td>Anterior: alta. Posterior: sem gravidade registrada.</td>',
+    );
+  });
+
+  it('links de evidência têm nome calculado com o texto visível, o item e a regra', () => {
+    const doc = html(AB());
+    const links = [
+      ...doc.matchAll(/<a href="#([^"]+)" data-evidencia aria-label="([^"]+)">([^<]+)<\/a>/g),
+    ];
+    expect(links.length).toBe(8);
+    const nomes = links.map((m) => m[2] ?? '');
+    expect(new Set(nomes).size).toBe(nomes.length);
+    for (const m of links) {
+      expect(m[2]?.startsWith(m[3] ?? '\u0000')).toBe(true);
+    }
+    expect(nomes).toContain('Ver evidência da anterior: item c1, regra content-image-alternative');
+  });
+
+  it('título de cada lado é focalizável e diz o lado e o item', () => {
+    const doc = html(AB());
+    expect(doc).toContain('<h4 id="c1-base-titulo" tabindex="-1">Execução anterior · item c1</h4>');
+    expect(doc).toContain(
+      '<h4 id="c3-atual-titulo" tabindex="-1">Execução posterior · item c3</h4>',
+    );
+  });
+
+  it('lado sem referência mostra o motivo e tem título focalizável, sem evidência', () => {
+    const doc = html(preparar(EXECUCOES.defeitoA, EXECUCOES.amostraReduzidaF));
+    expect(doc).toContain(
+      '<h4 id="c1-atual-titulo" tabindex="-1">Execução posterior · item c1</h4>',
+    );
+    expect(doc).toContain('Sem referência nesta execução:');
+  });
+
+  it('captura copiada: alt e link de original distinguem lado, item e ocorrência', () => {
+    const par = AB();
+    const visao = montarVisaoComparacao(par.comparacao, par.runs, par.identidades);
+    const ocorrencia = visao.itens.find((i) => i.id === 'c1')?.base?.ocorrencias[0];
+    if (!ocorrencia) throw new Error('fixture sem ocorrência em c1 (base)');
+    ocorrencia.evidencia.captura = { src: 'capturas/ok.png', destaque: null };
+    const doc = renderizarComparacao(visao, {
+      capturasDisponiveis: new Set([chaveCaptura('base', 'capturas/ok.png')]),
+    });
+    const alt = `Captura da execução anterior, item c1, ocorrência ${ocorrencia.occurrenceId}`;
+    expect(doc).toContain(`alt="${alt}"`);
+    expect(doc).toContain(
+      `aria-label="Abrir captura em tamanho original: ${alt.slice('Captura da '.length)}"`,
+    );
+  });
+
+  it('duas capturas gerais no mesmo lado: alt e links distintos, texto visível no início e sem marcador sensível', () => {
+    const par = AB();
+    const visao = montarVisaoComparacao(par.comparacao, par.runs, par.identidades);
+    // Item com lado posterior sem ocorrência e com evidência geral (o caso que repetia o nome).
+    const item = visao.itens.find((i) => i.atual?.ocorrencias.length === 0);
+    if (!item?.atual) throw new Error('fixture sem lado posterior sem ocorrência');
+    // Lado sem ocorrências: duas evidências gerais com captura, a mesma base e um marcador sensível
+    // no texto da reprodução (entrada, não nome).
+    const base = item.atual.evidencias[0];
+    if (!base) throw new Error('fixture sem evidência geral no lado posterior');
+    const marcador = 'MARCADOR-SENSIVEL-ENTRADA';
+    item.atual.ocorrencias = [];
+    item.atual.evidencias = ['geral-a.png', 'geral-b.png'].map((src) => ({
+      ...base,
+      reproducao: `${base.reproducao} ${marcador}`,
+      captura: { src: `capturas/${src}`, destaque: null },
+    }));
+    const doc = renderizarComparacao(visao, {
+      capturasDisponiveis: new Set([
+        chaveCaptura('atual', 'capturas/geral-a.png'),
+        chaveCaptura('atual', 'capturas/geral-b.png'),
+      ]),
+    });
+    const secao =
+      new RegExp(`<section id="${item.id}-atual"[\\s\\S]*?</section>`).exec(doc)?.[0] ?? '';
+    expect(secao).not.toBe('');
+    const imagens = [...secao.matchAll(/<img src="([^"]+)" alt="([^"]+)"/g)];
+    const links = [
+      ...secao.matchAll(
+        /<a href="([^"]+)" aria-label="([^"]+)">Abrir captura em tamanho original<\/a>/g,
+      ),
+    ];
+    expect(imagens).toHaveLength(2);
+    expect(links).toHaveLength(2);
+    const alts = imagens.map((m) => m[2] ?? '');
+    const nomes = links.map((m) => m[2] ?? '');
+    expect(new Set(alts).size).toBe(2);
+    expect(new Set(nomes).size).toBe(2);
+    expect(new Set(imagens.map((m) => m[1])).size).toBe(2);
+    expect(alts[0]).toContain('evidência geral 1 da unidade');
+    expect(alts[1]).toContain('evidência geral 2 da unidade');
+    for (const m of links) {
+      expect(m[2]?.startsWith('Abrir captura em tamanho original')).toBe(true);
+    }
+    // Nomes calculados: nenhum traz o marcador, a URL ou o caminho da captura.
+    for (const nome of [...alts, ...nomes]) {
+      expect(nome).not.toContain(marcador);
+      expect(nome).not.toContain('capturas/');
+      expect(nome).not.toContain('http');
+    }
+    expect(secao).toContain(marcador);
+  });
+
+  it('filtros explicam o escopo, a presença por execução e que os totais são globais', () => {
+    const doc = html(AB());
+    expect(doc).toContain('id="ajuda-filtros"');
+    expect(doc).toContain('não mudam com os filtros');
+    expect(doc).toContain('aria-describedby="ajuda-presenca"');
+    expect(doc).toContain('Não é a quantidade de ocorrências.');
+    expect(doc).toContain('Itens no comparativo: 4.');
+  });
+
+  it('a visão técnica não usa seta nem travessão para gravidade; o rótulo de variante explica a query', () => {
+    const doc = html(AB());
+    expect(doc).not.toContain('Gravidade anterior → posterior');
+    expect(doc).toContain('Detalhes e evidências do item c1');
   });
 });

@@ -161,10 +161,10 @@ export function renderizarSecaoCorrecao(visao: VisaoComparacao): string {
   const lista =
     elegiveis.length === 0
       ? '<p class="nota">Nenhum item novo ou persistente com ocorrência na execução posterior. Não há correção a pedir neste comparativo.</p>'
-      : `<fieldset class="correcao-itens"><legend>Itens para correção (${elegiveis.length})</legend>${elegiveis
+      : `<fieldset class="correcao-itens"><legend>Itens para correção (${elegiveis.length})</legend><p class="nota">Marque ao menos um item novo ou persistente. Cada item aparece com a página e, quando houver, a variante.</p>${elegiveis
           .map(
             (i) =>
-              `<label class="correcao-item"><input type="checkbox" name="correcao-item" value="${esc(i.id)}"> <span>${esc(i.id)} · ${esc(i.rotuloStatus)} · ${esc(i.checkId)} · ${esc(i.pageUrl)}</span></label>`,
+              `<label class="correcao-item"><input type="checkbox" name="correcao-item" value="${esc(i.id)}"> <span>${esc(i.id)} · ${esc(i.rotuloStatus)} · ${esc(i.checkId)} · ${esc(i.pageUrl)}${i.variante === null ? '' : ` · variante ${i.variante}`}</span></label>`,
           )
           .join('')}</fieldset>`;
   // As duas execuções aparecem nos dois grupos: a escolha errada precisa ser possível para ser
@@ -178,12 +178,12 @@ export function renderizarSecaoCorrecao(visao: VisaoComparacao): string {
       })
       .join('');
   return `<section id="correcao" aria-labelledby="titulo-correcao" data-base-id="${esc(visao.execucoes.base.runId)}" data-atual-id="${esc(visao.execucoes.atual.runId)}">
-<h2 id="titulo-correcao">Preparar correção com IA</h2>
+<h2 id="titulo-correcao">Preparar correção com inteligência artificial (IA)</h2>
 <p>Escolha explicitamente o par que as instruções descrevem. Nada é pré-selecionado: a execução de referência é a anterior e a corrigida é a posterior.</p>
-<fieldset class="correcao-par"><legend>Execução de referência</legend>${opcoes('referencia')}</fieldset>
-<fieldset class="correcao-par"><legend>Execução corrigida</legend>${opcoes('corrigida')}</fieldset>
+<fieldset class="correcao-par"><legend>Execução de referência</legend><p class="nota">Escolha a execução anterior deste comparativo.</p>${opcoes('referencia')}</fieldset>
+<fieldset class="correcao-par"><legend>Execução corrigida</legend><p class="nota">Escolha a execução posterior deste comparativo.</p>${opcoes('corrigida')}</fieldset>
 ${lista}
-<p id="correcao-estado" role="status" aria-live="polite">Escolha o par e ao menos um item.</p>
+<p id="correcao-estado" role="status" aria-live="polite" aria-atomic="true">Escolha a execução de referência e a execução corrigida antes de preparar as instruções.</p>
 <label for="correcao-texto">Instruções para o agente</label>
 <p class="nota">O Crivo remove apenas o que é automático. Revise as instruções antes de compartilhá-las.</p>
 <textarea id="correcao-texto" readonly rows="8" spellcheck="false" aria-describedby="correcao-estado"></textarea>

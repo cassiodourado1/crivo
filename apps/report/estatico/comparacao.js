@@ -1,7 +1,75 @@
-// Filtros do comparativo (M10.3). Progressivo: sem JavaScript a página mostra todos os itens.
-// Só altera o atributo hidden das linhas e o texto do status; não lê nem escreve dados do site.
+// Evidências, filtros e correção do comparativo (M10.3, M11.3). Progressivo: sem JavaScript, a página
+// mostra todos os itens e os links de evidência continuam levando ao fragmento. Este script só altera
+// o atributo open dos detalhes, o atributo hidden das linhas, o foco e o texto de regiões de status.
+// Não lê nem escreve dados do site.
 (function () {
   'use strict';
+
+  /** Escreve o texto só quando muda: a região de status não repete o que já foi anunciado. */
+  function anunciar(elemento, mensagem) {
+    if (elemento.textContent !== mensagem) elemento.textContent = mensagem;
+  }
+
+  /** Destino de evidência: a seção de um lado de um item (ex.: c3-atual), com título focalizável. */
+  function ehDestinoDeLado(id) {
+    return /-(base|atual)$/.test(id);
+  }
+
+  /**
+   * Abre o detalhe que contém o lado escolhido e leva o foco ao título dele. Vale também quando o
+   * lado não tem evidência: a seção existe e explica o motivo.
+   */
+  function revelarLado(id) {
+    if (!ehDestinoDeLado(id)) return;
+    var secao = document.getElementById(id);
+    var titulo = document.getElementById(id + '-titulo');
+    if (!secao || !titulo) return;
+    var detalhe = secao.closest('details');
+    if (detalhe && !detalhe.open) detalhe.open = true;
+    titulo.focus();
+  }
+
+  // A navegação por fragmento é nativa e roda depois do clique (e depois do carregamento, na entrada por
+  // endereço). Ela abre o detalhe e tira o foco de um destino que não é focalizável. Por isso o foco vai
+  // ao título num setTimeout, depois dessa navegação. O fragmento continua o destino (histórico e links).
+  function aposNavegacao(id) {
+    setTimeout(function () {
+      revelarLado(id);
+    }, 0);
+  }
+
+  // Só a ativação normal move o foco. Clique com modificador (nova aba ou janela) ou com botão que não
+  // é o principal deixa a página de origem como está: sem abrir detalhe nem levar o foco.
+  document.addEventListener('click', function (evento) {
+    if (
+      evento.button !== 0 ||
+      evento.altKey ||
+      evento.ctrlKey ||
+      evento.metaKey ||
+      evento.shiftKey
+    ) {
+      return;
+    }
+    var origem = evento.target;
+    var link = origem && origem.closest ? origem.closest('a[data-evidencia]') : null;
+    if (link) aposNavegacao((link.getAttribute('href') || '').slice(1));
+  });
+
+  // Entrada por endereço com fragmento (ex.: #c3-atual), no carregamento ou com o documento já aberto
+  // (hashchange, inclusive voltar e avançar). Fragmentos que não são lado são ignorados em revelarLado.
+  function aoFragmento() {
+    var fragmento;
+    try {
+      fragmento = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      return; // fragmento malformado: a página segue no topo, como sem script
+    }
+    if (fragmento) aposNavegacao(fragmento);
+  }
+  window.addEventListener('hashchange', aoFragmento);
+  if (document.readyState === 'complete') aoFragmento();
+  else window.addEventListener('load', aoFragmento);
+
   var tabela = document.getElementById('tabela-itens');
   var resultado = document.getElementById('filtro-resultado');
   var limpar = document.getElementById('filtro-limpar');
@@ -17,6 +85,7 @@
     return campo ? campo.value : '';
   }
 
+  // Filtros: só ocultam as linhas da visão técnica. Foco e valores dos controles não mudam aqui.
   function aplicar() {
     var status = valor('status');
     var pagina = valor('pagina');
@@ -32,18 +101,21 @@
         (!regra || tr.getAttribute('data-regra') === regra) &&
         (!gravidade || gravidades.indexOf(gravidade) !== -1) &&
         (!presenca || tr.getAttribute('data-presenca') === presenca);
-      tr.hidden = !ok;
+      // Resumo e detalhe saem juntos; a escrita só acontece quando o estado muda.
+      if (tr.hidden !== !ok) tr.hidden = !ok;
       var detalhe = detalhes[tr.id];
-      if (detalhe) detalhe.hidden = !ok;
+      if (detalhe && detalhe.hidden !== !ok) detalhe.hidden = !ok;
       if (ok) visiveis += 1;
     });
-    resultado.textContent =
+    anunciar(
+      resultado,
       'Mostrando ' +
-      visiveis +
-      ' de ' +
-      linhas.length +
-      ' itens.' +
-      (visiveis === 0 ? ' Nenhum item corresponde aos filtros escolhidos.' : '');
+        visiveis +
+        ' de ' +
+        linhas.length +
+        ' itens.' +
+        (visiveis === 0 ? ' Nenhum item corresponde aos filtros escolhidos.' : ''),
+    );
   }
 
   Array.prototype.forEach.call(document.querySelectorAll('[data-filtro]'), function (campo) {
@@ -97,7 +169,7 @@
       if (motivo !== null) {
         copiar.disabled = true;
         texto.value = '';
-        estado.textContent = motivo;
+        anunciar(estado, motivo);
         return;
       }
       var partes = [abertura, ''];
@@ -108,24 +180,34 @@
       partes.push(orientacao, '');
       texto.value = partes.join('\n');
       copiar.disabled = false;
-      estado.textContent = 'Instruções prontas com ' + itens.length + ' item(ns) do par escolhido.';
+      anunciar(estado, 'Instruções prontas com ' + itens.length + ' item(ns) do par escolhido.');
+    }
+
+    // Fallback manual: o foco e a seleção vão ao texto, que é o que a pessoa precisa copiar.
+    function selecionarParaCopia(mensagem) {
+      texto.focus();
+      texto.select();
+      anunciar(estado, mensagem);
     }
 
     secao.addEventListener('change', atualizarCorrecao);
     copiar.addEventListener('click', function () {
-      texto.select();
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(texto.value).then(
           function () {
-            estado.textContent = 'Instruções copiadas.';
+            anunciar(estado, 'Instruções copiadas.');
+            // Sucesso: o foco permanece no botão, a não ser que a pessoa já tenha saído dele.
+            var ativo = document.activeElement;
+            if (!ativo || ativo === document.body || ativo === copiar) copiar.focus();
           },
           function () {
-            estado.textContent =
-              'Não foi possível copiar. O texto está selecionado para cópia manual.';
+            selecionarParaCopia(
+              'Não foi possível copiar. O texto está selecionado para cópia manual.',
+            );
           },
         );
       } else {
-        estado.textContent = 'O texto está selecionado para cópia manual.';
+        selecionarParaCopia('O texto está selecionado para cópia manual.');
       }
     });
     atualizarCorrecao();

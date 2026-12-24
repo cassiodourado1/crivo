@@ -12,6 +12,7 @@ import {
 } from '../../../packages/core/test/comparacao-helpers.ts';
 import { gerarRelatorioComparacao } from '../lib/comparacao/gerar.ts';
 import { ErroEntradaRelatorioComparacao } from '../lib/comparacao/gerar.ts';
+import { serveDirectory } from '../lib/static-server.ts';
 
 let dir: string;
 
@@ -145,6 +146,73 @@ describe('relatório do comparativo: capturas', () => {
     const html = await readFile(join(saida, 'index.html'), 'utf8');
     expect(html).not.toContain('../ok.png');
     expect(html).not.toContain('<img ');
+  });
+
+  it('duas capturas gerais no mesmo lado: cópias, nomes distintos e cada link abre o próprio arquivo', async () => {
+    const e = await entradas(EXECUCOES.defeitoA, EXECUCOES.corrigidoB, join(dir, 'entrada'));
+    // Posterior de c1 (aprovado, sem ocorrência): duas evidências gerais com captura sintética.
+    const pasta = join(dir, 'atual-sintetica');
+    await mkdir(join(pasta, 'capturas'), { recursive: true });
+    await writeFile(join(pasta, 'capturas', 'geral-1.png'), PNG);
+    await writeFile(join(pasta, 'capturas', 'geral-2.png'), PNG);
+    const run = lerRun(EXECUCOES.corrigidoB) as unknown as {
+      results: { unitId: string; evidence: Record<string, unknown>[] }[];
+    };
+    const unidade = run.results.find(
+      (r) => r.unitId === 'content-page-language::p1::loaded::mobile',
+    );
+    const modelo = unidade?.evidence[0];
+    if (!unidade || !modelo) throw new Error('fixture sem evidência geral na unidade');
+    const marcador = 'MARCADOR-SENSIVEL-ENTRADA';
+    unidade.evidence = ['geral-1.png', 'geral-2.png'].map((nome) => ({
+      ...structuredClone(modelo),
+      reproduction: `${String(modelo.reproduction)} ${marcador}`,
+      screenshot: { path: `capturas/${nome}`, highlight: null },
+    }));
+    const atual = join(pasta, 'findings.json');
+    await writeFile(atual, JSON.stringify(run), 'utf8');
+    const saida = join(dir, 'saida-geral');
+
+    const r = await gerarRelatorioComparacao({
+      comparacao: e.comparacao,
+      base: e.base,
+      atual,
+      saida,
+    });
+
+    expect(r.capturasCopiadas).toBe(2);
+    expect(r.capturasIndisponiveis).toBe(0);
+    const html = await readFile(join(saida, 'index.html'), 'utf8');
+    const ligacoes = [
+      ...html.matchAll(
+        /<img src="evidencias\/atual\/capturas\/(geral-\d\.png)" alt="([^"]+)"[^>]*>.*?<a href="(evidencias\/atual\/capturas\/geral-\d\.png)" aria-label="([^"]+)">Abrir captura em tamanho original<\/a>/g,
+      ),
+    ];
+    expect(ligacoes).toHaveLength(2);
+    const alts = ligacoes.map((m) => m[2] ?? '');
+    const nomes = ligacoes.map((m) => m[4] ?? '');
+    expect(new Set(alts).size).toBe(2);
+    expect(new Set(nomes).size).toBe(2);
+    for (const m of ligacoes) {
+      expect(m[3]).toBe(`evidencias/atual/capturas/${m[1]}`);
+    }
+    for (const nome of [...alts, ...nomes]) {
+      expect(nome).not.toContain(marcador);
+      expect(nome).not.toContain('capturas/');
+    }
+
+    // Abrir: o link leva ao arquivo copiado e o servidor entrega a mesma imagem.
+    const servidor = await serveDirectory(saida);
+    try {
+      for (const m of ligacoes) {
+        const resposta = await fetch(`${servidor.url}${m[3]}`);
+        expect(resposta.status).toBe(200);
+        expect(resposta.headers.get('content-type')).toContain('image/png');
+        expect(Buffer.from(await resposta.arrayBuffer()).equals(PNG)).toBe(true);
+      }
+    } finally {
+      await servidor.close();
+    }
   });
 });
 
