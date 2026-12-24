@@ -14,6 +14,11 @@ export const VERSAO_ESQUEMA_COMPARACAO = '1.1.0';
  * (ver FORMATO_VALOR_AMBIENTE). A decisão de comparabilidade continua usando os valores completos.
  */
 export const VERSAO_POLITICA_COMPARACAO = '1.2.0';
+/**
+ * Políticas anteriores: o contrato as lê para que o relatório possa recusá-las com a mensagem de
+ * geração nova. Nenhuma delas é aceita como artefato compartilhável atual.
+ */
+export const POLITICAS_ANTERIORES_COMPARACAO = ['1.0.0', '1.1.0'] as const;
 export const VERSAO_MAPA_COMPATIBILIDADE = '1.0.0';
 
 /** Marca no lugar de um valor de ambiente que não sai do artefato. */

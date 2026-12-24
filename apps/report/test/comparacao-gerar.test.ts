@@ -308,19 +308,22 @@ describe('relatório do comparativo: URLs com query no comparison.json copiável
     }
   });
 
-  it('recusa comparison.json de política 1.0.0 (anterior à redação) com mensagem explícita', async () => {
-    const e = await paresComToken(join(dir, 'legado'));
-    const legado = { ...e.resultado, policyVersion: '1.0.0' };
-    await writeFile(e.comparacao, JSON.stringify(legado), 'utf8');
-    await expect(
-      gerarRelatorioComparacao({
-        comparacao: e.comparacao,
-        base: e.base,
-        atual: e.atual,
-        saida: join(dir, 'saida-legado'),
-      }),
-    ).rejects.toThrow(/é anterior à política 1\.2\.0/);
-  });
+  it.each(['1.0.0', '1.1.0'])(
+    'recusa comparison.json de política %s com mensagem para gerar de novo',
+    async (politica) => {
+      const e = await paresComToken(join(dir, `legado-${politica}`));
+      const legado = { ...e.resultado, policyVersion: politica };
+      await writeFile(e.comparacao, JSON.stringify(legado), 'utf8');
+      await expect(
+        gerarRelatorioComparacao({
+          comparacao: e.comparacao,
+          base: e.base,
+          atual: e.atual,
+          saida: join(dir, `saida-legado-${politica}`),
+        }),
+      ).rejects.toThrow(/é anterior à política 1\.2\.0 \(.+\)\. Gere-o de novo com a CLI\./);
+    },
+  );
 });
 
 describe('relatório do comparativo: valores livres do ambiente', () => {

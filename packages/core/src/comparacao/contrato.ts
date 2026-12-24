@@ -5,6 +5,7 @@ import { SCHEMA_VERSION_V020, SCHEMA_VERSION_V030 } from '../contracts/findings.
 import { StateIdSchema, ViewportIdSchema } from '../contracts/result.js';
 import {
   ESQUEMA_FINDINGS_ACEITO,
+  POLITICAS_ANTERIORES_COMPARACAO,
   VALOR_AMBIENTE_OMITIDO,
   valorAmbientePublicavel,
   VERSAO_ESQUEMA_COMPARACAO,
@@ -436,8 +437,8 @@ export function resumirItens(itens: readonly ItemComparacao[]): ResumoComparacao
 export const ComparacaoSchema = z
   .strictObject({
     schemaVersion: z.enum(['1.0.0', VERSAO_ESQUEMA_COMPARACAO]),
-    /** 1.0.0 é aceito para leitura de artefatos anteriores à redação de URLs (ver ComparacaoCompartilhavelSchema). */
-    policyVersion: z.enum(['1.0.0', VERSAO_POLITICA_COMPARACAO]),
+    /** Políticas anteriores são lidas para recusa explícita no relatório (ver ComparacaoCompartilhavelSchema). */
+    policyVersion: z.enum([...POLITICAS_ANTERIORES_COMPARACAO, VERSAO_POLITICA_COMPARACAO]),
     compatibilityMapVersion: SemverSchema,
     origem: z.url(),
     execucoes: z.strictObject({

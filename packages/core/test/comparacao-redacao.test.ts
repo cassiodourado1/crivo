@@ -286,6 +286,18 @@ describe('contrato rejeita comparison.json copiável que ainda tenha URL sensív
     expect(() => parseComparacao(legado as unknown)).not.toThrow();
     expect(() => parseComparacao({ ...legado, policyVersion: '1.2.0' })).toThrow();
   });
+
+  it('artefato de política 1.1.0 (redação de URLs, sem formato de ambiente) também é lido pelo contrato', () => {
+    // A recusa da política anterior fica para o relatório, que indica gerar de novo pela CLI.
+    const r = compararAuditorias({
+      base: JSON.stringify(recalcular(comTokenNaQuery(lerRun(EXECUCOES.defeitoA), TOKEN))),
+      atual: JSON.stringify(recalcular(comTokenNaQuery(lerRun(EXECUCOES.corrigidoB), TOKEN))),
+    });
+    if (!r.ok) throw new Error('fixture inválida');
+    const legado = { ...r.comparacao, policyVersion: '1.1.0' as const };
+    expect(() => parseComparacao(legado as unknown)).not.toThrow();
+    expect(() => parseComparacao({ ...legado, policyVersion: '1.3.0' })).toThrow();
+  });
 });
 
 /* Valores livres do ambiente vêm do insumo (não confiável). Só o campo divergente e valores de
