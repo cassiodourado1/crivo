@@ -10,12 +10,12 @@ import {
 import { lerRun, EXECUCOES } from '../../../packages/core/test/comparacao-helpers.ts';
 import { montarVisaoComparacao, type VisaoComparacao } from '../lib/comparacao/visao.ts';
 import { montarInstrucoes, renderizarSecaoCorrecao } from '../lib/comparacao/correcao.ts';
+import { urlApresentada } from '../lib/comparacao/apresentacao.ts';
 import {
   caminhoApresentado,
   renderizarComparacao,
   textoApresentado,
   trechoApresentado,
-  urlApresentada,
 } from '../lib/comparacao/html.ts';
 
 /**

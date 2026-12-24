@@ -13,7 +13,8 @@
  */
 import type { StatusItem } from '@validador/core';
 import { higienizarSeletor, type Registro } from '../prompt-correcao.ts';
-import { esc, textoApresentado, trechoApresentado, urlApresentada } from './html.ts';
+import { esc, textoApresentado, trechoApresentado } from './html.ts';
+import { urlApresentada } from './apresentacao.ts';
 import type { ItemVisao, VisaoComparacao } from './visao.ts';
 
 export const ABERTURA_CORRECAO =

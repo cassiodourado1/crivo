@@ -18,10 +18,10 @@ const MARCA = 'MARCA-SINTETICA';
 
 describe('comparison.json publicado não repete texto descartado pelo parser (parecer item 2)', () => {
   // Campo repetido antes do legítimo: JSON.parse fica com o último valor, mas o texto tem o primeiro.
-  const repeticoes: [string, (texto: string, legitima: string) => string][] = [
+  const repeticoes: [string, (texto: string) => string][] = [
     [
       'origem repetida com credencial, query e fragmento antes do membro legítimo',
-      (texto, legitima) =>
+      (texto) =>
         texto.replace(
           '{',
           `{\n  "origem": ${JSON.stringify(`http://usuario:${MARCA}-cred@127.0.0.1:4187/?token=${MARCA}-query#${MARCA}-frag`)},`,
@@ -43,7 +43,7 @@ describe('comparison.json publicado não repete texto descartado pelo parser (pa
       const base = comPaginas(lerRun(EXECUCOES.defeitoA), {});
       const atual = comPaginas(lerRun(EXECUCOES.corrigidoB), {});
       const par = await gravarPar(dir, base, atual);
-      await writeFile(par.comparacao, injetar(par.texto, ''), 'utf8');
+      await writeFile(par.comparacao, injetar(par.texto), 'utf8');
       const saida = join(dir, 'saida');
       await gerarRelatorioComparacao({
         comparacao: par.comparacao,
