@@ -2065,3 +2065,60 @@ describe('bloco de uso privado completo não interrompe a higienização (M11.1,
     );
   });
 });
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 10): o segredo que cruza o fim da cadeia tem precedência
+ * também quando o último dígito usa percent-encoding. A redação cobre o escape inteiro (`%34`), e a
+ * sequência não sobra para a passagem genérica. Cauda curta e cadeia sem segredo continuam
+ * preservadas, inclusive com escape.
+ */
+describe('segredo com último dígito percent-encoded tem precedência (M11.1, revisão 10)', () => {
+  const literal = 'ab11987650432+55 (11) 98765-043%34abcdefghijklmnopqrst.';
+
+  it('higienizarTexto redige o segredo cujo último dígito é percent-encoded, por inteiro', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(literal, reg)).toBe('ab11987650432+55 (11) [segredo omitido].');
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('prompt completo não exporta o segredo nem o fragmento de telefone com escape', () => {
+    const pacote = promptComOcorrencia((_run, o) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = literal;
+    });
+    expect(pacote.texto).toContain('ab11987650432+55 (11) [segredo omitido].');
+    expect(pacote.texto).not.toContain('abcdefghijklmnopqrst');
+    expect(pacote.texto).not.toContain('98765-043');
+    expect(pacote.texto).not.toContain('%34');
+  });
+
+  it('textoApresentado não exporta o segredo nem o fragmento de telefone com escape', () => {
+    const saida = textoApresentado(literal);
+    expect(saida).toBe('ab11987650432+55 (11) [segredo omitido].');
+    expect(saida).not.toContain('abcdefghijklmnopqrst');
+    expect(saida).not.toContain('98765-043');
+    expect(saida).not.toContain('%34');
+  });
+
+  it('segredo cujo primeiro caractere é percent-encoded no início da cadeia sai por inteiro', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(
+      higienizarTexto('Contato: %61bcdefghijklmnopqrst11987650432+55 (11) 98765-0434.', reg),
+    ).toBe('Contato: [segredo omitido][telefone omitido].');
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('cauda curta com último dígito percent-encoded continua cadeia bloqueada preservada', () => {
+    const original = 'Contato: ab11987650432+55 (11) 98765-043%34abcdefgh.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('cadeia bloqueada sem segredo com escape continua preservada byte a byte', () => {
+    const original = 'Contato: ab11987650432+55 (11) 98765-043%34a.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+});
