@@ -2,11 +2,12 @@
   "name": "@validador/report",
   "version": "0.1.0",
   "private": true,
-  "description": "Relat\u00f3rio local (HTML est\u00e1tico e PDF) a partir de um findings.json validado.",
+  "description": "Relatório local (HTML estático e PDF) a partir de um findings.json validado.",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "gerar": "node scripts/gerar.ts"
+    "gerar": "node scripts/gerar.ts",
+    "comparar": "node scripts/comparar.ts"
   },
   "dependencies": {
     "@validador/checks": "workspace:*",
@@ -16,5 +17,8 @@
     "vue": "3.5.44",
     "@validador/desempenho": "workspace:*",
     "@validador/diagnostico": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
   }
 }

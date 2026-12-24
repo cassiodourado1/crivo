@@ -334,4 +334,81 @@ node packages/cli/dist/index.js comparar --base anterior/findings.json --atual a
 A CLI grava `comparacao/comparison.json` e imprime as contagens e lacunas. Escolha uma pasta
 sem esse arquivo. Uma comparação inteiramente inconclusiva também produz o artefato e retorna
 `0`. O código `1` indica erro operacional e `2` indica erro de uso ou entrada.
+
+O `comparison.json` já sai redigido: as URLs de página não têm query, fragmento nem credenciais.
+Duas páginas distintas que ficariam com a mesma URL depois disso (por exemplo, `/lista?pagina=1` e
+`/lista?pagina=2`) fazem o comando recusar com código `2`, sem gravar nada. Nesta versão, um site
+com páginas que só diferem por parâmetro de query não consegue gerar o comparativo.
 Consulte o [contrato, os tetos e a política de prova](arquitetura-comparacao-auditorias.md#comparação-local-pela-cli-m102).
+
+## Relatório comparativo (M10.3)
+
+Depois de gerar o `comparison.json`, o relatório estático mostra as visões executiva e técnica
+das duas execuções. Ele recalcula a comparação pelo mesmo núcleo, a partir dos dois
+`findings.json` recebidos, e recusa a entrada se o `comparison.json` não for exatamente esse
+resultado (itens, status, resumo, escopo, lacunas, ambiente e versões). Assim, uma conclusão só
+aparece se os resultados dos dois arquivos a sustentam. Essa conferência não prova que os
+`findings.json` vieram do site certo nem que a auditoria foi bem feita: prova que o relatório
+não mostra conclusões diferentes das que os insumos fornecidos produzem.
+
+```sh
+pnpm build
+pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json --base anterior/findings.json --atual atual/findings.json --saida relatorio-comparativo
+```
+
+- A pasta de saída tem `index.html`, `comparacao.css`, `comparacao.js`, a cópia do
+  `comparison.json` e `evidencias/<anterior|atual>/capturas/` com as capturas referenciadas e
+  existentes. Caminhos de captura fora de `capturas/` não são copiados.
+- **Dados sensíveis.** O `index.html` aplica as mesmas redações da correção com IA (e-mail, CPF,
+  telefone, números longos, segredos, query e fragmento de URL, valores de campos e atributos
+  `value`, `on*`, `data-*`) em todo texto exibido, inclusive na seção técnica (seletores, trechos
+  HTML, mensagens, medidas e instruções de reprodução). Isso reduz a exposição; não garante a
+  ausência de dados pessoais ou credenciais.
+  - **O `comparison.json` é redigido.** O copiado é o mesmo que a CLI grava (política 1.3.0): sem
+    query, fragmento nem credenciais nas URLs de página, e com dados sensíveis do caminho trocados
+    por marcador (`redigido-email`, `redigido-cpf`, `redigido-segredo` etc.). Segredo com hífen
+    (`secret-1234567890-abcd`) vira `redigido-segredo`; telefone com hífen e prefixo
+    (`telefone-1191234-5678`) vira `telefone-redigido-telefone`; o mesmo vale com hífen codificado
+    (`telefone%2D1191234%2D5678` vira `telefone%2Dredigido-telefone`). No ambiente, aparecem só os campos
+    divergentes; o valor sai apenas quando tem formato estrito (versões, hashes), e valores livres,
+    como o userAgent, saem como `[omitido]`. Status, motivos, referências e resumo não mudam. Um
+    `comparison.json` de política anterior (1.0.0, 1.1.0 ou 1.2.0) é recusado pelo relatório, com a
+    mensagem para gerar de novo pela CLI.
+  - **Tela e `comparison.json` redigem o mesmo caminho.** A tabela, o filtro, o `data-pagina`, o texto
+    e o `href` usam a redação do núcleo (política 1.3.0), com o sanitizador anterior como rede de
+    segurança. Limite conhecido: um segmento com hífen de mais de 20 caracteres, com bloco de 8 ou
+    mais dígitos e letras, sai como `redigido-segredo` mesmo quando é slug legível com código longo
+    (ex.: `produto-codigo-12345678-azul`); duas páginas assim podem aparecer como uma só.
+  - **A redação do `comparison.json` é heurística.** Ela cobre formas reconhecíveis (e-mail, CPF,
+    telefone nacional ou internacional, corrido, com separadores ou percent-encoded, número longo e
+    segredo). Não garante a ausência de dado pessoal. Um número de 10 ou 11 dígitos sozinho no
+    caminho também pode sair como telefone ou CPF, mesmo sendo um código de pedido. Revise o
+    `comparison.json` antes de compartilhá-lo, como revisa o `index.html`.
+  - **Os `findings.json` e as capturas não são redigidos.** Os `findings.json` guardam as URLs
+    completas, o HTML capturado e valores digitados. As capturas em `evidencias/` são cópias das
+    imagens da execução e podem mostrar dados pessoais que aparecem na tela do site. Não envie esses
+    arquivos com o relatório sem revisar.
+  - Antes de compartilhar a pasta, revise as capturas. Se o público só precisa da leitura, envie o
+    `index.html` junto com `evidencias/` (sem o `comparison.json`), sabendo que as capturas continuam
+    visíveis.
+- Os filtros (status, página, regra, gravidade e presença de ocorrência) funcionam com
+  JavaScript. Sem ele, todos os itens aparecem. O filtro por período **não está disponível**: o
+  comparativo tem um instante por execução e o intervalo depende de série longitudinal, ainda
+  não implementada (adiamento registrado na arquitetura, item 3 do M10).
+- "Escopo e cobertura por execução" mostra, para cada execução, o total do catálogo, a cobertura
+  automatizável conclusiva com o próprio denominador e as unidades não verificadas com o motivo.
+  Esses números não são somados entre execuções.
+- "Pendências de revisão humana" é um painel separado, com as regras que exigem julgamento
+  humano. Indício não é aprovação nem violação; ele fica fora da cobertura e das transições.
+- Cada item tem links para a evidência da execução anterior e da posterior.
+- "Preparar correção com IA" só monta as instruções depois de escolher a execução de referência
+  (anterior) e a corrigida (posterior). Nada é pré-selecionado. Só entram itens novos ou
+  persistentes com ocorrência na execução posterior.
+- Código `2`: entrada incoerente ou inválida (execuções trocadas, `comparison.json` adulterado,
+  `findings.json` inválido). Código `1`: erro operacional.
+
+Limites: o comparativo não declara conformidade WCAG nem gera nota. A acessibilidade do próprio
+relatório tem teste automatizado com axe-core (sem violações nas tags WCAG 2.0 a 2.2 A e AA e em
+boas práticas), além de estrutura e teclado no Chromium. Não houve teste com leitor de tela real.
+O piloto sobre a fixture própria está em [piloto-comparacao-m10-4.md](piloto-comparacao-m10-4.md),
+com as limitações conhecidas, inclusive falhas persistentes que aparecem como não comparáveis.

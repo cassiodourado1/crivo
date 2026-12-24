@@ -397,8 +397,13 @@ atômico, sem sobrescrita. O sistema de arquivos de saída precisa oferecer essa
 | `1`    | Erro operacional, como uma falha ao criar ou gravar a saída.                                                                                        |
 | `2`    | Erro de uso ou de entrada, como argumento ausente, arquivo ilegível, JSON ou contrato inválido, orçamento excedido ou caminho de saída em conflito. |
 
-O esquema de saída 1.1.0 mantém a política de prova 1.0.0 e o leitor continua aceitando artefatos
-1.0.0. O fluxo nativo usa findings 0.4.0. Para 0.1.0, 0.2.0 e 0.3.0, o core valida o contrato de
+O esquema de saída 1.1.0 usa a política 1.3.0. Ela redige as URLs de página (sem query, fragmento
+nem credenciais, e com dados sensíveis do caminho trocados por marcador, inclusive segredo e telefone
+com hífen) e publica no ambiente só o campo divergente, com valor apenas quando ele tem formato
+estrito (versões, hashes e flags); valores livres como o userAgent saem como `[omitido]`. A decisão de
+comparabilidade usa os valores completos. O leitor aceita artefatos de política 1.0.0, 1.1.0 e 1.2.0,
+anteriores à redação atual, mas o relatório recusa qualquer política que não seja a atual, com mensagem
+para gerar de novo. O fluxo nativo usa findings 0.4.0. Para 0.1.0, 0.2.0 e 0.3.0, o core valida o contrato de
 origem e usa o migrador existente. Cada lado migrado registra em `execucoes.<lado>.migracao` o
 esquema de origem, a versão da migração e as limitações introduzidas. O identificador e a data
 da execução são preservados. Ausência de prontidão histórica gera lacuna e impede transições
@@ -435,9 +440,14 @@ A homologação da CLI compilada usa `node --test scripts/testar-cli-comparacao.
    resumo. Exercitar catálogos, escopos e auditorias parciais. Liberar leitura
    migrada com sinalização de proveniência após testes dos legados.
 3. **Relatório comparativo.** Visões executiva e técnica com filtros por
-   página, regra, ocorrência, gravidade e período. Encadear com
+   página, regra, ocorrência e gravidade. Encadear com
    “Preparar correção com IA” pela escolha explícita das duas execuções.
    Validar com reauditoria controlada e pilotos em projetos autorizados.
+   **Adiamento registrado (M10.3):** o filtro por período previsto neste item
+   não foi implementado. O comparativo tem um instante por execução; um
+   intervalo só faz sentido com série longitudinal (item 4). O filtro fica
+   indisponível com o motivo no relatório. Escopo por execução e pendências de
+   revisão humana entram em painéis próprios, fora da cobertura.
 4. **Extensões condicionadas aos pilotos.** Revisar lacunas de identidade e
    cobertura antes de propor novas evidências de alvo, mapeamento de rota,
    equivalência entre versões, comparações longitudinais e reabertura.

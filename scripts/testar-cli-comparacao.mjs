@@ -17,11 +17,13 @@ import { fileURLToPath } from 'node:url';
 import { LIMITES_COMPARACAO_PADRAO, parseComparacao } from '@validador/core';
 import {
   DADOS,
+  duplicarPagina,
   EXECUCOES,
   lerRun,
   recalcular,
   removerPagina,
   removerRegra,
+  textosDe,
   zerarExecucao,
 } from '../packages/core/test/comparacao-helpers.ts';
 
@@ -321,4 +323,142 @@ test('duas publicações simultâneas preservam uma única comparação íntegra
   assert.deepEqual(codigos.sort(), [0, 2]);
   assert.deepEqual(await readdir(saida), ['comparison.json']);
   assert.equal(await readFile(join(saida, 'comparison.json'), 'utf8'), referencia.texto);
+});
+
+/* Redação do comparison.json copiável (M10.4): nada de query, fragmento ou token nas URLs. */
+const TOKEN_CLI = 'SEGREDO-cli-9f8e7d6c5b4a3928';
+
+function comTokenNaQuery(run) {
+  const c = structuredClone(run);
+  for (const pagina of c.sampledPages) {
+    pagina.requestedUrl = `${pagina.requestedUrl}?token=${TOKEN_CLI}&ordem=1#sessao-${TOKEN_CLI}`;
+    for (const carregamento of pagina.loads) {
+      if (carregamento.finalUrl !== null) {
+        carregamento.finalUrl = `${carregamento.finalUrl}?token=${TOKEN_CLI}`;
+      }
+    }
+  }
+  return recalcular(c);
+}
+
+test('comparison.json copiável não grava query, fragmento nem token; a comparação é a mesma', async (t) => {
+  const dir = await pasta(t);
+  const base = join(dir, 'base.json');
+  const atual = join(dir, 'atual.json');
+  await gravar(base, comTokenNaQuery(lerRun(EXECUCOES.defeitoA)));
+  await gravar(atual, comTokenNaQuery(lerRun(EXECUCOES.corrigidoB)));
+  const com = await comparar(base, atual, join(dir, 'com-token'));
+  assert.equal(com.texto.includes(TOKEN_CLI), false);
+  for (const item of com.dados.itens) {
+    const url = new URL(item.pageUrl);
+    assert.equal(url.search, '');
+    assert.equal(url.hash, '');
+  }
+  const sem = await comparar(A, B, join(dir, 'sem-token'));
+  assert.deepEqual(com.dados.resumo, sem.dados.resumo);
+  assert.deepEqual(
+    com.dados.itens.map((i) => [i.checkId, i.stateId, i.viewportId, i.status, i.motivos]),
+    sem.dados.itens.map((i) => [i.checkId, i.stateId, i.viewportId, i.status, i.motivos]),
+  );
+});
+
+/* Valores livres do ambiente vêm dos findings.json (insumo não confiável): nada além do campo divergente
+ * e de valores de formato estrito chega ao comparison.json nem ao resumo do terminal. */
+const MARCADOR_AMBIENTE_CLI = 'MARCADOR-SINTETICO-ambiente-cli-5a9c';
+
+test('marcador sintético em valor livre do ambiente não aparece no comparison.json nem no terminal', async (t) => {
+  const dir = await pasta(t);
+  const base = lerRun(EXECUCOES.defeitoA);
+  const atual = lerRun(EXECUCOES.corrigidoB);
+  base.environment.userAgent = `Mozilla/5.0 ${MARCADOR_AMBIENTE_CLI}`;
+  atual.environment.userAgent = `Mozilla/5.0 outro ${MARCADOR_AMBIENTE_CLI}`;
+  atual.environment.autoplayPolicy = `texto livre ${MARCADOR_AMBIENTE_CLI}`;
+  atual.environment.platform = `linux-x64 ${MARCADOR_AMBIENTE_CLI}`;
+  const arquivoBase = await gravar(join(dir, 'base.json'), recalcular(base));
+  const arquivoAtual = await gravar(join(dir, 'atual.json'), recalcular(atual));
+  const com = await comparar(arquivoBase, arquivoAtual, join(dir, 'saida'));
+  assert.equal(com.texto.includes(MARCADOR_AMBIENTE_CLI), false);
+  assert.equal(com.stdout.includes(MARCADOR_AMBIENTE_CLI), false);
+  assert.equal(com.dados.ambiente.comparavel, false);
+  assert.deepEqual(com.dados.ambiente.diferencas, [
+    { campo: 'plataforma', base: 'linux-x64', atual: '[omitido]' },
+    { campo: 'navegador.userAgent', base: '[omitido]', atual: '[omitido]' },
+    { campo: 'politicaAutoplay', base: '[omitido]', atual: '[omitido]' },
+  ]);
+});
+
+/* Telefone no caminho da página (corrido, internacional e percent-encoded): o JSON inteiro da CLI não
+ * pode trazer o número em nenhuma forma. */
+const NUMERO_TELEFONE_CLI = '11987650432';
+
+test('telefone em forma corrida, internacional ou percent-encoded não sai no comparison.json da CLI', async (t) => {
+  for (const forma of [
+    '%2B55%2011%2098765-0432',
+    '0055%2011%2098765-0432',
+    '%2811%29%2098765-0432',
+    '+5511987650432',
+  ]) {
+    const dir = await pasta(t);
+    const base = lerRun(EXECUCOES.defeitoA);
+    const atual = lerRun(EXECUCOES.corrigidoB);
+    for (const run of [base, atual]) {
+      const pagina = run.sampledPages.find((p) => p.pageId === 'p1');
+      const url = new URL(pagina.requestedUrl);
+      url.pathname = `/contato/${forma}`;
+      pagina.requestedUrl = url.href;
+    }
+    const arquivoBase = await gravar(join(dir, 'base.json'), recalcular(base));
+    const arquivoAtual = await gravar(join(dir, 'atual.json'), recalcular(atual));
+    const com = await comparar(arquivoBase, arquivoAtual, join(dir, 'saida'));
+    assert.match(com.texto, /redigido-(telefone|cpf)/, forma);
+    for (const valor of textosDe(com.dados)) {
+      assert.equal(valor.replace(/\D/g, '').includes(NUMERO_TELEFONE_CLI), false, forma);
+    }
+    assert.equal(com.texto.includes(forma), false, forma);
+  }
+});
+
+test('página comum sem itens colidindo com página exclusiva da atual é recusada com código 2', async (t) => {
+  const dir = await pasta(t);
+  const origem = lerRun(EXECUCOES.defeitoA);
+  const semItens = (run) => {
+    const c = structuredClone(run);
+    const removidas = new Set(
+      c.executionPlan.units.filter((u) => u.pageId === 'p1').map((u) => u.unitId),
+    );
+    c.executionPlan.units = c.executionPlan.units.filter((u) => !removidas.has(u.unitId));
+    c.results = c.results.filter((r) => !removidas.has(r.unitId));
+    c.groupedFindings = [];
+    return c;
+  };
+  const base = recalcular(semItens(origem));
+  const atual = semItens(lerRun(EXECUCOES.corrigidoB));
+  const p1 = atual.sampledPages.find((p) => p.pageId === 'p1');
+  atual.sampledPages.push({
+    ...structuredClone(p1),
+    pageId: 'p9',
+    requestedUrl: `${p1.requestedUrl}?x=1`,
+  });
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const arquivoAtual = await gravar(join(dir, 'atual.json'), recalcular(atual));
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, arquivoAtual, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  assert.match(execucao.stderr, /mesma URL/);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+});
+
+test('páginas distintas que só diferem na query são recusadas com código 2 e sem artefato', async (t) => {
+  const dir = await pasta(t);
+  const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
+  const copia = base.sampledPages.find((p) => p.pageId === 'p9');
+  if (!copia) throw new Error('fixture sem a cópia');
+  copia.requestedUrl = `${copia.requestedUrl}?pagina=2`;
+  const arquivoBase = join(dir, 'base.json');
+  await gravar(arquivoBase, base);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  assert.match(execucao.stderr, /mesma URL/);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
 });

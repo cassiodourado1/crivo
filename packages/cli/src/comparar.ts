@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import {
   compararAuditorias,
   ErroOrcamentoComparacao,
+  ErroRedacaoComparacao,
   LIMITES_COMPARACAO_PADRAO,
   MOTIVOS,
   serializarComparacao,
@@ -56,19 +57,41 @@ async function lerArquivo(caminho: string, lado: Lado): Promise<string> {
   }
 }
 
-async function publicar(dir: string, conteudo: string): Promise<string> {
+/** Resultado da publicação. `avisos` lista limpezas que falharam sem afetar o artefato publicado. */
+export interface Publicacao {
+  destino: string;
+  avisos: string[];
+}
+
+/**
+ * Grava o conteúdo num temporário da pasta de saída e publica com um link físico, que falha se o
+ * destino já existir. A limpeza do temporário roda no `finally`, mas não pode alterar o resultado:
+ * depois do link o arquivo já está publicado, e uma falha de remoção lançada ali faria a CLI
+ * reportar erro para uma publicação bem-sucedida. Por isso ela vira aviso.
+ */
+export async function publicar(
+  dir: string,
+  conteudo: string,
+  limpar: (caminho: string) => Promise<void> = (caminho) =>
+    rm(caminho, { recursive: true, force: true }),
+): Promise<Publicacao> {
   const destino = join(dir, 'comparison.json');
   await mkdir(dir, { recursive: true });
   const temporario = await mkdtemp(join(dir, '.comparison-'));
+  const avisos: string[] = [];
   try {
     const arquivo = join(temporario, 'comparison.json');
     await writeFile(arquivo, conteudo, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     // O link publica o arquivo completo em uma operação e falha se o destino já existir.
     await link(arquivo, destino);
   } finally {
-    await rm(temporario, { recursive: true, force: true });
+    try {
+      await limpar(temporario);
+    } catch {
+      avisos.push(`pasta temporária não removida: ${temporario}`);
+    }
   }
-  return destino;
+  return { destino, avisos };
 }
 
 const textoTerminal = (texto: string) => texto.replace(/[\p{Cc}\p{Cf}]/gu, '�');
@@ -136,7 +159,11 @@ export async function comparar(
     comparacao = resultado.comparacao;
     conteudo = serializarComparacao(comparacao);
   } catch (erro) {
-    if (erro instanceof ErroEntradaComparacao || erro instanceof ErroOrcamentoComparacao) {
+    if (
+      erro instanceof ErroEntradaComparacao ||
+      erro instanceof ErroOrcamentoComparacao ||
+      erro instanceof ErroRedacaoComparacao
+    ) {
       io.err(`Erro: ${erro.message}`);
       return exit.uso;
     }
@@ -145,8 +172,9 @@ export async function comparar(
   }
 
   try {
-    const arquivo = await publicar(resolve(caminhos.saida), conteudo);
-    imprimirResumo(comparacao, arquivo, io);
+    const { destino, avisos } = await publicar(resolve(caminhos.saida), conteudo);
+    imprimirResumo(comparacao, destino, io);
+    for (const aviso of avisos) io.err(`Aviso: ${textoTerminal(aviso)}`);
     return exit.ok;
   } catch (erro) {
     if ((erro as NodeJS.ErrnoException).code === 'EEXIST') {

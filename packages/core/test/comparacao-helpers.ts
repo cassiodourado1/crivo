@@ -119,3 +119,11 @@ export const trocar = (texto: string, de: string, para: string): string => {
   if (!texto.includes(de)) throw new Error(`trecho não encontrado no fixture: ${de}`);
   return texto.replace(de, para);
 };
+
+/** Todas as strings de um valor JSON, em qualquer profundidade (chaves não incluídas). */
+export function textosDe(valor: unknown): string[] {
+  if (typeof valor === 'string') return [valor];
+  if (Array.isArray(valor)) return valor.flatMap(textosDe);
+  if (valor !== null && typeof valor === 'object') return Object.values(valor).flatMap(textosDe);
+  return [];
+}
