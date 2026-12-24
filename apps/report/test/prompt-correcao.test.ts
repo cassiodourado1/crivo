@@ -27,6 +27,7 @@ import {
   type Registro,
 } from '../lib/prompt-correcao.ts';
 import { buildReportView } from '../lib/view-model.ts';
+import { textoApresentado } from '../lib/comparacao/html.ts';
 
 /**
  * Dados locais controlados: o findings de exemplo do site de teste, já validado pelo contrato.
@@ -1754,5 +1755,73 @@ describe('cadeia de telefones contíguos de tamanho N (M11.1, revisão 5)', () =
     for (const bruto of ['%2B55', '98765', '0432', '0433', '0434', '1198765']) {
       expect(pacote.texto, bruto).not.toContain(bruto);
     }
+  });
+});
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 7): a decisão sobre cadeia bloqueada vale nas passagens
+ * seguintes. Padrões genéricos e prefixo literal não podem redigir o corpo de uma cadeia bloqueada.
+ */
+describe('cadeia bloqueada preservada nas passagens seguintes (M11.1, revisão 7)', () => {
+  const bloqueadas = [
+    // Letra codificada colada ao fim: a cadeia inteira sai byte a byte.
+    'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434%41.',
+    // Mesma cadeia com letra codificada antes: o último elo literal não sai sozinho.
+    'Contato: %41%2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434.',
+    // Variante com corpo literal corrido e letra colada ao último elo.
+    'Contato: %2B55%20%2811%29%2098765%2D04321198765-043300551198765%2D0434a.',
+    // Variante com prefixo literal e letra colada ao último telefone com DDD.
+    'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434a.',
+  ];
+
+  it.each(bloqueadas)('cadeia bloqueada sai byte a byte, sem redação: %s', (original) => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('a cadeia livre com prefixo literal tem três marcadores e nenhum fragmento', () => {
+    const livre =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(livre, reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido].',
+    );
+    expect(reg.redacoes).toBe(3);
+  });
+
+  it('a cadeia livre sem letra colada tem três marcadores ao trocar o marcador de fronteira', () => {
+    const livre = 'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434 ok.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(livre, reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido] ok.',
+    );
+    expect(reg.redacoes).toBe(3);
+  });
+
+  it('a cadeia livre com escape alheio após o fim mantém o escape e tem três marcadores', () => {
+    const livre =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433+55 (11) 98765-0434%20fim.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(livre, reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido]%20fim.',
+    );
+    expect(reg.redacoes).toBe(3);
+  });
+
+  it.each(bloqueadas)('prompt completo preserva a cadeia bloqueada: %s', (original) => {
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = original;
+    };
+    const pacote = promptComOcorrencia(alterar);
+    expect(pacote.texto).toContain(original);
+    expect(pacote.texto).not.toContain('[telefone omitido]');
+    expect(pacote.texto).not.toContain('[número omitido]');
+  });
+
+  it('textoApresentado preserva a cadeia bloqueada da mesma forma', () => {
+    const original = bloqueadas[0] ?? '';
+    expect(textoApresentado(original)).toBe(original);
   });
 });
