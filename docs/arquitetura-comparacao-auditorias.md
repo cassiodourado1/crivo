@@ -397,8 +397,9 @@ atômico, sem sobrescrita. O sistema de arquivos de saída precisa oferecer essa
 | `1`    | Erro operacional, como uma falha ao criar ou gravar a saída.                                                                                        |
 | `2`    | Erro de uso ou de entrada, como argumento ausente, arquivo ilegível, JSON ou contrato inválido, orçamento excedido ou caminho de saída em conflito. |
 
-O esquema de saída 1.1.0 mantém a política de prova 1.0.0 e o leitor continua aceitando artefatos
-1.0.0. O fluxo nativo usa findings 0.4.0. Para 0.1.0, 0.2.0 e 0.3.0, o core valida o contrato de
+O esquema de saída 1.1.0 usa a política 1.1.0, que redige as URLs de página (sem query, fragmento
+nem credenciais, e com dados sensíveis do caminho trocados por marcador). O leitor aceita artefatos
+1.0.0, anteriores à redação, mas o relatório os recusa com mensagem para gerar de novo. O fluxo nativo usa findings 0.4.0. Para 0.1.0, 0.2.0 e 0.3.0, o core valida o contrato de
 origem e usa o migrador existente. Cada lado migrado registra em `execucoes.<lado>.migracao` o
 esquema de origem, a versão da migração e as limitações introduzidas. O identificador e a data
 da execução são preservados. Ausência de prontidão histórica gera lacuna e impede transições
