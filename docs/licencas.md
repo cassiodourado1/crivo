@@ -8,6 +8,7 @@ em cada pacote.
 | Pacote               | Versão | Licença    | Usado por                                                      |
 | -------------------- | ------ | ---------- | -------------------------------------------------------------- |
 | playwright           | 1.65.1 | Apache-2.0 | core, checks, desempenho, diagnostico, packs, servidor, report |
+| @playwright/test     | 1.65.1 | Apache-2.0 | report (dev: asserções de teste de navegador)                  |
 | zod                  | 4.6.7  | MIT        | core, desempenho, diagnostico                                  |
 | axe-core             | 4.14.1 | MPL-2.0    | checks                                                         |
 | @axe-core/playwright | 4.14.0 | MPL-2.0    | checks                                                         |

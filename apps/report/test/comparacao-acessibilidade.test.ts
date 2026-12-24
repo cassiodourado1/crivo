@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expect as expectPW } from '@playwright/test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compararAuditorias, serializarComparacao } from '@validador/core';
@@ -103,27 +104,31 @@ describe('acessibilidade do relatório comparativo (axe-core)', () => {
     expect(estrutura.tabelaTemLegenda).toBe(true);
   });
 
-  it('teclado: a navegação por Tab alcança controles de filtro com nome acessível', async () => {
-    const controles = await pagina.evaluate(() =>
-      Array.from(document.querySelectorAll('select, button, input, a[href]')).map((el) => ({
-        tag: el.tagName.toLowerCase(),
-        nome:
-          el.getAttribute('aria-label') ??
-          (el.id ? document.querySelector(`label[for="${el.id}"]`)?.textContent?.trim() : null) ??
-          el.closest('label')?.textContent?.trim() ??
-          el.textContent?.trim() ??
-          '',
-        visivel: (el as HTMLElement).offsetParent !== null || el.tagName === 'A',
-      })),
+  it('teclado: controles interativos têm nome acessível e Tab alcança o filtro Status', async () => {
+    // Recarrega para o percurso começar no topo do documento, independentemente de testes anteriores.
+    await pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+    const interativos = pagina.locator(
+      'select:visible, button:visible, input:visible, a[href]:visible',
     );
-    expect(controles.length).toBeGreaterThan(0);
-    for (const c of controles.filter((x) => x.visivel)) {
-      expect(c.nome.length, `${c.tag} sem nome acessível`).toBeGreaterThan(0);
+    const total = await interativos.count();
+    expect(total).toBeGreaterThan(0);
+    for (let i = 0; i < total; i += 1) {
+      await expectPW(interativos.nth(i)).toHaveAccessibleName(/\S/);
     }
-    // O primeiro Tab leva a um elemento focável (nunca ao corpo).
-    await pagina.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await pagina.keyboard.press('Tab');
-    const foco = await pagina.evaluate(() => document.activeElement?.tagName.toLowerCase());
-    expect(foco).not.toBe('body');
+
+    // Percurso real por Tab a partir do início: links de navegação e o skip link vêm antes do filtro.
+    const filtro = pagina.locator('#filtro-status');
+    const percorridos: string[] = [];
+    for (let i = 0; i < 200; i += 1) {
+      await pagina.keyboard.press('Tab');
+      const id = await pagina.evaluate(() => document.activeElement?.id ?? '');
+      percorridos.push(id);
+      if (id === 'filtro-status') break;
+    }
+    expect(percorridos.at(-1), 'Tab não chegou ao filtro Status').toBe('filtro-status');
+    await expectPW(filtro).toBeFocused();
+    await expectPW(filtro).toHaveAccessibleName('Status');
+    await expectPW(filtro).toBeEnabled();
+    expect(erros).toEqual([]);
   });
 });

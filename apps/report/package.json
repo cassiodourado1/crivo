@@ -17,5 +17,8 @@
     "vue": "3.5.44",
     "@validador/desempenho": "workspace:*",
     "@validador/diagnostico": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
   }
 }
