@@ -465,3 +465,29 @@ describe('texto apresentado no comparativo: separador %20 e fronteira contígua 
     expect(textoApresentado(original)).toBe(original);
   });
 });
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 5): cadeia de N telefones contíguos no texto apresentado.
+ */
+describe('texto apresentado: cadeia de telefones contíguos de tamanho N (M11.1, revisão 5)', () => {
+  it('três telefones contíguos com DDD no segundo e no terceiro saem como três marcadores', () => {
+    const saida = textoApresentado(
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434.',
+    );
+    expect(saida).toBe('Contato: [telefone omitido][telefone omitido][telefone omitido].');
+    expect(saida).not.toMatch(/0432|0433|0434|98765|%2B55/);
+  });
+
+  it('variante com último corpo literal corrido sai como três marcadores sem fragmentos', () => {
+    const saida = textoApresentado(
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D043311987650434.',
+    );
+    expect(saida).toBe('Contato: [telefone omitido][telefone omitido][telefone omitido].');
+    expect(saida).not.toMatch(/0432|0433|0434|98765|%2B55/);
+  });
+
+  it('cadeia de três iniciada por letra codificada permanece inteira', () => {
+    const original = 'Contato: %41%2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434.';
+    expect(textoApresentado(original)).toBe(original);
+  });
+});

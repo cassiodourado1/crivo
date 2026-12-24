@@ -1621,3 +1621,94 @@ describe('telefones codificados: separador %20 e fronteiras contíguas (M11.1, r
     expect(reg.redacoes).toBe(0);
   });
 });
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 5): cadeia de N telefones contíguos. Cada telefone
+ * colado ao anterior começa pelo DDD, inclusive quando o último é corpo literal corrido.
+ */
+describe('cadeia de telefones contíguos de tamanho N (M11.1, revisão 5)', () => {
+  const cadeia3 = 'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434.';
+  const cadeia3Corrida = 'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D043311987650434.';
+
+  it('três telefones contíguos com DDD em cada junção saem como três marcadores', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(cadeia3, reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido].',
+    );
+    expect(reg.redacoes).toBe(3);
+  });
+
+  it('variante com último corpo literal corrido também sai como três marcadores', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(cadeia3Corrida, reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido].',
+    );
+    expect(reg.redacoes).toBe(3);
+  });
+
+  it('cadeias de quatro e cinco telefones contíguos saem todas', () => {
+    const quatro =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D04341198765%2D0435.';
+    const cinco =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D04341198765%2D043511987650436.';
+    const regQuatro: Registro = { redacoes: 0 };
+    expect(higienizarTexto(quatro, regQuatro)).toBe(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido][telefone omitido].',
+    );
+    expect(regQuatro.redacoes).toBe(4);
+    const regCinco: Registro = { redacoes: 0 };
+    expect(higienizarTexto(cinco, regCinco)).toBe(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido][telefone omitido][telefone omitido].',
+    );
+    expect(regCinco.redacoes).toBe(5);
+  });
+
+  it('cadeia de três com letra colada ao último telefone não é redigida (cadeia bloqueada)', () => {
+    const original = 'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434a.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('cadeia de três seguida de código longo colado não é redigida (código preservado)', () => {
+    const original =
+      'Código: %2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434123456789012.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('cadeia de três iniciada por letra codificada não redige nenhum telefone', () => {
+    const original = 'Contato: %41%2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('prompt completo: cadeia de três com DDD em cada junção tem três marcadores e zero fragmentos', () => {
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = cadeia3;
+    };
+    const pacote = promptComOcorrencia(alterar);
+    expect(pacote.texto).toContain(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido].',
+    );
+    expect(pacote.texto.split('[telefone omitido]').length - 1).toBe(3);
+    for (const bruto of ['%2B55', '98765', '0432', '0433', '0434', '1198765']) {
+      expect(pacote.texto, bruto).not.toContain(bruto);
+    }
+  });
+
+  it('prompt completo: variante com último corpo literal corrido tem três marcadores e zero fragmentos', () => {
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = cadeia3Corrida;
+    };
+    const pacote = promptComOcorrencia(alterar);
+    expect(pacote.texto.split('[telefone omitido]').length - 1).toBe(3);
+    for (const bruto of ['%2B55', '98765', '0432', '0433', '0434', '1198765']) {
+      expect(pacote.texto, bruto).not.toContain(bruto);
+    }
+  });
+});
