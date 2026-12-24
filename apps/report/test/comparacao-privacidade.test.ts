@@ -389,3 +389,129 @@ describe('caminhos com segredo ou telefone: tabela, texto, href, data-pagina e J
     }
   });
 });
+
+/**
+ * Correção M11.1 (parecer Codex, PR #65): o texto apresentado pelo comparativo usa o mesmo
+ * sanitizador do prompt. Slugs com número longo ficam intactos; telefones redigidos em prosa.
+ */
+describe('texto apresentado no comparativo: slugs e telefones (M11.1)', () => {
+  it.each([
+    'Código abc-12-34567890.',
+    'Código 12-34567890-beta.',
+    'Rota pedido-1134567890 falhou.',
+  ])('slug preservado no texto apresentado: %s', (original) => {
+    expect(textoApresentado(original)).toBe(original);
+  });
+
+  it('telefone em prosa é redigido e controles de 22 e 24 dígitos permanecem', () => {
+    expect(textoApresentado('Contato: 12-34567890.')).toBe('Contato: [telefone omitido].');
+    expect(textoApresentado('Código 1234567890123456789012 aqui.')).toBe(
+      'Código 1234567890123456789012 aqui.',
+    );
+    expect(textoApresentado('Código 123456789012345678901234 aqui.')).toBe(
+      'Código 123456789012345678901234 aqui.',
+    );
+  });
+
+  it('dois telefones codificados e telefone parentetizado saem com contagem exata', () => {
+    const saida = textoApresentado(
+      'Contatos %2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433 e (%2B55%20%2811%29%2098765%2D0434).',
+    );
+    expect(saida).toBe('Contatos [telefone omitido] [telefone omitido] e ([telefone omitido]).');
+  });
+});
+
+/** Correção M11.1 (parecer Codex, revisão 3): limite por candidato e hífen-letra no comparativo. */
+describe('texto apresentado no comparativo: candidatos e sufixos (M11.1)', () => {
+  it('três telefones codificados contíguos saem com contagem exata e separadores preservados', () => {
+    expect(
+      textoApresentado(
+        'Contatos %2B55%20%2811%29%2098765%2D0432%20%2B55%20%2811%29%2098765%2D0433%20%2B55%20%2811%29%2098765%2D0434 fim.',
+      ),
+    ).toBe('Contatos [telefone omitido]%20[telefone omitido]%20[telefone omitido] fim.');
+  });
+
+  it('quatro telefones com espaço literal saem com contagem exata', () => {
+    expect(
+      textoApresentado(
+        'Lista %2B55%20%2811%29%2098765%2D0432 %2B55%20%2811%29%2098765%2D0433 11 98765-0434 %2B55%20%2811%29%2098765%2D0435.',
+      ),
+    ).toBe('Lista [telefone omitido] [telefone omitido] [telefone omitido] [telefone omitido].');
+  });
+
+  it('telefone codificado seguido de %20ok perde só o telefone', () => {
+    expect(textoApresentado('Contato %2B55%20%2811%29%2098765%2D0432%20ok.')).toBe(
+      'Contato [telefone omitido]%20ok.',
+    );
+  });
+
+  it('telefone com DDD parentetizado e sufixo hífen-letra é redigido; slug continua intacto', () => {
+    expect(textoApresentado('Contato: (11) 98765-0432-beta.')).toBe(
+      'Contato: [telefone omitido]-beta.',
+    );
+    expect(textoApresentado('Código abc-12-34567890.')).toBe('Código abc-12-34567890.');
+  });
+});
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 4): o texto apresentado tem o mesmo comportamento do
+ * prompt para separador %20 e telefones contíguos com DDD no segundo.
+ */
+describe('texto apresentado no comparativo: separador %20 e fronteira contígua (M11.1, revisão 4)', () => {
+  it('%20 entre telefone codificado e corpo literal é preservado', () => {
+    expect(textoApresentado('Contato: %2B55%20%2811%29%2098765%2D0432%2011 98765-0433.')).toBe(
+      'Contato: [telefone omitido]%20[telefone omitido].',
+    );
+  });
+
+  it('telefones contíguos em que o segundo começa pelo DDD viram dois marcadores sem fragmentos', () => {
+    const saida = textoApresentado('Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433.');
+    expect(saida).toBe('Contato: [telefone omitido][telefone omitido].');
+    expect(saida).not.toMatch(/0432|0433|98765|%2B55/);
+  });
+
+  it('cadeia iniciada por letra codificada não autoriza o telefone seguinte colado', () => {
+    const original = 'Contato: %41%2B55%20%2811%29%2098765%2D0432%2B55%20%2811%29%2098765%2D0433.';
+    expect(textoApresentado(original)).toBe(original);
+  });
+});
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 5): cadeia de N telefones contíguos no texto apresentado.
+ */
+describe('texto apresentado: cadeia de telefones contíguos de tamanho N (M11.1, revisão 5)', () => {
+  it('três telefones contíguos com DDD no segundo e no terceiro saem como três marcadores', () => {
+    const saida = textoApresentado(
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434.',
+    );
+    expect(saida).toBe('Contato: [telefone omitido][telefone omitido][telefone omitido].');
+    expect(saida).not.toMatch(/0432|0433|0434|98765|%2B55/);
+  });
+
+  it('variante com último corpo literal corrido sai como três marcadores sem fragmentos', () => {
+    const saida = textoApresentado(
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D043311987650434.',
+    );
+    expect(saida).toBe('Contato: [telefone omitido][telefone omitido][telefone omitido].');
+    expect(saida).not.toMatch(/0432|0433|0434|98765|%2B55/);
+  });
+
+  it('cadeia de três iniciada por letra codificada permanece inteira', () => {
+    const original = 'Contato: %41%2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434.';
+    expect(textoApresentado(original)).toBe(original);
+  });
+
+  it('DDD seguido de prefixo internacional e letra colada permanece inteiro', () => {
+    const original =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433%2B55%20%2811%29%2098765%2D0434a.';
+    expect(textoApresentado(original)).toBe(original);
+  });
+
+  it('DDD seguido de prefixo internacional sem letra sai como três marcadores', () => {
+    const saida = textoApresentado(
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433%2B55%20%2811%29%2098765%2D0434.',
+    );
+    expect(saida).toBe('Contato: [telefone omitido][telefone omitido][telefone omitido].');
+    expect(saida).not.toMatch(/0432|0433|0434|98765|%2B55/);
+  });
+});
