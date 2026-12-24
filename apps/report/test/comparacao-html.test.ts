@@ -119,14 +119,16 @@ describe('HTML do comparativo: visões, contagens e acessibilidade', () => {
       expect(doc).toContain(`<label for="filtro-${nome}">`);
       expect(doc).toContain(`id="filtro-${nome}"`);
     }
-    expect(doc).toContain('<p id="filtro-resultado" role="status" aria-live="polite">');
+    expect(doc).toContain(
+      '<p id="filtro-resultado" role="status" aria-live="polite" aria-atomic="true">',
+    );
     expect(doc).toContain('<a class="pular" href="#conteudo">');
     expect(doc).toContain('<nav aria-label="Seções do comparativo">');
   });
 
   it('tabela de itens tem legenda e cabeçalhos de coluna com escopo', () => {
     const doc = html(AB());
-    expect(doc).toContain('<caption>Itens comparados (4)</caption>');
+    expect(doc).toContain('<caption>Itens comparados no comparativo (4)</caption>');
     // Conta só a tabela de itens: as tabelas de escopo, pendências e lacunas têm cabeçalhos próprios.
     const inicio = doc.indexOf('<table id="tabela-itens">');
     const tabela = doc.slice(inicio, doc.indexOf('</table>', inicio));

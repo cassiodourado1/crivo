@@ -117,8 +117,19 @@ export interface OpcoesHtml {
   correcao?: string;
 }
 
-const linkEvidencia = (item: ItemVisao, lado: Lado) =>
-  `<a href="#${item.id}-${lado}">Ver evidência ${lado === 'base' ? 'da anterior' : 'da posterior'}</a>`;
+/** Sufixo de variante para textos de contexto (nomes acessíveis, títulos). Vazio fora de variantes. */
+const sufixoVariante = (item: ItemVisao): string =>
+  item.variante === null ? '' : `, variante ${item.variante}`;
+
+/**
+ * Link de evidência: o texto visível continua no início do nome, seguido do item, da variante e da
+ * regra. Assim, leitura fora de contexto e lista de links distinguem cada item (sem repetir a URL).
+ */
+const linkEvidencia = (item: ItemVisao, lado: Lado) => {
+  const visivel = `Ver evidência ${lado === 'base' ? 'da anterior' : 'da posterior'}`;
+  const nome = `${visivel}: item ${item.id}${sufixoVariante(item)}, regra ${item.checkId}`;
+  return `<a href="#${item.id}-${lado}" data-evidencia aria-label="${esc(nome)}">${visivel}</a>`;
+};
 
 function linhaDl(rotulo: string, valor: string | null): string {
   return valor === null ? '' : `<div><dt>${esc(rotulo)}</dt><dd>${esc(valor)}</dd></div>`;
@@ -128,7 +139,16 @@ function linhaDl(rotulo: string, valor: string | null): string {
 const textoOpcional = (valor: string | null): string | null =>
   valor === null ? null : textoApresentado(valor);
 
-function renderEvidencia(ev: EvidenciaVisao, lado: Lado, opcoes: OpcoesHtml, id: string): string {
+/**
+ * `contexto` descreve de onde vem a evidência (lado, item, variante e ocorrência ou evidência geral).
+ * É texto já montado a partir de dados do próprio relatório; entra no nome acessível escapado.
+ */
+function renderEvidencia(
+  ev: EvidenciaVisao,
+  lado: Lado,
+  opcoes: OpcoesHtml,
+  contexto: string,
+): string {
   let captura = '<p class="nota">Sem captura de tela nesta evidência.</p>';
   if (ev.captura) {
     const chave = chaveCaptura(lado, ev.captura.src);
@@ -136,7 +156,7 @@ function renderEvidencia(ev: EvidenciaVisao, lado: Lado, opcoes: OpcoesHtml, id:
       const destaque = ev.captura.destaque
         ? `Área destacada: ${Math.round(ev.captura.destaque.width)} × ${Math.round(ev.captura.destaque.height)} px.`
         : 'Sem área destacada nesta captura.';
-      captura = `<figure><img src="evidencias/${esc(lado)}/${esc(ev.captura.src)}" alt="Captura da ${esc(ROTULO_LADO[lado].toLowerCase())} para ${esc(id)}" loading="lazy"><figcaption>${esc(destaque)} <a href="evidencias/${esc(lado)}/${esc(ev.captura.src)}">Abrir captura em tamanho original</a></figcaption></figure>`;
+      captura = `<figure><img src="evidencias/${esc(lado)}/${esc(ev.captura.src)}" alt="Captura da ${esc(contexto)}" loading="lazy"><figcaption>${esc(destaque)} <a href="evidencias/${esc(lado)}/${esc(ev.captura.src)}" aria-label="${esc(`Abrir captura em tamanho original: ${contexto}`)}">Abrir captura em tamanho original</a></figcaption></figure>`;
     } else {
       captura = '<p class="nota">Captura indisponível na pasta de saída.</p>';
     }
@@ -156,25 +176,29 @@ function renderLado(
   dados: LadoVisao | null,
   opcoes: OpcoesHtml,
 ): string {
-  const titulo = ROTULO_LADO[lado];
+  const rotulo = ROTULO_LADO[lado];
   const id = `${item.id}-${lado}`;
+  // Destino do link de evidência: a seção tem o id do fragmento; o título (focalizável) recebe o foco.
+  const titulo = `<h4 id="${id}-titulo" tabindex="-1">${esc(rotulo)} · item ${esc(item.id)}${esc(sufixoVariante(item))}</h4>`;
+  const contextoLado = `${rotulo.toLowerCase()}, item ${item.id}${sufixoVariante(item)}`;
   if (!dados) {
-    return `<section id="${id}" class="lado" aria-labelledby="${id}-titulo"><h4 id="${id}-titulo">${esc(titulo)}</h4><p>Sem referência nesta execução: ${esc(item.motivos.map((m) => textoApresentado(m.mensagem)).join(' '))}</p></section>`;
+    return `<section id="${id}" class="lado" aria-labelledby="${id}-titulo">${titulo}<p>Sem referência nesta execução: ${esc(item.motivos.map((m) => textoApresentado(m.mensagem)).join(' '))}</p></section>`;
   }
   const corpo =
     dados.ocorrencias.length > 0
       ? dados.ocorrencias
           .map(
             (o) =>
-              `<article class="ocorrencia"><h5>Ocorrência ${esc(o.occurrenceId)}</h5><p><span class="rotulo">Causa:</span> <code>${esc(textoApresentado(o.causa))}</code></p><p>${esc(textoApresentado(o.mensagem))}</p>${renderEvidencia(o.evidencia, lado, opcoes, `${item.id}-${lado}`)}</article>`,
+              `<article class="ocorrencia"><h5>Ocorrência ${esc(o.occurrenceId)}</h5><p><span class="rotulo">Causa:</span> <code>${esc(textoApresentado(o.causa))}</code></p><p>${esc(textoApresentado(o.mensagem))}</p>${renderEvidencia(o.evidencia, lado, opcoes, `${contextoLado}, ocorrência ${o.occurrenceId}`)}</article>`,
           )
           .join('')
-      : `<p>Sem ocorrências neste lado. Unidade: ${esc(dados.statusUnidade)}. ${esc(textoApresentado(dados.motivoUnidade))}</p>${dados.evidencias.map((e) => renderEvidencia(e, lado, opcoes, id)).join('')}`;
-  return `<section id="${id}" class="lado" aria-labelledby="${id}-titulo"><h4 id="${id}-titulo">${esc(titulo)}</h4><p class="rotulo">Execução ${esc(dados.runId)} · unidade ${esc(dados.unitId)}</p>${corpo}</section>`;
+      : `<p>Sem ocorrências neste lado. Unidade: ${esc(dados.statusUnidade)}. ${esc(textoApresentado(dados.motivoUnidade))}</p>${dados.evidencias.map((e) => renderEvidencia(e, lado, opcoes, `${contextoLado}, evidência geral da unidade`)).join('')}`;
+  return `<section id="${id}" class="lado" aria-labelledby="${id}-titulo">${titulo}<p class="rotulo">Execução ${esc(dados.runId)} · unidade ${esc(dados.unitId)}</p>${corpo}</section>`;
 }
 
 function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
-  const grav = `${item.gravidade.base ?? '—'} → ${item.gravidade.atual ?? '—'}`;
+  // Lados nomeados e ausência explícita. Não se infere gravidade de um lado a partir do outro.
+  const grav = `Anterior: ${item.gravidade.base ?? 'sem gravidade registrada'}. Posterior: ${item.gravidade.atual ?? 'sem gravidade registrada'}.`;
   const motivos = item.motivos.map((m) => `<li>${esc(textoApresentado(m.mensagem))}</li>`).join('');
   // Identificador do mapa do núcleo (visao.ts), o mesmo do comparison.json. Não se redige de novo: o
   // sanitizador de URL troca formas já redigidas por outras (ex.: catalogo-…-redigido-cpf → redigido-segredo).
@@ -186,17 +210,18 @@ function renderItem(item: ItemVisao, opcoes: OpcoesHtml): string {
     `data-gravidade="${esc(`${item.gravidade.base ?? ''}|${item.gravidade.atual ?? ''}`)}"`,
     `data-presenca="${esc(item.presenca)}"`,
   ].join(' ');
+  // O cabeçalho de linha do item (th com id) é o que a célula de detalhes referencia por headers.
   return `<tr id="${item.id}" ${dados}>
-<th scope="row">${esc(item.id)}</th>
+<th id="cab-${item.id}" scope="row">${esc(item.id)}</th>
 <td>${esc(item.rotuloStatus)}</td>
 <td>${esc(item.checkId)}${item.regraTitulo ? `<br><span class="nota">${esc(textoApresentado(item.regraTitulo))}</span>` : ''}</td>
-<td><span class="url">${esc(pagina)}</span>${item.variante === null ? '' : `<br><span class="nota">variante ${item.variante}</span>`}<br><span class="nota">${esc(item.stateId)} · ${esc(item.viewportId)}</span></td>
+<td><span class="url">${esc(pagina)}</span>${item.variante === null ? '' : `<br><span class="nota">variante ${item.variante}: mesma página com outra query</span>`}<br><span class="nota">${esc(item.stateId)} · ${esc(item.viewportId)}</span></td>
 <td>${esc(grav)}</td>
 <td>${esc(ROTULO_PRESENCA[item.presenca])}</td>
 <td><ul class="motivos">${motivos}</ul></td>
 <td>${linkEvidencia(item, 'base')}<br>${linkEvidencia(item, 'atual')}</td>
 </tr>
-<tr class="detalhe" data-detalhe-de="${item.id}"><td colspan="8"><details id="det-${item.id}"><summary>Detalhes e evidências do item ${esc(item.id)}</summary><div class="lados">${renderLado(item, 'base', item.base, opcoes)}${renderLado(item, 'atual', item.atual, opcoes)}</div></details></td></tr>`;
+<tr class="detalhe" data-detalhe-de="${item.id}"><td colspan="8" headers="cab-${item.id}"><details id="det-${item.id}"><summary>Detalhes e evidências do item ${esc(item.id)}</summary><div class="lados">${renderLado(item, 'base', item.base, opcoes)}${renderLado(item, 'atual', item.atual, opcoes)}</div></details></td></tr>`;
 }
 
 function renderExecucao(e: ExecucaoVisao): string {
@@ -234,8 +259,8 @@ function renderExecutiva(visao: VisaoComparacao): string {
 <p>Transições confirmadas: <strong>${r.transicoesConfirmadas}</strong>. Itens comparados: <strong>${r.itens}</strong>.</p>
 <ul class="contagens">${contagens}</ul>
 <p>Unidades verificadas nos dois lados: <strong>${verificadas}</strong> de <strong>${cruzadas}</strong> unidades cruzadas. Este é o denominador das conclusões; não há percentual de melhora porque os escopos podem diferir.</p>
-${verificadas === 0 ? '<p class="aviso" role="status">Comparação inteiramente inconclusiva: nenhuma unidade foi verificada nos dois lados. Não há correções verificadas.</p>' : ''}
-<p class="nota">Esta comparação não declara conformidade WCAG e não gera nota. Itens não verificados e não comparáveis não são aprovações.</p>
+${verificadas === 0 ? '<p class="aviso">Comparação inteiramente inconclusiva: nenhuma unidade foi verificada nos dois lados. Não há correções verificadas.</p>' : ''}
+<p class="nota">Esta comparação não declara conformidade WCAG (Web Content Accessibility Guidelines) e não gera nota. Itens não verificados e não comparáveis não são aprovações.</p>
 <p class="nota">Pendências de revisão humana vêm de cada execução e aparecem no painel próprio: indícios nunca entram nas transições nem na cobertura.</p>
 </section>`;
 }
@@ -331,10 +356,23 @@ ${renderExecucao(visao.execucoes.base)}${renderExecucao(visao.execucoes.atual)}
 function renderFiltros(visao: VisaoComparacao): string {
   const opt = (valor: string, rotulo: string) =>
     `<option value="${esc(valor)}">${esc(rotulo)}</option>`;
-  const selecao = (id: string, rotulo: string, opcoes: string[]) =>
-    `<div class="campo"><label for="filtro-${id}">${esc(rotulo)}</label><select id="filtro-${id}" data-filtro="${id}"><option value="">Todos</option>${opcoes.join('')}</select></div>`;
-  return `<div class="filtros" role="group" aria-labelledby="titulo-filtros">
+  // Ajuda curta e específica para os controles cujo nome não basta. Liga-se ao select por aria-describedby.
+  const ajuda: Record<string, string> = {
+    pagina:
+      'Páginas que diferem só pela query aparecem como variantes numeradas, cada uma com resultado próprio.',
+    gravidade: 'Corresponde à gravidade registrada em qualquer uma das execuções.',
+    presenca:
+      'Indica em quais execuções o item tem ocorrência: nas duas, só em uma delas ou em nenhuma. Não é a quantidade de ocorrências.',
+  };
+  const selecao = (id: string, rotulo: string, opcoes: string[]) => {
+    const texto = ajuda[id];
+    const descricao = texto === undefined ? '' : ` aria-describedby="ajuda-${id}"`;
+    const nota = texto === undefined ? '' : `<p id="ajuda-${id}" class="nota">${esc(texto)}</p>`;
+    return `<div class="campo"><label for="filtro-${id}">${esc(rotulo)}</label><select id="filtro-${id}" data-filtro="${id}"${descricao}><option value="">Todos</option>${opcoes.join('')}</select>${nota}</div>`;
+  };
+  return `<div class="filtros" role="group" aria-labelledby="titulo-filtros" aria-describedby="ajuda-filtros">
 <h3 id="titulo-filtros">Filtros</h3>
+<p id="ajuda-filtros" class="nota ajuda">Os filtros mudam só a tabela de itens desta visão técnica. Os totais desta seção e as contagens da visão executiva são do comparativo inteiro e não mudam com os filtros.</p>
 ${selecao(
   'status',
   'Status',
@@ -370,7 +408,7 @@ ${selecao(
 )}
 <div class="campo"><label for="filtro-periodo">Período</label><select id="filtro-periodo" disabled aria-describedby="periodo-motivo"><option>Indisponível neste comparativo</option></select><p id="periodo-motivo" class="nota">${esc(visao.periodo.motivo)}</p></div>
 <button type="button" id="filtro-limpar">Limpar filtros</button>
-<p id="filtro-resultado" role="status" aria-live="polite">Mostrando ${visao.itens.length} de ${visao.itens.length} itens.</p>
+<p id="filtro-resultado" role="status" aria-live="polite" aria-atomic="true">Mostrando ${visao.itens.length} de ${visao.itens.length} itens.</p>
 </div>`;
 }
 
@@ -379,10 +417,10 @@ function renderTecnica(visao: VisaoComparacao, opcoes: OpcoesHtml): string {
   const linhas = visao.itens.map((i) => renderItem(i, opcoes)).join('\n');
   return `<section id="tecnica" aria-labelledby="titulo-tecnica">
 <h2 id="titulo-tecnica">Visão técnica</h2>
-<p>Itens: ${visao.itens.length}. Por status: resolvidos ${contagem.resolved}, novos ${contagem.new}, persistentes ${contagem.persistent}, não comparáveis ${contagem['not-comparable']}, não verificados ${contagem['not-verified']}.</p>
+<p>Itens no comparativo: ${visao.itens.length}. Totais do comparativo por status (não mudam com os filtros): resolvidos ${contagem.resolved}, novos ${contagem.new}, persistentes ${contagem.persistent}, não comparáveis ${contagem['not-comparable']}, não verificados ${contagem['not-verified']}.</p>
 ${renderFiltros(visao)}
-<div class="tabela-rolagem"><table id="tabela-itens"><caption>Itens comparados (${visao.itens.length})</caption>
-<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Regra</th><th scope="col">Página</th><th scope="col">Gravidade anterior → posterior</th><th scope="col">Ocorrências</th><th scope="col">Motivos</th><th scope="col">Evidências</th></tr></thead>
+<div class="tabela-rolagem"><table id="tabela-itens"><caption>Itens comparados no comparativo (${visao.itens.length})</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Regra</th><th scope="col">Página</th><th scope="col">Gravidade por execução</th><th scope="col">Ocorrências</th><th scope="col">Motivos</th><th scope="col">Evidências</th></tr></thead>
 <tbody>
 ${linhas}
 </tbody></table></div>
@@ -393,8 +431,9 @@ export function renderizarComparacao(visao: VisaoComparacao, opcoes: OpcoesHtml)
   const corpo = [
     `<a class="pular" href="#conteudo">Pular para o conteúdo</a>`,
     `<header><h1>Comparação entre auditorias</h1><p>Origem: <span class="url">${esc(urlApresentada(visao.origem))}</span></p><p>Anterior: ${esc(visao.execucoes.base.createdAt)} · posterior: ${esc(visao.execucoes.atual.createdAt)}</p></header>`,
-    `<nav aria-label="Seções do comparativo"><ul><li><a href="#executiva">Executiva</a></li><li><a href="#tecnica">Técnica</a></li><li><a href="#escopo">Escopo</a></li><li><a href="#pendencias-humanas">Pendências humanas</a></li><li><a href="#lacunas">Lacunas</a></li><li><a href="#proveniencia">Proveniência</a></li>${opcoes.correcao ? '<li><a href="#correcao">Preparar correção com IA</a></li>' : ''}</ul></nav>`,
-    `<main id="conteudo">`,
+    // Mesma ordem das seções no documento. O main aceita foco pelo link de salto, sem entrar na ordem de Tab.
+    `<nav aria-label="Seções do comparativo"><ul><li><a href="#executiva">Executiva</a></li><li><a href="#escopo">Escopo</a></li><li><a href="#pendencias-humanas">Pendências humanas</a></li><li><a href="#lacunas">Lacunas</a></li><li><a href="#tecnica">Técnica</a></li><li><a href="#proveniencia">Proveniência</a></li>${opcoes.correcao ? '<li><a href="#correcao">Preparar correção com inteligência artificial (IA)</a></li>' : ''}</ul></nav>`,
+    `<main id="conteudo" tabindex="-1">`,
     renderExecutiva(visao),
     renderEscopo(visao),
     renderPendencias(visao),

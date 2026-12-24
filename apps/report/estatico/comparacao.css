@@ -195,6 +195,10 @@ summary {
   flex-basis: 100%;
   margin: 0;
 }
+.filtros .ajuda {
+  flex-basis: 100%;
+  margin: 0;
+}
 .campo {
   display: flex;
   flex-direction: column;
