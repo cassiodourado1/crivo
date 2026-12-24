@@ -418,19 +418,31 @@ test('telefone em forma corrida, internacional ou percent-encoded não sai no co
   }
 });
 
-test('página comum sem itens colidindo com página exclusiva da atual é recusada com código 2', async (t) => {
+/* Política 1.4.0: páginas que só diferem pela query recebem alias /~variante-N; colisões que não são só
+ * de query (fragmento, caminho com dado sensível ou mistas) continuam com código 2 e sem artefato. */
+
+function semItens(run, pageId = 'p1') {
+  const c = structuredClone(run);
+  const removidas = new Set(
+    c.executionPlan.units.filter((u) => u.pageId === pageId).map((u) => u.unitId),
+  );
+  c.executionPlan.units = c.executionPlan.units.filter((u) => !removidas.has(u.unitId));
+  c.results = c.results.filter((r) => !removidas.has(r.unitId));
+  c.groupedFindings = [];
+  return c;
+}
+
+function comCopiaComQuery(run, query) {
+  const c = duplicarPagina(run, 'p1', 'p9');
+  const copia = c.sampledPages.find((p) => p.pageId === 'p9');
+  if (!copia) throw new Error('fixture sem a cópia');
+  copia.requestedUrl = `${copia.requestedUrl}${query}`;
+  return recalcular(c);
+}
+
+test('página comum sem itens e exclusiva da atual só com outra query: aceitas com alias (código 0)', async (t) => {
   const dir = await pasta(t);
   const origem = lerRun(EXECUCOES.defeitoA);
-  const semItens = (run) => {
-    const c = structuredClone(run);
-    const removidas = new Set(
-      c.executionPlan.units.filter((u) => u.pageId === 'p1').map((u) => u.unitId),
-    );
-    c.executionPlan.units = c.executionPlan.units.filter((u) => !removidas.has(u.unitId));
-    c.results = c.results.filter((r) => !removidas.has(r.unitId));
-    c.groupedFindings = [];
-    return c;
-  };
   const base = recalcular(semItens(origem));
   const atual = semItens(lerRun(EXECUCOES.corrigidoB));
   const p1 = atual.sampledPages.find((p) => p.pageId === 'p1');
@@ -443,22 +455,81 @@ test('página comum sem itens colidindo com página exclusiva da atual é recusa
   const arquivoAtual = await gravar(join(dir, 'atual.json'), recalcular(atual));
   const saida = join(dir, 'saida');
   const execucao = comando(arquivoBase, arquivoAtual, saida);
-  assert.equal(execucao.status, 2, execucao.stderr);
-  assert.match(execucao.stderr, /mesma URL/);
-  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+  assert.equal(execucao.status, 0, execucao.stderr);
+  const dados = parseComparacao(JSON.parse(await readFile(join(saida, 'comparison.json'), 'utf8')));
+  assert.equal(dados.escopo.paginas.somenteAtual.length, 1);
+  assert.match(dados.escopo.paginas.somenteAtual[0], /\/~variante-2$/);
+  assert.equal(dados.escopo.paginas.somenteBase.length, 0);
+  assert.equal(execucao.stderr, '');
 });
 
-test('páginas distintas que só diferem na query são recusadas com código 2 e sem artefato', async (t) => {
+test('páginas distintas que só diferem na query recebem aliases e o artefato não contém a query', async (t) => {
   const dir = await pasta(t);
-  const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
-  const copia = base.sampledPages.find((p) => p.pageId === 'p9');
-  if (!copia) throw new Error('fixture sem a cópia');
-  copia.requestedUrl = `${copia.requestedUrl}?pagina=2`;
-  const arquivoBase = join(dir, 'base.json');
-  await gravar(arquivoBase, base);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), '?pagina=2');
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const saida = join(dir, 'saida');
+  const comArtefato = await comparar(arquivoBase, B, saida);
+  assert.match(comArtefato.texto, /~variante-1/);
+  assert.match(comArtefato.texto, /~variante-2/);
+  assert.equal(comArtefato.texto.includes('pagina=2'), false);
+  assert.match(comArtefato.stdout, /Itens:/);
+});
+
+test('o alias é o mesmo em duas execuções seguidas e com a ordem de páginas invertida no arquivo', async (t) => {
+  const dir = await pasta(t);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), '?pagina=2');
+  const invertida = structuredClone(base);
+  invertida.sampledPages.reverse();
+  invertida.executionPlan.units.reverse();
+  invertida.results.reverse();
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const arquivoInvertido = await gravar(join(dir, 'invertido.json'), invertida);
+  const um = await comparar(arquivoBase, B, join(dir, 'um'));
+  const dois = await comparar(arquivoBase, B, join(dir, 'dois'));
+  const tres = await comparar(arquivoInvertido, B, join(dir, 'tres'));
+  assert.equal(um.texto, dois.texto);
+  assert.equal(um.texto, tres.texto);
+});
+
+test('colisão por fragmento é recusada com código 2 e sem artefato', async (t) => {
+  const dir = await pasta(t);
+  const base = comCopiaComQuery(lerRun(EXECUCOES.defeitoA), '#secao');
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
   const saida = join(dir, 'saida');
   const execucao = comando(arquivoBase, B, saida);
   assert.equal(execucao.status, 2, execucao.stderr);
   assert.match(execucao.stderr, /mesma URL/);
+  assert.doesNotMatch(execucao.stderr, /#secao/);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+});
+
+test('colisão mista (query e fragmento) é recusada com código 2 e a mensagem usa só a URL redigida', async (t) => {
+  const dir = await pasta(t);
+  const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
+  const copia = base.sampledPages.find((p) => p.pageId === 'p9');
+  copia.requestedUrl = `${copia.requestedUrl}?x=1#fim`;
+  const p10 = structuredClone(copia);
+  p10.pageId = 'p10';
+  p10.requestedUrl = copia.requestedUrl.replace('?x=1#fim', '?x=2');
+  base.sampledPages.push(p10);
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  assert.doesNotMatch(execucao.stderr, /\?x=|#fim/);
+  await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
+});
+
+test('colisão por caminho com dado sensível redigido é recusada com código 2', async (t) => {
+  const dir = await pasta(t);
+  const base = recalcular(duplicarPagina(lerRun(EXECUCOES.defeitoA), 'p1', 'p9'));
+  const pagina = (n) => `http://127.0.0.1:4187/contato/telefone-1191234-567${n}`;
+  base.sampledPages.find((p) => p.pageId === 'p1').requestedUrl = pagina(8);
+  base.sampledPages.find((p) => p.pageId === 'p9').requestedUrl = pagina(9);
+  const arquivoBase = await gravar(join(dir, 'base.json'), base);
+  const saida = join(dir, 'saida');
+  const execucao = comando(arquivoBase, B, saida);
+  assert.equal(execucao.status, 2, execucao.stderr);
+  assert.doesNotMatch(execucao.stderr, /1191234/);
   await assert.rejects(readFile(join(saida, 'comparison.json')), { code: 'ENOENT' });
 });
