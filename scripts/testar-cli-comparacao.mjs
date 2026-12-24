@@ -666,6 +666,9 @@ const PREFIXO_SIMPLES_CLI = 'http://127.0.0.1:4187/%C3%A9123.456.789-00.foo';
 const PREFIXO_DUPLO_CLI = 'http://127.0.0.1:4187/%25C3%25A9123.456.789-00.foo';
 const PREFIXO_EMOJI_CLI = 'http://127.0.0.1:4187/%F0%9F%98%80123.456.789-00.foo';
 const PREFIXO_MISTO_CLI = 'http://127.0.0.1:4187/%C3%A9%25%33%3123.456.789-00.foo';
+// U+FEFF codificado antes do CPF (revisão 7): o BOM (EF BB BF, simples ou duplo) não pode sumir na decodificação.
+const BOM_SIMPLES_CLI = 'http://127.0.0.1:4187/x0%EF%BB%BF%25%33%3123.456.789-00.foo';
+const BOM_DUPLO_CLI = 'http://127.0.0.1:4187/x0%25EF%25BB%25BF%25%33%3123.456.789-00.foo';
 
 for (const [forma, urls] of [
   [
@@ -711,6 +714,14 @@ for (const [forma, urls] of [
   [
     'prefixo UTF-8 misto, par original',
     { p1: PREFIXO_MISTO_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'U+FEFF codificado simples, par original',
+    { p1: BOM_SIMPLES_CLI, p9: 'http://127.0.0.1:4187/redigido-segredo.foo' },
+  ],
+  [
+    'U+FEFF codificado duplo, só query',
+    { p1: `${BOM_DUPLO_CLI}?pagina=1`, p9: `${BOM_DUPLO_CLI}?pagina=2` },
   ],
 ]) {
   test(`CPF com dígitos codificados (${forma}) não sai no comparison.json nem no terminal, depois de decodificar`, async (t) => {
