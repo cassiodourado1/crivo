@@ -341,7 +341,9 @@ distintas: recebem um identificador público de variante, o caminho redigido com
 `/~variante-N` (por exemplo, `/lista/~variante-1` e `/lista/~variante-2`). A numeração segue a ordem
 das execuções (a anterior primeiro, depois as páginas exclusivas da posterior) e vale só para o par
 comparado. No relatório, esse identificador aparece como texto e com o rótulo "variante N"; não é um
-link. Colisões que não são só de query (fragmento diferente, caminho com dado sensível redigido ou
+link. Na tela, páginas que ficam com o mesmo caminho depois da redação de segredos (por exemplo,
+`/catalogo-premium-2026` e `/catalogo-premium-2027`, que viram `/redigido-segredo/`) recebem o sufixo
+`/~apresentacao-N`, para que cada página tenha um identificador próprio em toda a apresentação. Colisões que não são só de query (fragmento diferente, caminho com dado sensível redigido ou
 mistas) continuam recusadas com código `2`, sem gravar nada.
 Consulte o [contrato, os tetos e a política de prova](arquitetura-comparacao-auditorias.md#comparação-local-pela-cli-m102).
 
