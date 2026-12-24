@@ -1960,6 +1960,63 @@ describe('segredo cruzando cadeia bloqueada e precedência de segredo (M11.1, re
 });
 
 /**
+ * Correção M11.1 (parecer Codex, revisão 9): segredo que cruza qualquer limite da cadeia bloqueada,
+ * inclusive o fim, tem precedência sobre os trechos sobrepostos. A cadeia sem segredo continua
+ * preservada byte a byte.
+ */
+describe('segredo cruzando o fim da cadeia bloqueada tem precedência (M11.1, revisão 9)', () => {
+  const segredoNoFim = 'ab11987650432+55 (11) 98765-0434abcdefghijklmnopqrst.';
+
+  it('higienizarTexto redige o segredo que começa dentro da cadeia e cruza o fim', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(segredoNoFim, reg)).toBe('ab11987650432+55 (11) [segredo omitido].');
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it('prompt completo não exporta o segredo que cruza o fim da cadeia', () => {
+    const pacote = promptComOcorrencia((_run, o) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = segredoNoFim;
+    });
+    expect(pacote.texto).toContain('ab11987650432+55 (11) [segredo omitido].');
+    expect(pacote.texto).not.toContain('abcdefghijklmnopqrst');
+    expect(pacote.texto).not.toContain('98765-0434');
+  });
+
+  it('textoApresentado não exporta o segredo que cruza o fim da cadeia', () => {
+    const saida = textoApresentado(segredoNoFim);
+    expect(saida).toBe('ab11987650432+55 (11) [segredo omitido].');
+    expect(saida).not.toContain('abcdefghijklmnopqrst');
+    expect(saida).not.toContain('98765-0434');
+  });
+
+  it('segredo nos dois limites da cadeia: cada limite vira segredo e o telefone do meio sai', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(
+      higienizarTexto(
+        'abcdefghijklmnopqrst11987650432+55 (11) 98765-0434abcdefghijklmnopqrst.',
+        reg,
+      ),
+    ).toBe('[segredo omitido]+55 (11) [segredo omitido].');
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('cauda curta, sem forma de segredo, continua cadeia bloqueada preservada', () => {
+    const original = 'Contato: ab11987650432+55 (11) 98765-0434abcdefgh.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('letra isolada depois da cadeia continua cadeia bloqueada preservada', () => {
+    const original = 'Contato: ab11987650432+55 (11) 98765-0434a.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+});
+
+/**
  * Correção M11.1 (parecer Codex, revisão 8): o delimitador de trechos protegidos não pode lançar
  * exceção quando o texto usa todo o bloco de uso privado (U+E000 a U+F8FF). Texto Unicode válido do
  * site não pode interromper a geração do prompt.
