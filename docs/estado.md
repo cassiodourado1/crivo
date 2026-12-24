@@ -115,8 +115,10 @@ citados, e aqui fica só o resumo.
 - **M10.2 (PRs #60 e #64):** comando `comparar` na CLI, com escopo e recusa de entradas incoerentes.
 - **M10.3 (PR #61):** relatório comparativo estático (visões executiva e técnica).
 - **M10.4 (PR #62):** piloto controlado sobre a fixture do repositório, em
-  [piloto-comparacao-m10-4.md](piloto-comparacao-m10-4.md), e redação do `comparison.json`.
-- **M11.1 (PR #65):** telefone brasileiro em texto livre omitido do prompt de correção.
+  [piloto-comparacao-m10-4.md](piloto-comparacao-m10-4.md), e redação heurística do `comparison.json`.
+- **M11.1 (PR #65):** telefone brasileiro em texto livre omitido do prompt de correção nos formatos
+  cobertos (com `+55`, DDD com parênteses, espaço ou hífen, e 10 ou 11 dígitos corridos). Telefone fora
+  desses formatos não é garantido.
 - **M11.2 (PR #66):** páginas que diferem só pela query recebem alias `/~variante-N`, em vez de
   recusa.
 - **M11.3 (PR #67):** leitura do relatório comparativo por leitor de tela, testada com axe e
@@ -130,24 +132,30 @@ citados, e aqui fica só o resumo.
   e não foi executado para a comparação.
 - A comparação só prova "resolvido" para regras documentais (hoje, idioma da página). As demais
   falhas que continuam aparecem como não comparáveis.
+- Privacidade: a redação do `comparison.json` (URLs) e a do prompt de correção são heurísticas. Telefone
+  fora dos formatos cobertos, dado sensível em outros lugares e capturas de tela (não redigidas nos
+  pixels) não têm garantia. Revisar antes de compartilhar.
 
 ## Resultado da suíte em 24/12/2026
 
-Comando `pnpm test` em `ae8dd5f` (sem alteração de código), Node 22.24.0, WSL2, `pnpm build` antes:
+`pnpm test` rodado sobre o código de `ae8dd5f` (base do PR), Node 22.24.0, WSL2, com `pnpm build` antes.
+A suíte foi executada antes dos commits de documentação. O commit `dbfddf1` altera só `README.md` e
+`docs/estado.md`, então o código testado é o mesmo do commit atual.
 
 - **Execução completa:** 65 arquivos e 1.495 testes; 1.466 aprovados, 9 ignorados e **20 falharam
-  em 8 arquivos**. As falhas são de navegador: tempo limite de clique e de captura, e regras que
-  não chegaram ao estado esperado. Os arquivos afetados são de `apps/report` (`relatorio.test.ts`,
-  que falhou na captura de um recorte, e `correcao-interface.test.ts`), `packages/checks`,
+  em 8 arquivos**. As falhas são de navegador, e a análise de causa não foi feita. O que se observou:
+  tempo limite de clique e de captura, e regras que não chegaram ao estado esperado. Não dá para
+  atribuir todas elas a tempo limite de interação. Arquivos afetados: `apps/report`
+  (`relatorio.test.ts`, com falha de captura, e `correcao-interface.test.ts`), `packages/checks`,
   `packages/core` e `packages/desempenho`.
 - **Reexecução dos arquivos de navegador à parte:** o resultado mudou (23 falhas em 127 testes, em
   7 arquivos), o que indica instabilidade. A causa não foi investigada.
 - **Comparação e CLI, rodadas à parte** (`apps/report` e `packages/cli`): 20 de 21 arquivos e 530
-  testes aprovados. Só `relatorio.test.ts` falhou, por tempo limite de captura, e 9 testes dele foram
-  ignorados.
+  testes aprovados. Só `relatorio.test.ts` falhou, por tempo limite de captura. Os 9 testes ignorados
+  são contados à parte e não são falhas.
 
-Não é possível dizer que a suíte passa inteira nesta máquina. Não houve alteração de código nesta
-revisão.
+Não é possível dizer que a suíte passa inteira nesta máquina. Esta etapa, de documentação, não
+alterou código.
 
 ## Por marco
 

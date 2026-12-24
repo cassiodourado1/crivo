@@ -15,8 +15,10 @@ problema.
 >
 > - 42 regras de produção: 15 conclusivas, 24 de revisão humana e 3 informativas.
 > - Contrato `findings.json` 0.4.0, axe-core 4.14.1.
-> - Suíte: 1.495 testes em 65 arquivos (24/12/2026). Nesta máquina (WSL2), 20 testes de navegador
->   falharam por tempo limite de interação; não foi investigado. Os testes da comparação passam.
+> - Suíte: 1.495 testes em 65 arquivos (24/12/2026, código do commit `ae8dd5f`). Nesta máquina (WSL2),
+>   20 testes de navegador falharam: tempo limite de clique e de captura, e regras que não chegaram ao
+>   estado esperado. A causa não foi investigada. Nas reexecuções, os arquivos `comparacao-*` e da CLI
+>   passaram; `relatorio.test.ts` continuou falhando.
 >
 > Pendências e aceites: [docs/estado.md](docs/estado.md).
 
@@ -176,15 +178,23 @@ pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json
   ausência da falha. Hoje isso vale para regras que comprovam ausência por documento, como a de
   idioma da página. Nas demais, a falha que continua aparece como não comparável, não como
   persistente. Prompt de correção, relato da equipe ou cartão que sumiu não bastam.
-- **`comparison.json` redigido e compartilhável.** URLs de página saem sem query, fragmento ou
-  credenciais, e e-mail, CPF, telefone e segredos reconhecíveis viram marcadores. A redação é
-  heurística: revise o arquivo antes de compartilhar. Os `findings.json` e as capturas **não** são
-  redigidos.
+- **`comparison.json` com redação heurística, não garantida.** Nas URLs de página, o artefato retira
+  query, fragmento e credenciais, e troca no caminho segmentos com forma de e-mail, CPF, telefone,
+  número longo, JWT ou segredo por marcadores. O telefone é reconhecido pela quantidade de dígitos, com
+  espaço, hífen, ponto ou parênteses: 10 ou 11 dígitos; 12 ou 13 começando por `55` ou `0`; com `+`,
+  de 8 a 15 dígitos; com `00`, de 10 a 17. Um número
+  de 10 ou 11 dígitos sozinho no segmento também sai, como falso positivo aceito. Telefone escrito de
+  outra forma (por extenso, com letras, em outro formato) pode passar. **Revise o arquivo antes de
+  compartilhar.** Os `findings.json` e as capturas de tela **não** são redigidos, e as capturas não têm
+  dados mascarados nos pixels.
 - **Páginas que diferem só pela query** (ex.: `/lista?pagina=1` e `/lista?pagina=2`) continuam
   distintas, com o identificador `/~variante-N`. Colisões que não são só de query continuam
   recusadas, com código `2` e sem gravar nada.
-- **Prompt de correção:** telefone brasileiro em texto livre não entra no texto para o agente.
-  Essa redação também é heurística.
+- **Prompt de correção:** telefone brasileiro em texto livre é omitido nos formatos cobertos: com
+  `+55` ou `0055` (com ou sem separador depois), DDD entre parênteses, DDD seguido de espaço ou hífen,
+  e 10 ou 11 dígitos corridos com DDD. Ficam de fora telefone sem DDD, por extenso, de outros países e
+  com separadores diferentes dos listados, como ponto ou barra. Essa redação é heurística e não garante
+  que nenhum telefone sobrou.
 - **Leitura por leitor de tela:** o relatório comparativo segue a ordem do documento, associa cada
   tabela aos seus cabeçalhos, dá nome acessível aos links de evidência e avisa o resultado dos
   filtros só quando ele muda. Testes automatizados com axe e Chromium cobrem isso. **Não houve
