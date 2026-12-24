@@ -148,3 +148,27 @@ describe('CPF colado a prefixo UTF-8 não sai no relatório (revisão 6)', () =>
     },
   );
 });
+
+/*
+ * Parecer M11.2, revisão 7: CPF depois de U+FEFF codificado (simples ou duplo). A cópia, a tabela e o
+ * HTML não podem mostrar o CPF depois de decodificar, e a cópia é a da CLI.
+ */
+const BOM_SIMPLES = `${ORIGEM}/x0%EF%BB%BF%25%33%3123.456.789-00.foo`;
+const BOM_DUPLO = `${ORIGEM}/x0%25EF%25BB%25BF%25%33%3123.456.789-00.foo`;
+
+describe('CPF depois de U+FEFF codificado não sai no relatório (revisão 7)', () => {
+  it.each([
+    ['simples, sem query', { p1: BOM_SIMPLES, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['duplo, sem query', { p1: BOM_DUPLO, p9: `${ORIGEM}/redigido-segredo.foo` }],
+    ['simples, só query', { p1: `${BOM_SIMPLES}?pagina=1`, p9: `${BOM_SIMPLES}?pagina=2` }],
+    ['duplo, só query', { p1: `${BOM_DUPLO}?pagina=1`, p9: `${BOM_DUPLO}?pagina=2` }],
+  ])(
+    '%s: sem CPF depois de decodificar na tela nem na cópia, e cópia igual à da CLI',
+    async (_, urls) => {
+      const { html, publicado, cli } = await gerar(urls);
+      expect(cpfVisivelAposDecodificacao(publicado)).toBe(false);
+      expect(cpfVisivelAposDecodificacao(html)).toBe(false);
+      expect(publicado).toBe(cli);
+    },
+  );
+});

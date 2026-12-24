@@ -367,3 +367,69 @@ describe('CPF colado a prefixo UTF-8 é redigido (política 1.5.0, revisão 6)',
     }
   });
 });
+
+/*
+ * U+FEFF codificado antes do CPF (parecer M11.2, revisão 7). O decodificador UTF-8 padrão descarta o
+ * BOM de uma sequência EF BB BF; sem ele, o dígito anterior fica colado ao CPF e a fronteira deixa de
+ * valer. U+FEFF não é dígito: o CPF sai redigido e o prefixo permanece como veio. Um dígito realmente
+ * adjacente (cru ou codificado) depois do BOM impede a troca.
+ */
+const BOM_SIMPLES = '/x0%EF%BB%BF%25%33%3123.456.789-00.foo';
+const BOM_DUPLO = '/x0%25EF%25BB%25BF%25%33%3123.456.789-00.foo';
+
+describe('CPF depois de U+FEFF codificado é redigido (política 1.5.0, revisão 7)', () => {
+  it.each([
+    [BOM_SIMPLES, '/x0%EF%BB%BFredigido-cpf.foo'],
+    [BOM_DUPLO, '/x0%25EF%25BB%25BFredigido-cpf.foo'],
+  ])('%s → %s', (caminho, esperado) => {
+    const redigida = redigirUrlCompartilhavel(`${ORIGEM}${caminho}`);
+    expect(redigida).toBe(`${ORIGEM}${esperado}`);
+    expect(cpfVisivelAposDecodificacao(redigida)).toBe(false);
+  });
+
+  it.each([
+    '/x0%EF%BB%BF1123.456.789-00.foo',
+    '/x0%EF%BB%BF%25%33%30123.456.789-00.foo',
+    '/x0%25EF%25BB%25BF%25%33%30123.456.789-00.foo',
+  ])('dígito realmente adjacente após o BOM permanece: %s', (caminho) => {
+    const url = `${ORIGEM}${caminho}`;
+    expect(redigirUrlCompartilhavel(url)).toBe(url);
+  });
+
+  it.each([
+    ['simples, só query', BOM_SIMPLES],
+    ['duplo, só query', BOM_DUPLO],
+  ])('par que só difere pela query (%s): aliases exatos e sem CPF decodificado', (_, caminho) => {
+    const base = `${ORIGEM}${caminho}`;
+    const mapa = construirIdentidades([`${base}?pagina=1`, `${base}?pagina=2`]);
+    const publicos = [...mapa.values()].map((i) => i.url).sort();
+    expect(publicos).toHaveLength(2);
+    for (const url of publicos) {
+      expect(url).toMatch(/\/~variante-[12]$/);
+      expect(url).not.toContain('?');
+      expect(cpfVisivelAposDecodificacao(url)).toBe(false);
+    }
+  });
+
+  it.each([
+    [
+      'simples, só query',
+      { p1: `${ORIGEM}${BOM_SIMPLES}?pagina=1`, p9: `${ORIGEM}${BOM_SIMPLES}?pagina=2` },
+    ],
+    [
+      'duplo, só query',
+      { p1: `${ORIGEM}${BOM_DUPLO}?pagina=1`, p9: `${ORIGEM}${BOM_DUPLO}?pagina=2` },
+    ],
+  ])('serialização (%s): sem CPF nem após decodificação, e identidades sem CPF', (_, urls) => {
+    const { base, atual } = estadosOpostos(urls);
+    const r = compararAuditorias({ base: JSON.stringify(base), atual: JSON.stringify(atual) });
+    expect(r.ok, r.ok ? '' : JSON.stringify(r.diagnosticos)).toBe(true);
+    if (!r.ok) return;
+    const texto = serializarComparacao(r.comparacao, r.identidades);
+    expect(cpfVisivelAposDecodificacao(texto)).toBe(false);
+    expect(texto).not.toMatch(/\?|pagina=/);
+    for (const { url } of r.identidades.values()) {
+      expect(cpfVisivelAposDecodificacao(url)).toBe(false);
+    }
+  });
+});
