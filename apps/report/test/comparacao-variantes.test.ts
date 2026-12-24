@@ -205,3 +205,34 @@ async function expectRecusa(
   expect(erro).toBeInstanceOf(ErroEntradaRelatorioComparacao);
   if (mensagem) expect((erro as Error).message).toMatch(mensagem);
 }
+
+describe('variantes: nomes acessíveis e contexto (M11.3)', () => {
+  it('cada link de evidência nomeia a própria variante; a linha sem alias não cita variante', async () => {
+    const { base, atual } = parOpostoPorQuery('?pagina=2');
+    const e = await gravarPar(dir, base, atual);
+    await gerar(e, join(dir, 'saida'));
+    const html = await readFile(join(dir, 'saida', 'index.html'), 'utf8');
+    const linhas = linhasDaTabela(html);
+    const comVariante = linhas.filter((l) => /variante \d+: mesma página/.test(l.texto));
+    const semVariante = linhas.filter((l) => !/variante \d+: mesma página/.test(l.texto));
+    // Duas páginas com a mesma base: a sem query e a variante. Cada uma tem dois itens (anterior e posterior).
+    expect(comVariante.length).toBeGreaterThan(0);
+    expect(semVariante.length).toBeGreaterThan(0);
+    for (const l of comVariante) {
+      const numero = /variante (\d+): mesma página/.exec(l.texto)?.[1] ?? '';
+      const nomes = [...l.texto.matchAll(/data-evidencia aria-label="([^"]+)"/g)].map(
+        (m) => m[1] ?? '',
+      );
+      expect(nomes.length).toBe(2);
+      for (const nome of nomes) expect(nome).toContain(`variante ${numero}`);
+    }
+    for (const l of semVariante) {
+      for (const m of l.texto.matchAll(/data-evidencia aria-label="([^"]+)"/g)) {
+        expect(m[1] ?? '').not.toContain('variante');
+      }
+    }
+    // Os dois alias têm o mesmo tipo de contexto, mas nomes distintos (sem colisão entre variantes).
+    const todos = [...html.matchAll(/data-evidencia aria-label="([^"]+)"/g)].map((m) => m[1] ?? '');
+    expect(new Set(todos).size).toBe(todos.length);
+  });
+});

@@ -1,12 +1,19 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { expect as expectPW } from '@playwright/test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compararAuditorias } from '@validador/core';
-import { lerTexto, EXECUCOES, DADOS } from '../../../packages/core/test/comparacao-helpers.ts';
+import {
+  lerTexto,
+  EXECUCOES,
+  DADOS,
+  parOpostoPorQuery,
+} from '../../../packages/core/test/comparacao-helpers.ts';
 import { gerarRelatorioComparacao } from '../lib/comparacao/gerar.ts';
 import { serveDirectory } from '../lib/static-server.ts';
+import { gravarPar } from './comparacao-par.ts';
 
 /**
  * Comportamento real no Chromium: script de filtros permitido pela CSP, teclado, contadores em
@@ -116,5 +123,260 @@ describe('comparativo no navegador', () => {
     const alvo = pagina.locator('#c3-base');
     await alvo.waitFor({ state: 'visible', timeout: 5_000 });
     expect(await alvo.isVisible()).toBe(true);
+  });
+});
+
+/** Foco, abertura de detalhe e escrita no status no Chromium (M11.3). */
+const focoAtivo = (p: Page) => p.evaluate(() => document.activeElement?.id ?? '');
+const detalheAberto = (p: Page, id: string) =>
+  p.evaluate(
+    (det) => (document.getElementById(det) as HTMLDetailsElement | null)?.open ?? false,
+    id,
+  );
+/** O foco do título chega depois da navegação por fragmento (um turno de evento): espera com limite. */
+const esperarFoco = (p: Page, id: string) =>
+  p.waitForFunction((alvo) => document.activeElement?.id === alvo, id, {
+    polling: 50,
+    timeout: 5_000,
+  });
+const aguardarObservador = (p: Page) =>
+  p.evaluate(() => new Promise<void>((resolver) => setTimeout(resolver, 60)));
+
+describe('leitura e foco no comparativo (M11.3)', () => {
+  const irAoTopo = () => pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+
+  it('salto: o primeiro Tab alcança o link, Enter foca o main e o Tab seguinte entra no conteúdo', async () => {
+    await irAoTopo();
+    await pagina.keyboard.press('Tab');
+    expect(await pagina.evaluate(() => document.activeElement?.className)).toBe('pular');
+    await pagina.keyboard.press('Enter');
+    expect(await focoAtivo(pagina)).toBe('conteudo');
+    await pagina.keyboard.press('Tab');
+    expect(await focoAtivo(pagina)).toBe('filtro-status');
+    expect(erros).toEqual([]);
+  });
+
+  it('filtros pelo teclado: Tab percorre só controles visíveis até Limpar; Enter limpa e mantém o foco', async () => {
+    await irAoTopo();
+    await pagina.selectOption('#filtro-status', 'resolved');
+    await pagina.focus('#filtro-status');
+    const percorridos: string[] = [];
+    for (let i = 0; i < 8 && (await focoAtivo(pagina)) !== 'filtro-limpar'; i += 1) {
+      await pagina.keyboard.press('Tab');
+      percorridos.push(await focoAtivo(pagina));
+    }
+    expect(percorridos).toEqual([
+      'filtro-pagina',
+      'filtro-regra',
+      'filtro-gravidade',
+      'filtro-presenca',
+      'filtro-limpar',
+    ]);
+    expect(await linhasVisiveis()).toBe(2);
+    await pagina.keyboard.press('Enter');
+    expect(await focoAtivo(pagina)).toBe('filtro-limpar');
+    expect(await resultadoTexto()).toBe('Mostrando 4 de 4 itens.');
+    expect(await pagina.inputValue('#filtro-status')).toBe('');
+  });
+
+  it('filtro sem resultado: o foco fica no controle alterado e o vazio aparece no status', async () => {
+    await irAoTopo();
+    await pagina.selectOption('#filtro-status', 'resolved');
+    await pagina.selectOption('#filtro-presenca', 'ambos');
+    await pagina.focus('#filtro-presenca');
+    expect(await resultadoTexto()).toContain('Nenhum item corresponde aos filtros escolhidos.');
+    expect(await focoAtivo(pagina)).toBe('filtro-presenca');
+    // Resumo e detalhe saem juntos: nenhum detalhe visível com a linha oculta.
+    expect(
+      await pagina.$$eval(
+        'tr.detalhe',
+        (trs) => trs.filter((t) => !(t as HTMLElement).hidden).length,
+      ),
+    ).toBe(0);
+    await ativar('#filtro-limpar');
+  });
+
+  it('evidência pelo teclado: Enter no lado posterior abre o detalhe, foca o título e mantém o fragmento', async () => {
+    await irAoTopo();
+    await pagina.focus('a[href="#c3-atual"]');
+    await pagina.keyboard.press('Enter');
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c3-atual');
+    await esperarFoco(pagina, 'c3-atual-titulo');
+    expect(await focoAtivo(pagina)).toBe('c3-atual-titulo');
+    expect(await detalheAberto(pagina, 'det-c3')).toBe(true);
+    // Tab seguinte a partir do destino: o próximo controle é a evidência do item seguinte.
+    await pagina.keyboard.press('Tab');
+    expect(
+      await pagina.evaluate(() =>
+        (document.activeElement as HTMLAnchorElement | null)?.getAttribute('href'),
+      ),
+    ).toBe('#c4-base');
+  });
+
+  it('evidência da anterior por clique: abre o detalhe e foca o título do lado anterior', async () => {
+    await irAoTopo();
+    await ativar('a[href="#c2-base"]');
+    await esperarFoco(pagina, 'c2-base-titulo');
+    expect(await focoAtivo(pagina)).toBe('c2-base-titulo');
+    expect(await detalheAberto(pagina, 'det-c2')).toBe(true);
+  });
+
+  it('histórico: o fragmento entra no histórico e voltar desfaz a navegação', async () => {
+    await irAoTopo();
+    await ativar('a[href="#c2-atual"]');
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c2-atual');
+    await pagina.goBack({ waitUntil: 'load' });
+    expect(await pagina.evaluate(() => location.hash)).toBe('');
+  });
+
+  it('deep link: abrir com fragmento em página nova abre o lado certo e foca o título dele', async () => {
+    const nova = await browser.newPage();
+    try {
+      await nova.goto(`${servidor.url}index.html#c4-base`, { waitUntil: 'load' });
+      await esperarFoco(nova, 'c4-base-titulo');
+      expect(await focoAtivo(nova)).toBe('c4-base-titulo');
+      expect(await detalheAberto(nova, 'det-c4')).toBe(true);
+    } finally {
+      await nova.close();
+    }
+  });
+
+  it('fragmento com o documento aberto (hashchange): foca o lado indicado sem recarregar', async () => {
+    await irAoTopo();
+    await pagina.evaluate(() => {
+      location.hash = '#c2-atual';
+    });
+    await esperarFoco(pagina, 'c2-atual-titulo');
+    expect(await detalheAberto(pagina, 'det-c2')).toBe(true);
+  });
+
+  it('status: escreve só quando a mensagem muda; reaplicar a mesma seleção não reescreve', async () => {
+    await irAoTopo();
+    await pagina.evaluate(() => {
+      const contador = window as unknown as { escritas: number };
+      contador.escritas = 0;
+      const alvo = document.getElementById('filtro-resultado') as Node;
+      new MutationObserver((r) => {
+        contador.escritas += r.length;
+      }).observe(alvo, { childList: true, characterData: true, subtree: true, attributes: true });
+    });
+    const escritas = async () => {
+      await aguardarObservador(pagina);
+      return pagina.evaluate(() => (window as unknown as { escritas: number }).escritas);
+    };
+    await pagina.selectOption('#filtro-status', '');
+    await ativar('#filtro-limpar');
+    expect(await escritas()).toBe(0);
+    await pagina.selectOption('#filtro-status', 'resolved');
+    expect(await escritas()).toBe(1);
+    await pagina.selectOption('#filtro-status', 'resolved');
+    await pagina.$eval('#filtro-status', (el) =>
+      el.dispatchEvent(new Event('change', { bubbles: true })),
+    );
+    expect(await escritas()).toBe(1);
+    await ativar('#filtro-limpar');
+    expect(await escritas()).toBe(2);
+    expect(erros).toEqual([]);
+  });
+
+  it('sem JavaScript: a tabela inteira aparece e o link abre o lado por fragmento nativo', async () => {
+    const contexto = await browser.newContext({ javaScriptEnabled: false });
+    const sem = await contexto.newPage();
+    try {
+      await sem.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+      await expectPW(sem.locator('#tabela-itens tbody tr[data-status]:visible')).toHaveCount(4);
+      expect(await sem.$$eval('details', (ds) => ds.filter((d) => d.open).length)).toBe(0);
+      await sem.$eval('a[href="#c3-atual"]', (el) => (el as HTMLElement).click());
+      expect(await sem.evaluate(() => location.hash)).toBe('#c3-atual');
+      const visivel = await sem.evaluate(() => {
+        const alvo = document.getElementById('c3-atual');
+        return alvo !== null && alvo.offsetParent !== null;
+      });
+      expect(visivel).toBe(true);
+    } finally {
+      await contexto.close();
+    }
+  });
+});
+
+describe('referência ausente e variantes no navegador (M11.3)', () => {
+  let pag: Page;
+  let srv: { url: string; close(): Promise<void> };
+  let d: string;
+  const errosPag: string[] = [];
+
+  beforeAll(async () => {
+    d = await mkdtemp(join(tmpdir(), 'crivo-comparativo-nav2-'));
+    // Par A→F: todos os itens sem referência posterior.
+    const r = compararAuditorias({
+      base: lerTexto(EXECUCOES.defeitoA),
+      atual: lerTexto(EXECUCOES.amostraReduzidaF),
+    });
+    if (!r.ok) throw new Error('par F recusado');
+    const comparacao = join(d, 'comparison-f.json');
+    await writeFile(comparacao, `${JSON.stringify(r.comparacao, null, 2)}\n`);
+    const saida = join(d, 'relatorio-f');
+    await gerarRelatorioComparacao({
+      comparacao,
+      base: join(DADOS, EXECUCOES.defeitoA),
+      atual: join(DADOS, EXECUCOES.amostraReduzidaF),
+      saida,
+    });
+    srv = await serveDirectory(saida);
+    pag = await browser.newPage();
+    pag.on('pageerror', (e) => errosPag.push(e.message));
+  }, 120_000);
+
+  afterAll(async () => {
+    await pag?.close();
+    await srv?.close();
+  });
+
+  it('lado sem referência: Enter abre o motivo e foca o título desse lado', async () => {
+    await pag.goto(`${srv.url}index.html`, { waitUntil: 'load' });
+    await pag.focus('a[href="#c1-atual"]');
+    await pag.keyboard.press('Enter');
+    await esperarFoco(pag, 'c1-atual-titulo');
+    expect(await focoAtivo(pag)).toBe('c1-atual-titulo');
+    expect(await pag.textContent('#c1-atual')).toContain('Sem referência nesta execução');
+    expect(await detalheAberto(pag, 'det-c1')).toBe(true);
+    expect(errosPag).toEqual([]);
+  });
+
+  it('variantes com resultados opostos: o link de cada variante foca o título da própria variante', async () => {
+    const { base, atual } = parOpostoPorQuery('?pagina=2');
+    await mkdir(join(d, 'variantes'), { recursive: true });
+    const e = await gravarPar(join(d, 'variantes'), base, atual);
+    const saida = join(d, 'variantes-relatorio');
+    await gerarRelatorioComparacao({
+      comparacao: e.comparacao,
+      base: e.base,
+      atual: e.atual,
+      saida,
+    });
+    const srvV = await serveDirectory(saida);
+    const pv = await browser.newPage();
+    try {
+      await pv.goto(`${srvV.url}index.html`, { waitUntil: 'load' });
+      const destino = await pv.evaluate(() => {
+        const link = Array.from(document.querySelectorAll('a[data-evidencia]')).find((a) => {
+          const nome = a.getAttribute('aria-label') ?? '';
+          return nome.includes('variante 2') && nome.includes('posterior');
+        });
+        return link?.getAttribute('href') ?? null;
+      });
+      expect(destino).not.toBeNull();
+      await pv.focus(`a[href="${destino}"]`);
+      await pv.keyboard.press('Enter');
+      const id = (destino ?? '').slice(1);
+      await esperarFoco(pv, `${id}-titulo`);
+      expect(await focoAtivo(pv)).toBe(`${id}-titulo`);
+      const titulo = await pv.textContent(`#${id}-titulo`);
+      expect(titulo).toContain('variante 2');
+      expect(titulo).not.toContain('variante 1');
+    } finally {
+      await pv.close();
+      await srvV.close();
+    }
   });
 });

@@ -136,3 +136,101 @@ describe('acessibilidade do relatório comparativo (axe-core)', () => {
     expect(erros).toEqual([]);
   });
 });
+
+describe('acessibilidade nos estados do comparativo (M11.3)', () => {
+  /** Troca o valor e dispara change, como a escolha do usuário. selectOption espera rAF, indisponível aqui. */
+  const escolher = (seletor: string, valor: string) =>
+    pagina.$eval(
+      seletor,
+      (el, v) => {
+        const campo = el as HTMLSelectElement;
+        campo.value = v;
+        campo.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+      valor,
+    );
+
+  /** axe nas mesmas tags da suíte principal, no estado atual da página. */
+  const rodarAxe = async () => {
+    if (!(await pagina.evaluate(() => 'axe' in window))) {
+      await pagina.addScriptTag({ content: axeFonte });
+    }
+    return pagina.evaluate(async () => {
+      const axe = (
+        window as unknown as {
+          axe: { run: (c: unknown, o: unknown) => Promise<{ violations: unknown[] }> };
+        }
+      ).axe;
+      const r = await axe.run(document, {
+        runOnly: {
+          type: 'tag',
+          values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
+        },
+      });
+      return r.violations.map((v) => {
+        const item = v as { id: string; impact: string | null; nodes: { target: unknown[] }[] };
+        return { id: item.id, impacto: item.impact, nos: item.nodes.length };
+      });
+    });
+  };
+
+  it('axe no filtro sem resultado e com o detalhe aberto (lado com correção)', async () => {
+    await pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+    // No par C→D nenhum item está resolvido: o filtro Status = Resolvido não tem resultado.
+    // No par C→D os itens são persistentes, com ocorrência nas duas execuções: "Só na execução anterior" não tem resultado.
+    await escolher('#filtro-status', 'persistent');
+    await escolher('#filtro-presenca', 'so-base');
+    expect(await pagina.textContent('#filtro-resultado')).toContain('Mostrando 0 de 4 itens.');
+    expect(await rodarAxe()).toEqual([]);
+    await pagina.$eval('#filtro-limpar', (el) => (el as HTMLElement).click());
+    await pagina.$eval('#det-c3', (el) => {
+      (el as HTMLDetailsElement).open = true;
+    });
+    expect(await rodarAxe()).toEqual([]);
+    expect(erros).toEqual([]);
+  }, 120_000);
+
+  it('semântica no Chromium: landmarks, nomes calculados e linhas ocultas fora da árvore', async () => {
+    await pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+    await expectPW(pagina.getByRole('main')).toHaveAttribute('tabindex', '-1');
+    await expectPW(pagina.getByRole('navigation', { name: 'Seções do comparativo' })).toBeVisible();
+    await expectPW(
+      pagina.getByRole('link', {
+        name: 'Ver evidência da anterior: item c3, regra content-page-language',
+        exact: true,
+      }),
+    ).toHaveCount(1);
+    await expectPW(pagina.getByRole('link', { name: /^Ver evidência/ })).toHaveCount(8);
+    // Com o filtro Persistente, só os dois itens visíveis (quatro links) entram na árvore de acessibilidade.
+    await escolher('#filtro-status', 'persistent');
+    await expectPW(pagina.getByRole('link', { name: /^Ver evidência/ })).toHaveCount(4);
+    await escolher('#filtro-status', '');
+    await expectPW(pagina.getByRole('link', { name: /^Ver evidência/ })).toHaveCount(8);
+  });
+
+  it('célula de detalhes aponta, por headers, para o cabeçalho de linha do próprio item', async () => {
+    await pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+    const resolvidos = await pagina.evaluate(() =>
+      ['c1', 'c2', 'c3', 'c4'].map((id) => {
+        const td = document.querySelector(`#tabela-itens td[headers="cab-${id}"]`);
+        const th = td ? document.getElementById(td.getAttribute('headers') ?? '') : null;
+        return { id, cabecalho: th?.textContent ?? null, scope: th?.getAttribute('scope') ?? null };
+      }),
+    );
+    expect(resolvidos).toEqual([
+      { id: 'c1', cabecalho: 'c1', scope: 'row' },
+      { id: 'c2', cabecalho: 'c2', scope: 'row' },
+      { id: 'c3', cabecalho: 'c3', scope: 'row' },
+      { id: 'c4', cabecalho: 'c4', scope: 'row' },
+    ]);
+  });
+
+  it('descrição calculada explica o que o filtro Ocorrência mede', async () => {
+    await pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+    await expectPW(pagina.locator('#filtro-presenca')).toHaveAccessibleName('Ocorrência');
+    await expectPW(pagina.locator('#filtro-presenca')).toHaveAccessibleDescription(
+      /Não é a quantidade de ocorrências/,
+    );
+    await expectPW(pagina.locator('#filtro-periodo')).toHaveAccessibleDescription(/.+/);
+  });
+});

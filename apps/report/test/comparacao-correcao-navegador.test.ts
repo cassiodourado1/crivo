@@ -157,3 +157,135 @@ describe('Preparar correção com IA no navegador', () => {
     expect(await estado()).toMatch(/copiad|manual/);
   });
 });
+
+/**
+ * Correção pelo teclado e retorno da cópia (M11.3). O clipboard é simulado (sucesso, recusa e ausência
+ * da API); a verificação é de foco, seleção e texto do status, não da área de transferência real.
+ */
+describe('correção: teclado, retorno de cópia e feedback (M11.3)', () => {
+  const focoAtivo = () => pagina.evaluate(() => document.activeElement?.id ?? '');
+  const valorAtivo = () =>
+    pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value ?? '');
+  const irAoTopo = () => pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+  const radio = (nome: string, valor: string) => `input[name="${nome}"][value="${valor}"]`;
+  const selecao = () =>
+    pagina.evaluate(() => {
+      const t = document.getElementById('correcao-texto') as HTMLTextAreaElement;
+      return { inicio: t.selectionStart, fim: t.selectionEnd, tamanho: t.value.length };
+    });
+  /** Simula a API de área de transferência: `comportamento` decide o resultado de writeText. */
+  const simularClipboard = (comportamento: 'ok' | 'recusa' | 'ausente') =>
+    pagina.evaluate((modo) => {
+      if (modo === 'ausente') {
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        return;
+      }
+      const escrita =
+        modo === 'ok' ? () => Promise.resolve() : () => Promise.reject(new Error('negado'));
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: escrita },
+        configurable: true,
+      });
+    }, comportamento);
+  const restaurarClipboard = () =>
+    pagina.evaluate(() => {
+      delete (navigator as unknown as Record<string, unknown>).clipboard;
+    });
+
+  it('teclado: Espaço marca o par, as setas trocam o rádio e o item se marca com Espaço', async () => {
+    await irAoTopo();
+    await pagina.focus(radio('par-referencia', visao.execucoes.base.runId));
+    await pagina.keyboard.press('Space');
+    expect(await pagina.isChecked(radio('par-referencia', visao.execucoes.base.runId))).toBe(true);
+    await pagina.keyboard.press('ArrowDown');
+    expect(await valorAtivo()).toBe(visao.execucoes.atual.runId);
+    expect(await pagina.isChecked(radio('par-referencia', visao.execucoes.atual.runId))).toBe(true);
+    await pagina.keyboard.press('ArrowUp');
+    expect(await pagina.isChecked(radio('par-referencia', visao.execucoes.base.runId))).toBe(true);
+    // Par correto com a posterior pelo teclado; depois o item.
+    await pagina.focus(radio('par-corrigida', visao.execucoes.atual.runId));
+    await pagina.keyboard.press('Space');
+    await pagina.focus('input[name="correcao-item"][value="c3"]');
+    await pagina.keyboard.press('Space');
+    expect(await estado()).toBe('Instruções prontas com 1 item(ns) do par escolhido.');
+    expect(await copiarHabilitado()).toBe(true);
+    expect(erros).toEqual([]);
+  });
+
+  it('feedback: uma escrita por mudança efetiva; evento sem mudança não reescreve o status', async () => {
+    await pagina.evaluate(() => {
+      const contador = window as unknown as { escritas: number };
+      contador.escritas = 0;
+      new MutationObserver((r) => {
+        contador.escritas += r.length;
+      }).observe(document.getElementById('correcao-estado') as Node, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+    const escritas = async () => {
+      await pagina.waitForTimeout(60);
+      return pagina.evaluate(() => (window as unknown as { escritas: number }).escritas);
+    };
+    await pagina.evaluate(() =>
+      document.getElementById('correcao')?.dispatchEvent(new Event('change', { bubbles: true })),
+    );
+    expect(await escritas()).toBe(0);
+    await pagina.focus('input[name="correcao-item"][value="c4"]');
+    await pagina.keyboard.press('Space');
+    expect(await escritas()).toBe(1);
+    expect(await estado()).toBe('Instruções prontas com 2 item(ns) do par escolhido.');
+    await pagina.keyboard.press('Space');
+    expect(await escritas()).toBe(2);
+    expect(await estado()).toBe('Instruções prontas com 1 item(ns) do par escolhido.');
+  });
+
+  it('cópia bem-sucedida: o foco fica no botão e a seleção não vai para o texto', async () => {
+    await simularClipboard('ok');
+    await pagina.evaluate(() => {
+      (document.getElementById('correcao-texto') as HTMLTextAreaElement).setSelectionRange(0, 0);
+    });
+    await pagina.focus('#correcao-copiar');
+    await pagina.keyboard.press('Enter');
+    await pagina.waitForFunction(
+      () => document.getElementById('correcao-estado')?.textContent === 'Instruções copiadas.',
+      undefined,
+      { polling: 50, timeout: 5_000 },
+    );
+    expect(await focoAtivo()).toBe('correcao-copiar');
+    const s = await selecao();
+    expect(s.inicio).toBe(s.fim);
+    await restaurarClipboard();
+  });
+
+  it('cópia recusada: o foco e a seleção vão ao texto e o resultado é dito em texto', async () => {
+    await simularClipboard('recusa');
+    await pagina.focus('#correcao-copiar');
+    await pagina.keyboard.press('Enter');
+    await pagina.waitForFunction(
+      () =>
+        /Não foi possível copiar/.test(
+          document.getElementById('correcao-estado')?.textContent ?? '',
+        ),
+      undefined,
+      { polling: 50, timeout: 5_000 },
+    );
+    expect(await focoAtivo()).toBe('correcao-texto');
+    const s = await selecao();
+    expect(s.inicio).toBe(0);
+    expect(s.fim).toBe(s.tamanho);
+    expect(s.tamanho).toBeGreaterThan(0);
+    await restaurarClipboard();
+  });
+
+  it('sem API de área de transferência: o texto é selecionado para cópia manual', async () => {
+    await simularClipboard('ausente');
+    await pagina.focus('#correcao-copiar');
+    await pagina.keyboard.press('Enter');
+    expect(await estado()).toBe('O texto está selecionado para cópia manual.');
+    expect(await focoAtivo()).toBe('correcao-texto');
+    await restaurarClipboard();
+    expect(erros).toEqual([]);
+  });
+});
