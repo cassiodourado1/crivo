@@ -1172,3 +1172,111 @@ describe('regra e referência estruturadas do bloco (interface)', () => {
     expect(alvo?.referencia).toContain('[valor omitido]');
   });
 });
+
+/**
+ * M11.1: telefone brasileiro (fixo ou celular, com DDD) em texto livre. Todos os valores são
+ * sintéticos. Cada caso omite o candidato inteiro, sem deixar prefixo, parênteses ou dígitos.
+ */
+describe('telefone brasileiro em texto livre (M11.1)', () => {
+  const redigido = (texto: string) => higienizarTexto(texto, { redacoes: 0 });
+
+  it('fixo de 10 dígitos corrido é omitido inteiro, com rótulo e pontuação preservados', () => {
+    // Falhava na base: o padrão exigia hífen, então 1134567890 passava intacto.
+    expect(redigido('Contato: 1134567890.')).toBe('Contato: [telefone omitido].');
+  });
+
+  it('celular de 11 dígitos corrido é omitido inteiro; usa o marcador de CPF já existente', () => {
+    // Sequência isolada de 11 dígitos é indistinguível de CPF; a precedência do CPF já vale.
+    expect(redigido('Celular: 11987650432.')).toBe('Celular: [CPF omitido].');
+  });
+
+  it.each([
+    ['(11) 98765-0432', '[telefone omitido]'],
+    ['11 98765-0432', '[telefone omitido]'],
+    ['(11)98765-0432', '[telefone omitido]'],
+    ['11-98765-0432', '[telefone omitido]'],
+    ['11 3456-7890', '[telefone omitido]'],
+    ['+5511987650432', '[telefone omitido]'],
+    ['+55 (11) 98765-0432', '[telefone omitido]'],
+    ['+55 11 98765-0432', '[telefone omitido]'],
+    ['00551134567890', '[telefone omitido]'],
+    ['0055 (11) 3456-7890', '[telefone omitido]'],
+  ])('candidato %s é omitido inteiro', (candidato, marcador) => {
+    expect(redigido(`Contato: ${candidato}.`)).toBe(`Contato: ${marcador}.`);
+  });
+
+  it('percent-encoding de um candidato válido é omitido em uma passada', () => {
+    expect(redigido('Contato: %2B55%20%2811%29%2098765%2D0432.')).toBe(
+      'Contato: [telefone omitido].',
+    );
+  });
+
+  it('escape inválido ao lado de candidato válido: o candidato sai, o escape inválido permanece', () => {
+    expect(redigido('Contato: %2B55%20%2811%29%2098765%2D0432 e %ZZ.')).toBe(
+      'Contato: [telefone omitido] e %ZZ.',
+    );
+  });
+
+  it('escapes sem candidato de telefone ficam na forma original', () => {
+    expect(redigido('Use %20 e %2D no texto.')).toBe('Use %20 e %2D no texto.');
+    expect(redigido('Codificado: %41%42%43.')).toBe('Codificado: %41%42%43.');
+  });
+
+  it('slug com número longo como pedido-1134567890 continua legível', () => {
+    expect(redigido('Rota pedido-1134567890 falhou.')).toBe('Rota pedido-1134567890 falhou.');
+  });
+
+  it('código de 24 dígitos segue o comportamento anterior e não vira telefone', () => {
+    const saida = redigido('Código 123456789012345678901234 aqui.');
+    expect(saida).toBe('Código 123456789012345678901234 aqui.');
+    expect(saida).not.toContain('[telefone omitido]');
+  });
+
+  it('código de 22 dígitos fica como antes e nenhum subtrecho vira telefone', () => {
+    const saida = redigido('Código 1234567890123456789012 aqui.');
+    expect(saida).toBe('Código 1234567890123456789012 aqui.');
+    expect(saida).not.toContain('[telefone omitido]');
+  });
+
+  it('CPF formatado mantém o marcador de CPF, sem marcador de telefone', () => {
+    expect(redigido('CPF 123.456.789-09 aqui.')).toBe('CPF [CPF omitido] aqui.');
+  });
+
+  it('medida 1280px e versão 1.2.3 não são alterados', () => {
+    expect(redigido('Viewport de 1280px, versão 1.2.3.')).toBe('Viewport de 1280px, versão 1.2.3.');
+  });
+
+  it('URL ordinária perde query e fragmento e mantém o caminho', () => {
+    expect(redigido('Confira /retorno?code=abc#x agora.')).toBe('Confira /retorno agora.');
+    expect(higienizarUrl('https://exemplo.com.br/a/b?c=1#d', { redacoes: 0 })).toBe(
+      'https://exemplo.com.br/a/b',
+    );
+  });
+
+  it('dois candidatos no mesmo texto: cada um vira um marcador', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Ligue 11 98765-0432 ou (11) 3456-7890 ok.', reg)).toBe(
+      'Ligue [telefone omitido] ou [telefone omitido] ok.',
+    );
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('prompt completo: telefone em mensagem, reprodução e atributo sai, e a montagem é idêntica', () => {
+    const alterar = (run: AuditRun, o: Occurrence) => {
+      o.message = 'Contato da equipe: 11 98765-0432.';
+      o.evidence.reproduction = 'Ligar para %2B55%20%2811%29%2098765%2D0432 antes de testar.';
+      o.evidence.htmlSnippet = '<img src="/midia/foto.png" alt="Fale: (11) 3456-7890">';
+    };
+    const primeira = promptComOcorrencia(alterar);
+    const segunda = promptComOcorrencia(alterar);
+
+    expect(primeira.texto).toBe(segunda.texto);
+    expect(primeira.texto).toContain('[telefone omitido]');
+    for (const bruto of ['98765-0432', '98765', '0432', '3456-7890', '%2B55', '%2D0432']) {
+      expect(primeira.texto, bruto).not.toContain(bruto);
+    }
+    const marcadores = primeira.texto.split('[telefone omitido]').length - 1;
+    expect(marcadores).toBe(3);
+    expect(primeira.bloco.valoresRedigidos).toBeGreaterThanOrEqual(3);
+  });
+});
