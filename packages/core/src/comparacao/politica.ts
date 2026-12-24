@@ -4,11 +4,12 @@ import { SCHEMA_VERSION } from '../contracts/findings.js';
 
 /*
  * Três versões independentes: esquema do comparison.json, política de comparação (normalização,
- * prova mínima e decisões) e mapa de compatibilidade (equivalências de versão de regra revisadas).
- * Mudar qualquer uma delas não altera as outras.
+ * redação, prova mínima e decisões) e mapa de compatibilidade (equivalências de versão de regra
+ * revisadas). Mudar qualquer uma delas não altera as outras.
  */
 export const VERSAO_ESQUEMA_COMPARACAO = '1.1.0';
-export const VERSAO_POLITICA_COMPARACAO = '1.0.0';
+/** 1.1.0: o artefato passa a redigir URLs (query, fragmento, credenciais e dados sensíveis no caminho). */
+export const VERSAO_POLITICA_COMPARACAO = '1.1.0';
 export const VERSAO_MAPA_COMPATIBILIDADE = '1.0.0';
 
 /** Esquema de findings.json usado na decisão, inclusive após migração. */

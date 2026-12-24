@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   compararAuditorias,
+  ComparacaoSchema,
   computeAnalysis,
-  parseComparacao,
   parseFindingsJson,
   type AuditRun,
 } from '@validador/core';
@@ -64,7 +64,8 @@ function montarCenario(): { visao: VisaoComparacao; base: string; atual: string 
   if (!resultado.ok) {
     throw new Error(`par sintético recusado: ${JSON.stringify(resultado.diagnosticos)}`);
   }
-  const comparacao = parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao)));
+  // Forma interna (URLs completas, com a query sintética): a visão precisa dela para casar as páginas.
+  const comparacao = ComparacaoSchema.parse(JSON.parse(JSON.stringify(resultado.comparacao)));
   const visao = montarVisaoComparacao(comparacao, {
     base: parseFindingsJson(base),
     atual: parseFindingsJson(atual),

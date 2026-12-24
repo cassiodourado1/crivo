@@ -8,6 +8,7 @@ import {
   VERSAO_ESQUEMA_COMPARACAO,
   VERSAO_POLITICA_COMPARACAO,
 } from './politica.js';
+import { redigirUrlCompartilhavel } from './url.js';
 
 /** Categorias de motivo: transição confirmada, incompatibilidade demonstrada, verificação insuficiente. */
 export type CategoriaMotivo = 'transicao' | 'incompativel' | 'nao-verificado';
@@ -433,7 +434,8 @@ export function resumirItens(itens: readonly ItemComparacao[]): ResumoComparacao
 export const ComparacaoSchema = z
   .strictObject({
     schemaVersion: z.enum(['1.0.0', VERSAO_ESQUEMA_COMPARACAO]),
-    policyVersion: z.literal(VERSAO_POLITICA_COMPARACAO),
+    /** 1.0.0 é aceito para leitura de artefatos anteriores à redação de URLs (ver ComparacaoCompartilhavelSchema). */
+    policyVersion: z.enum(['1.0.0', VERSAO_POLITICA_COMPARACAO]),
     compatibilityMapVersion: SemverSchema,
     origem: z.url(),
     execucoes: z.strictObject({
@@ -519,11 +521,64 @@ export const ComparacaoSchema = z
 
 export type Comparacao = z.infer<typeof ComparacaoSchema>;
 
-export function parseComparacao(dados: unknown): Comparacao {
-  return ComparacaoSchema.parse(dados);
-}
+const urlSemDadosSensiveis = (valor: string): boolean => {
+  try {
+    return redigirUrlCompartilhavel(valor) === valor;
+  } catch {
+    return false;
+  }
+};
 
-/** Serialização estável: mesma entrada, mesmos bytes. */
-export function serializarComparacao(comparacao: Comparacao): string {
-  return `${JSON.stringify(parseComparacao(comparacao), null, 2)}\n`;
+/** Origem sem caminho, query, fragmento nem credenciais. */
+const origemSemCaminho = (valor: string): boolean => {
+  try {
+    const url = new URL(valor);
+    return (
+      url.pathname === '/' &&
+      url.search === '' &&
+      url.hash === '' &&
+      url.username === '' &&
+      url.password === ''
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Contrato do artefato copiável: a estrutura de ComparacaoSchema mais a redação. Na política
+ * 1.1.0, toda URL de página precisa estar redigida (sem query, fragmento ou credencial, e sem dado
+ * sensível no caminho). Artefatos 1.0.0 não passam por essa exigência, por isso a leitura deles
+ * continua possível, mas o relatório recusa a conferência sem a redação.
+ */
+export const ComparacaoCompartilhavelSchema = ComparacaoSchema.superRefine((c, ctx) => {
+  if (c.policyVersion !== VERSAO_POLITICA_COMPARACAO) return;
+  const pagina = (valor: string, path: (string | number)[]) => {
+    if (!urlSemDadosSensiveis(valor)) {
+      ctx.addIssue({
+        code: 'custom',
+        path,
+        message: 'URL de página com query, fragmento, credencial ou dado sensível no caminho',
+      });
+    }
+  };
+  c.itens.forEach((item, i) => pagina(item.pageUrl, ['itens', i, 'pageUrl']));
+  c.escopo.paginas.somenteBase.forEach((url, i) =>
+    pagina(url, ['escopo', 'paginas', 'somenteBase', i]),
+  );
+  c.escopo.paginas.somenteAtual.forEach((url, i) =>
+    pagina(url, ['escopo', 'paginas', 'somenteAtual', i]),
+  );
+  if (!origemSemCaminho(c.origem)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['origem'],
+      message: 'origem com caminho, query, fragmento ou credencial',
+    });
+  }
+});
+
+/** Lê um comparison.json. Na política atual, exige a redação; ver ComparacaoCompartilhavelSchema. */
+export function parseComparacao(dados: unknown): Comparacao {
+  return ComparacaoCompartilhavelSchema.parse(dados);
 }
