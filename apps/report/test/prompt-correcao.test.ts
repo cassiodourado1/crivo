@@ -1670,6 +1670,24 @@ describe('cadeia de telefones contíguos de tamanho N (M11.1, revisão 5)', () =
     expect(reg.redacoes).toBe(0);
   });
 
+  it('DDD seguido de prefixo internacional e letra colada: cadeia inteira bloqueada (bloqueio integral)', () => {
+    const original =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433%2B55%20%2811%29%2098765%2D0434a.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('DDD seguido de prefixo internacional sem letra colada: três marcadores', () => {
+    const cadeia =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433%2B55%20%2811%29%2098765%2D0434.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(cadeia, reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido][telefone omitido].',
+    );
+    expect(reg.redacoes).toBe(3);
+  });
+
   it('cadeia de três seguida de código longo colado não é redigida (código preservado)', () => {
     const original =
       'Código: %2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434123456789012.';
@@ -1683,6 +1701,32 @@ describe('cadeia de telefones contíguos de tamanho N (M11.1, revisão 5)', () =
     const reg: Registro = { redacoes: 0 };
     expect(higienizarTexto(original, reg)).toBe(original);
     expect(reg.redacoes).toBe(0);
+  });
+
+  it('prompt completo: DDD seguido de prefixo internacional e letra colada permanece inteiro', () => {
+    const original =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433%2B55%20%2811%29%2098765%2D0434a.';
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = original;
+    };
+    const pacote = promptComOcorrencia(alterar);
+    expect(pacote.texto).toContain(original);
+    expect(pacote.texto).not.toContain('[telefone omitido]');
+  });
+
+  it('prompt completo: DDD seguido de prefixo internacional sem letra tem três marcadores e zero fragmentos', () => {
+    const cadeia =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433%2B55%20%2811%29%2098765%2D0434.';
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = cadeia;
+    };
+    const pacote = promptComOcorrencia(alterar);
+    expect(pacote.texto.split('[telefone omitido]').length - 1).toBe(3);
+    for (const bruto of ['%2B55', '98765', '0432', '0433', '0434', '1198765']) {
+      expect(pacote.texto, bruto).not.toContain(bruto);
+    }
   });
 
   it('prompt completo: cadeia de três com DDD em cada junção tem três marcadores e zero fragmentos', () => {

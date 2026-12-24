@@ -490,4 +490,18 @@ describe('texto apresentado: cadeia de telefones contíguos de tamanho N (M11.1,
     const original = 'Contato: %41%2B55%20%2811%29%2098765%2D04321198765%2D04331198765%2D0434.';
     expect(textoApresentado(original)).toBe(original);
   });
+
+  it('DDD seguido de prefixo internacional e letra colada permanece inteiro', () => {
+    const original =
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433%2B55%20%2811%29%2098765%2D0434a.';
+    expect(textoApresentado(original)).toBe(original);
+  });
+
+  it('DDD seguido de prefixo internacional sem letra sai como três marcadores', () => {
+    const saida = textoApresentado(
+      'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433%2B55%20%2811%29%2098765%2D0434.',
+    );
+    expect(saida).toBe('Contato: [telefone omitido][telefone omitido][telefone omitido].');
+    expect(saida).not.toMatch(/0432|0433|0434|98765|%2B55/);
+  });
 });
