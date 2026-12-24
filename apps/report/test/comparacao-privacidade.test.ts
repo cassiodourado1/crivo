@@ -10,6 +10,7 @@ import { lerRun, EXECUCOES } from '../../../packages/core/test/comparacao-helper
 import { montarVisaoComparacao, type VisaoComparacao } from '../lib/comparacao/visao.ts';
 import { montarInstrucoes, renderizarSecaoCorrecao } from '../lib/comparacao/correcao.ts';
 import {
+  caminhoApresentado,
   renderizarComparacao,
   textoApresentado,
   trechoApresentado,
@@ -235,5 +236,120 @@ describe('dados sensíveis na apresentação (HTML gerado)', () => {
     const opcoes = html.split(`<option value="${caminho}">`).length - 1;
 
     expect(opcoes).toBe(1);
+  });
+});
+
+/**
+ * Regressão (PR #62, cabeça 8e2c60a): a redação do núcleo não pegava segredo com hífen nem telefone
+ * corrido com prefixo, e o sanitizador anterior não pegava telefone corrido. Cada vetor abaixo tem os
+ * trechos que não podem sair e a marca que deve aparecer. Os fragmentos são específicos (não é só um
+ * número solto), para não casar com IDs de execução.
+ */
+const VETORES_DE_CAMINHO: readonly {
+  caminho: string;
+  proibidos: readonly string[];
+  esperado: string;
+}[] = [
+  {
+    caminho: '/reset/secret-1234567890-abcd',
+    proibidos: ['secret-1234567890', '1234567890-abcd'],
+    esperado: 'redigido-segredo',
+  },
+  {
+    caminho: '/contato/telefone-1191234-5678',
+    proibidos: ['telefone-1191234', '1191234-5678'],
+    esperado: 'telefone-redigido-telefone',
+  },
+  {
+    caminho: '/contato/telefone-11912345678',
+    proibidos: ['telefone-11912345678'],
+    esperado: 'telefone-redigido-cpf',
+  },
+  { caminho: '/contato/11912345678', proibidos: ['11912345678'], esperado: 'redigido-cpf' },
+  { caminho: '/contato/1134567890', proibidos: ['1134567890'], esperado: 'redigido-telefone' },
+  {
+    caminho: '/contato/telefone-1134567890',
+    proibidos: ['telefone-1134567890'],
+    esperado: 'telefone-redigido-telefone',
+  },
+  {
+    caminho: '/contato/11%2091234-5678',
+    proibidos: ['91234-5678', '%2091234'],
+    esperado: 'redigido-telefone',
+  },
+  {
+    caminho: '/contato/%2B55%2011%2091234-5678',
+    proibidos: ['91234-5678', '%2B55'],
+    esperado: 'redigido-telefone',
+  },
+  { caminho: '/u/ana@exemplo.test', proibidos: ['ana@exemplo.test'], esperado: 'redigido-email' },
+];
+
+describe('caminhos com segredo ou telefone: tabela, texto, href, data-pagina e JSON', () => {
+  it('URL apresentada não contém os números e usa a marca do núcleo; é idempotente', () => {
+    for (const v of VETORES_DE_CAMINHO) {
+      const url = urlApresentada(`https://exemplo.test${v.caminho}?token=SEGREDO#topo`);
+      for (const p of v.proibidos) expect(url, v.caminho).not.toContain(p);
+      expect(url, v.caminho).toContain(v.esperado);
+      expect(url, v.caminho).not.toContain('token=');
+      expect(urlApresentada(url), v.caminho).toBe(url);
+    }
+  });
+
+  it('texto: URL absoluta e caminho raiz no meio da frase saem', () => {
+    for (const v of VETORES_DE_CAMINHO) {
+      const texto = textoApresentado(
+        `Abrir https://exemplo.test${v.caminho}, depois ver ${v.caminho}.`,
+      );
+      for (const p of v.proibidos) expect(texto, v.caminho).not.toContain(p);
+      expect(texto, v.caminho).toContain(v.esperado);
+    }
+  });
+
+  it('href e src: absoluto, relativo com aspas duplas, simples e sem aspas', () => {
+    for (const v of VETORES_DE_CAMINHO) {
+      const trecho = trechoApresentado(
+        `<a href="https://exemplo.test${v.caminho}">x</a><a href="${v.caminho}">y</a>` +
+          `<a href='${v.caminho}'>z</a><img src=${v.caminho} alt="">`,
+      );
+      for (const p of v.proibidos) expect(trecho, v.caminho).not.toContain(p);
+      expect(trecho, v.caminho).toContain(v.esperado);
+    }
+  });
+
+  it('caminho relativo continua relativo, sem origem; slug legível passa intacto', () => {
+    expect(caminhoApresentado('/contato/11912345678')).toBe('/contato/redigido-cpf');
+    expect(caminhoApresentado('/produto/camiseta-azul-algodao')).toBe(
+      '/produto/camiseta-azul-algodao',
+    );
+    expect(textoApresentado('Ver /produto/camiseta-azul-algodao.')).toContain(
+      '/produto/camiseta-azul-algodao.',
+    );
+  });
+
+  it('HTML gerado (tabela, filtro, data-pagina, evidências) e bloco de correção não contêm os números', () => {
+    const { visao, base, atual } = montarCenario();
+    const original = caminhoPersistente(visao);
+
+    for (const v of VETORES_DE_CAMINHO) {
+      const url = `https://exemplo.test${v.caminho}`;
+      const alterada = JSON.parse(
+        JSON.stringify(visao).split(original).join(url),
+      ) as VisaoComparacao;
+      const html = renderizarComparacao(alterada, {
+        capturasDisponiveis: new Set(),
+        correcao: renderizarSecaoCorrecao(alterada),
+      });
+
+      for (const p of v.proibidos) expect(html, v.caminho).not.toContain(p);
+      expect(html, v.caminho).toContain(`data-pagina="${urlApresentada(url)}"`);
+      expect(html, v.caminho).toContain(v.esperado);
+
+      const persistentes = alterada.itens.filter((i) => i.status === 'persistent').map((i) => i.id);
+      const r = montarInstrucoes(alterada, { anterior: base, posterior: atual }, persistentes);
+      if (!r.ok) throw new Error(r.motivo);
+      for (const p of v.proibidos) expect(r.texto, v.caminho).not.toContain(p);
+      expect(r.texto, v.caminho).toContain(v.esperado);
+    }
   });
 });

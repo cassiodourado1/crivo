@@ -12,6 +12,7 @@ import {
   higienizarSeletor,
   higienizarTexto,
   higienizarTrechoHtml,
+  higienizarUrl,
   type Registro,
 } from '../prompt-correcao.ts';
 import { redigirUrlCompartilhavel } from '@validador/core';
@@ -32,30 +33,87 @@ import type { StatusItem } from '@validador/core';
 const novoRegistro = (): Registro => ({ redacoes: 0 });
 
 /**
- * URL como aparece na tela: a mesma redação do comparison.json (redigirUrlCompartilhavel do núcleo).
- * Remove query, fragmento e credenciais e troca por marcador qualquer segmento do caminho com forma
- * de dado sensível, inclusive número de telefone corrido. Esquema que não é http(s) vira marcador.
- * Assim a tela, o filtro (data-pagina) e o artefato mostram a mesma página.
+ * Marcas do sanitizador anterior (higienizarUrl) com a grafia do núcleo (`redigido-*`). Sem
+ * colchetes nem espaço: uma URL segue como um token só dentro de um texto, e o texto trata `[...]`
+ * como atributo. Mesmo vocabulário do comparison.json, para que a tela e o artefato digam a mesma coisa.
+ */
+const MARCAS_EM_URL: Readonly<Record<string, string>> = {
+  '[e-mail omitido]': 'redigido-email',
+  '[CPF omitido]': 'redigido-cpf',
+  '[telefone omitido]': 'redigido-telefone',
+  '[número omitido]': 'redigido-numero',
+  '[segredo omitido]': 'redigido-segredo',
+};
+
+/**
+ * Número corrido de 10 a 13 dígitos dentro de um segmento com hífen (ex.: telefone-11912345678).
+ * O núcleo não separa esse caso porque o segmento tem letras; o sanitizador anterior exige o hífen
+ * do formato nacional. Redige só o trecho numérico, com a regra do núcleo.
+ */
+const DIGITOS_CORRIDOS = /^\d{10,13}$/;
+
+function redigirSubsegmento(sub: string): string {
+  if (!DIGITOS_CORRIDOS.test(sub)) return sub;
+  const url = new URL(redigirUrlCompartilhavel(`https://pagina.invalido/${sub}`));
+  return url.pathname.slice(1);
+}
+
+/**
+ * URL como aparece na tela, nos três pontos que a expõem: tabela, filtro/data-pagina e texto.
+ * Duas redações em sequência:
+ * 1. núcleo (redigirUrlCompartilhavel): remove query, fragmento e credenciais; troca segmento com
+ *    forma de CPF, telefone, e-mail ou segredo (sem hífen) pelo marcador do núcleo;
+ * 2. dígitos corridos entre hífens (telefone-11912345678) e o sanitizador anterior (higienizarUrl),
+ *    que pega segredo com hífen (secret-1234567890-abcd) e telefone formatado (telefone-1191234-5678).
+ * Esquema que não é http(s) vira marcador. Assim a tela, o filtro e o artefato mostram a mesma página.
+ * Limite conhecido: segmento com hífen, mais de 20 caracteres, dígito e letra vira segredo mesmo
+ * sendo slug legível (ex.: produto-tenis-42-preto-premium). Duas páginas assim podem ficar iguais na tela.
  */
 export function urlApresentada(valor: string): string {
   try {
-    return redigirUrlCompartilhavel(valor);
+    const nucleo = redigirUrlCompartilhavel(valor);
+    // Primeiro o sanitizador anterior, sobre a URL inteira: segredo com hífen precisa do segmento
+    // completo. Depois os dígitos corridos, que sobram quando o segmento já tem marca de outro tipo.
+    const marcada = higienizarUrl(nucleo, novoRegistro()).replace(
+      /\[[^\]]* omitido\]/g,
+      (marca) => MARCAS_EM_URL[marca] ?? marca,
+    );
+    const url = new URL(marcada);
+    url.pathname = url.pathname
+      .split('/')
+      .map((segmento) => segmento.split('-').map(redigirSubsegmento).join('-'))
+      .join('/');
+    return url.href;
   } catch {
     return '[URL omitida]';
   }
 }
 
+/** Caminho relativo à origem (ex.: href="/reset/…"): a mesma redação de urlApresentada, sem origem. */
+const BASE_RELATIVA = 'https://pagina.invalido';
+
+export function caminhoApresentado(valor: string): string {
+  const saida = urlApresentada(new URL(valor, BASE_RELATIVA).href);
+  return saida.startsWith(BASE_RELATIVA) ? saida.slice(BASE_RELATIVA.length) || '/' : saida;
+}
+
 /** Token de URL dentro de um texto: começa em http(s) e vai até espaço ou aspas. */
 const URL_EM_TEXTO = /https?:\/\/[^\s"'<>[\]]+/gi;
+/** Caminho raiz dentro de um texto (ex.: "ver /contato/…"): começa no início ou depois de espaço ou abre-parênteses. */
+const CAMINHO_EM_TEXTO = /(^|[\s(["'<>[])(\/(?!\/)[^\s"'<>()[\]]*)/g;
 
 /**
- * URLs que aparecem dentro de um texto (por exemplo, a instrução de reprodução) recebem a mesma
- * redação de urlApresentada. Pontuação final da frase fica de fora da URL.
+ * URLs e caminhos raiz que aparecem dentro de um texto (por exemplo, a instrução de reprodução)
+ * recebem a mesma redação de urlApresentada. Pontuação final da frase fica de fora do token.
  */
 export function redigirUrlsEmTexto(texto: string): string {
-  return texto.replace(URL_EM_TEXTO, (token) => {
+  const comUrls = texto.replace(URL_EM_TEXTO, (token) => {
     const nucleo = token.replace(/[.,;:!?)]+$/, '');
     return urlApresentada(nucleo) + token.slice(nucleo.length);
+  });
+  return comUrls.replace(CAMINHO_EM_TEXTO, (_, antes: string, token: string) => {
+    const nucleo = token.replace(/[.,;:!?)]+$/, '');
+    return antes + caminhoApresentado(nucleo) + token.slice(nucleo.length);
   });
 }
 
@@ -74,12 +132,30 @@ export function seletorApresentado(valor: string): string {
 }
 
 /**
+ * Atributo de URL com caminho raiz (href="/…", src='/…', href=/…). O sanitizador de trecho não
+ * recebe a redação do núcleo para caminho relativo, então ela entra aqui, antes dele.
+ */
+const ATRIBUTO_DE_CAMINHO =
+  /(\s(?:href|src|action|formaction|poster|cite|longdesc|background|ping)\s*=\s*)(?:"(\/(?!\/)[^"]*)"|'(\/(?!\/)[^']*)'|(\/(?!\/)[^\s"'<>]*))/gi;
+
+function redigirCaminhosDeAtributo(trecho: string): string {
+  return trecho.replace(
+    ATRIBUTO_DE_CAMINHO,
+    (_, pre: string, aspasDupla?: string, aspasSimples?: string, solto?: string) => {
+      if (aspasDupla !== undefined) return `${pre}"${caminhoApresentado(aspasDupla)}"`;
+      if (aspasSimples !== undefined) return `${pre}'${caminhoApresentado(aspasSimples)}'`;
+      return `${pre}${caminhoApresentado(solto ?? '')}`;
+    },
+  );
+}
+
+/**
  * Trecho HTML capturado, como texto: atributos de valor, conteúdo digitado e estruturas
- * desconhecidas saem; padrões de e-mail, CPF e segredo viram marcador. URLs em atributos (href,
- * src) recebem a redação de urlApresentada antes do saneamento do trecho.
+ * desconhecidas saem; padrões de e-mail, CPF e segredo viram marcador. URLs e caminhos em atributos
+ * (href, src) recebem a redação de urlApresentada antes do saneamento do trecho.
  */
 export function trechoApresentado(valor: string): string {
-  return higienizarTrechoHtml(redigirUrlsEmTexto(valor), novoRegistro());
+  return higienizarTrechoHtml(redigirUrlsEmTexto(redigirCaminhosDeAtributo(valor)), novoRegistro());
 }
 
 export function esc(valor: string): string {
