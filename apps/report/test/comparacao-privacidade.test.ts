@@ -283,6 +283,22 @@ const VETORES_DE_CAMINHO: readonly {
     proibidos: ['91234-5678', '%2B55'],
     esperado: 'redigido-telefone',
   },
+  // Hífen codificado (%2D) no lugar do hífen: mesma redação, sem vazar os dígitos.
+  {
+    caminho: '/contato/telefone%2D1191234%2D5678',
+    proibidos: ['1191234', '5678', 'telefone%2D1191234'],
+    esperado: 'telefone%2Dredigido-telefone',
+  },
+  {
+    caminho: '/contato/telefone%2d1134567890',
+    proibidos: ['1134567890'],
+    esperado: 'telefone%2dredigido-telefone',
+  },
+  {
+    caminho: '/reset/secret%2D1234567890%2Dabcd',
+    proibidos: ['secret', '1234567890', 'abcd'],
+    esperado: 'redigido-segredo',
+  },
   { caminho: '/u/ana@exemplo.test', proibidos: ['ana@exemplo.test'], esperado: 'redigido-email' },
 ];
 

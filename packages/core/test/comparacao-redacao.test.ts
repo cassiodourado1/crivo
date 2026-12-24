@@ -62,6 +62,35 @@ describe('redação de URL do comparison.json compartilhável', () => {
       'https://exemplo.test/contato/telefone-1191234-5678/ana@exemplo.test',
       'https://exemplo.test/contato/telefone-redigido-telefone/redigido-email',
     ],
+    // Hífen codificado (%2D, em qualquer caixa) é o mesmo separador: não pode esconder o dado.
+    [
+      'https://exemplo.test/contato/telefone%2D1191234%2D5678',
+      'https://exemplo.test/contato/telefone%2Dredigido-telefone',
+    ],
+    [
+      'https://exemplo.test/contato/telefone%2d1191234%2d5678',
+      'https://exemplo.test/contato/telefone%2dredigido-telefone',
+    ],
+    [
+      'https://exemplo.test/contato/telefone-1191234%2D5678',
+      'https://exemplo.test/contato/telefone-redigido-telefone',
+    ],
+    [
+      'https://exemplo.test/contato/telefone%2D%2B55%2D11%2D91234%2D5678',
+      'https://exemplo.test/contato/telefone%2Dredigido-telefone',
+    ],
+    [
+      'https://exemplo.test/contato/%2B55%2D11%2D91234%2D5678',
+      'https://exemplo.test/contato/redigido-telefone',
+    ],
+    [
+      'https://exemplo.test/reset/secret%2D1234567890%2Dabcd',
+      'https://exemplo.test/reset/redigido-segredo',
+    ],
+    [
+      'https://exemplo.test/reset/secret%2d1234567890-abcd',
+      'https://exemplo.test/reset/redigido-segredo',
+    ],
   ])('dado sensível no caminho sai: %s', (entrada, esperada) => {
     expect(redigirUrlCompartilhavel(entrada)).toBe(esperada);
   });
@@ -96,6 +125,8 @@ describe('redação de URL do comparison.json compartilhável', () => {
     '/pedido/2026-12-23',
     '/produto/12345',
     '/produto/camiseta-azul-42',
+    '/contato/fale%2Dconosco',
+    '/produto/camiseta%2Dazul%2D42%2Dalgodao%2Dpremium%2D2026',
   ])('texto que não é telefone permanece: %s', (caminho) => {
     const url = `https://exemplo.test${caminho}`;
     expect(redigirUrlCompartilhavel(url)).toBe(url);
@@ -193,6 +224,35 @@ describe('comparison.json redigido preserva a comparação e a forma do contrato
     for (const item of redigirComparacao(completa).itens) {
       expect(item.pageUrl).toBe(redigirUrlCompartilhavel(item.pageUrl));
     }
+  });
+});
+
+/* Regressão do PR #62 (head c8cfa1c): o comparison.json serializado deixava telefone%2D1191234%2D5678
+ * intacto. O teste checa os bytes gravados, não só a função de redação. */
+describe('comparison.json serializado não contém telefone ou segredo com hífen codificado', () => {
+  const comCaminho = (caminho: string) => {
+    const r = compararAuditorias({
+      base: lerTexto(EXECUCOES.defeitoA),
+      atual: lerTexto(EXECUCOES.corrigidoB),
+    });
+    if (!r.ok) throw new Error('fixture inválida');
+    const c = structuredClone(r.comparacao);
+    const item = c.itens[0];
+    if (!item) throw new Error('fixture vazia');
+    item.pageUrl = `${item.pageUrl.replace(/\/$/, '')}${caminho}`;
+    return c;
+  };
+
+  it.each([
+    ['/contato/telefone%2D1191234%2D5678', '1191234', 'telefone%2Dredigido-telefone'],
+    ['/contato/telefone%2d1191234%2d5678', '1191234', 'telefone%2dredigido-telefone'],
+    ['/contato/telefone-1191234%2D5678', '1191234', 'telefone-redigido-telefone'],
+    ['/reset/secret%2D1234567890%2Dabcd', '1234567890', 'redigido-segredo'],
+  ])('%s sai do JSON gravado', (caminho, digitos, esperado) => {
+    const texto = serializarComparacao(comCaminho(caminho));
+    expect(texto).not.toContain(digitos);
+    expect(texto).toContain(esperado);
+    expect(() => parseComparacao(JSON.parse(texto) as unknown)).not.toThrow();
   });
 });
 
