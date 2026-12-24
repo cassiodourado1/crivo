@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Documento único de estado, atualizado em 10/12/2026. Os detalhes de
+Documento único de estado, atualizado em 10/12/2026 e com a seção de M9 a M11 em 24/12/2026. Os detalhes de
 cada marco ficam nos documentos de entrega, e aqui ficam só o resumo e os links. Legenda:
 
 - **Implementado:** o código existe.
@@ -39,9 +39,8 @@ Não houve publicação do servidor nem mudança de permissões. O merge do #34 
 Histórico anterior: os PRs #16 a #24 foram integrados em `b2ea768` (merge do #24) e estão descritos
 nas entregas de cada marco.
 
-README: atualizado em 10/12/2026 (título "Crivo", escopo completo, números 15 conclusivas, 24 de revisão
-humana e 3 informativas, axe-core 4.14.1, e a seção "O que o relatório mostra"). A mudança está na
-árvore de trabalho e **ainda não tem commit**.
+README: revisado em 24/12/2026 para os marcos M0 a M11, a comparação entre auditorias, a suíte
+(números desta revisão) e as pendências. Os números de 10/12/2026 foram substituídos.
 
 ## Integridade do resultado (M9.1)
 
@@ -101,6 +100,54 @@ Correções da revisão de 30/11/2026:
     que a tentativa tardia tenha falhado.
   - **Garantia reforçada:** uma mutação que remove esse fechamento é detectada. Com a mesma carga,
     foram 8 de 8 execuções aprovadas.
+
+## Integridade, experiência do relatório e comparação (M9 a M11)
+
+Estado em 24/12/2026. Cada marco tem PR mergeado no `main`; os detalhes ficam nos documentos
+citados, e aqui fica só o resumo.
+
+- **M9.1 (PR #57):** integridade da execução e das páginas (`auditada`, `parcial`, `nao-auditada`,
+  `inacessivel`, `falha-tecnica`), usada pela CLI, pelo relatório e pelo servidor. Ver
+  [contrato-findings.md](contrato-findings.md).
+- **M9.2 (PR #58):** evidências da ocorrência recolhidas sob demanda; abertas ao imprimir.
+- **M9.3 (PRs #56 e #63):** arquitetura da comparação, em [arquitetura-comparacao-auditorias.md](arquitetura-comparacao-auditorias.md).
+- **M10.1 (PR #59):** comparador determinístico de auditorias 0.4.0.
+- **M10.2 (PRs #60 e #64):** comando `comparar` na CLI, com escopo e recusa de entradas incoerentes.
+- **M10.3 (PR #61):** relatório comparativo estático (visões executiva e técnica).
+- **M10.4 (PR #62):** piloto controlado sobre a fixture do repositório, em
+  [piloto-comparacao-m10-4.md](piloto-comparacao-m10-4.md), e redação do `comparison.json`.
+- **M11.1 (PR #65):** telefone brasileiro em texto livre omitido do prompt de correção.
+- **M11.2 (PR #66):** páginas que diferem só pela query recebem alias `/~variante-N`, em vez de
+  recusa.
+- **M11.3 (PR #67):** leitura do relatório comparativo por leitor de tela, testada com axe e
+  Chromium.
+
+**Pendente nesta área:**
+
+- Homologação do relatório comparativo com leitor de tela real (NVDA, JAWS, VoiceOver). Os testes
+  automatizados não substituem essa homologação.
+- Piloto da comparação em site real. O protocolo está em [protocolo-pilotos.md](protocolo-pilotos.md)
+  e não foi executado para a comparação.
+- A comparação só prova "resolvido" para regras documentais (hoje, idioma da página). As demais
+  falhas que continuam aparecem como não comparáveis.
+
+## Resultado da suíte em 24/12/2026
+
+Comando `pnpm test` em `ae8dd5f` (sem alteração de código), Node 22.24.0, WSL2, `pnpm build` antes:
+
+- **Execução completa:** 65 arquivos e 1.495 testes; 1.466 aprovados, 9 ignorados e **20 falharam
+  em 8 arquivos**. As falhas são de navegador: tempo limite de clique e de captura, e regras que
+  não chegaram ao estado esperado. Os arquivos afetados são de `apps/report` (`relatorio.test.ts`,
+  que falhou na captura de um recorte, e `correcao-interface.test.ts`), `packages/checks`,
+  `packages/core` e `packages/desempenho`.
+- **Reexecução dos arquivos de navegador à parte:** o resultado mudou (23 falhas em 127 testes, em
+  7 arquivos), o que indica instabilidade. A causa não foi investigada.
+- **Comparação e CLI, rodadas à parte** (`apps/report` e `packages/cli`): 20 de 21 arquivos e 530
+  testes aprovados. Só `relatorio.test.ts` falhou, por tempo limite de captura, e 9 testes dele foram
+  ignorados.
+
+Não é possível dizer que a suíte passa inteira nesta máquina. Não houve alteração de código nesta
+revisão.
 
 ## Por marco
 
@@ -218,6 +265,8 @@ abertos e não são presumidos.
 | Situação da NBR 17225                     | O lançamento em 11/03/2025 foi confirmado pela ABNT. A situação "Em Vigor" vem só de trecho indexado por busca; o catálogo da ABNT não abriu, por laço de redirecionamento. Ver [mapeamento-nbr.md](mapeamento-nbr.md#situação-da-edição).                                                                                                                    | Confirmar no catálogo quando acessível                                  |
 | Riscos técnicos do M1 ainda válidos       | `findings.json` grande (cerca de 2 MB por site). Requisições GET e WebSocket não são bloqueadas durante interações. `content-image-of-text` continua adiada pelo catálogo.                                                                                                                                                                                    | Limites documentados ([limitacoes-e-riscos.md](limitacoes-e-riscos.md)) |
 | Produção do servidor                      | Código do MVP público no `main` desde 01/12/2026 (#34). A publicação foi replanejada pelo responsável em 10/12/2026: o Crivo hospedado em um domínio entra numa segunda versão. HTTPS, firewall de entrada e saída, backup/restauração e conta administrativa precisam ser configurados e validados na VPS. A porta 8080 deve continuar restrita ao loopback. | Operação na VPS; ver [operacao-m7.md](operacao-m7.md)                   |
+| Leitor de tela no relatório comparativo   | Pendente. Há testes com axe e Chromium (M11.3), mas nenhuma homologação com NVDA, JAWS ou VoiceOver.                                                                                                                                                                                                                                                          | Pessoa ou equipe com leitor de tela real                                |
+| Piloto da comparação em site real         | Pendente. O piloto M10.4 usa a fixture do repositório; o protocolo de pilotos não foi executado para a comparação.                                                                                                                                                                                                                                            | Pilotos reais ([protocolo-pilotos.md](protocolo-pilotos.md))            |
 | Fora do escopo até o marco correspondente | E-commerce, SEO, orçamento comercial, e-mail e CRM.                                                                                                                                                                                                                                                                                                           | —                                                                       |
 
 ### Decisões do M6

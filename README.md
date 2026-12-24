@@ -11,13 +11,12 @@ problema.
 - **Sem nota e sem selo.** O resultado é uma lista de barreiras com evidências. Uma auditoria
   automatizada parcial **não comprova** conformidade com WCAG, eMAG ou ABNT NBR 17225.
 
-> **Estado:** marcos M0 a M8 implementados localmente.
+> **Estado:** marcos M0 a M11 implementados (revisão de 24/12/2026).
 >
 > - 42 regras de produção: 15 conclusivas, 24 de revisão humana e 3 informativas.
-> - As 2 regras agregadoras do axe se expandem em 91 checagens (cerca de 131 verificações por
->   auditoria).
 > - Contrato `findings.json` 0.4.0, axe-core 4.14.1.
-> - Suíte: 704 testes em 42 arquivos (12/12/2026).
+> - Suíte: 1.495 testes em 65 arquivos (24/12/2026). Nesta máquina (WSL2), 20 testes de navegador
+>   falharam por tempo limite de interação; não foi investigado. Os testes da comparação passam.
 >
 > Pendências e aceites: [docs/estado.md](docs/estado.md).
 
@@ -132,6 +131,11 @@ Opções principais:
 - **Preparar correção com IA:** monta um texto com os achados escolhidos para colar num agente de
   programação. O Crivo não chama IA nem acessa o código. Veja
   [docs/correcao-com-ia.md](docs/correcao-com-ia.md), inclusive o que é redigido e o que não é.
+- **Integridade:** execução ou página sem verificação concluída (404, falha técnica, página que não
+  ficou pronta) não é apresentada como auditada. A CLI, o relatório e o servidor usam a mesma
+  classificação.
+- **Evidências recolhidas:** cada ocorrência abre suas evidências sob demanda, e ao imprimir elas
+  aparecem abertas.
 
 O `index.html` é o relatório completo. O `relatorio-executivo.pdf` é o resumo para o cliente. Se os
 filtros ou o botão não responderem, sirva a pasta por HTTP local. Detalhes e limitações dos PDFs em
@@ -156,6 +160,40 @@ O Crivo troca automaticamente dados pessoais e segredos reconhecíveis por marca
 **não garante** que nenhum dado sensível sobrou. Revise o texto antes de colá-lo em qualquer serviço e
 antes de compartilhar o `index.html`, que contém esses textos. Passo a passo, o que é redigido e as
 limitações estão em [docs/correcao-com-ia.md](docs/correcao-com-ia.md).
+
+## Comparação entre auditorias
+
+Compara uma auditoria anterior com uma posterior do **mesmo site** e mostra o que continua, o que
+surgiu e o que foi resolvido. Não calcula nota nem declara conformidade.
+
+```sh
+pnpm build
+node packages/cli/dist/index.js comparar --base anterior/findings.json --atual atual/findings.json --saida comparacao
+pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json --base anterior/findings.json --atual atual/findings.json --saida relatorio-comparativo
+```
+
+- **Prova, não relato.** Um item só vira **resolvido** com uma reauditoria comparável que mostra a
+  ausência da falha. Hoje isso vale para regras que comprovam ausência por documento, como a de
+  idioma da página. Nas demais, a falha que continua aparece como não comparável, não como
+  persistente. Prompt de correção, relato da equipe ou cartão que sumiu não bastam.
+- **`comparison.json` redigido e compartilhável.** URLs de página saem sem query, fragmento ou
+  credenciais, e e-mail, CPF, telefone e segredos reconhecíveis viram marcadores. A redação é
+  heurística: revise o arquivo antes de compartilhar. Os `findings.json` e as capturas **não** são
+  redigidos.
+- **Páginas que diferem só pela query** (ex.: `/lista?pagina=1` e `/lista?pagina=2`) continuam
+  distintas, com o identificador `/~variante-N`. Colisões que não são só de query continuam
+  recusadas, com código `2` e sem gravar nada.
+- **Prompt de correção:** telefone brasileiro em texto livre não entra no texto para o agente.
+  Essa redação também é heurística.
+- **Leitura por leitor de tela:** o relatório comparativo segue a ordem do documento, associa cada
+  tabela aos seus cabeçalhos, dá nome acessível aos links de evidência e avisa o resultado dos
+  filtros só quando ele muda. Testes automatizados com axe e Chromium cobrem isso. **Não houve
+  homologação com leitor de tela real (NVDA, JAWS ou VoiceOver); ela está pendente.**
+- **Não é piloto em site real.** O piloto registrado (M10.4) usa a fixture do repositório.
+  Detalhes em [docs/piloto-comparacao-m10-4.md](docs/piloto-comparacao-m10-4.md).
+
+Guia de uso em [docs/guia-de-uso.md](docs/guia-de-uso.md#comparar-duas-auditorias-locais) e
+arquitetura em [docs/arquitetura-comparacao-auditorias.md](docs/arquitetura-comparacao-auditorias.md).
 
 ## Módulos opcionais
 
@@ -230,18 +268,20 @@ O contrato completo do `findings.json` (versão 0.4.0, cobertura, migração de 
 
 ## Documentação
 
-| Para quê                                | Documento                                                              |
-| --------------------------------------- | ---------------------------------------------------------------------- |
-| Usar no dia a dia (Mac, lote, reunião)  | [docs/guia-de-uso.md](docs/guia-de-uso.md)                             |
-| Preparar a correção com um agente de IA | [docs/correcao-com-ia.md](docs/correcao-com-ia.md)                     |
-| Estado, pendências e aceites            | [docs/estado.md](docs/estado.md)                                       |
-| Como a auditoria executa e navega       | [docs/como-a-auditoria-funciona.md](docs/como-a-auditoria-funciona.md) |
-| Contrato do `findings.json`             | [docs/contrato-findings.md](docs/contrato-findings.md)                 |
-| Rede, segurança e o que o Crivo não faz | [docs/seguranca-e-rede.md](docs/seguranca-e-rede.md)                   |
-| Limitações e decisões de classificação  | [docs/limitacoes-e-riscos.md](docs/limitacoes-e-riscos.md)             |
-| Catálogo de regras                      | [docs/catalogo.md](docs/catalogo.md)                                   |
-| Operação do servidor                    | [docs/operacao-m7.md](docs/operacao-m7.md)                             |
-| Índice completo da pasta `docs/`        | [docs/README.md](docs/README.md)                                       |
+| Para quê                                | Documento                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------------------------- |
+| Usar no dia a dia (Mac, lote, reunião)  | [docs/guia-de-uso.md](docs/guia-de-uso.md)                                             |
+| Preparar a correção com um agente de IA | [docs/correcao-com-ia.md](docs/correcao-com-ia.md)                                     |
+| Estado, pendências e aceites            | [docs/estado.md](docs/estado.md)                                                       |
+| Comparação entre auditorias             | [docs/guia-de-uso.md](docs/guia-de-uso.md)                                             |
+| Arquitetura da comparação               | [docs/arquitetura-comparacao-auditorias.md](docs/arquitetura-comparacao-auditorias.md) |
+| Como a auditoria executa e navega       | [docs/como-a-auditoria-funciona.md](docs/como-a-auditoria-funciona.md)                 |
+| Contrato do `findings.json`             | [docs/contrato-findings.md](docs/contrato-findings.md)                                 |
+| Rede, segurança e o que o Crivo não faz | [docs/seguranca-e-rede.md](docs/seguranca-e-rede.md)                                   |
+| Limitações e decisões de classificação  | [docs/limitacoes-e-riscos.md](docs/limitacoes-e-riscos.md)                             |
+| Catálogo de regras                      | [docs/catalogo.md](docs/catalogo.md)                                                   |
+| Operação do servidor                    | [docs/operacao-m7.md](docs/operacao-m7.md)                                             |
+| Índice completo da pasta `docs/`        | [docs/README.md](docs/README.md)                                                       |
 
 ## Licença
 
