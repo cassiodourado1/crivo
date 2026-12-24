@@ -1615,8 +1615,19 @@ describe('telefones codificados: separador %20 e fronteiras contíguas (M11.1, r
     expect(reg.redacoes).toBe(0);
   });
 
-  it('token colado por letra depois do telefone codificado bloqueia a redação', () => {
+  it('token colado por letra depois do telefone codificado com forma de segredo sai como segredo (M11.1, revisão 11)', () => {
+    // Revisão 11: a corrida do fim alcança o escape `%2D` do último elo. `98765-0432a11987650433`
+    // tem 22 caracteres com letra e dígito, forma de segredo; a grafia literal já é redigida assim.
     const original = 'Contato: %2B55%20%2811%29%2098765%2D0432a11987650433.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe('Contato: %2B55%20%2811%29%20[segredo omitido].');
+    expect(reg.redacoes).toBe(1);
+    const literal = 'Contato: +55 (11) 98765-0432a11987650433.';
+    expect(higienizarTexto(literal, { redacoes: 0 })).toBe('Contato: +55 (11) [segredo omitido].');
+  });
+
+  it('token colado por letra depois do telefone codificado sem forma de segredo continua bloqueado', () => {
+    const original = 'Contato: %2B55%20%2811%29%2098765%2D0432a1198765.';
     const reg: Registro = { redacoes: 0 };
     expect(higienizarTexto(original, reg)).toBe(original);
     expect(reg.redacoes).toBe(0);
@@ -2120,5 +2131,66 @@ describe('segredo com último dígito percent-encoded tem precedência (M11.1, r
     const reg: Registro = { redacoes: 0 };
     expect(higienizarTexto(original, reg)).toBe(original);
     expect(reg.redacoes).toBe(0);
+  });
+});
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 11): o segredo que cruza o fim da cadeia também sai inteiro
+ * quando escapes vizinhos ao último elo (`%33`, `%34`, `%61`) fazem parte da mesma sequência. As
+ * guardas (cauda curta, cadeia bloqueada sem segredo, `%2D` entre dígitos) continuam byte a byte.
+ */
+describe('segredo com escapes adjacentes ao último elo (M11.1, revisão 11)', () => {
+  const prefixo = 'ab11987650432+55 (11) 98765-';
+  const esperado = 'ab11987650432+55 (11) [segredo omitido].';
+  const sufixos = [
+    '0434abcdefghijklmnopq',
+    '043%34abcdefghijklmnopq',
+    '04%334abcdefghijklmnopq',
+    '04%33%34abcdefghijklmnopq',
+    '043%34%61abcdefghijklmnopq',
+  ];
+
+  it.each(sufixos)('higienizarTexto redige %s por inteiro, com 1 redação', (sufixo) => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(`${prefixo}${sufixo}.`, reg)).toBe(`${esperado}`);
+    expect(reg.redacoes).toBe(1);
+  });
+
+  it.each(sufixos)('prompt completo não exporta a sequência do segredo (%s)', (sufixo) => {
+    const pacote = promptComOcorrencia((_run, o) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = `${prefixo}${sufixo}.`;
+    });
+    expect(pacote.texto).toContain(esperado);
+    expect(pacote.texto).not.toContain('abcdefghijklmnopq');
+    expect(pacote.texto).not.toContain('98765-04');
+    expect(pacote.texto).not.toContain('%3');
+  });
+
+  it.each(sufixos)('textoApresentado não exporta a sequência do segredo (%s)', (sufixo) => {
+    const saida = textoApresentado(`${prefixo}${sufixo}.`);
+    expect(saida).toBe(esperado);
+    expect(saida).not.toContain('abcdefghijklmnopq');
+    expect(saida).not.toContain('98765-04');
+    expect(saida).not.toContain('%3');
+  });
+
+  it.each([
+    'ab11987650432+55 (11) 98765%2D0434.',
+    'ab11987650432+55 (11) 98765%2D04%33%34.',
+    'ab11987650432+55 (11) 98765%2D0434%2Dbeta.',
+    'ab11987650432+55 (11) 98765-0434%2Dbeta.',
+    'ab11987650432+55 (11) 98765-04%33%34abcdefgh.',
+    'ab11987650432+55 (11) 98765-04%33%34a.',
+  ])('guarda sem segredo sai byte a byte: %s', (original) => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('escape vizinho à esquerda do último elo entra na sequência do segredo', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(`${prefixo}%30434abcdefghijklmnopq.`, reg)).toBe(`${esperado}`);
+    expect(reg.redacoes).toBe(1);
   });
 });
