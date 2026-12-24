@@ -33,8 +33,9 @@ const novoRegistro = (): Registro => ({ redacoes: 0 });
 
 /**
  * URL como aparece na tela: saneamento do fluxo de correção (sem query, fragmento nem credenciais;
- * padrões de dado pessoal e de segredo trocados por marcador). O comparison.json copiado mantém o
- * valor original na fonte; só a apresentação é redigida.
+ * padrões de dado pessoal e de segredo trocados por marcador). O comparison.json copiado usa a
+ * redação própria do núcleo (redigirUrlCompartilhavel), que remove query e fragmento e troca dados
+ * sensíveis do caminho por marcadores de segmento; a apresentação não altera o artefato.
  */
 export function urlApresentada(valor: string): string {
   return higienizarUrl(valor, novoRegistro());
@@ -366,7 +367,7 @@ export function renderizarComparacao(visao: VisaoComparacao, opcoes: OpcoesHtml)
     renderProveniencia(visao),
     opcoes.correcao ?? '',
     `</main>`,
-    `<footer><p class="nota">Gerado pelo Validador de Acessibilidade a partir de comparison.json, com as duas execuções em findings.json. Revise antes de compartilhar.</p><p class="nota"><strong>Dados sensíveis:</strong> as redações valem só para o texto desta página. O <code>comparison.json</code> copiado e as capturas em <code>evidencias/</code> são cópias fiéis das execuções: o comparison.json mantém URLs de página com query e fragmento, e as capturas podem mostrar dados pessoais do site. Compartilhe a pasta somente com quem deve ver esses dados.</p></footer>`,
+    `<footer><p class="nota">Gerado pelo Validador de Acessibilidade a partir de comparison.json, com as duas execuções em findings.json. Revise antes de compartilhar.</p><p class="nota"><strong>Dados sensíveis:</strong> as redações valem só para o texto desta página. O <code>comparison.json</code> copiado tem as URLs de página redigidas (sem query, fragmento nem dados sensíveis no caminho). As capturas em <code>evidencias/</code> são cópias fiéis das execuções e podem mostrar dados pessoais do site. Compartilhe a pasta somente com quem deve ver esses dados.</p></footer>`,
   ].join('\n');
   return `<!doctype html>
 <html lang="pt-BR">

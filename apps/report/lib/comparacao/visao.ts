@@ -11,8 +11,11 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   categoriaDoMotivo,
   compararAuditorias,
+  ErroRedacaoComparacao,
   MOTIVOS,
+  redigirComparacao,
   resumirItens,
+  VERSAO_POLITICA_COMPARACAO,
   type AuditRun,
   type Coverage,
   type Comparacao,
@@ -372,15 +375,24 @@ const normalizado = (valor: unknown): Record<string, unknown> =>
 
 /**
  * Vincula as conclusões do comparison.json aos insumos: recalcula a comparação pelo núcleo a
- * partir dos dois findings.json (textos originais) e exige igualdade com o artefato em todas as
- * seções (itens, resumo, escopo, lacunas, ambiente e versões). Sem isso, um findings.json trocado
- * que preserva runId, referências e contagens poderia sustentar um status que os resultados
- * recebidos não sustentam. Lança ErroVisaoComparacao com as seções divergentes.
+ * partir dos dois findings.json (textos originais) e exige que o artefato seja exatamente a forma
+ * redigida desse recálculo, em todas as seções (itens, resumo, escopo, lacunas, ambiente e
+ * versões). Sem isso, um findings.json trocado que preserva runId, referências e contagens poderia
+ * sustentar um status que os resultados recebidos não sustentam.
+ *
+ * Devolve o recálculo com as URLs completas. A visão precisa delas para casar cada item com a
+ * página de origem; o artefato copiado tem só as URLs redigidas. Lança ErroVisaoComparacao com as
+ * seções divergentes.
  */
 export function conferirComparacaoContraInsumos(
   comparacao: Comparacao,
   textos: { base: string; atual: string },
-): void {
+): Comparacao {
+  if (comparacao.policyVersion !== VERSAO_POLITICA_COMPARACAO) {
+    throw new ErroVisaoComparacao(
+      `comparison.json de política ${comparacao.policyVersion} é anterior à redação de URLs. Gere-o de novo com a CLI.`,
+    );
+  }
   let resultado: ReturnType<typeof compararAuditorias>;
   try {
     resultado = compararAuditorias({ base: textos.base, atual: textos.atual });
@@ -396,9 +408,17 @@ export function conferirComparacaoContraInsumos(
       .join(' ');
     throw new ErroVisaoComparacao(`recálculo pelo núcleo recusado: ${motivos}`);
   }
-  const esperado = normalizado(resultado.comparacao);
+  let esperado: ReturnType<typeof normalizado>;
+  try {
+    esperado = normalizado(redigirComparacao(resultado.comparacao));
+  } catch (erro) {
+    if (erro instanceof ErroRedacaoComparacao) {
+      throw new ErroVisaoComparacao(`recálculo não pode ser redigido: ${erro.message}`);
+    }
+    throw erro;
+  }
   const recebido = normalizado(comparacao);
-  if (isDeepStrictEqual(esperado, recebido)) return;
+  if (isDeepStrictEqual(esperado, recebido)) return resultado.comparacao;
   const secoes = Object.keys(esperado).filter(
     (chave) => !isDeepStrictEqual(esperado[chave], recebido[chave]),
   );
