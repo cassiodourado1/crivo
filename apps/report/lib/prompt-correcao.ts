@@ -449,14 +449,18 @@ function fronteirasLivres(
   inicio: number,
   fim: number,
   colado: boolean,
-): { livre: boolean; fim: number } {
+): { livre: boolean; fim: number; ultimoInicio: number } {
   // `colado`: o candidato começa logo depois de um telefone já reconhecido, e esse fim é fronteira.
   const antes = unidades[inicio - 1]?.cp;
   const comecoLivre =
     antes !== '+' && antes !== '-' && (colado || antes === undefined || !ALFANUMERICO.test(antes));
   // O fim da cadeia é percorrido mesmo com início bloqueado: a cadeia inteira precisa ser protegida.
   const fronteiraFim = fronteiraDoFimDaCadeia(unidades, inicio, fim);
-  return { livre: comecoLivre && fronteiraFim.livre, fim: fronteiraFim.fim };
+  return {
+    livre: comecoLivre && fronteiraFim.livre,
+    fim: fronteiraFim.fim,
+    ultimoInicio: fronteiraFim.ultimoInicio,
+  };
 }
 
 /** Fronteira do fim da cadeia de telefones colados: começa em `inicio` e termina em `fim` (exclusivo). */
@@ -464,16 +468,17 @@ function fronteiraDoFimDaCadeia(
   unidades: readonly Unidade[],
   inicio: number,
   fim: number,
-): { livre: boolean; fim: number } {
+): { livre: boolean; fim: number; ultimoInicio: number } {
   let inicioAtual = inicio;
   let atualFim = fim;
   for (;;) {
     const depois = unidades[atualFim];
-    if (depois === undefined) return { livre: true, fim: atualFim };
+    if (depois === undefined) return { livre: true, fim: atualFim, ultimoInicio: inicioAtual };
     if (ALFANUMERICO.test(depois.cp)) {
-      if (!/^[0-9]$/.test(depois.cp)) return { livre: false, fim: atualFim };
+      if (!/^[0-9]$/.test(depois.cp))
+        return { livre: false, fim: atualFim, ultimoInicio: inicioAtual };
       const proximo = maiorCandidato(unidades, atualFim, false);
-      if (proximo < 0) return { livre: false, fim: atualFim };
+      if (proximo < 0) return { livre: false, fim: atualFim, ultimoInicio: inicioAtual };
       inicioAtual = atualFim;
       atualFim = proximo;
       continue;
@@ -495,10 +500,10 @@ function fronteiraDoFimDaCadeia(
     if (depois.cp === '-' && !comDelimitador) {
       const seguinte = unidades[atualFim + 1];
       if (seguinte !== undefined && ALFANUMERICO.test(seguinte.cp)) {
-        return { livre: false, fim: atualFim };
+        return { livre: false, fim: atualFim, ultimoInicio: inicioAtual };
       }
     }
-    return { livre: true, fim: atualFim };
+    return { livre: true, fim: atualFim, ultimoInicio: inicioAtual };
   }
 }
 
@@ -565,7 +570,7 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): Pedaco[] {
     // Precedência do segredo: se a sequência contínua de letras, dígitos e hífens que contém o
     // início da cadeia tem forma de segredo inteiro, ela sai como segredo. O restante da cadeia
     // segue pelo mesmo caminho de antes, a partir do primeiro caractere depois do segredo.
-    const [a, b] = corridaDePalavra(unidades, i, cursor, true);
+    const [a, b] = corridaDePalavra(unidades, i, cursor);
     const primeiraDaCorrida = unidades[a];
     if (
       b > a &&
@@ -581,7 +586,9 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): Pedaco[] {
     // Segredo que cruza o fim da cadeia: a corrida que contém o último elo, quando começa dentro da
     // cadeia e tem forma de segredo, sai inteira. O trecho antes dela segue preservado.
     const ultimoElo = cadeia.fim - 1;
-    const [c, d] = corridaDePalavra(unidades, ultimoElo, cursor);
+    // A corrida do fim não atravessa o início do último elo: telefones anteriores da cadeia (ligados
+    // por `%2D`) não formam um segredo com ele.
+    const [c, d] = corridaDePalavra(unidades, ultimoElo, cursor, cadeia.ultimoInicio);
     const primeiraDoSegredoFinal = unidades[c];
     if (
       c > i &&
@@ -638,28 +645,24 @@ function textoDasUnidades(unidades: readonly Unidade[], a: number, b: number): s
 
 /**
  * Sequência contínua de caracteres de palavra e hífen que contém a unidade `inicio`. Caracteres
- * literais contam sempre. Um escape conta quando é a própria unidade `inicio` (o último elo
- * percent-encoded, `%34`), para que a redação cubra esse escape inteiro. Com `escapesNaCorrida`
- * (corrida que começa a cadeia), todo escape de palavra conta, para que um `%61` colado ao segredo
- * também saia. Na corrida do fim da cadeia os escapes vizinhos (`%2D` no meio de uma cadeia
- * bloqueada) ficam de fora, e a cadeia bloqueada segue preservada byte a byte. Não olha antes de
- * `limite` (texto já emitido). Devolve `[a, b)` em unidades; `a === b` quando a unidade `inicio`
- * não é caractere de palavra.
+ * literais e escapes decodificados contam, para que a redação cubra um `%34` ou um `%2D` colado ao
+ * segredo. Não recua além de `minimo` (início do último elo da cadeia, para que os telefones
+ * anteriores ligados por escape não formem um segredo com ele) nem antes de `limite` (texto já
+ * emitido). Devolve `[a, b)` em unidades; `a === b` quando a unidade `inicio` não é caractere de
+ * palavra.
  */
 function corridaDePalavra(
   unidades: readonly Unidade[],
   inicio: number,
   limite: number,
-  escapesNaCorrida = false,
+  minimo = 0,
 ): [number, number] {
   const palavra = (indice: number) => {
     const u = unidades[indice];
-    return (
-      u !== undefined && (!u.esc || escapesNaCorrida || indice === inicio) && /^[\w-]$/.test(u.cp)
-    );
+    return u !== undefined && /^[\w-]$/.test(u.cp);
   };
   let a = inicio;
-  while (a > 0 && (unidades[a - 1]?.ini ?? -1) >= limite && palavra(a - 1)) a -= 1;
+  while (a > minimo && (unidades[a - 1]?.ini ?? -1) >= limite && palavra(a - 1)) a -= 1;
   let b = inicio;
   while (palavra(b)) b += 1;
   return [a, b];
