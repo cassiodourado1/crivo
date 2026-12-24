@@ -1519,3 +1519,105 @@ describe('telefone brasileiro em texto livre (M11.1)', () => {
     expect(redigido(original)).toBe(original);
   });
 });
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 4): separador `%20` entre telefones em formato misto e
+ * fronteira entre telefones contíguos, inclusive quando o segundo começa pelo DDD.
+ */
+describe('telefones codificados: separador %20 e fronteiras contíguas (M11.1, revisão 4)', () => {
+  const redigido4 = (texto: string) => higienizarTexto(texto, { redacoes: 0 });
+
+  it.each([
+    [
+      'corpo literal separado por espaço',
+      'Contato: %2B55%20%2811%29%2098765%2D0432%2011 98765-0433.',
+    ],
+    ['corpo literal corrido', 'Contato: %2B55%20%2811%29%2098765%2D0432%2011987650433.'],
+  ])('%20 entre telefone codificado e corpo literal é preservado: %s', (_nome, original) => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(
+      'Contato: [telefone omitido]%20[telefone omitido].',
+    );
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('prompt completo: separador %20 em formato misto tem dois marcadores e nenhum fragmento', () => {
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = 'Contato: %2B55%20%2811%29%2098765%2D0432%2011 98765-0433.';
+    };
+    const pacote = promptComOcorrencia(alterar);
+    expect(pacote.texto).toContain('Contato: [telefone omitido]%20[telefone omitido].');
+    expect(pacote.texto.split('[telefone omitido]').length - 1).toBe(2);
+    for (const bruto of ['%2B55', '98765', '0432', '0433', '%2011']) {
+      expect(pacote.texto, bruto).not.toContain(bruto);
+    }
+  });
+
+  it('o separador %20 não altera escapes alheios, CPF isolado nem slug vizinhos', () => {
+    expect(
+      redigido4(
+        'Dados %41 e CPF 123.456.789-09, pedido-1134567890 e %2B55%20%2811%29%2098765%2D0432%2011 98765-0433.',
+      ),
+    ).toBe(
+      'Dados %41 e CPF [CPF omitido], pedido-1134567890 e [telefone omitido]%20[telefone omitido].',
+    );
+  });
+
+  it('telefones contíguos em que o segundo começa pelo DDD viram dois marcadores', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433.', reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido].',
+    );
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('telefone codificado seguido de corpo literal colado começando pelo DDD vira dois marcadores', () => {
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto('Contato: %2B55%20%2811%29%2098765%2D043211987650433.', reg)).toBe(
+      'Contato: [telefone omitido][telefone omitido].',
+    );
+    expect(reg.redacoes).toBe(2);
+  });
+
+  it('prompt completo: telefones contíguos com DDD no segundo têm dois marcadores e zero fragmentos', () => {
+    const alterar = (_run: AuditRun, o: Occurrence) => {
+      o.message = 'Sem dados de contato.';
+      o.evidence.reproduction = 'Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433.';
+    };
+    const pacote = promptComOcorrencia(alterar);
+    expect(pacote.texto).toContain('Contato: [telefone omitido][telefone omitido].');
+    expect(pacote.texto.split('[telefone omitido]').length - 1).toBe(2);
+    for (const bruto of ['%2B55', '98765', '0432', '0433', '1198765']) {
+      expect(pacote.texto, bruto).not.toContain(bruto);
+    }
+  });
+
+  it('cadeia iniciada por letra codificada: o candidato bloqueado não autoriza o seguinte colado', () => {
+    const original = 'Contato: %41%2B55%20%2811%29%2098765%2D0432%2B55%20%2811%29%2098765%2D0433.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('cadeia iniciada por letra codificada com dois telefones contíguos com DDD não redige nenhum', () => {
+    const original = 'Contato: %41%2B55%20%2811%29%2098765%2D04321198765%2D0433.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('código longo colado ao telefone codificado não é redigido como segundo telefone', () => {
+    const original = 'Código: %2B55%20%2811%29%2098765%2D0432123456789012.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+
+  it('token colado por letra depois do telefone codificado bloqueia a redação', () => {
+    const original = 'Contato: %2B55%20%2811%29%2098765%2D0432a11987650433.';
+    const reg: Registro = { redacoes: 0 };
+    expect(higienizarTexto(original, reg)).toBe(original);
+    expect(reg.redacoes).toBe(0);
+  });
+});

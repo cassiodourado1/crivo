@@ -442,3 +442,26 @@ describe('texto apresentado no comparativo: candidatos e sufixos (M11.1)', () =>
     expect(textoApresentado('Código abc-12-34567890.')).toBe('Código abc-12-34567890.');
   });
 });
+
+/**
+ * Correção M11.1 (parecer Codex, revisão 4): o texto apresentado tem o mesmo comportamento do
+ * prompt para separador %20 e telefones contíguos com DDD no segundo.
+ */
+describe('texto apresentado no comparativo: separador %20 e fronteira contígua (M11.1, revisão 4)', () => {
+  it('%20 entre telefone codificado e corpo literal é preservado', () => {
+    expect(textoApresentado('Contato: %2B55%20%2811%29%2098765%2D0432%2011 98765-0433.')).toBe(
+      'Contato: [telefone omitido]%20[telefone omitido].',
+    );
+  });
+
+  it('telefones contíguos em que o segundo começa pelo DDD viram dois marcadores sem fragmentos', () => {
+    const saida = textoApresentado('Contato: %2B55%20%2811%29%2098765%2D04321198765%2D0433.');
+    expect(saida).toBe('Contato: [telefone omitido][telefone omitido].');
+    expect(saida).not.toMatch(/0432|0433|98765|%2B55/);
+  });
+
+  it('cadeia iniciada por letra codificada não autoriza o telefone seguinte colado', () => {
+    const original = 'Contato: %41%2B55%20%2811%29%2098765%2D0432%2B55%20%2811%29%2098765%2D0433.';
+    expect(textoApresentado(original)).toBe(original);
+  });
+});
