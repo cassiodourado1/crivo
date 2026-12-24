@@ -441,28 +441,40 @@ function maiorCandidato(
  * ou `-` logo antes também bloqueiam. Hífen-letra depois bloqueia só sem espaço ou parênteses.
  * Dígito colado depois só é aceito quando outro telefone completo começa ali (DDD). A cadeia de
  * telefones colados é seguida até o fim: a fronteira é livre só se o último telefone tiver
- * fronteira livre. Qualquer elo bloqueado bloqueia a cadeia inteira.
+ * fronteira livre. Qualquer elo bloqueado bloqueia a cadeia inteira. Devolve também o fim da
+ * cadeia percorrida (índice exclusivo): quando bloqueada, o trecho inteiro fica protegido.
  */
 function fronteirasLivres(
   unidades: readonly Unidade[],
   inicio: number,
   fim: number,
   colado: boolean,
-): boolean {
+): { livre: boolean; fim: number } {
   // `colado`: o candidato começa logo depois de um telefone já reconhecido, e esse fim é fronteira.
   const antes = unidades[inicio - 1]?.cp;
-  if (antes === '+' || antes === '-') return false;
-  if (!colado && antes !== undefined && ALFANUMERICO.test(antes)) return false;
-  let atualInicio = inicio;
+  const comecoLivre =
+    antes !== '+' && antes !== '-' && (colado || antes === undefined || !ALFANUMERICO.test(antes));
+  // O fim da cadeia é percorrido mesmo com início bloqueado: a cadeia inteira precisa ser protegida.
+  const fronteiraFim = fronteiraDoFimDaCadeia(unidades, inicio, fim);
+  return { livre: comecoLivre && fronteiraFim.livre, fim: fronteiraFim.fim };
+}
+
+/** Fronteira do fim da cadeia de telefones colados: começa em `inicio` e termina em `fim` (exclusivo). */
+function fronteiraDoFimDaCadeia(
+  unidades: readonly Unidade[],
+  inicio: number,
+  fim: number,
+): { livre: boolean; fim: number } {
+  let inicioAtual = inicio;
   let atualFim = fim;
   for (;;) {
     const depois = unidades[atualFim];
-    if (depois === undefined) return true;
+    if (depois === undefined) return { livre: true, fim: atualFim };
     if (ALFANUMERICO.test(depois.cp)) {
-      if (!/^[0-9]$/.test(depois.cp)) return false;
+      if (!/^[0-9]$/.test(depois.cp)) return { livre: false, fim: atualFim };
       const proximo = maiorCandidato(unidades, atualFim, false);
-      if (proximo < 0) return false;
-      atualInicio = atualFim;
+      if (proximo < 0) return { livre: false, fim: atualFim };
+      inicioAtual = atualFim;
       atualFim = proximo;
       continue;
     }
@@ -470,21 +482,23 @@ function fronteirasLivres(
     if (depois.cp === '+' || depois.cp === '(') {
       const proximo = maiorCandidato(unidades, atualFim, false);
       if (proximo >= 0) {
-        atualInicio = atualFim;
+        inicioAtual = atualFim;
         atualFim = proximo;
         continue;
       }
     }
     const decodificado = unidades
-      .slice(atualInicio, atualFim)
+      .slice(inicioAtual, atualFim)
       .map((u) => u.cp)
       .join('');
     const comDelimitador = /[\s()]/.test(decodificado);
     if (depois.cp === '-' && !comDelimitador) {
       const seguinte = unidades[atualFim + 1];
-      if (seguinte !== undefined && ALFANUMERICO.test(seguinte.cp)) return false;
+      if (seguinte !== undefined && ALFANUMERICO.test(seguinte.cp)) {
+        return { livre: false, fim: atualFim };
+      }
     }
-    return true;
+    return { livre: true, fim: atualFim };
   }
 }
 
@@ -498,9 +512,17 @@ function fronteirasLivres(
  * Exigência de escape: um candidato sem escape só é considerado logo depois de um telefone já
  * redigido (corpo colado ou separado) ou logo depois de um escape (`%20` antes de corpo literal).
  * Um candidato bloqueado não autoriza o seguinte: só o fim de um telefone redigido conta.
+ *
+ * Cadeia bloqueada: o trecho inteiro (até o último elo percorrido) sai byte a byte. Ele é trocado
+ * por marcador de posição em `protegidos` e não volta a ser examinado pelos padrões seguintes,
+ * que restauram o trecho original ao final de `aplicarPadroes`.
  */
-function redigirCandidatosCodificados(texto: string, reg: Registro): string {
-  if (!texto.includes('%')) return texto;
+function redigirCandidatosCodificados(
+  texto: string,
+  reg: Registro,
+  delim: string,
+  protegidos: string[],
+): string {
   const unidades = unidadesDoTexto(texto);
   let saida = '';
   let cursor = 0;
@@ -511,7 +533,16 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): string {
     const colado = i === fimRedigido;
     const aposEscape = unidades[i - 1]?.esc === true;
     const podeComecar = inicio !== undefined && /^[+(0-9]$/.test(inicio.cp);
-    const fim = podeComecar ? maiorCandidato(unidades, i, !(colado || aposEscape)) : -1;
+    let fim = podeComecar ? maiorCandidato(unidades, i, !(colado || aposEscape)) : -1;
+    // Cadeia de dois ou mais telefones colados que começa por telefone literal: o scanner percorre
+    // a cadeia inteira (um marcador por elo, ou bloqueio integral). Telefone isolado segue para os
+    // padrões, como antes.
+    if (fim < 0 && podeComecar && !colado && !aposEscape) {
+      const literal = maiorCandidato(unidades, i, false);
+      if (literal >= 0 && fronteirasLivres(unidades, i, literal, false).fim > literal) {
+        fim = literal;
+      }
+    }
     if (fim < 0) {
       i += 1;
       continue;
@@ -519,18 +550,44 @@ function redigirCandidatosCodificados(texto: string, reg: Registro): string {
     const primeira = unidades[i];
     const ultima = unidades[fim - 1];
     fimRedigido = -1;
-    if (
-      primeira !== undefined &&
-      ultima !== undefined &&
-      fronteirasLivres(unidades, i, fim, colado)
-    ) {
+    if (primeira === undefined || ultima === undefined) {
+      i = fim;
+      continue;
+    }
+    const cadeia = fronteirasLivres(unidades, i, fim, colado);
+    if (cadeia.livre) {
       saida += texto.slice(cursor, primeira.ini) + marca(reg, '[telefone omitido]');
       cursor = ultima.fim;
       fimRedigido = fim;
+      i = fim;
+      continue;
     }
-    i = fim;
+    const fimDoTrecho = unidades[cadeia.fim - 1]?.fim ?? ultima.fim;
+    protegidos.push(texto.slice(primeira.ini, fimDoTrecho));
+    saida += texto.slice(cursor, primeira.ini) + marcaDeTrecho(delim, protegidos.length - 1);
+    cursor = fimDoTrecho;
+    i = cadeia.fim;
   }
   return saida + texto.slice(cursor);
+}
+
+/**
+ * Delimitador de trecho protegido: um caractere de uso privado que não está no texto. Não é letra,
+ * dígito nem `\w`, então um telefone vizinho enxerga o trecho como fronteira (como o `%` original)
+ * e nenhuma sequência de letras ou dígitos se forma com ele.
+ */
+function delimitadorDeTrecho(texto: string): string {
+  for (let cp = 0xe000; cp <= 0xf8ff; cp += 1) {
+    const c = String.fromCodePoint(cp);
+    if (!texto.includes(c)) return c;
+  }
+  throw new Error('sem delimitador livre para trechos protegidos');
+}
+
+/** Marcador de posição do trecho `indice`: o número escrito com letras `a` a `j`. */
+function marcaDeTrecho(delim: string, indice: number): string {
+  const codigo = [...String(indice)].map((d) => 'abcdefghij'[Number(d)] ?? '').join('');
+  return `${delim}${codigo}${delim}`;
 }
 
 /**
@@ -559,13 +616,21 @@ const PADROES: readonly { re: RegExp; troca: string; comGuardaDeSlug?: boolean }
 ];
 
 function aplicarPadroes(texto: string, reg: Registro): string {
-  let saida = redigirCandidatosCodificados(texto, reg);
+  const delim = delimitadorDeTrecho(texto);
+  const protegidos: string[] = [];
+  let saida = redigirCandidatosCodificados(texto, reg, delim, protegidos);
   for (const p of PADROES) {
     saida = p.comGuardaDeSlug
       ? redigirComGuardaDeSlug(saida, p.re, reg)
       : saida.replace(p.re, () => marca(reg, p.troca));
   }
-  return saida;
+  if (protegidos.length === 0) return saida;
+  // Restaura os trechos bloqueados, byte a byte, sem contar redação.
+  const marcador = new RegExp(`${delim}([a-j]+)${delim}`, 'gu');
+  return saida.replace(marcador, (_bruto: string, codigo: string): string => {
+    const indice = Number([...codigo].map((c) => c.charCodeAt(0) - 97).join(''));
+    return protegidos[indice] ?? '';
+  });
 }
 
 const ATRIBUTOS_DE_URL = new Set([
