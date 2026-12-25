@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: foco roubado por script tardio</title>
+  </head>
+  <body>
+    <main>
+      <h1>Formulário de consulta</h1>
+      <p><input id="campo" type="text" aria-label="Termo" /></p>
+      <p><button id="enviar" type="button">Enviar</button></p>
+    </main>
+    <script>
+      // Foco roubado depois do carregamento inicial.
+      setTimeout(() => document.getElementById('enviar').focus(), 2500);
+    </script>
+  </body>
+</html>

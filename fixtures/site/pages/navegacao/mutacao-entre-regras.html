@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: mutação entre regras do mesmo grupo</title>
+  </head>
+  <body>
+    <main id="app">
+      <h1>Lista</h1>
+      <ul>
+        <li>Item inicial</li>
+      </ul>
+    </main>
+    <script>
+      // Mutação depois da liberação antecipada e durante a primeira regra do grupo de leitura;
+      // desfeita antes do load, para que a sondagem (depois do load) veja o mesmo DOM.
+      const li = document.createElement('li');
+      li.textContent = 'Item tardio';
+      setTimeout(() => document.querySelector('ul').appendChild(li), 2000);
+      setTimeout(() => li.remove(), 2600);
+    </script>
+    <!-- Quadro de terceiro: o evento load só dispara depois dele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

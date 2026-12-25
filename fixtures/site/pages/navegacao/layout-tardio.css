@@ -1,0 +1,5 @@
+/* Folha de estilo tardia (fixture): texto cinza claro sobre branco, abaixo de 4,5:1. */
+.alvo {
+  color: rgb(238, 238, 238);
+  background-color: rgb(255, 255, 255);
+}

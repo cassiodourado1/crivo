@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: recurso irrelevante atrasa o load</title>
+  </head>
+  <body>
+    <main>
+      <h1>Página estável</h1>
+      <p><a href="/">Início do portal</a></p>
+      <p><button type="button">Enviar consulta</button></p>
+      <p>Texto estável do conteúdo principal.</p>
+    </main>
+    <!-- Quadro de terceiro: o evento load espera por ele; o DOM e o layout da página não mudam. -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

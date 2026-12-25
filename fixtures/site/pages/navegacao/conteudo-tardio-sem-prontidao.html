@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: tela de carregamento que não termina</title>
+  </head>
+  <body>
+    <main id="app">
+      <h1>Portal</h1>
+    </main>
+    <script>
+      // Após o load, a tela volta a mostrar carregamento: nunca fica pronta no prazo.
+      window.addEventListener('load', () => {
+        const app = document.getElementById('app');
+        app.setAttribute('aria-busy', 'true');
+        app.insertAdjacentHTML('beforeend', '<p>Carregando o conteúdo…</p>');
+      });
+    </script>
+  </body>
+</html>

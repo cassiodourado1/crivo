@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: conteúdo inserido pelo handler de load</title>
+  </head>
+  <body>
+    <main id="app">
+      <h1>Página com conteúdo tardio</h1>
+      <p>Texto estável antes do load.</p>
+    </main>
+    <script>
+      // Inserido só depois do evento load: a conclusão depende dele.
+      window.addEventListener('load', () => {
+        const link = document.createElement('a');
+        link.href = '/navegacao/destino';
+        document.getElementById('app').appendChild(link);
+      });
+    </script>
+  </body>
+</html>

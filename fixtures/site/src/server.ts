@@ -86,6 +86,11 @@ export interface FixtureServerOptions {
   htmlLatencyMs?: number;
   /** Atraso artificial em scripts, CSS e imagens (simula terceiros e CDN lentos). */
   assetLatencyMs?: number;
+  /**
+   * Atraso artificial em qualquer resposta de /navegacao/lento/ (documentos de quadros, que não
+   * entram no cache de recursos): simula conteúdo de terceiros que segura o evento load.
+   */
+  caminhoLentoMs?: number;
 }
 
 export async function startFixtureServer(
@@ -102,6 +107,9 @@ export async function startFixtureServer(
         return;
       }
       const { pathname } = new URL(req.url ?? '/', 'http://fixture.local');
+      if (options.caminhoLentoMs && pathname.startsWith('/navegacao/lento/')) {
+        await new Promise((done) => setTimeout(done, options.caminhoLentoMs));
+      }
       if (pathname === '/midia/tom.wav') {
         res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' });
         res.end(req.method === 'HEAD' ? undefined : toneWav(8));
