@@ -431,8 +431,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   // Saída da sondagem por página × viewport: referência (pronta, com load observado) ou motivo.
   const corridaAtiva = options.corridaLoad !== false;
   const probeRefs = new Map<string, ProbeOutcome>();
-  // Capturas provisórias de tentativas antecipadas ficam em pasta própria até a aceitação.
-  let tentativaSeq = 0;
+  // Capturas provisórias de tentativas antecipadas ficam em pasta própria até a aceitação (nome com
+  // UUID: não colide com outra tentativa nem com outra execução que use o mesmo artifactsDir).
   // Contadores da corrida load × prontidão e caminho de prontidão por unidade (evidência).
   const antecipacao: Record<string, number> = {};
   const contar = (chave: string) => {
@@ -933,7 +933,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   repetido: false,
                   pasta:
                     options.artifactsDir !== undefined
-                      ? join(options.artifactsDir, `.tentativa-${(tentativaSeq += 1)}`)
+                      ? join(options.artifactsDir, `.tentativa-${randomUUID()}`)
                       : null,
                 });
                 if (tentativa.resultado === 'concluido') continue;
