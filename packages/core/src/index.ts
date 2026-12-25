@@ -21,5 +21,6 @@ export * from './docs/catalog.js';
 export * from './version.js';
 export * from './engine/discovery.js';
 export * from './engine/readiness.js';
+export * from './engine/anticipated-readiness.js';
 export * from './engine/tempos.js';
 export * from './comparacao/index.js';

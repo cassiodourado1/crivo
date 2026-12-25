@@ -16,11 +16,19 @@ import {
 } from '../contracts/result.js';
 import type { ViewportSpec } from '../contracts/findings.js';
 
+/**
+ * Caminho de prontidão usado pela unidade: espera do load (padrão), via antecipada (corrida load ×
+ * prontidão, política 1.2.0) ou repetição do grupo pelo load após invalidação da via antecipada.
+ */
+export type ReadinessPath = 'load' | 'antecipada' | 'load-repetido';
+
 /** Contexto entregue a uma regra para uma unidade de execução. */
 export interface CheckContext {
   /** Página nova, carregada e já no estado da unidade. Conteúdo é não confiável. */
   readonly page: Page;
   readonly unitId: string;
+  /** Caminho de prontidão realmente usado para esta unidade (evidência). */
+  readonly prontidao?: ReadinessPath;
   readonly pageId: string;
   readonly stateId: StateId;
   readonly viewport: ViewportSpec;
