@@ -1410,3 +1410,94 @@ describe('regras de ponteiro: saída de ponteiro interrompida antes da vigia, co
     expect(c.antecipados ?? 0).toBe(0);
   }, 300_000);
 });
+
+describe('regras de foco: volta ao mesmo elemento com saída bloqueada invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // Tab leva ao primeiro botão (visível). Depois o blur() tem o focusout bloqueado antes da vigia, e o focus()
+  // devolve o foco ao mesmo botão. O foco final coincide com o registrado: só a entrada sem saída invalida.
+  const voltaMesmoElementoCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.evaluate(() => {
+        const primeiro = document.getElementById('primeiro') as HTMLElement;
+        primeiro.blur();
+        primeiro.focus();
+      });
+      await ctx.page.waitForTimeout(200);
+      return { status: 'passed', reason: 'foco voltou ao mesmo botão' };
+    },
+  };
+  const checks = [voltaMesmoElementoCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/saida-imediata-foco-visivel.html`],
+      checks,
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/saida-imediata-foco-visivel.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('foco de volta ao mesmo elemento após saída bloqueada invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de ponteiro: volta ao mesmo elemento com saída bloqueada invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // O pointerout do primeiro botão é bloqueado antes da vigia e o ponteiro volta ao mesmo botão. Sem a saída
+  // registrada, a entrada não pode ser aceita só porque o alvo coincide com o elemento apontado.
+  const voltaMesmoElementoCheck: AssertionCheck = {
+    interaction: true,
+    isolation: 'context',
+    meta: { ...assertionMeta, id: 'pointer-hover-focus' },
+    async run(ctx) {
+      await ctx.page.evaluate(() => {
+        const primeiro = document.getElementById('primeiro') as HTMLElement;
+        primeiro.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        primeiro.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+        primeiro.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      });
+      return { status: 'passed', reason: 'ponteiro voltou ao mesmo botão' };
+    },
+  };
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/saida-imediata-ponteiro.html`],
+      checks: [voltaMesmoElementoCheck],
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/saida-imediata-ponteiro.html`],
+      checks: [voltaMesmoElementoCheck],
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('ponteiro de volta ao mesmo elemento após saída bloqueada invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});

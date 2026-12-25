@@ -242,13 +242,14 @@ export function armarVigia(janelaMs: number): boolean {
     window,
     'focusin',
     (evento) => {
-      // Foco que chega enquanto outro elemento ainda é o registrado, sem que a saída dele tenha passado pela
+      // Foco que chega enquanto um elemento ainda é o registrado, sem que a saída dele tenha passado pela
       // captura do window (handler com stopImmediatePropagation antes da vigia), é uma saída não observada:
       // o foco final ficaria coerente, mas a perda não foi amostrada. Invalida, sem depender do estado final.
+      // Vale também para o mesmo elemento: a ida e a volta bloqueadas deixam o registro intacto, e o foco
+      // final coincide com o que a vigia guardou.
       if (
         evento.target instanceof Element &&
         vigia.focado !== null &&
-        vigia.focado !== evento.target &&
         vigia.saindoFoco !== vigia.focado
       ) {
         vigia.saidaNaoObservada = true;
@@ -309,14 +310,11 @@ export function armarVigia(janelaMs: number): boolean {
     window,
     'pointerover',
     (evento) => {
-      // Mesmo caso do foco: ponteiro que entra em outro elemento sem a saída do anterior ter sido observada
-      // (stopImmediatePropagation antes da vigia) invalida, mesmo que a amostra final pareça coerente.
+      // Mesmo caso do foco: ponteiro que entra sem a saída do elemento apontado ter sido observada
+      // (stopImmediatePropagation antes da vigia) invalida, mesmo que a amostra final pareça coerente. Vale
+      // também para o mesmo elemento: a saída bloqueada e a volta ao botão deixam o registro intacto.
       if (evento.target instanceof Element) {
-        if (
-          vigia.apontado !== null &&
-          vigia.apontado !== evento.target &&
-          vigia.saindoPonteiro !== vigia.apontado
-        ) {
+        if (vigia.apontado !== null && vigia.saindoPonteiro !== vigia.apontado) {
           vigia.saidaNaoObservada = true;
         }
         vigia.apontado = evento.target;
