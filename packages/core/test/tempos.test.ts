@@ -200,3 +200,18 @@ describe('agregarTempos com durações fracionárias (performance.now)', () => {
     expect(a.regras.find((l) => l.chave === 'r2')?.mediaMs).toBe(0);
   });
 });
+
+describe('fase load separada da navegação', () => {
+  it('a espera por load aparece como fase própria; navegação mede só até o DOMContentLoaded', () => {
+    const eventos: TimingEvent[] = [
+      ev({ kind: 'navigation', label: 'sondagem', ms: 300, pageId: 'p1', viewportId: 'mobile' }),
+      ev({ kind: 'load', label: 'sondagem', ms: 2_700, pageId: 'p1', viewportId: 'mobile' }),
+    ];
+    const t = agregarTempos(eventos, 3_000);
+    const fases = Object.fromEntries(t.fases.map((f) => [f.chave, f.somaMs]));
+    expect(fases.navigation).toBe(300);
+    expect(fases.load).toBe(2_700);
+    expect(t.residuoNaoAtribuidoMs).toBe(0);
+    expect(t.fases.reduce((acc, f) => acc + f.somaMs, 0)).toBe(3_000);
+  });
+});

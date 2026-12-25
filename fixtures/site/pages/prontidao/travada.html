@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Prontidão: leitura travada</title>
+  </head>
+  <body>
+    <!-- Conteúdo estável no início; depois de 200 ms o laço síncrono prende a aba. A leitura
+         do DOM da prontidão não volta: a política deve devolver o controle no prazo e descartar
+         a página, sem capturar tela nem avaliar a regra. -->
+    <main>
+      <h1>Página travada</h1>
+      <p>Conteúdo visível antes do travamento.</p>
+    </main>
+    <script>
+      setTimeout(function () {
+        for (;;) {
+          /* laço síncrono de propósito */
+        }
+      }, 200);
+    </script>
+  </body>
+</html>

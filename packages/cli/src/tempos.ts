@@ -5,7 +5,7 @@ import { agregarTempos, type AuditRun, type TimingEvent } from '@validador/core'
 /** Arquivo gravado por `validador auditar --medir-tempos`, na pasta de saída. */
 export const TEMPOS_ARQUIVO = 'tempos.json';
 /** Versão deste formato de medição (independente do contrato do findings.json). */
-export const TEMPOS_SCHEMA_VERSION = '0.1.0';
+export const TEMPOS_SCHEMA_VERSION = '0.2.0';
 
 /** Monta o conteúdo de tempos.json a partir dos eventos de uma execução. Função pura. */
 export function montarTempos(
@@ -42,6 +42,7 @@ export function montarTempos(
       'totalParedeMs: da CLI, do início da auditoria até o fim da gravação de findings.json, medido com performance.now() (relógio monotônico). Não inclui a gravação deste arquivo nem o início do processo Node.',
       'Durações em ms com fração de até 0,001 (arredondadas só na saída). Cada linha é arredondada, então a soma de uma tabela pode diferir do total em até 0,001 ms por linha.',
       'As tabelas fases, paginas, viewports, estados e regras repartem os mesmos eventos não aninhados; cada uma termina com a linha "não atribuído", e a soma de cada tabela é totalParedeMs.',
+      'Fases (0.2.0): "navigation" é a abertura da página até o DOMContentLoaded; "load" é só a espera adicional pelo evento load, medida à parte e ausente quando a regra dispensa essa espera (loadWait). Na 0.1.0, "navigation" incluía essa espera: comparar fases entre versões exige somar navigation + load.',
       'Eventos aninhados (captura e passos dentro de uma verificação) já estão contidos no evento "check" da regra; ficam em eventosAninhados e não entram na soma.',
       'residuoNaoAtribuidoMs = totalParedeMs − somaNaoAninhadosMs: custo sem evento próprio (ex.: fechamento de páginas em caminhos de erro, trabalho da CLI depois da gravação). Se for negativo, há eventos sobrepostos e consistente é false.',
     ],

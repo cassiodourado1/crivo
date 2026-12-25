@@ -563,12 +563,12 @@ describe('validador auditar --medir-tempos (opt-in)', () => {
       regras: { chave: string; somaMs: number }[];
       eventosAninhados: { fase: string }[];
     };
-    expect(t.schemaVersion).toBe('0.1.0');
+    expect(t.schemaVersion).toBe('0.2.0');
     expect(t.runId).toBe(run.runId);
     expect(t.execucao.paginas.map((p) => p.pageId)).toEqual(['p1']);
     expect(t.execucao.unidades).toBe(run.results.length);
     const fases = t.fases.map((f) => f.chave);
-    for (const fase of ['startup', 'navigation', 'readiness', 'check', 'output']) {
+    for (const fase of ['startup', 'navigation', 'load', 'readiness', 'check', 'output']) {
       expect(fases).toContain(fase);
     }
     expect(t.consistente).toBe(true);

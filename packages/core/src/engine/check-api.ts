@@ -157,6 +157,13 @@ interface CheckDefinitionBase {
    * estado; se uma delas estourar o tempo, as seguintes recebem uma página nova.
    */
   readonly readOnly?: boolean;
+  /**
+   * Pré-requisito declarado: a regra só lê o DOM e não depende de recursos carregados (CSS,
+   * imagens, scripts) nem de layout. Com `readOnly`, no estado `loaded`, a página segue sem
+   * esperar o evento load, apenas a prontidão (que já confere estabilidade e conteúdo). Declarar
+   * isto exige justificativa no método da regra; sem ela, a espera por load é mantida.
+   */
+  readonly loadWait?: 'readiness';
   /** Viewports em que a regra é planejada (padrão: todos). */
   readonly viewports?: readonly string[];
   /** Contexto descartável próprio com estas condições (implica isolamento por contexto). */

@@ -55,6 +55,7 @@ import {
 import { discoverPages, MAX_DISCOVERED_PAGES, readMenuLinks } from './discovery.js';
 import { groupFindings } from './grouping.js';
 import {
+  ateOPrazo,
   DEFAULT_READINESS_TIMEOUT_MS,
   READINESS_METHOD,
   readinessReason,
@@ -176,6 +177,7 @@ export interface TimingEvent {
     | 'discovery'
     | 'context'
     | 'navigation'
+    | 'load'
     | 'readiness'
     | 'probe'
     | 'transition'
@@ -285,8 +287,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
 
   const limitations = [...BASE_LIMITATIONS];
   const cache = options.cacheResources === false ? null : new ResourceCache();
+  const emitirMs = (event: Omit<TimingEvent, 'ms'>, ms: number) =>
+    options.onTiming?.({ ...event, ms });
   const timing = (event: TimingEvent | Omit<TimingEvent, 'ms'>, start: number) =>
-    options.onTiming?.({ ...event, ms: performance.now() - start });
+    emitirMs(event, performance.now() - start);
   // Mede uma etapa assíncrona, mesmo quando ela falha (o evento sai no finally).
   const medir = async <T>(event: Omit<TimingEvent, 'ms'>, work: () => Promise<T>): Promise<T> => {
     const t0 = performance.now();
@@ -437,8 +441,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             newGuardedContext(browser, viewport, userAgent, resolved.origin, null, cache),
           );
           // Carregamento de sondagem: registra a página e procura gatilhos de estado.
-          const probe = await medir({ kind: 'navigation', label: 'sondagem', ...ids }, () =>
-            loadPage(context as BrowserContext, target.url, resolved.origin, limits, viewport),
+          // A sondagem sempre espera o load: detecta gatilhos de estado, que podem depender dele.
+          const probe = await loadPage(
+            context as BrowserContext,
+            target.url,
+            resolved.origin,
+            limits,
+            viewport,
+            { medicao: { emitir: emitirMs, contexto: ids, rotulo: 'sondagem' } },
           );
           sampled.loads.push(probe.load);
           if (!probe.page) {
@@ -450,8 +460,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           const ready = await medir({ kind: 'readiness', label: 'sondagem', ...ids }, () =>
             waitForReadiness(probe.page as Page, { timeoutMs: limits.readinessTimeoutMs }),
           );
+          // Página travada: não há como capturar com segurança; a evidência é só textual.
           const shot =
-            ready.status === 'not-ready'
+            ready.status === 'not-ready' && !ready.interrompida
               ? await captureFor(
                   probe.page,
                   `prontidao-${target.pageId}-${viewport.viewportId}`,
@@ -459,7 +470,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   false,
                 )({ name: 'nao-pronta' }).catch(() => null)
               : null;
-          const { fingerprint: _fingerprint, ...observed } = ready;
+          const { fingerprint: _fingerprint, interrompida: _interrompida, ...observed } = ready;
           probe.load.readiness = { ...observed, screenshot: shot };
           if (ready.status === 'not-ready') {
             const reason = readinessReason(ready);
@@ -479,7 +490,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               ...(shot ? { screenshot: shot } : {}),
             };
             loadedUnits.forEach((u) => notExecuted(u, reason, [evidence]));
-            await probe.page.close().catch(() => undefined);
+            await (ready.interrompida
+              ? fecharPaginaTravada(probe.page)
+              : probe.page.close().catch(() => undefined));
             continue;
           }
           if (ready.status === 'continuous-updates') {
@@ -545,17 +558,26 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             for (const c of stateChecks) {
               const sharesReadOnly =
                 c.readOnly === true && !c.interaction && c.isolation !== 'context' && !c.conditions;
+              // Regras só de leitura com o pré-requisito `loadWait` formam grupo próprio no estado
+              // loaded, para que as demais leituras (que esperam o load) não o alonguem. Nos
+              // estados interativos o agrupamento é o de sempre (a divisão ali quebrou cliques).
               const key = c.engine
                 ? `engine:${c.engine.name}`
                 : sharesReadOnly
-                  ? 'read-only'
+                  ? c.loadWait === 'readiness' && stateId === 'loaded'
+                    ? 'read-only:readiness'
+                    : 'read-only'
                   : `check:${c.meta.id}`;
               groups.set(key, [...(groups.get(key) ?? []), c]);
             }
             const interactive = stateId !== 'loaded';
-            for (const group of groups.values()) {
+            for (const [groupKey, group] of groups.entries()) {
               const units = group.map((c) =>
                 ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
+              );
+              // Só o grupo de leitura com pré-requisito `loadWait` (estado loaded) dispensa o load.
+              const esperaLoadDoGrupo = !(
+                stateId === 'loaded' && groupKey === 'read-only:readiness'
               );
               const late = deadlineReason();
               if (late || unreachable) {
@@ -598,6 +620,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   reference,
                   ids,
                   medir,
+                  emitirMs,
+                  esperaLoadDoGrupo,
                 );
                 if (!prepared.page) {
                   units.forEach((u) => notExecuted(u, prepared.reason));
@@ -625,6 +649,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                         reference,
                         ids,
                         medir,
+                        emitirMs,
+                        esperaLoadDoGrupo,
                       );
                       if (!again.page) {
                         notExecuted(unit, again.reason);
@@ -1054,6 +1080,32 @@ async function guardContext(
 
 /** Espera máxima pelo evento load depois do DOM pronto. */
 const LOAD_GRACE_MS = 15_000;
+/** Prazo para fechar uma página travada: ela não pode prender a execução. */
+const FECHAMENTO_MS = 1_000;
+
+/** Fecha uma página travada sem lançar e sem esperar além de FECHAMENTO_MS. */
+async function fecharPaginaTravada(page: Page): Promise<void> {
+  await ateOPrazo(
+    page.close().catch(() => undefined),
+    FECHAMENTO_MS,
+  );
+}
+
+/**
+ * Medição de uma carga: `navigation` cobre a abertura da página até o DOMContentLoaded; `load`
+ * cobre só a espera adicional pelo evento load (ausente quando a espera é dispensada).
+ */
+interface MedicaoCarga {
+  emitir: (event: Omit<TimingEvent, 'ms'>, ms: number) => void;
+  contexto: TimingContext;
+  rotulo: string;
+}
+
+interface OpcoesCarga {
+  medicao?: MedicaoCarga;
+  /** Falso só quando todas as regras do grupo declaram `loadWait: 'readiness'`. */
+  esperarLoad?: boolean;
+}
 
 async function loadPage(
   context: BrowserContext,
@@ -1061,9 +1113,17 @@ async function loadPage(
   origin: string,
   limits: AuditLimits,
   viewport: ViewportSpec,
+  opcoes: OpcoesCarga = {},
 ): Promise<{ load: PageLoad; page?: Page }> {
+  const t0 = performance.now();
   const page = await context.newPage();
   page.setDefaultTimeout(limits.checkTimeoutMs);
+  const medicao = opcoes.medicao;
+  const emitirNavegacao = () =>
+    medicao?.emitir(
+      { kind: 'navigation', label: medicao.rotulo, ...medicao.contexto },
+      performance.now() - t0,
+    );
   const fail = (error: string, extra: Partial<PageLoad> = {}): { load: PageLoad } => {
     void page.close().catch(() => undefined);
     return {
@@ -1088,11 +1148,23 @@ async function loadPage(
       waitUntil: 'domcontentloaded',
       timeout: limits.navigationTimeoutMs,
     });
-    await page
-      .waitForLoadState('load', { timeout: Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs) })
-      .catch(() => undefined);
   } catch (error) {
+    emitirNavegacao();
     return fail(`erro de navegação: ${errorMessage(error)}`);
+  }
+  emitirNavegacao();
+  if (opcoes.esperarLoad !== false) {
+    const t1 = performance.now();
+    try {
+      await page
+        .waitForLoadState('load', { timeout: Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs) })
+        .catch(() => undefined);
+    } finally {
+      medicao?.emitir(
+        { kind: 'load', label: medicao.rotulo, ...medicao.contexto },
+        performance.now() - t1,
+      );
+    }
   }
 
   const finalUrl = page.url();
@@ -1136,12 +1208,15 @@ async function preparePage(
   reference: string | undefined,
   ids: TimingContext,
   medir: <T>(event: Omit<TimingEvent, 'ms'>, work: () => Promise<T>) => Promise<T>,
+  emitir: MedicaoCarga['emitir'],
+  esperarLoad: boolean,
 ): Promise<
   { page: Page; finalUrl: string } | { page?: undefined; reason: string; stateFailure: boolean }
 > {
-  const loaded = await medir({ kind: 'navigation', label: stateId, ...ids }, () =>
-    loadPage(context, url, origin, limits, viewport),
-  );
+  const loaded = await loadPage(context, url, origin, limits, viewport, {
+    esperarLoad,
+    medicao: { emitir, contexto: ids, rotulo: stateId },
+  });
   if (!loaded.page) {
     return {
       reason: `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`,
@@ -1158,7 +1233,7 @@ async function preparePage(
     }),
   );
   if (ready.status === 'not-ready') {
-    await page.close().catch(() => undefined);
+    await (ready.interrompida ? fecharPaginaTravada(page) : page.close().catch(() => undefined));
     return { reason: readinessReason(ready), stateFailure: false };
   }
   if (stateId === 'loaded') {
