@@ -182,7 +182,7 @@ export async function waitForReadiness(
   page: Page,
   options: ReadinessOptions,
 ): Promise<Omit<Readiness, 'screenshot'> & { fingerprint: string }> {
-  const start = Date.now();
+  const start = performance.now();
   const requireStability = options.requireStability ?? true;
   let prev: ReadinessSample | null = null;
   let last: ReadinessSample;
@@ -219,7 +219,7 @@ export async function waitForReadiness(
       return result('ready', s, samples, start, options.timeoutMs);
     }
     prev = s;
-    if (Date.now() - start + READINESS_INTERVAL_MS > options.timeoutMs) break;
+    if (performance.now() - start + READINESS_INTERVAL_MS > options.timeoutMs) break;
     await page.waitForTimeout(READINESS_INTERVAL_MS);
   }
   const status = last.signals.length === 0 && hasContent(last) ? 'continuous-updates' : 'not-ready';
@@ -237,7 +237,7 @@ function result(
     fingerprint: s.fingerprint,
     policy: READINESS_POLICY_VERSION,
     status,
-    elapsedMs: Date.now() - start,
+    elapsedMs: Math.round(performance.now() - start),
     timeoutMs,
     samples,
     signals: s.signals,

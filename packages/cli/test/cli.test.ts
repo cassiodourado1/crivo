@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -533,4 +533,107 @@ describe('integridade na CLI (M9.1): execução sem verificação não parece su
     );
     expect(out).toMatch(/p2 \[user-provided\] .*: inacessível/);
   }, 120_000);
+});
+
+describe('validador auditar --medir-tempos (opt-in)', () => {
+  it('sem a opção: não grava tempos.json; com a opção: grava tempos.json que fecha com o total', async () => {
+    const semMedir = join(dir, 'sem-medir');
+    expect(await runCli(['auditar', server.url, '--saida', semMedir], captureIo())).toBe(EXIT.ok);
+    await expect(readFile(join(semMedir, 'tempos.json'), 'utf8')).rejects.toThrow();
+
+    const medido = join(dir, 'medido');
+    const io = captureIo();
+    expect(await runCli(['auditar', server.url, '--saida', medido, '--medir-tempos'], io)).toBe(
+      EXIT.ok,
+    );
+    expect(io.stdout.join('\n')).toContain('Tempos medidos gravados em');
+    const run = parseFindingsJson(await readFile(join(medido, 'findings.json'), 'utf8'));
+    const t = JSON.parse(await readFile(join(medido, 'tempos.json'), 'utf8')) as {
+      schemaVersion: string;
+      runId: string;
+      totalParedeMs: number;
+      somaNaoAninhadosMs: number;
+      residuoNaoAtribuidoMs: number;
+      consistente: boolean;
+      execucao: { paginas: { pageId: string }[]; unidades: number };
+      fases: { chave: string; somaMs: number }[];
+      paginas: { chave: string; somaMs: number }[];
+      viewports: { chave: string; somaMs: number }[];
+      estados: { chave: string; somaMs: number }[];
+      regras: { chave: string; somaMs: number }[];
+      eventosAninhados: { fase: string }[];
+    };
+    expect(t.schemaVersion).toBe('0.1.0');
+    expect(t.runId).toBe(run.runId);
+    expect(t.execucao.paginas.map((p) => p.pageId)).toEqual(['p1']);
+    expect(t.execucao.unidades).toBe(run.results.length);
+    const fases = t.fases.map((f) => f.chave);
+    for (const fase of ['startup', 'navigation', 'readiness', 'check', 'output']) {
+      expect(fases).toContain(fase);
+    }
+    expect(t.consistente).toBe(true);
+    expect(t.residuoNaoAtribuidoMs).toBeGreaterThanOrEqual(0);
+    // Valores em ms arredondados a 0,001: cada linha pode desviar até 0,001 do total.
+    expect(
+      Math.abs(t.somaNaoAninhadosMs + t.residuoNaoAtribuidoMs - t.totalParedeMs),
+    ).toBeLessThanOrEqual(0.002);
+    // Cada tabela por dimensão fecha com o total de parede (resíduo incluso).
+    for (const tabela of [t.fases, t.paginas, t.viewports, t.estados, t.regras]) {
+      const soma = tabela.reduce((acumulado, l) => acumulado + l.somaMs, 0);
+      expect(Math.abs(soma - t.totalParedeMs)).toBeLessThanOrEqual(0.001 * tabela.length);
+    }
+    // Capturas e passos de regra não entram na soma; aparecem à parte.
+    expect(fases).not.toContain('capture');
+    expect(fases).not.toContain('rule-step');
+    expect(t.eventosAninhados.every((e) => e.fase === 'capture' || e.fase === 'rule-step')).toBe(
+      true,
+    );
+    // O findings.json continua válido e com as mesmas unidades.
+    expect(run.results.length).toBeGreaterThan(0);
+  }, 300_000);
+
+  it('falha ao gravar tempos.json com a auditoria concluída: aviso, resultado e código de saída preservados', async () => {
+    // tempos.json existe como pasta: a gravação do arquivo falha depois de a auditoria concluir.
+    const saida = join(dir, 'tempos-bloqueado');
+    await mkdir(join(saida, 'tempos.json'), { recursive: true });
+    const io = captureIo();
+    expect(await runCli(['auditar', server.url, '--saida', saida, '--medir-tempos'], io)).toBe(
+      EXIT.ok,
+    );
+    expect(io.stderr.join('\n')).toMatch(/Aviso: não foi possível gravar tempos\.json/);
+    expect(io.stdout.join('\n')).toMatch(/Auditoria (concluída|parcial)/);
+    expect(io.stdout.join('\n')).not.toContain('Tempos medidos gravados');
+    const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.results.length).toBeGreaterThan(0);
+  }, 300_000);
+
+  it('navegador indisponível e tempos.json bloqueado: erro de navegador preservado e resultado parcial gravado', async () => {
+    const saida = join(dir, 'ausente-tempos-bloqueado');
+    await mkdir(join(saida, 'tempos.json'), { recursive: true });
+    const io = captureIo();
+    const ausente = "browserType.launch: Executable doesn't exist (teste)";
+    const code = await runCli(['auditar', server.url, '--saida', saida, '--medir-tempos'], io, {
+      audit: { launchBrowser: () => Promise.reject(new Error(ausente)) },
+    });
+    expect(code).toBe(EXIT.erro);
+    expect(io.stderr.join('\n')).toMatch(/Aviso: não foi possível gravar tempos\.json/);
+    expect(io.stderr).toContain(
+      'Erro: o navegador não pôde ser iniciado, então nenhuma verificação foi executada.',
+    );
+    const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.limitations.at(-1)).toBe(`O navegador não pôde ser iniciado: ${ausente}`);
+  }, 60_000);
+
+  it('--medir-tempos fora de auditar: erro de uso; ajuda documenta a opção', async () => {
+    const io = captureIo();
+    expect(
+      await runCli(
+        ['comparar', '--base', 'a.json', '--atual', 'b.json', '--saida', dir, '--medir-tempos'],
+        io,
+      ),
+    ).toBe(EXIT.uso);
+    const ajuda = captureIo();
+    expect(await runCli(['--ajuda'], ajuda)).toBe(EXIT.ok);
+    expect(ajuda.stdout.join('\n')).toContain('--medir-tempos');
+  });
 });

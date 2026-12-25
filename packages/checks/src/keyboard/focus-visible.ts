@@ -192,12 +192,12 @@ async function measureStop(
   timing: (label: string, ms: number) => void,
 ): Promise<{ stop: FocusStop; verdict: Verdict }> {
   const shot = async (clip?: Clip) => {
-    const t0 = Date.now();
+    const t0 = performance.now();
     // Cursor de inserção oculto (padrão) para não gerar instabilidade por piscar.
     const buf = await page.screenshot(
       clip ? { clip, animations: 'allow' } : { animations: 'allow' },
     );
-    timing(clip ? 'captura de área' : 'captura de viewport', Date.now() - t0);
+    timing(clip ? 'captura de área' : 'captura de viewport', performance.now() - t0);
     return buf;
   };
   await blurActive(page);
