@@ -59,11 +59,13 @@ import {
   ANTICIPATED_METHOD,
   aceitarAntecipada,
   anticipatedEligibility,
+  baseRelativa,
   checarAntecipada,
   type ProbeReference,
 } from './anticipated-readiness.js';
 import {
   DEFAULT_READINESS_TIMEOUT_MS,
+  LAYOUT_MAX_ELEMENTS,
   READINESS_METHOD,
   READINESS_POLICY_VERSION,
   readinessReason,
@@ -727,10 +729,20 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   const provisorios: { unit: PlanUnit; result: UnitResult }[] = [];
                   const arquivos: string[] = [];
                   let motivo: string | null = null;
+                  // Depois de uma regra de interação, foco e rolagem já mudaram pela entrada da
+                  // regra: a validação passa a comparar o layout com a base da liberação.
+                  let interagiu = false;
+                  const modo = (): 'absoluto' | 'relativo' => (interagiu ? 'relativo' : 'absoluto');
                   try {
                     for (const [i, check] of group.entries()) {
                       const unit = units[i] as PlanUnit;
-                      const antes = await checarAntecipada(page, referencia, aceite, i === 0);
+                      const antes = await checarAntecipada(
+                        page,
+                        referencia,
+                        aceite,
+                        i === 0 || interagiu,
+                        modo(),
+                      );
                       if (!antes.ok) {
                         motivo = antes.motivo;
                         break;
@@ -747,11 +759,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                         motivo = 'regra-nao-verificada';
                         break;
                       }
+                      if (check.interaction === true) interagiu = true;
                       const depois = await checarAntecipada(
                         page,
                         referencia,
                         aceite,
-                        check.readOnly === true,
+                        check.readOnly === true || check.interaction === true,
+                        modo(),
                       );
                       if (!depois.ok) {
                         motivo = depois.motivo;
@@ -760,7 +774,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                       provisorios.push({ unit, result });
                     }
                     if (motivo === null) {
-                      const final = await checarAntecipada(page, referencia, aceite, false);
+                      const final = await checarAntecipada(
+                        page,
+                        referencia,
+                        aceite,
+                        interagiu,
+                        modo(),
+                      );
                       if (!final.ok) motivo = final.motivo;
                     }
                   } finally {
@@ -1439,6 +1459,22 @@ async function preparePage(
           antecipacaoFalhou: true,
         };
       }
+      if (armForInteraction) {
+        // Grupo de interação: a trava de navegação e a base de layout (sem foco e rolagem) valem
+        // a partir da liberação, no mesmo estado validado. Falha aqui volta ao caminho original.
+        armNavigationLock(context);
+        const base = await validada.page
+          .evaluate(baseRelativa, { capturar: true, max: LAYOUT_MAX_ELEMENTS })
+          .catch(() => null);
+        if (!base?.ok) {
+          await validada.page.close().catch(() => undefined);
+          return {
+            reason: 'base de layout da liberação antecipada não capturada',
+            stateFailure: false,
+            antecipacaoFalhou: true,
+          };
+        }
+      }
       return {
         page: validada.page,
         finalUrl: validada.load.finalUrl as string,
@@ -1520,7 +1556,7 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   const v = ctx.viewport;
   const esperaDaPagina =
     ctx.prontidao === 'antecipada'
-      ? 'aguardar somente a prontidão antecipada, sem esperar o evento load (DOM, layout e precondições conferidos antes e depois da regra; ver limitations)'
+      ? 'aguardar somente a prontidão antecipada, sem esperar o evento load (DOM, layout e precondições conferidos antes e depois da regra; em regras de interação, foco e rolagem só mudam por entrada da própria regra; ver limitations)'
       : ctx.prontidao === 'load-repetido'
         ? 'aguardar o evento load (grupo repetido em página nova após invalidação da via antecipada)'
         : 'aguardar o evento load';
