@@ -545,14 +545,32 @@ function argsLeitura(layoutMax: number, base: ModoBaseLeitura): ArgsLeitura {
   };
 }
 
-export type ResultadoAceite =
-  | { ok: true; mutacoesAceitas: number; leituras: number }
-  | { ok: false; motivo: 'load-venceu' | 'prazo' | 'navegacao'; detalhe: string; leituras: number };
+type MotivoFalhaAceite = 'load-venceu' | 'prazo' | 'navegacao';
+
+interface AceiteOk {
+  ok: true;
+  mutacoesAceitas: number;
+  leituras: number;
+}
+
+interface FalhaAceite {
+  ok: false;
+  motivo: MotivoFalhaAceite;
+  detalhe: string;
+  leituras: number;
+}
+
+/**
+ * Resultado da liberação. Na recusa, `vigiaDesarmada` diz se a página ficou sem vigia: só então ela
+ * pode seguir pelo caminho original. Se a vigia não foi desarmada, a página é descartável.
+ */
+export type ResultadoAceite = AceiteOk | (FalhaAceite & { vigiaDesarmada: boolean });
 
 /**
  * Libera a recarga antes do load: duas leituras consecutivas limpas, idênticas à referência, sem
  * mutação entre elas. Termina antes do load (aceita), quando o load dispara, na navegação ou no prazo
- * da graça. Recusa desarma a vigia, para a página seguir pelo caminho original sem efeitos dela.
+ * da graça. Recusa desarma a vigia, para a página seguir pelo caminho original sem efeitos dela; se o
+ * desarme falhar, a recusa informa `vigiaDesarmada: false` e a página não deve ser reutilizada.
  * Nunca lança por causa do conteúdo do site.
  */
 export async function aceitarAntecipada(
@@ -560,31 +578,36 @@ export async function aceitarAntecipada(
   referencia: ProbeReference,
   opcoes: { loadFired: () => boolean; deadlineAt: number; graceMs: number },
 ): Promise<ResultadoAceite> {
-  const falha = (
-    motivo: 'load-venceu' | 'prazo' | 'navegacao',
-    detalhe: string,
-    leituras: number,
-  ): ResultadoAceite => ({ ok: false, motivo, detalhe, leituras });
-  let resultado: ResultadoAceite;
+  let resultado: AceiteOk | FalhaAceite;
   try {
-    resultado = await tentarAceitar(page, referencia, opcoes, falha);
+    resultado = await tentarAceitar(page, referencia, opcoes);
   } catch (error) {
-    resultado = falha('navegacao', `liberação interrompida: ${String(error).slice(0, 120)}`, 0);
+    resultado = {
+      ok: false,
+      motivo: 'navegacao',
+      detalhe: `liberação interrompida: ${String(error).slice(0, 120)}`,
+      leituras: 0,
+    };
   }
-  if (!resultado.ok) await page.evaluate(desarmarVigia).catch(() => undefined);
-  return resultado;
+  if (resultado.ok) return resultado;
+  const vigiaDesarmada = await page.evaluate(desarmarVigia).then(
+    () => true,
+    () => false,
+  );
+  return { ...resultado, vigiaDesarmada };
 }
 
 async function tentarAceitar(
   page: Page,
   referencia: ProbeReference,
   opcoes: { loadFired: () => boolean; deadlineAt: number; graceMs: number },
-  falha: (
-    motivo: 'load-venceu' | 'prazo' | 'navegacao',
-    detalhe: string,
-    leituras: number,
-  ) => ResultadoAceite,
-): Promise<ResultadoAceite> {
+): Promise<AceiteOk | FalhaAceite> {
+  const falha = (motivo: MotivoFalhaAceite, detalhe: string, leituras: number): FalhaAceite => ({
+    ok: false,
+    motivo,
+    detalhe,
+    leituras,
+  });
   await page.evaluate(armarVigia, JANELA_ENTRADA_MS);
   let streak = 0;
   let ultimaMutacao: number | null = null;

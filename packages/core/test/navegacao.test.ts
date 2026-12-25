@@ -7,7 +7,9 @@ import { productionChecks } from '@validador/checks';
 import {
   ANTICIPATED_CHECKS,
   ANTICIPATED_EXCLUDED_CHECKS,
+  aceitarAntecipada,
   anticipatedEligibility,
+  desarmarVigia,
   parseAuditRun,
   runAudit,
   type AssertionCheck,
@@ -975,4 +977,55 @@ describe('capturas provisórias de tentativas', () => {
     const capturas = await readdir(join(artifactsDir, 'capturas')).catch(() => [] as string[]);
     expect(capturas.every((n) => n.endsWith('-foco.png') && !n.startsWith('.'))).toBe(true);
   }, 300_000);
+});
+
+describe('liberação recusada: a página só segue se a vigia foi desarmada (sem navegador)', () => {
+  type Pagina = Parameters<typeof aceitarAntecipada>[0];
+  // Página falsa: toda leitura devolve URL diferente da referência (recusa imediata). O desarme falha
+  // quando pedido, para simular a vigia que não pode ser desligada.
+  const paginaFalsa = (desarmeFalha: boolean): Pagina =>
+    ({
+      evaluate: (fn: unknown) => {
+        if (typeof fn === 'string') {
+          return Promise.resolve({
+            url: 'http://outra.exemplo/',
+            estado: {
+              mutacoes: 0,
+              mesmoDocumento: true,
+              carregou: false,
+              focoExterno: 0,
+              rolagemExterna: 0,
+            },
+            amostra: { signals: [], textLength: 1, semantic: 1, fingerprint: 'f', layout: 'l' },
+            precondicoes: { ok: true, pendencias: [] },
+            base: null,
+          });
+        }
+        if (fn === desarmarVigia && desarmeFalha) {
+          return Promise.reject(new Error('desarme falhou (simulado)'));
+        }
+        return Promise.resolve(true);
+      },
+      waitForTimeout: () => Promise.resolve(),
+    }) as unknown as Pagina;
+  const referencia = { fingerprint: 'f', layout: 'l', finalUrl: 'http://ref.exemplo/' };
+  // Prazo calculado em cada teste: a suíte demora minutos entre a coleta e este bloco.
+  const opcoes = () => ({
+    loadFired: () => false,
+    deadlineAt: performance.now() + 60_000,
+    graceMs: 15_000,
+  });
+
+  it('recusa com a vigia desarmada: a página pode seguir pelo caminho original', async () => {
+    const r = await aceitarAntecipada(paginaFalsa(false), referencia, opcoes());
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.motivo).toBe('navegacao');
+    expect(r.ok === false && r.vigiaDesarmada).toBe(true);
+  });
+
+  it('recusa com falha ao desarmar a vigia: a página não é reutilizável (vigiaDesarmada false)', async () => {
+    const r = await aceitarAntecipada(paginaFalsa(true), referencia, opcoes());
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.vigiaDesarmada).toBe(false);
+  });
 });

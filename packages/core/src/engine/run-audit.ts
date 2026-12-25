@@ -617,9 +617,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               const { dedicated, conditions, ancora, repetido, pasta } = opcoes;
               const interacts = group.some((c) => c.interaction === true);
               const ids = { pageId: target.pageId, viewportId: viewport.viewportId, stateId };
-              // Memo: a tentativa antecipada usa um memo isolado e descartável (nenhuma regra
-              // elegível usa memo entre grupos); a execução original parte do memo do estado.
-              const memo = new Map<string, Promise<unknown>>(ancora ? [] : memoDoEstado);
+              // Memo: começa como cópia do memo do estado, tanto na tentativa quanto na execução original
+              // (inclusive quando a liberação é recusada e a mesma página segue). Só a execução original
+              // devolve o que calculou; a tentativa invalidada descarta o seu.
+              const memo = new Map<string, Promise<unknown>>(memoDoEstado);
               const devolverMemo = () => {
                 for (const [chave, valor] of memo) memoDoEstado.set(chave, valor);
               };
@@ -1513,7 +1514,9 @@ async function preparePage(
         mutacoesAceitas: aceite.mutacoesAceitas,
       };
     }
-    // Liberação recusada: o saldo da graça e a prontidão original seguem na mesma página.
+    // Liberação recusada: o saldo da graça e a prontidão original seguem na mesma página, desde que a
+    // vigia tenha sido desarmada. Se não foi, a página não é reutilizável: a repetição parte de página
+    // nova (e, por ser grupo dedicado, de contexto novo).
     motivoRetorno = aceite.motivo;
     await medir(
       { kind: 'navigation', label: `${stateId} saldo da graça do load`, ...ids },
@@ -1521,6 +1524,15 @@ async function preparePage(
     );
     const validada = await validarCarga(abertura, origin, viewport);
     if (!validada.page) {
+    if (!aceite.vigiaDesarmada) {
+      await abertura.page.close().catch(() => undefined);
+      return {
+        reason: `Liberação antecipada recusada (${aceite.motivo}) e a vigia da página não foi desarmada; página descartada`,
+        stateFailure: false,
+        antecipacaoFalhou: true,
+        motivoRetorno,
+      };
+    }
       return {
         reason: `Página não carregada: ${validada.load.error ?? 'motivo desconhecido'}`,
         stateFailure: false,
