@@ -213,6 +213,7 @@ describe('política de prontidão de conteúdo', () => {
       signals: [],
       excerpt: '',
       fingerprint: '',
+      url: '',
     });
     expect(stableBetween(s(1000, 100), s(1005, 101))).toBe(true); // relógio
     expect(stableBetween(s(1000, 100), s(1200, 110))).toBe(false); // feed

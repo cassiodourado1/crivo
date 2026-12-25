@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: elemento muda de layout ao perder o foco ou o ponteiro</title>
+    <style id="estilos"></style>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p>
+        <button id="primeiro" type="button">Primeiro</button>
+        <button id="segundo" type="button">Segundo</button>
+      </p>
+    </main>
+    <script>
+      // Mudança de layout depois de perder o foco ou o ponteiro, feita pela folha de estilos (CSSOM).
+      // Não há mutação do DOM: só a comparação de geometria da validação pode vê-la.
+      const folha = document.getElementById('estilos').sheet;
+      document.getElementById('primeiro').addEventListener('blur', function () {
+        folha.insertRule('#primeiro { margin-left: 48px !important; }', folha.cssRules.length);
+      });
+      document.getElementById('segundo').addEventListener('pointerout', function () {
+        folha.insertRule('#segundo { margin-left: 48px !important; }', folha.cssRules.length);
+      });
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>
