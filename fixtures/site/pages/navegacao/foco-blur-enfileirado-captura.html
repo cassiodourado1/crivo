@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: blur enfileirado por captura no window antes da limpeza de turno</title>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p>
+        <button id="primeiro" type="button">Primeiro</button>
+        <button id="segundo" type="button">Segundo</button>
+      </p>
+    </main>
+    <script>
+      // Ouvinte de keydown em captura no window, registrado antes da vigia: ele roda antes da limpeza
+      // de turno da vigia e enfileira um blur() por temporizador de 0 ms. Esse temporizador roda em outra
+      // tarefa, com o turno da entrada ainda ativo, mas o blur não é da entrada: é perda de foco externa.
+      // Só a primeira tecla agenda o blur.
+      let agendado = false;
+      window.addEventListener(
+        'keydown',
+        function () {
+          if (agendado) return;
+          agendado = true;
+          setTimeout(function () {
+            document.getElementById('primeiro').blur();
+          }, 0);
+        },
+        true,
+      );
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

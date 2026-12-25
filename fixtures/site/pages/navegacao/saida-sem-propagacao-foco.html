@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: saída de foco com propagação interrompida</title>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p>
+        <button id="primeiro" type="button">Primeiro</button>
+        <button id="segundo" type="button">Segundo</button>
+      </p>
+    </main>
+    <script>
+      // O handler de saída do primeiro botão interrompe a propagação: a saída não chega ao document, onde a
+      // vigia amostra o layout. A saída não pode ser observada, então a tentativa é invalidada. Não há
+      // mutação do DOM nem deslocamento: só a propagação interrompida.
+      document.getElementById('primeiro').addEventListener('focusout', function (evento) {
+        evento.stopPropagation();
+      });
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

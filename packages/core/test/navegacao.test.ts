@@ -1065,3 +1065,130 @@ describe('liberação recusada: a página só segue se a vigia foi desarmada (se
     expect(r.ok === false && r.vigiaDesarmada).toBe(false);
   });
 });
+
+describe('regras de teclado: blur enfileirado por captura no window antes da limpeza de turno invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // O Tab foca o primeiro botão; o temporizador da captura no window tira o foco na tarefa seguinte, com o
+  // turno da entrada ainda ativo. Esse blur não é da entrada e precisa invalidar.
+  const tabEsperaCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.waitForTimeout(700);
+      return { status: 'passed', reason: 'Tab e espera de 700 ms' };
+    },
+  };
+  const checks = [tabEsperaCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/foco-blur-enfileirado-captura.html`],
+      checks,
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/foco-blur-enfileirado-captura.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('o blur do temporizador enfileirado na captura invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:perda-foco-externa'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de teclado: saída de foco com propagação interrompida invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // Tab foca o primeiro botão e outro Tab move o foco para o segundo: a saída do primeiro não chega ao
+  // document (o handler interrompe a propagação), então a amostra não é feita e a tentativa invalida.
+  const doisTabsCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.waitForTimeout(200);
+      return { status: 'passed', reason: 'dois Tabs' };
+    },
+  };
+  const checks = [doisTabsCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/saida-sem-propagacao-foco.html`],
+      checks,
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/saida-sem-propagacao-foco.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('focusout com propagação interrompida invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de ponteiro: saída de ponteiro com propagação interrompida invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // Eventos de ponteiro sintéticos: o primeiro botão recebe o ponteiro e o perde; o handler interrompe a
+  // propagação da saída, então a amostra não é feita e a tentativa invalida.
+  const hoverCheck: AssertionCheck = {
+    interaction: true,
+    isolation: 'context',
+    meta: { ...assertionMeta, id: 'pointer-hover-focus' },
+    async run(ctx) {
+      await ctx.page.evaluate(() => {
+        const primeiro = document.getElementById('primeiro') as HTMLElement;
+        primeiro.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        primeiro.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+      });
+      return { status: 'passed', reason: 'ponteiro saiu do primeiro botão' };
+    },
+  };
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/saida-sem-propagacao-ponteiro.html`],
+      checks: [hoverCheck],
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/saida-sem-propagacao-ponteiro.html`],
+      checks: [hoverCheck],
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('pointerout com propagação interrompida invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});

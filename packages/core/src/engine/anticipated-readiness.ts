@@ -129,9 +129,9 @@ export const ANTICIPATED_METHOD = [
     .join(' ')}`,
   'Liberação antes do load: duas leituras consecutivas, a cada 500 ms, sem sinais de carregamento, com conteúdo, com impressão digital de texto/HTML e de layout idênticas à referência, sem mutação do DOM no intervalo (vigia armada antes da primeira leitura), com fontes carregadas, folhas de estilo aplicadas e imagens completas, na mesma URL final, sem evento load. Cada leitura é uma avaliação síncrona que traz vigia, URL, amostra, precondições e a base de layout da própria leitura (gravada nela, sem avaliação posterior). O prazo da graça é conferido logo após cada leitura e de novo antes da aceitação.',
   'Validação em cada ponto do grupo (antes de cada regra e depois dela): uma leitura síncrona com load não disparado, mesmo documento e URL, nenhuma mutação do DOM desde a liberação, mesma impressão digital de texto/HTML e precondições. Antes de qualquer regra de interação, o layout completo (com foco e rolagem) é comparado à referência; depois dela, o layout é comparado à base gravada na liberação. Erro de avaliação conta como invalidação.',
-  `Regras de interação: a trava de navegação é armada depois da liberação; a base de layout é a da leitura que validou a liberação, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam, e perda de foco sem entrada na mesma tarefa (ex.: blur por temporizador) também invalida. Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
+  `Regras de interação: a trava de navegação é armada depois da liberação; a base de layout é a da leitura que validou a liberação, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam. Perda de foco só é atribuída à entrada quando ocorre durante o despacho do próprio evento de teclado ou ponteiro, ou no turno de um Tab ou clique em que o foco vai para outro elemento; blur sem destino por temporizador invalida, mesmo no mesmo turno. Saída de foco ou ponteiro que não chega à amostra (propagação interrompida por handler) invalida (motivo saida-nao-observada). Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
   'Invalidação: descarta resultados provisórios e capturas da tentativa (pasta exclusiva, publicada só se aceita), restaura o contador de capturas e repete o grupo pelo caminho original, em página nova, desde que o prazo da auditoria ainda valha.',
-  'Limite: a referência prova só o que a sondagem e as leituras antecipadas observaram. Conteúdo, estilo ou efeito que chega depois da última validação e antes do fim do grupo, sem mutação do DOM nem mudança de layout observáveis, não é detectado; foco ou rolagem disparados por temporizador logo após uma entrada podem ser atribuídos à entrada; a comparação de estado enquanto o foco ou o ponteiro está no elemento não cobre propriedades de estado; e a equivalência de tempo depende da temporização da página.',
+  'Limite: a referência prova só o que a sondagem e as leituras antecipadas observaram. Conteúdo, estilo ou efeito que chega depois da última validação e antes do fim do grupo, sem mutação do DOM nem mudança de layout observáveis, não é detectado; foco recebido por temporizador logo após uma entrada de Tab ou clique pode ser atribuído à entrada (só a perda de foco tem atribuição estrita); rolagem disparada por temporizador logo após uma entrada também pode ser atribuída à entrada; a comparação de estado enquanto o foco ou o ponteiro está no elemento não cobre propriedades de estado; e a equivalência de tempo depende da temporização da página.',
 ].join(' ');
 
 /** Função serializável: vigia mutações do documento, foco e rolagem (armada antes da primeira leitura). */
@@ -149,9 +149,14 @@ export function armarVigia(janelaMs: number): boolean {
     }),
     entradaEm: Number.NEGATIVE_INFINITY,
     turno: false,
+    turnoNavega: false,
+    entradaAtual: null,
     focoExterno: 0,
     perdaExterna: 0,
     rolagemExterna: 0,
+    saidasPendentes: new Set<Event>(),
+    saidaSemCaptura: false,
+    perdaPendente: false,
     focado: null,
     apontado: null,
     divergencia: null,
@@ -171,17 +176,27 @@ export function armarVigia(janelaMs: number): boolean {
     document.addEventListener(tipo, fn, captura);
     ouvintes.push([tipo, fn, captura]);
   };
-  // Entrada do método (teclado ou ponteiro): o foco recebido na mesma tarefa é da entrada.
-  const entrada = () => {
+  // Entrada do método (teclado ou ponteiro): o foco recebido na mesma tarefa é da entrada. `entradaAtual`
+  // é o próprio evento: enquanto ele é despachado, seu eventPhase não é NONE. `turnoNavega` diz se a ação
+  // padrão do gesto (Tab ou clique) pode levar o foco a outro elemento.
+  const entrada = (evento: Event) => {
     vigia.entradaEm = performance.now();
+    vigia.entradaAtual = evento;
     vigia.turno = true;
+    vigia.turnoNavega = evento.type === 'keydown' ? (evento as KeyboardEvent).key === 'Tab' : true;
     setTimeout(() => {
       vigia.turno = false;
+      vigia.turnoNavega = false;
     }, 0);
   };
   for (const tipo of ['keydown', 'pointerdown', 'mousedown', 'touchstart']) {
     ouvir(tipo, entrada, true);
   }
+  // Perda de foco é atribuída à entrada só se ocorre durante o despacho da entrada, ou no turno de um Tab
+  // ou clique em que o foco vai para outro elemento (relatedTarget). Blur() por temporizador sem destino
+  // não é atribuído, mesmo se cair antes da limpeza do turno.
+  const noDespachoDaEntrada = () =>
+    vigia.entradaAtual !== null && vigia.entradaAtual.eventPhase !== Event.NONE;
   // Divergência de layout observada durante a regra: amostra de forma síncrona em cada foco, em cada
   // ponteiro sobre elemento e em cada saída (perda de foco ou de ponteiro). Nesses eventos a leitura de
   // layout força o estilo novo; assim a mudança transitória de um elemento é vista mesmo que volte ao
@@ -200,22 +215,42 @@ export function armarVigia(janelaMs: number): boolean {
       // O elemento que perde o foco volta à comparação completa no focusout; o que recebe fica
       // comparado sem as propriedades de estado enquanto o tiver.
       if (evento.target instanceof Element) vigia.focado = evento.target;
+      // Foco recebido na mesma navegação também resolve a perda pendente.
+      vigia.perdaPendente = false;
       if (!vigia.turno) vigia.focoExterno += 1;
       amostrar();
     },
     true,
   );
-  // Saídas na fase de borbulhamento: os handlers de blur/pointerout da própria página já rodaram
-  // quando a amostra é feita, então a mudança que eles provocam entra na comparação.
+  // Saídas são registradas na captura (antes de qualquer handler da página) e amostradas no borbulhamento:
+  // os handlers de blur/pointerout da própria página já rodaram quando a amostra é feita, então a mudança
+  // que eles provocam entra na comparação. Saída registrada na captura e sem amostra no borbulhamento
+  // (propagação interrompida por handler) fica pendente, e a validação invalida. Saída no borbulhamento
+  // sem registro na captura também invalida: não se sabe se foi atribuída à entrada.
   ouvir(
     'focusout',
     (evento) => {
       const saindo = evento.target instanceof Element ? evento.target : null;
-      if (saindo !== null && saindo === vigia.focado) {
-        vigia.focado = null;
-        // Perda de foco sem entrada de teclado ou ponteiro na mesma tarefa (ex.: blur por temporizador).
-        if (!vigia.turno) vigia.perdaExterna += 1;
+      vigia.saidasPendentes.add(evento);
+      // Sem destino (relatedTarget nulo, ex.: Tab que entra num iframe) no turno de navegação, a perda
+      // fica pendente: a validação aceita só se o foco ativo é um iframe (ver abaixo).
+      const naNavegacao = vigia.turno && vigia.turnoNavega;
+      const atribuida =
+        noDespachoDaEntrada() ||
+        (naNavegacao && (evento as FocusEvent).relatedTarget instanceof Element);
+      if (saindo !== null && saindo === vigia.focado && !atribuida) {
+        if (naNavegacao) vigia.perdaPendente = true;
+        else vigia.perdaExterna += 1;
       }
+    },
+    true,
+  );
+  ouvir(
+    'focusout',
+    (evento) => {
+      if (!vigia.saidasPendentes.delete(evento)) vigia.saidaSemCaptura = true;
+      const saindo = evento.target instanceof Element ? evento.target : null;
+      if (saindo !== null && saindo === vigia.focado) vigia.focado = null;
       amostrar(saindo);
     },
     false,
@@ -231,6 +266,14 @@ export function armarVigia(janelaMs: number): boolean {
   ouvir(
     'pointerout',
     (evento) => {
+      vigia.saidasPendentes.add(evento);
+    },
+    true,
+  );
+  ouvir(
+    'pointerout',
+    (evento) => {
+      if (!vigia.saidasPendentes.delete(evento)) vigia.saidaSemCaptura = true;
       const saindo = evento.target instanceof Element ? evento.target : null;
       if (saindo !== null && saindo === vigia.apontado) vigia.apontado = null;
       amostrar(saindo);
@@ -265,10 +308,20 @@ interface VigiaPagina {
   entradaEm: number;
   /** Há entrada na tarefa atual (o foco vindo de uma entrada acontece nela). */
   turno: boolean;
+  /** A ação padrão da entrada do turno (Tab ou clique) pode mover o foco para outro elemento. */
+  turnoNavega: boolean;
+  /** Evento de entrada mais recente; enquanto é despachado, seu eventPhase não é NONE. */
+  entradaAtual: Event | null;
   /** Foco recebido sem entrada na mesma tarefa, desde o armamento. */
   focoExterno: number;
   /** Foco perdido sem entrada na mesma tarefa (ex.: blur por temporizador), desde o armamento. */
   perdaExterna: number;
+  /** Saídas (foco ou ponteiro) registradas na captura e ainda sem amostra no borbulhamento. */
+  saidasPendentes: Set<Event>;
+  /** Saída chegou ao borbulhamento sem ter sido registrada na captura: não se sabe se foi atribuída. */
+  saidaSemCaptura: boolean;
+  /** Perda de foco sem destino numa navegação, ainda sem foco recebido para confirmá-la. */
+  perdaPendente: boolean;
   /** Rolagem fora da janela de entrada, desde o armamento. */
   rolagemExterna: number;
   /** Elemento com foco agora (comparado sem as propriedades de estado enquanto o tiver). */
@@ -312,7 +365,12 @@ export type ResultadoBase =
   | { ok: true }
   | {
       ok: false;
-      motivo: 'foco-externo' | 'perda-foco-externa' | 'rolagem-externa' | 'layout';
+      motivo:
+        | 'foco-externo'
+        | 'perda-foco-externa'
+        | 'rolagem-externa'
+        | 'saida-nao-observada'
+        | 'layout';
       detalhe: string;
     };
 
@@ -407,6 +465,22 @@ export function baseRelativa(args: { capturar: boolean; max: number }): Resultad
   }
   const base = w.__validadorBase;
   if (!base) return { ok: false, motivo: 'layout', detalhe: 'base de layout ausente' };
+  // Tab que entra num iframe não gera focusin no documento pai: o destino é o próprio iframe, que é
+  // o elemento ativo na validação. Blur() de temporizador deixa o foco no body e invalida.
+  if (vigia.perdaPendente && !(document.activeElement instanceof HTMLIFrameElement)) {
+    return {
+      ok: false,
+      motivo: 'perda-foco-externa',
+      detalhe: 'foco perdido sem destino e sem foco recebido em seguida',
+    };
+  }
+  if (vigia.saidaSemCaptura || vigia.saidasPendentes.size > 0) {
+    return {
+      ok: false,
+      motivo: 'saida-nao-observada',
+      detalhe: 'saída de foco ou ponteiro não chegou à amostra (propagação interrompida)',
+    };
+  }
   if (vigia.focoExterno > base.focoExterno) {
     return {
       ok: false,
@@ -672,6 +746,7 @@ export type MotivoInvalidacao =
   | 'precondicao'
   | 'foco-externo'
   | 'perda-foco-externa'
+  | 'saida-nao-observada'
   | 'rolagem-externa'
   | 'erro-validacao';
 
