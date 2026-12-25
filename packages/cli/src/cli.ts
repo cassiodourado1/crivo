@@ -56,9 +56,9 @@ export interface CliIo {
 
 /** Linhas de progresso com o tempo decorrido. */
 function progresso(io: CliIo): (line: string) => void {
-  const t0 = Date.now();
+  const t0 = performance.now();
   return (line) => {
-    const s = Math.round((Date.now() - t0) / 1000);
+    const s = Math.round((performance.now() - t0) / 1000);
     io.progress?.(
       `[${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}] ${line}`,
     );
@@ -651,12 +651,30 @@ export async function runCli(
   const registrar = (ev: TimingEvent) => {
     if (medirTempos) eventosTempo.push(ev);
   };
-  const inicioAuditoria = Date.now();
+  // Intervalos com performance.now() (monotônico); Date só para nomes e datas gravadas.
+  const inicioAuditoria = performance.now();
   const gravarSaida = async (run: AuditRun): Promise<string> => {
-    const t0 = Date.now();
+    const t0 = performance.now();
     const file = await writeAuditOutput(run, outputDir);
-    registrar({ kind: 'output', label: 'gravação da saída', ms: Date.now() - t0 });
+    registrar({ kind: 'output', label: 'gravação da saída', ms: performance.now() - t0 });
     return file;
+  };
+  // tempos.json é medição acessória: falha ao gravá-lo vira aviso e não muda o resultado da
+  // auditoria (findings.json já gravado e código de saída preservados).
+  const gravarMedicao = async (
+    run: AuditRun,
+    totalMs: number,
+    arquivoSaida: string,
+  ): Promise<string | null> => {
+    try {
+      return await gravarTempos(outputDir, run, eventosTempo, totalMs);
+    } catch (error) {
+      const motivo = error instanceof Error ? error.message : String(error);
+      io.err(
+        `Aviso: não foi possível gravar tempos.json (${motivo}). A auditoria não foi afetada: o resultado está em ${arquivoSaida}.`,
+      );
+      return null;
+    }
   };
   try {
     const p = progresso(io);
@@ -664,15 +682,15 @@ export async function runCli(
       `Auditando ${rest.length === 1 ? rest[0] : `${rest.length} URLs`}${pages > 1 ? ` (descoberta de até ${pages} páginas)` : ''}. Pode levar de alguns minutos até 20 em sites lentos; o progresso aparece abaixo. Resultado em ${outputDir}/findings.json`,
     );
     let regras = 0;
-    let ultimo = 0;
+    let ultimo = -Infinity;
     const onTiming = (ev: TimingEvent) => {
       registrar(ev);
       if (ev.kind === 'navigation')
         p(`carregando página (estado ${ev.label}) · ${regras} verificações concluídas`);
       if (ev.kind === 'check') {
         regras += 1;
-        if (Date.now() - ultimo > 15_000) {
-          ultimo = Date.now();
+        if (performance.now() - ultimo > 15_000) {
+          ultimo = performance.now();
           p(`${regras} verificações concluídas (última: ${ev.label})`);
         }
       }
@@ -688,9 +706,8 @@ export async function runCli(
     });
     const file = await gravarSaida(run);
     if (medirTempos) {
-      const total = Date.now() - inicioAuditoria;
-      const arquivoTempos = await gravarTempos(outputDir, run, eventosTempo, total);
-      io.out(`Tempos medidos gravados em ${arquivoTempos}`);
+      const arquivoTempos = await gravarMedicao(run, performance.now() - inicioAuditoria, file);
+      if (arquivoTempos) io.out(`Tempos medidos gravados em ${arquivoTempos}`);
     }
     const integ = avaliarIntegridade(run);
     printSummary(run, file, integ, io);
@@ -705,7 +722,7 @@ export async function runCli(
       // com o motivo, para que a falha seja registrada, mas o código de saída é de erro.
       const file = await gravarSaida(error.run);
       if (medirTempos) {
-        await gravarTempos(outputDir, error.run, eventosTempo, Date.now() - inicioAuditoria);
+        await gravarMedicao(error.run, performance.now() - inicioAuditoria, file);
       }
       io.err('Erro: o navegador não pôde ser iniciado, então nenhuma verificação foi executada.');
       io.err(`Motivo: ${error.diagnosis.motivo}`);

@@ -27,7 +27,7 @@ export function montarTempos(
       unidades: run.results.length,
       regras: run.checks.length,
     },
-    totalParedeMs,
+    totalParedeMs: agregado.totalParedeMs,
     somaNaoAninhadosMs: agregado.somaNaoAninhadosMs,
     residuoNaoAtribuidoMs: agregado.residuoNaoAtribuidoMs,
     residuoPercentual: agregado.residuoPercentual,
@@ -39,7 +39,8 @@ export function montarTempos(
     regras: agregado.regras,
     eventosAninhados: agregado.eventosAninhados,
     metodo: [
-      'totalParedeMs: da CLI, do início da auditoria até o fim da gravação de findings.json. Não inclui a gravação deste arquivo nem o início do processo Node.',
+      'totalParedeMs: da CLI, do início da auditoria até o fim da gravação de findings.json, medido com performance.now() (relógio monotônico). Não inclui a gravação deste arquivo nem o início do processo Node.',
+      'Durações em ms com fração de até 0,001 (arredondadas só na saída). Cada linha é arredondada, então a soma de uma tabela pode diferir do total em até 0,001 ms por linha.',
       'As tabelas fases, paginas, viewports, estados e regras repartem os mesmos eventos não aninhados; cada uma termina com a linha "não atribuído", e a soma de cada tabela é totalParedeMs.',
       'Eventos aninhados (captura e passos dentro de uma verificação) já estão contidos no evento "check" da regra; ficam em eventosAninhados e não entram na soma.',
       'residuoNaoAtribuidoMs = totalParedeMs − somaNaoAninhadosMs: custo sem evento próprio (ex.: fechamento de páginas em caminhos de erro, trabalho da CLI depois da gravação). Se for negativo, há eventos sobrepostos e consistente é false.',

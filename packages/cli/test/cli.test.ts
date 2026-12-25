@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -573,10 +573,14 @@ describe('validador auditar --medir-tempos (opt-in)', () => {
     }
     expect(t.consistente).toBe(true);
     expect(t.residuoNaoAtribuidoMs).toBeGreaterThanOrEqual(0);
-    expect(t.somaNaoAninhadosMs + t.residuoNaoAtribuidoMs).toBe(t.totalParedeMs);
+    // Valores em ms arredondados a 0,001: cada linha pode desviar até 0,001 do total.
+    expect(
+      Math.abs(t.somaNaoAninhadosMs + t.residuoNaoAtribuidoMs - t.totalParedeMs),
+    ).toBeLessThanOrEqual(0.002);
     // Cada tabela por dimensão fecha com o total de parede (resíduo incluso).
     for (const tabela of [t.fases, t.paginas, t.viewports, t.estados, t.regras]) {
-      expect(tabela.reduce((soma, l) => soma + l.somaMs, 0)).toBe(t.totalParedeMs);
+      const soma = tabela.reduce((acumulado, l) => acumulado + l.somaMs, 0);
+      expect(Math.abs(soma - t.totalParedeMs)).toBeLessThanOrEqual(0.001 * tabela.length);
     }
     // Capturas e passos de regra não entram na soma; aparecem à parte.
     expect(fases).not.toContain('capture');
@@ -587,6 +591,38 @@ describe('validador auditar --medir-tempos (opt-in)', () => {
     // O findings.json continua válido e com as mesmas unidades.
     expect(run.results.length).toBeGreaterThan(0);
   }, 300_000);
+
+  it('falha ao gravar tempos.json com a auditoria concluída: aviso, resultado e código de saída preservados', async () => {
+    // tempos.json existe como pasta: a gravação do arquivo falha depois de a auditoria concluir.
+    const saida = join(dir, 'tempos-bloqueado');
+    await mkdir(join(saida, 'tempos.json'), { recursive: true });
+    const io = captureIo();
+    expect(await runCli(['auditar', server.url, '--saida', saida, '--medir-tempos'], io)).toBe(
+      EXIT.ok,
+    );
+    expect(io.stderr.join('\n')).toMatch(/Aviso: não foi possível gravar tempos\.json/);
+    expect(io.stdout.join('\n')).toMatch(/Auditoria (concluída|parcial)/);
+    expect(io.stdout.join('\n')).not.toContain('Tempos medidos gravados');
+    const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.results.length).toBeGreaterThan(0);
+  }, 300_000);
+
+  it('navegador indisponível e tempos.json bloqueado: erro de navegador preservado e resultado parcial gravado', async () => {
+    const saida = join(dir, 'ausente-tempos-bloqueado');
+    await mkdir(join(saida, 'tempos.json'), { recursive: true });
+    const io = captureIo();
+    const ausente = "browserType.launch: Executable doesn't exist (teste)";
+    const code = await runCli(['auditar', server.url, '--saida', saida, '--medir-tempos'], io, {
+      audit: { launchBrowser: () => Promise.reject(new Error(ausente)) },
+    });
+    expect(code).toBe(EXIT.erro);
+    expect(io.stderr.join('\n')).toMatch(/Aviso: não foi possível gravar tempos\.json/);
+    expect(io.stderr).toContain(
+      'Erro: o navegador não pôde ser iniciado, então nenhuma verificação foi executada.',
+    );
+    const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.limitations.at(-1)).toBe(`O navegador não pôde ser iniciado: ${ausente}`);
+  }, 60_000);
 
   it('--medir-tempos fora de auditar: erro de uso; ajuda documenta a opção', async () => {
     const io = captureIo();
