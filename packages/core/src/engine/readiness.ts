@@ -10,7 +10,7 @@ import type { Readiness } from '../contracts/findings.js';
  * (3) duas leituras consecutivas têm estrutura estável. Tudo dentro de um prazo máximo.
  * Não existe detector universal de SPA pronta: os limites estão em READINESS_METHOD.
  */
-export const READINESS_POLICY_VERSION = '1.1.0';
+export const READINESS_POLICY_VERSION = '1.2.0';
 export const READINESS_INTERVAL_MS = 500;
 export const DEFAULT_READINESS_TIMEOUT_MS = 10_000;
 
@@ -28,6 +28,7 @@ export const READINESS_METHOD = [
   'Pronta: nenhum sinal, conteúdo visível (texto ou ao menos um elemento semântico: link, título, imagem, controle, parágrafo ou item de lista) e duas leituras consecutivas estáveis (variação de elementos até max(3, 2%) e de texto até max(20, 2%)).',
   'Recargas da mesma página × viewport (uma por grupo de regras): aceitas na primeira leitura só quando, sem sinais e com conteúdo, a impressão digital (hash do texto visível renderizado e do innerHTML) é idêntica à do estado aceito na sondagem; não é prova de prontidão, só de que é o mesmo DOM já aceito. Qualquer diferença, inclusive por outro viewport ou condição de contexto, usa o critério conservador de estabilidade.',
   'continuous-updates: sem sinal e com conteúdo, mas instável até o prazo (ex.: feed ou relógio com mudança estrutural); a auditoria segue e a limitação é registrada. not-ready: sinal presente ou sem conteúdo no prazo; as unidades da página × viewport ficam not-verified com motivo e evidência.',
+  'Corrida load × prontidão (1.2.0, somente grupos elegíveis do estado loaded, ver anticipated-readiness): a referência da sondagem (impressão digital de texto e HTML e impressão digital de layout, com geometria, estilos computados relevantes, foco e rolagem) só é gravada quando a sondagem ficou pronta e o load foi observado nela. Recargas desses grupos podem ser liberadas antes do evento load somente com duas leituras limpas, idênticas à referência, sem mutação do DOM entre elas e com fontes, folhas de estilo e imagens prontas. O load continua contado: se disparar antes da liberação, ou se a validação de qualquer ponto falhar, a unidade segue pelo caminho original; resultados provisórios são descartados e o grupo é repetido em página nova. Limite: a referência prova só o que foi observado até a liberação; conteúdo ou efeito que chega depois, sem mutação nem mudança de layout observáveis antes do fim do grupo, não é detectado.',
   'Limite: não existe detector universal de página pronta. Conteúdo que chega sem nenhum sinal observável depois de uma tela com conteúdo estável não é detectado; indicadores fora destes sinais (ex.: tela só com logotipo e animação, sem texto de carregamento nem ARIA no contêiner) não são reconhecidos e a página pode ser tratada como pronta.',
 ].join(' ');
 
@@ -39,13 +40,23 @@ export interface ReadinessSample {
   excerpt: string;
   /** Hash (FNV-1a) do texto visível renderizado e do innerHTML do body. */
   fingerprint: string;
+  /**
+   * Hash (FNV-1a) da geometria e de estilos computados relevantes dos elementos visíveis, com
+   * viewport, rolagem e foco. Só calculado quando pedido (referência da corrida antecipada).
+   */
+  layout?: string;
 }
+
+/** Limite de elementos lidos para a impressão digital de layout (custo por leitura). */
+export const LAYOUT_MAX_ELEMENTS = 4000;
 
 /** Função serializável: só lê o DOM e estilos computados. */
 export function readinessSampleInPage(args: {
   loading: string;
   small: number;
   share: number;
+  /** Elementos lidos para a impressão digital de layout; ausente ou 0 desliga o cálculo. */
+  layoutMax?: number;
 }): ReadinessSample {
   const loading = new RegExp(args.loading, 'i');
   const body = document.body;
@@ -68,6 +79,49 @@ export function readinessSampleInPage(args: {
   };
   const text = (body.innerText ?? '').replace(/\s+/g, ' ').trim();
   const vw = window.innerWidth * window.innerHeight || 1;
+  const max = args.layoutMax ?? 0;
+  const layoutHash = (): string => {
+    const parts: string[] = [
+      `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`,
+      `rolagem ${window.scrollX},${window.scrollY}`,
+      `foco ${document.activeElement ? `${document.activeElement.localName}#${document.activeElement.id}` : 'nenhum'}`,
+    ];
+    const all = body.getElementsByTagName('*');
+    let count = 0;
+    for (let i = 0; i < all.length && count < max; i += 1) {
+      const el = all[i] as Element;
+      if (!visible(el)) continue;
+      count += 1;
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      parts.push(
+        [
+          el.localName,
+          r.left.toFixed(1),
+          r.top.toFixed(1),
+          r.width.toFixed(1),
+          r.height.toFixed(1),
+          cs.color,
+          cs.backgroundColor,
+          cs.fontFamily,
+          cs.fontSize,
+          cs.fontWeight,
+          cs.lineHeight,
+          cs.letterSpacing,
+          cs.wordSpacing,
+          cs.display,
+          cs.visibility,
+          cs.position,
+          cs.opacity,
+          cs.outlineStyle,
+          cs.transform,
+          cs.borderTopWidth,
+          cs.paddingTop,
+        ].join('|'),
+      );
+    }
+    return fnv(parts.join('\n'));
+  };
   const visible = (el: Element) => {
     const s = getComputedStyle(el);
     return (
@@ -147,6 +201,7 @@ export function readinessSampleInPage(args: {
     excerpt: text.slice(0, 200),
     // innerText depende de CSS e do viewport; innerHTML cobre atributos e nós ocultos.
     fingerprint: `${fnv(body.innerText ?? '')}-${fnv(body.innerHTML)}-${text.length}`,
+    ...(max > 0 ? { layout: layoutHash() } : {}),
   };
 }
 
@@ -175,18 +230,37 @@ export interface ReadinessOptions {
    * Contagem de elementos ou tamanho de texto nunca bastam (uma tela provisória pode coincidir).
    */
   referenceFingerprint?: string;
+  /** Inclui a impressão digital de layout no resultado (sondagem que alimenta a corrida). */
+  withLayout?: boolean;
 }
 
 /** Aguarda a prontidão com prazo máximo; nunca lança por causa do conteúdo do site. */
 export async function waitForReadiness(
   page: Page,
   options: ReadinessOptions,
-): Promise<Omit<Readiness, 'screenshot'> & { fingerprint: string }> {
+): Promise<Omit<Readiness, 'screenshot'> & { fingerprint: string; layout?: string }> {
   const start = performance.now();
   const requireStability = options.requireStability ?? true;
   let prev: ReadinessSample | null = null;
   let last: ReadinessSample;
   let samples = 0;
+  // Impressão digital de layout só na leitura aceita: o laço da política fica como estava.
+  const concluirAceita = async (
+    s: ReadinessSample,
+    total: number,
+    inicio: number,
+    opts: ReadinessOptions,
+  ) => {
+    const final = result('ready', s, total, inicio, opts.timeoutMs);
+    if (opts.withLayout !== true) return final;
+    const com = await page.evaluate(readinessSampleInPage, {
+      loading: LOADING_TEXT.source,
+      small: SMALL_PAGE_TEXT,
+      share: DOMINANT_TEXT_SHARE,
+      layoutMax: LAYOUT_MAX_ELEMENTS,
+    });
+    return { ...final, layout: com.layout ?? '' };
+  };
   for (;;) {
     let s: ReadinessSample;
     try {
@@ -216,7 +290,7 @@ export async function waitForReadiness(
         s.fingerprint !== '' &&
         s.fingerprint === options.referenceFingerprint);
     if (clean && (!requireStability || stable)) {
-      return result('ready', s, samples, start, options.timeoutMs);
+      return await concluirAceita(s, samples, start, options);
     }
     prev = s;
     if (performance.now() - start + READINESS_INTERVAL_MS > options.timeoutMs) break;
@@ -232,9 +306,10 @@ function result(
   samples: number,
   start: number,
   timeoutMs: number,
-): Omit<Readiness, 'screenshot'> & { fingerprint: string } {
+): Omit<Readiness, 'screenshot'> & { fingerprint: string; layout?: string } {
   return {
     fingerprint: s.fingerprint,
+    ...(s.layout !== undefined ? { layout: s.layout } : {}),
     policy: READINESS_POLICY_VERSION,
     status,
     elapsedMs: Math.round(performance.now() - start),
