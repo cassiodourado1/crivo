@@ -147,7 +147,7 @@ describe('elegibilidade por grupo (unitário)', () => {
       run: () => Promise.resolve({ status: 'passed', reason: 'x' }),
     }) as unknown as CheckDefinition;
 
-  it('regras temporais, dependentes de load e que mutam o DOM por desenho estão nomeadas e fora', () => {
+  it('regras temporais, dependentes de load, que mutam o DOM ou trocam a URL por desenho estão nomeadas e fora', () => {
     expect(Object.keys(ANTICIPATED_EXCLUDED_CHECKS).sort()).toEqual(
       [
         'brasil-libras-presence',
@@ -157,6 +157,7 @@ describe('elegibilidade por grupo (unitário)', () => {
         'dynamic-time-limits',
         'keyboard-menu',
         'keyboard-modal',
+        'keyboard-skip-link',
         'media-autoplay-audio',
         'media-captions',
       ].sort(),
@@ -196,7 +197,6 @@ describe('elegibilidade por grupo (unitário)', () => {
         'keyboard-focus-not-obscured',
         'keyboard-focus-order',
         'keyboard-focus-visible',
-        'keyboard-skip-link',
         'keyboard-traversal',
         'pointer-hover-focus',
       ].sort(),
@@ -205,6 +205,12 @@ describe('elegibilidade por grupo (unitário)', () => {
       const r = anticipatedEligibility([{ ...focoCheck, meta: { ...assertionMeta, id } }]);
       expect(r).toMatchObject({ ok: false, motivo: 'regra-excluida' });
     }
+    // Link de salto: troca a URL na ativação, então fica fora por exclusão nomeada, não por lista.
+    expect(
+      anticipatedEligibility([
+        { ...focoCheck, meta: { ...assertionMeta, id: 'keyboard-skip-link' } },
+      ]),
+    ).toMatchObject({ ok: false, motivo: 'regra-excluida' });
     // Interação com condições próprias (orientação) segue como condição, não como interação.
     const orientacao = { ...focoCheck, meta: { ...assertionMeta, id: 'layout-orientation' } };
     expect(
@@ -609,7 +615,7 @@ describe('regras de teclado: elemento não focado que muda de layout invalida a 
   }, 300_000);
 });
 
-describe('regras de teclado: troca de fragmento da URL pelo link de salto invalida a tentativa', () => {
+describe('regras de teclado: link de salto é excluído e segue pelo caminho original', () => {
   let server: FixtureServer;
   let run: AuditRun;
   let original: AuditRun;
@@ -628,10 +634,12 @@ describe('regras de teclado: troca de fragmento da URL pelo link de salto invali
     await server.close();
   });
 
-  it('a URL muda pela ativação do link de salto: a tentativa é descartada e o resultado é o do caminho original', () => {
+  it('o grupo do link de salto não entra na via antecipada (regra excluída), sem tentativa, e o resultado é o do caminho original', () => {
     expect(porUnidade(run)).toEqual(porUnidade(original));
     const c = contadores(run);
-    expect(c['invalidadas:documento'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c['nao-elegivel:regra-excluida'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.tentativas ?? 0).toBe(0);
     expect(c.antecipados ?? 0).toBe(0);
+    expect(Object.keys(c).filter((k) => k.startsWith('invalidadas'))).toEqual([]);
   }, 300_000);
 });

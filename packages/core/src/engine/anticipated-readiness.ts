@@ -38,7 +38,6 @@ export const ANTICIPATED_INTERACTION_CHECKS: readonly string[] = [
   'keyboard-focus-visible',
   'keyboard-focus-order',
   'keyboard-focus-not-obscured',
-  'keyboard-skip-link',
   'pointer-hover-focus',
 ];
 
@@ -68,6 +67,8 @@ export const ANTICIPATED_EXCLUDED_CHECKS: Readonly<Record<string, string>> = {
     'abre diálogos por teclado; a abertura cria ou altera o DOM (diálogo, foco e atributos) por desenho da regra, então não há estado de referência a validar durante a regra.',
   'dynamic-status-messages':
     'digita texto em campos de formulário e observa as mudanças que a própria digitação produz; essas mudanças são efeito da regra, não estado da página.',
+  'keyboard-skip-link':
+    'ativa o link de salto, que troca o fragmento da URL durante a regra; a URL muda sempre que o link existe, então a tentativa é descartada sempre. Em site público isso é custo sem ganho, e o grupo segue pelo caminho original.',
 };
 
 export type Elegibilidade =
