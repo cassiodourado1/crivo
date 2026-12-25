@@ -177,35 +177,58 @@ export interface ReadinessOptions {
   referenceFingerprint?: string;
 }
 
-/** Aguarda a prontidão com prazo máximo; nunca lança por causa do conteúdo do site. */
+/** Sinal registrado quando uma leitura do DOM não volta dentro do prazo (página travada). */
+export const LEITURA_INTERROMPIDA_SINAL =
+  'leitura do DOM interrompida pelo prazo de prontidão (página sem resposta)';
+
+/** Resultado de uma prontidão: o campo `interrompida` não vai ao contrato (só ao chamador). */
+export type ReadinessRead = Omit<Readiness, 'screenshot'> & {
+  fingerprint: string;
+  /** Verdadeiro quando uma leitura do DOM não voltou no prazo: não há captura confiável. */
+  interrompida: boolean;
+};
+
+/** Espera a promessa por no máximo `ms`; devolve TIMEOUT se o prazo vencer antes. */
+const TIMEOUT = Symbol('prazo esgotado');
+export async function ateOPrazo<T>(promessa: Promise<T>, ms: number): Promise<T | typeof TIMEOUT> {
+  // Uma promessa abandonada pelo prazo não pode virar rejeição não tratada.
+  promessa.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<typeof TIMEOUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMEOUT), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([promessa, limite]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Aguarda a prontidão com prazo máximo, medido por performance.now() e aplicado também a cada
+ * leitura do DOM: uma página travada (laço síncrono) não prende a execução além do prazo.
+ * Nunca lança por causa do conteúdo do site.
+ */
 export async function waitForReadiness(
   page: Page,
   options: ReadinessOptions,
-): Promise<Omit<Readiness, 'screenshot'> & { fingerprint: string }> {
+): Promise<ReadinessRead> {
   const start = performance.now();
   const requireStability = options.requireStability ?? true;
   let prev: ReadinessSample | null = null;
-  let last: ReadinessSample;
+  let last: ReadinessSample | null = null;
   let samples = 0;
   for (;;) {
-    let s: ReadinessSample;
-    try {
-      s = await page.evaluate(readinessSampleInPage, {
-        loading: LOADING_TEXT.source,
-        small: SMALL_PAGE_TEXT,
-        share: DOMINANT_TEXT_SHARE,
-      });
-    } catch (error) {
-      // Navegação no meio da leitura (ex.: redirecionamento por script): nova leitura.
-      s = {
-        textLength: 0,
-        elements: 0,
-        semantic: 0,
-        signals: [`leitura interrompida: ${String(error).slice(0, 80)}`],
-        excerpt: '',
-        fingerprint: '',
-      };
+    const restante = options.timeoutMs - (performance.now() - start);
+    const lida = await ateOPrazo(readSample(page), restante);
+    if (lida === TIMEOUT) {
+      // Sem resposta a tempo: o estado anterior não basta para aprovar a página.
+      samples += 1;
+      const base: ReadinessSample = last ?? emptySample();
+      last = { ...base, signals: [...base.signals, LEITURA_INTERROMPIDA_SINAL] };
+      return result('not-ready', last, samples, start, options.timeoutMs, true);
     }
+    const s = lida;
     samples += 1;
     last = s;
     const clean = s.signals.length === 0 && hasContent(s);
@@ -216,14 +239,34 @@ export async function waitForReadiness(
         s.fingerprint !== '' &&
         s.fingerprint === options.referenceFingerprint);
     if (clean && (!requireStability || stable)) {
-      return result('ready', s, samples, start, options.timeoutMs);
+      return result('ready', s, samples, start, options.timeoutMs, false);
     }
     prev = s;
     if (performance.now() - start + READINESS_INTERVAL_MS > options.timeoutMs) break;
     await page.waitForTimeout(READINESS_INTERVAL_MS);
   }
   const status = last.signals.length === 0 && hasContent(last) ? 'continuous-updates' : 'not-ready';
-  return result(status, last, samples, start, options.timeoutMs);
+  return result(status, last, samples, start, options.timeoutMs, false);
+}
+
+function emptySample(): ReadinessSample {
+  return { textLength: 0, elements: 0, semantic: 0, signals: [], excerpt: '', fingerprint: '' };
+}
+
+/** Uma leitura do DOM. Falha (ex.: navegação no meio da leitura) vira sinal, sem lançar. */
+async function readSample(page: Page): Promise<ReadinessSample> {
+  try {
+    return await page.evaluate(readinessSampleInPage, {
+      loading: LOADING_TEXT.source,
+      small: SMALL_PAGE_TEXT,
+      share: DOMINANT_TEXT_SHARE,
+    });
+  } catch (error) {
+    return {
+      ...emptySample(),
+      signals: [`leitura interrompida: ${String(error).slice(0, 80)}`],
+    };
+  }
 }
 
 function result(
@@ -232,7 +275,8 @@ function result(
   samples: number,
   start: number,
   timeoutMs: number,
-): Omit<Readiness, 'screenshot'> & { fingerprint: string } {
+  interrompida: boolean,
+): ReadinessRead {
   return {
     fingerprint: s.fingerprint,
     policy: READINESS_POLICY_VERSION,
@@ -244,6 +288,7 @@ function result(
     textLength: s.textLength,
     elements: s.elements,
     excerpt: s.excerpt,
+    interrompida,
   };
 }
 
