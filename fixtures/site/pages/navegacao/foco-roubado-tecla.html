@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: foco roubado por temporizador depois de uma tecla</title>
+  </head>
+  <body>
+    <main>
+      <h1>Formulário de consulta</h1>
+      <p><input id="campo" type="text" aria-label="Termo" /></p>
+      <p><button id="enviar" type="button">Enviar</button></p>
+    </main>
+    <script>
+      // Só a primeira tecla agenda o roubo de foco: a sondagem (sem teclas) não o vê. Dentro da
+      // regra de teclado, o foco muda sem entrada na mesma tarefa e a via antecipada invalida.
+      let agendado = false;
+      document.addEventListener('keydown', () => {
+        if (agendado) return;
+        agendado = true;
+        setTimeout(() => document.getElementById('enviar').focus(), 50);
+      });
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

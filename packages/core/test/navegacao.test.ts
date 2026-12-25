@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import {
   ANTICIPATED_EXCLUDED_CHECKS,
+  ANTICIPATED_INTERACTION_CHECKS,
   anticipatedEligibility,
   parseAuditRun,
   runAudit,
@@ -146,13 +147,16 @@ describe('elegibilidade por grupo (unitário)', () => {
       run: () => Promise.resolve({ status: 'passed', reason: 'x' }),
     }) as unknown as CheckDefinition;
 
-  it('regras temporais e dependentes de inicialização em load estão nomeadas e fora', () => {
+  it('regras temporais, dependentes de load e que mutam o DOM por desenho estão nomeadas e fora', () => {
     expect(Object.keys(ANTICIPATED_EXCLUDED_CHECKS).sort()).toEqual(
       [
         'brasil-libras-presence',
         'brasil-overlay-detection',
         'dynamic-moving-content',
+        'dynamic-status-messages',
         'dynamic-time-limits',
+        'keyboard-menu',
+        'keyboard-modal',
         'media-autoplay-audio',
         'media-captions',
       ].sort(),
@@ -168,7 +172,7 @@ describe('elegibilidade por grupo (unitário)', () => {
     expect(r).toMatchObject({ ok: false, motivo: 'regra-excluida' });
   });
 
-  it('interação e condições próprias ficam fora; regra comum entra', () => {
+  it('interação fora da lista elegível fica fora; regra comum entra', () => {
     expect(anticipatedEligibility([{ ...focoCheck }])).toMatchObject({
       ok: false,
       motivo: 'interacao',
@@ -180,6 +184,34 @@ describe('elegibilidade por grupo (unitário)', () => {
     });
     expect(anticipatedEligibility([{ ...botaoCheck }])).toEqual({ ok: true });
     expect(anticipatedEligibility([{ ...h1Check }, { ...reprovadaCheck }])).toEqual({ ok: true });
+  });
+
+  it('regras de teclado e ponteiro da lista elegível entram; as que mutam o DOM por desenho ficam fora', () => {
+    for (const id of ANTICIPATED_INTERACTION_CHECKS) {
+      const r = anticipatedEligibility([{ ...focoCheck, meta: { ...assertionMeta, id } }]);
+      expect(r).toEqual({ ok: true });
+    }
+    expect([...ANTICIPATED_INTERACTION_CHECKS].sort()).toEqual(
+      [
+        'keyboard-focus-not-obscured',
+        'keyboard-focus-order',
+        'keyboard-focus-visible',
+        'keyboard-skip-link',
+        'keyboard-traversal',
+        'pointer-hover-focus',
+      ].sort(),
+    );
+    for (const id of ['keyboard-menu', 'keyboard-modal', 'dynamic-status-messages']) {
+      const r = anticipatedEligibility([{ ...focoCheck, meta: { ...assertionMeta, id } }]);
+      expect(r).toMatchObject({ ok: false, motivo: 'regra-excluida' });
+    }
+    // Interação com condições próprias (orientação) segue como condição, não como interação.
+    const orientacao = { ...focoCheck, meta: { ...assertionMeta, id: 'layout-orientation' } };
+    expect(
+      anticipatedEligibility([
+        { ...orientacao, conditions: () => ({ description: 'x' }) } as never,
+      ]),
+    ).toMatchObject({ ok: false, motivo: 'condicoes' });
   });
 });
 
@@ -375,4 +407,231 @@ describe('sondagem sem load observado não antecipa', () => {
     expect(c.tentativas ?? 0).toBe(0);
     expect(unidades(run, 'teste-navegacao-h1').every((r) => r.status === 'passed')).toBe(true);
   }, 240_000);
+});
+
+/*
+ * Regras de teclado e foco elegíveis (ver ANTICIPATED_INTERACTION_CHECKS). As regras abaixo usam
+ * IDs de regras elegíveis para exercer o caminho real; a lógica é de teste e não de produção.
+ */
+
+/** Teclado: três Tabs com leitura do elemento focado; sem espera, para o positivo. */
+const tabCheck: AssertionCheck = {
+  interaction: true,
+  meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+  async run(ctx) {
+    const seq: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      await ctx.page.keyboard.press('Tab');
+      seq.push(await ctx.page.evaluate(() => document.activeElement?.localName ?? 'body'));
+    }
+    return { status: 'passed', reason: `sequência de foco: ${seq.join(' > ')}` };
+  },
+};
+
+/**
+ * Teclado com espera após cada Tab: dá tempo a um temporizador de roubo de foco (fixture) de
+ * acontecer dentro da regra, nos dois caminhos, para que o resultado final seja determinístico.
+ */
+const tabComEsperaCheck: AssertionCheck = {
+  interaction: true,
+  meta: { ...assertionMeta, id: 'keyboard-traversal' },
+  async run(ctx) {
+    const seq: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.waitForTimeout(300);
+      seq.push(await ctx.page.evaluate(() => document.activeElement?.id || 'body'));
+    }
+    return { status: 'passed', reason: `foco após Tab: ${seq.join(' > ')}` };
+  },
+};
+
+/** Ponteiro/teclado: ativa o link de salto com Enter (troca o fragmento da URL). */
+const saltoCheck: AssertionCheck = {
+  interaction: true,
+  meta: { ...assertionMeta, id: 'keyboard-skip-link' },
+  async run(ctx) {
+    await ctx.page.keyboard.press('Tab');
+    await ctx.page.keyboard.press('Enter');
+    await ctx.page.waitForTimeout(200);
+    const alvo = await ctx.page.evaluate(() => document.activeElement?.id || 'body');
+    return { status: 'passed', reason: `após o link de salto, foco em ${alvo}` };
+  },
+};
+
+describe('regras de teclado: positivo com load atrasado por recurso irrelevante', () => {
+  let server: FixtureServer;
+  let antecipada: AuditRun;
+  let original: AuditRun;
+  const checks = [tabCheck, h1Check];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    antecipada = await runAudit({ urls: [`${server.url}navegacao/irrelevante.html`], checks });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/irrelevante.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('a via antecipada é usada sem invalidação e o resultado é igual ao do caminho original', () => {
+    expect(() => parseAuditRun(antecipada)).not.toThrow();
+    expect(porUnidade(antecipada)).toEqual(porUnidade(original));
+    const c = contadores(antecipada);
+    expect(c.antecipados ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.aceitas).toBe(c.antecipados);
+    expect(Object.keys(c).filter((k) => k.startsWith('invalidadas'))).toEqual([]);
+    expect(unidades(antecipada, 'keyboard-focus-order').every((r) => r.status === 'passed')).toBe(
+      true,
+    );
+  }, 300_000);
+});
+
+describe('regras de teclado: foco roubado por handler de load', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  const checks = [tabComEsperaCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({ urls: [`${server.url}navegacao/foco-roubado-load.html`], checks });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/foco-roubado-load.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('o foco roubado no load não chega à via antecipada: o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    expect(unidades(run, 'keyboard-traversal').every((r) => r.status === 'passed')).toBe(true);
+    const c = contadores(run);
+    expect(c.antecipados ?? 0).toBe(0);
+    expect(
+      (c['retorno:load-venceu'] ?? 0) + (c['invalidadas:load-disparado'] ?? 0),
+    ).toBeGreaterThanOrEqual(1);
+  }, 300_000);
+});
+
+describe('regras de teclado: foco roubado durante a regra invalida e repete', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  const checks = [tabComEsperaCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({ urls: [`${server.url}navegacao/foco-roubado-tecla.html`], checks });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/foco-roubado-tecla.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('foco sem entrada na mesma tarefa invalida a tentativa; o grupo repete pelo caminho original com o mesmo resultado', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c.tentativas ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c['invalidadas:foco-externo'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+    // Uma unidade por viewport: nenhuma ocorrência ou captura provisória duplicada.
+    expect(
+      unidades(run, 'keyboard-traversal')
+        .map((r) => r.viewportId)
+        .sort(),
+    ).toEqual(['desktop', 'mobile']);
+  }, 300_000);
+});
+
+describe('regras de teclado: mutação do DOM durante a regra invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  const checks = [tabCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({ urls: [`${server.url}navegacao/mutacao-com-foco.html`], checks });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/mutacao-com-foco.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('a mutação provocada pelo foco invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:mutacao'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de teclado: elemento não focado que muda de layout invalida a tentativa', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  const checks = [tabCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({ urls: [`${server.url}navegacao/foco-layout-vizinho.html`], checks });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/foco-layout-vizinho.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('a geometria do aviso (não focado) muda com o foco: invalida e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:layout'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de teclado: troca de fragmento da URL pelo link de salto invalida a tentativa', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  const checks = [saltoCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({ urls: [`${server.url}navegacao/link-salto.html`], checks });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/link-salto.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('a URL muda pela ativação do link de salto: a tentativa é descartada e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:documento'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
 });

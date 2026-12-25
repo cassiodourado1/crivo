@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: elemento vizinho muda de layout com o foco</title>
+    <style>
+      .aviso {
+        display: none;
+      }
+      input:focus ~ .aviso {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Consulta</h1>
+      <p>
+        <input id="campo" type="text" aria-label="Termo" /><span class="aviso"
+          >Dica exibida só com foco.</span
+        >
+      </p>
+      <p><button id="enviar" type="button">Enviar</button></p>
+    </main>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

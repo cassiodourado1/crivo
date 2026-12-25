@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: link de salto troca o fragmento da URL</title>
+  </head>
+  <body>
+    <a href="#conteudo">Pular para o conteúdo</a>
+    <header>
+      <p><a href="/">Início do portal</a></p>
+    </header>
+    <main id="conteudo">
+      <h1>Conteúdo principal</h1>
+      <p><button type="button">Enviar consulta</button></p>
+    </main>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: mutação do DOM provocada pelo foco</title>
+  </head>
+  <body>
+    <main id="app">
+      <h1>Lista</h1>
+      <ul>
+        <li>Item inicial</li>
+      </ul>
+      <p><input id="campo" type="text" aria-label="Termo" /></p>
+    </main>
+    <script>
+      // Ao receber o primeiro foco, a página acrescenta um item. A sondagem não recebe foco e não vê
+      // a mudança; a regra de teclado a provoca, e a via antecipada invalida o grupo.
+      let feito = false;
+      document.addEventListener('focusin', () => {
+        if (feito) return;
+        feito = true;
+        const li = document.createElement('li');
+        li.textContent = 'Item do foco';
+        document.querySelector('ul').appendChild(li);
+      });
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

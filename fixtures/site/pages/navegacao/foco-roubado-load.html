@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: foco roubado por handler de load</title>
+  </head>
+  <body>
+    <main>
+      <h1>Formulário de consulta</h1>
+      <p><input id="campo" type="text" aria-label="Termo" /></p>
+      <p><button id="enviar" type="button">Enviar</button></p>
+    </main>
+    <script>
+      // Handler de load: o foco vai para o botão depois do carregamento inicial. A sondagem (depois
+      // do load) registra esse foco na referência; a liberação antecipada, antes do load, tem o foco
+      // no campo e não é aceita. O grupo volta ao caminho original.
+      window.addEventListener('load', () => document.getElementById('enviar').focus());
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>
