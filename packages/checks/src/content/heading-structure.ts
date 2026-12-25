@@ -5,6 +5,7 @@ const MAX_OUTLINE = 60;
 
 export const headingStructureCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     id: 'content-heading-structure',
     kind: 'assertion',

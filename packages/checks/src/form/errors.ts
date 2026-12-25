@@ -11,6 +11,7 @@ interface InvalidField {
 
 export const formErrorsCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   states: ['form-empty-validated'],
   meta: {
     ...FORM_BASE,

@@ -15,6 +15,7 @@ export const PERSONAL_PURPOSES: readonly [string, RegExp][] = [
 
 export const formAutocompleteCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     ...FORM_BASE,
     id: 'form-autocomplete',

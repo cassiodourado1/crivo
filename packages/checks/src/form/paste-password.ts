@@ -3,6 +3,7 @@ import { FORM_BASE, UNDERSTANDING } from './fields.js';
 
 export const formPastePasswordCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     ...FORM_BASE,
     id: 'form-paste-password',

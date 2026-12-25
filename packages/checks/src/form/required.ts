@@ -5,6 +5,7 @@ const MARKER = /\*|obrigat[oó]ri[oa]|required/i;
 
 export const formRequiredCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     ...FORM_BASE,
     id: 'form-required',

@@ -14,6 +14,7 @@ const LANDMARK_ROLES = [
 
 export const landmarksCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     id: 'content-landmarks',
     kind: 'assertion',

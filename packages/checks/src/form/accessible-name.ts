@@ -3,6 +3,7 @@ import { exposedFields, FORM_BASE, UNDERSTANDING } from './fields.js';
 
 export const formAccessibleNameCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     ...FORM_BASE,
     id: 'form-accessible-name',

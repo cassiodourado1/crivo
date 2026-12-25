@@ -127,6 +127,7 @@ const REASONS: Record<
 
 export const pageLanguageCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     id: 'content-page-language',
     kind: 'assertion',

@@ -12,6 +12,7 @@ const normalize = (t: string) => t.replace(/\s+/g, ' ').trim();
 
 export const pageTitleCheck: AssertionCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     id: 'content-page-title',
     kind: 'assertion',

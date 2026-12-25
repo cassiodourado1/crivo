@@ -7,6 +7,7 @@ export const NEW_WINDOW_WARNINGS =
 
 export const newWindowCheck: InformationalCheck = {
   readOnly: true,
+  loadWait: 'readiness',
   meta: {
     id: 'content-new-window',
     kind: 'informational',
