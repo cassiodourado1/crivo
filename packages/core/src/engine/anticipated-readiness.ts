@@ -127,9 +127,9 @@ export const ANTICIPATED_METHOD = [
   `Regras excluídas (ID: motivo): ${Object.entries(ANTICIPATED_EXCLUDED_CHECKS)
     .map(([id, motivo]) => `${id} (${motivo})`)
     .join(' ')}`,
-  'Liberação antes do load: duas leituras consecutivas, a cada 500 ms, sem sinais de carregamento, com conteúdo, com impressão digital de texto/HTML e de layout idênticas à referência, sem mutação do DOM no intervalo (vigia armada antes da primeira leitura), com fontes carregadas, folhas de estilo aplicadas e imagens completas, na mesma URL final, sem evento load. Cada leitura é uma avaliação síncrona que traz vigia, URL, amostra e precondições. O prazo da graça é conferido de novo depois da última leitura e antes da aceitação.',
+  'Liberação antes do load: duas leituras consecutivas, a cada 500 ms, sem sinais de carregamento, com conteúdo, com impressão digital de texto/HTML e de layout idênticas à referência, sem mutação do DOM no intervalo (vigia armada antes da primeira leitura), com fontes carregadas, folhas de estilo aplicadas e imagens completas, na mesma URL final, sem evento load. Cada leitura é uma avaliação síncrona que traz vigia, URL, amostra, precondições e a base de layout da própria leitura (gravada nela, sem avaliação posterior). O prazo da graça é conferido logo após cada leitura e de novo antes da aceitação.',
   'Validação em cada ponto do grupo (antes de cada regra e depois dela): uma leitura síncrona com load não disparado, mesmo documento e URL, nenhuma mutação do DOM desde a liberação, mesma impressão digital de texto/HTML e precondições. Antes de qualquer regra de interação, o layout completo (com foco e rolagem) é comparado à referência; depois dela, o layout é comparado à base gravada na liberação. Erro de avaliação conta como invalidação.',
-  `Regras de interação: a trava de navegação é armada depois da liberação e a base de layout é gravada nesse ponto, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam, e perda de foco sem entrada na mesma tarefa (ex.: blur por temporizador) também invalida. Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
+  `Regras de interação: a trava de navegação é armada depois da liberação; a base de layout é a da leitura que validou a liberação, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam, e perda de foco sem entrada na mesma tarefa (ex.: blur por temporizador) também invalida. Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
   'Invalidação: descarta resultados provisórios e capturas da tentativa (pasta exclusiva, publicada só se aceita), restaura o contador de capturas e repete o grupo pelo caminho original, em página nova, desde que o prazo da auditoria ainda valha.',
   'Limite: a referência prova só o que a sondagem e as leituras antecipadas observaram. Conteúdo, estilo ou efeito que chega depois da última validação e antes do fim do grupo, sem mutação do DOM nem mudança de layout observáveis, não é detectado; foco ou rolagem disparados por temporizador logo após uma entrada podem ser atribuídos à entrada; a comparação de estado enquanto o foco ou o ponteiro está no elemento não cobre propriedades de estado; e a equivalência de tempo depende da temporização da página.',
 ].join(' ');
@@ -465,6 +465,12 @@ export function precondicoesPagina(): Precondicoes {
   return { ok: pendencias.length === 0, pendencias };
 }
 
+/**
+ * Base de layout dentro da leitura: nenhuma; capturada (na mesma avaliação que valida a liberação);
+ * ou comparada com a base já gravada (modo relativo da validação).
+ */
+export type ModoBaseLeitura = 'nenhuma' | 'capturar' | 'comparar';
+
 /** Argumentos da leitura única; o JSON é enviado como texto para a avaliação composta. */
 export interface ArgsLeitura {
   loading: string;
@@ -472,8 +478,9 @@ export interface ArgsLeitura {
   share: number;
   /** Elementos com impressão digital de layout nesta leitura (0 desliga). */
   layoutMax: number;
-  /** Com `true`, a leitura também compara a base gravada pela liberação (modo relativo). */
-  relativo: boolean;
+  base: ModoBaseLeitura;
+  /** Máximo de elementos da base capturada (mesmo limite da impressão digital de layout). */
+  baseMax: number;
 }
 
 /** Resultado de uma única leitura síncrona do navegador. */
@@ -501,7 +508,12 @@ const CORPO_LEITURA = `function leituraNaPagina(args) {
     layoutMax: args.layoutMax,
   });
   const precondicoes = precondicoesPagina();
-  const base = args.relativo ? baseRelativa({ capturar: false, max: 0 }) : null;
+  const base =
+    args.base === 'capturar'
+      ? baseRelativa({ capturar: true, max: args.baseMax })
+      : args.base === 'comparar'
+        ? baseRelativa({ capturar: false, max: 0 })
+        : null;
   return { url, estado, amostra, precondicoes, base };
 }`;
 
@@ -522,13 +534,14 @@ async function lerNaPagina(page: Page, args: ArgsLeitura): Promise<LeituraAnteci
   return (await page.evaluate(expressao)) as LeituraAntecipada;
 }
 
-function argsLeitura(layoutMax: number, relativo: boolean): ArgsLeitura {
+function argsLeitura(layoutMax: number, base: ModoBaseLeitura): ArgsLeitura {
   return {
     loading: LOADING_TEXT.source,
     small: SMALL_PAGE_TEXT,
     share: DOMINANT_TEXT_SHARE,
     layoutMax,
-    relativo,
+    base,
+    baseMax: LAYOUT_MAX_ELEMENTS,
   };
 }
 
@@ -587,21 +600,32 @@ async function tentarAceitar(
         leituras,
       );
     }
-    const leitura = await lerNaPagina(page, argsLeitura(LAYOUT_MAX_ELEMENTS, false));
+    // Cada leitura também captura a base de layout, na mesma avaliação que verifica o estado. A última
+    // leitura antes da aceitação é a que vale: a base gravada é a do estado que ela validou.
+    const leitura = await lerNaPagina(page, argsLeitura(LAYOUT_MAX_ELEMENTS, 'capturar'));
     leituras += 1;
-    const { estado, amostra, precondicoes, url } = leitura;
+    const { estado, amostra, precondicoes, url, base } = leitura;
     if (estado.carregou || opcoes.loadFired()) {
       return falha('load-venceu', 'o load começou durante a leitura antecipada', leituras);
     }
     if (estado.mutacoes < 0 || !estado.mesmoDocumento || url !== referencia.finalUrl) {
       return falha('navegacao', 'documento ou URL final diferente da sondagem', leituras);
     }
+    // Prazo conferido logo após a leitura que captura a base.
+    if (performance.now() >= opcoes.deadlineAt) {
+      return falha(
+        'prazo',
+        `sem duas leituras limpas antes do prazo da graça (${opcoes.graceMs} ms)`,
+        leituras,
+      );
+    }
     const mudou = ultimaMutacao !== null && estado.mutacoes !== ultimaMutacao;
     ultimaMutacao = estado.mutacoes;
     const limpa = amostra.signals.length === 0 && (amostra.textLength > 0 || amostra.semantic > 0);
     const igual =
       amostra.fingerprint === referencia.fingerprint && amostra.layout === referencia.layout;
-    const boa = limpa && igual && precondicoes.ok && !mudou;
+    const baseOk = base !== null && base.ok;
+    const boa = limpa && igual && precondicoes.ok && !mudou && baseOk;
     streak = boa ? streak + 1 : 0;
     if (streak >= 2) {
       // Prazo e load conferidos de novo depois da última leitura e antes de aceitar.
@@ -696,7 +720,10 @@ export async function checarAntecipada(
   try {
     const leitura = await lerNaPagina(
       page,
-      argsLeitura(completa && modo === 'absoluto' ? LAYOUT_MAX_ELEMENTS : 0, modo === 'relativo'),
+      argsLeitura(
+        completa && modo === 'absoluto' ? LAYOUT_MAX_ELEMENTS : 0,
+        modo === 'relativo' ? 'comparar' : 'nenhuma',
+      ),
     );
     return decidirChecagem(leitura, referencia, aceite, completa, modo);
   } catch (error) {

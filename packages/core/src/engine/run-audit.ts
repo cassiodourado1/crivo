@@ -59,13 +59,11 @@ import {
   ANTICIPATED_METHOD,
   aceitarAntecipada,
   anticipatedEligibility,
-  baseRelativa,
   checarAntecipada,
   type ProbeReference,
 } from './anticipated-readiness.js';
 import {
   DEFAULT_READINESS_TIMEOUT_MS,
-  LAYOUT_MAX_ELEMENTS,
   READINESS_METHOD,
   READINESS_POLICY_VERSION,
   readinessReason,
@@ -1504,20 +1502,9 @@ async function preparePage(
         };
       }
       if (armForInteraction) {
-        // Grupo de interação: a trava de navegação e a base de layout (sem foco e rolagem) valem
-        // a partir da liberação, no mesmo estado validado. Falha aqui volta ao caminho original.
+        // Grupo de interação: a trava de navegação vale a partir da liberação. A base de layout foi
+        // gravada pela própria leitura que validou a liberação (mesma avaliação, sem nova leitura).
         armNavigationLock(context);
-        const base = await validada.page
-          .evaluate(baseRelativa, { capturar: true, max: LAYOUT_MAX_ELEMENTS })
-          .catch(() => null);
-        if (!base?.ok) {
-          await validada.page.close().catch(() => undefined);
-          return {
-            reason: 'base de layout da liberação antecipada não capturada',
-            stateFailure: false,
-            antecipacaoFalhou: true,
-          };
-        }
       }
       return {
         page: validada.page,
