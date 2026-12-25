@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: saída de ponteiro interrompida antes da vigia, com entrada visível</title>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p>
+        <button id="primeiro" type="button">Primeiro</button>
+        <button id="segundo" type="button">Segundo</button>
+      </p>
+    </main>
+    <script>
+      // Handler de captura no window, registrado antes da vigia, interrompe a imediata propagação só da saída do
+      // ponteiro. O pointerover do segundo botão continua visível. Sem a saída do primeiro, a tentativa invalida.
+      window.addEventListener(
+        'pointerout',
+        function (evento) {
+          evento.stopImmediatePropagation();
+        },
+        true,
+      );
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

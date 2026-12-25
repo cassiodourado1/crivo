@@ -129,7 +129,7 @@ export const ANTICIPATED_METHOD = [
     .join(' ')}`,
   'Liberação antes do load: duas leituras consecutivas, a cada 500 ms, sem sinais de carregamento, com conteúdo, com impressão digital de texto/HTML e de layout idênticas à referência, sem mutação do DOM no intervalo (vigia armada antes da primeira leitura), com fontes carregadas, folhas de estilo aplicadas e imagens completas, na mesma URL final, sem evento load. Cada leitura é uma avaliação síncrona que traz vigia, URL, amostra, precondições e a base de layout da própria leitura (gravada nela, sem avaliação posterior). O prazo da graça é conferido logo após cada leitura e de novo antes da aceitação.',
   'Validação em cada ponto do grupo (antes de cada regra e depois dela): uma leitura síncrona com load não disparado, mesmo documento e URL, nenhuma mutação do DOM desde a liberação, mesma impressão digital de texto/HTML e precondições. Antes de qualquer regra de interação, o layout completo (com foco e rolagem) é comparado à referência; depois dela, o layout é comparado à base gravada na liberação. Erro de avaliação conta como invalidação.',
-  `Regras de interação: a trava de navegação é armada depois da liberação; a base de layout é a da leitura que validou a liberação, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam. Perda e chegada de foco só são atribuídas à entrada quando ocorrem durante o despacho do próprio evento de teclado ou ponteiro, ou como ação padrão de um Tab ou clique ainda não cancelado (preventDefault invalida a atribuição), com no máximo uma ida e uma volta por entrada; blur sem destino por temporizador invalida, mesmo no mesmo turno. Saída de foco ou ponteiro que não chega à amostra (propagação interrompida por handler, inclusive em captura no window) invalida (motivo saida-nao-observada); foco ativo diferente do registrado pela vigia também invalida, com o mesmo motivo. Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
+  `Regras de interação: a trava de navegação é armada depois da liberação; a base de layout é a da leitura que validou a liberação, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam. Perda e chegada de foco só são atribuídas à entrada quando ocorrem durante o despacho do próprio evento de teclado ou ponteiro, ou como ação padrão de um Tab ou clique ainda não cancelado (preventDefault invalida a atribuição), com no máximo uma ida e uma volta por entrada; blur sem destino por temporizador invalida, mesmo no mesmo turno. Saída de foco ou ponteiro que não chega à amostra (propagação interrompida por handler, inclusive em captura no window) invalida (motivo saida-nao-observada); foco ativo diferente do registrado pela vigia também invalida, com o mesmo motivo; entrada de foco ou ponteiro em outro elemento cuja saída anterior não foi registrada pela vigia (mesmo com o foco final coerente) também invalida, com o mesmo motivo. Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
   'Invalidação: descarta resultados provisórios e capturas da tentativa (pasta exclusiva, publicada só se aceita), restaura o contador de capturas e repete o grupo pelo caminho original, em página nova, desde que o prazo da auditoria ainda valha.',
   'Limite: a referência prova só o que a sondagem e as leituras antecipadas observaram. Conteúdo, estilo ou efeito que chega depois da última validação e antes do fim do grupo, sem mutação do DOM nem mudança de layout observáveis, não é detectado; foco recebido por temporizador da página logo após um Tab ou clique não cancelado que não moveu o foco pode ser atribuído à entrada, porque a plataforma não identifica a tarefa do temporizador (a perda de foco e a volta, quando a entrada já moveu o foco, não são atribuídas nesse caso); rolagem disparada por temporizador logo após uma entrada também pode ser atribuída à entrada; a comparação de estado enquanto o foco ou o ponteiro está no elemento não cobre propriedades de estado; e a equivalência de tempo depende da temporização da página.',
 ].join(' ');
@@ -162,6 +162,9 @@ export function armarVigia(janelaMs: number): boolean {
     rolagemExterna: 0,
     saidasPendentes: new Set<Event>(),
     saidaSemCaptura: false,
+    saindoFoco: null,
+    saindoPonteiro: null,
+    saidaNaoObservada: false,
     perdaPendente: false,
     focado: null,
     apontado: null,
@@ -239,6 +242,18 @@ export function armarVigia(janelaMs: number): boolean {
     window,
     'focusin',
     (evento) => {
+      // Foco que chega enquanto outro elemento ainda é o registrado, sem que a saída dele tenha passado pela
+      // captura do window (handler com stopImmediatePropagation antes da vigia), é uma saída não observada:
+      // o foco final ficaria coerente, mas a perda não foi amostrada. Invalida, sem depender do estado final.
+      if (
+        evento.target instanceof Element &&
+        vigia.focado !== null &&
+        vigia.focado !== evento.target &&
+        vigia.saindoFoco !== vigia.focado
+      ) {
+        vigia.saidaNaoObservada = true;
+      }
+      vigia.saindoFoco = null;
       // O elemento que perde o foco volta à comparação completa no focusout; o que recebe fica
       // comparado sem as propriedades de estado enquanto o tiver.
       if (evento.target instanceof Element) vigia.focado = evento.target;
@@ -263,6 +278,7 @@ export function armarVigia(janelaMs: number): boolean {
     (evento) => {
       const saindo = evento.target instanceof Element ? evento.target : null;
       vigia.saidasPendentes.add(evento);
+      vigia.saindoFoco = saindo;
       const naDespacho = noDespachoDaEntrada();
       // Atribuída à entrada: durante o despacho dela, ou a navegação aberta e não cancelada com destino
       // (relatedTarget). Sem destino (ex.: Tab que entra num iframe), a perda fica pendente e a validação
@@ -293,7 +309,19 @@ export function armarVigia(janelaMs: number): boolean {
     window,
     'pointerover',
     (evento) => {
-      if (evento.target instanceof Element) vigia.apontado = evento.target;
+      // Mesmo caso do foco: ponteiro que entra em outro elemento sem a saída do anterior ter sido observada
+      // (stopImmediatePropagation antes da vigia) invalida, mesmo que a amostra final pareça coerente.
+      if (evento.target instanceof Element) {
+        if (
+          vigia.apontado !== null &&
+          vigia.apontado !== evento.target &&
+          vigia.saindoPonteiro !== vigia.apontado
+        ) {
+          vigia.saidaNaoObservada = true;
+        }
+        vigia.apontado = evento.target;
+      }
+      vigia.saindoPonteiro = null;
       amostrar();
     },
     true,
@@ -303,6 +331,7 @@ export function armarVigia(janelaMs: number): boolean {
     'pointerout',
     (evento) => {
       vigia.saidasPendentes.add(evento);
+      vigia.saindoPonteiro = evento.target instanceof Element ? evento.target : null;
     },
     true,
   );
@@ -357,6 +386,15 @@ interface VigiaPagina {
   saidasPendentes: Set<Event>;
   /** Saída chegou ao borbulhamento sem ter sido registrada na captura: não se sabe se foi atribuída. */
   saidaSemCaptura: boolean;
+  /** Elemento cuja saída de foco foi registrada na captura e ainda não foi seguida de foco recebido. */
+  saindoFoco: Element | null;
+  /** Elemento cuja saída de ponteiro foi registrada na captura e ainda não foi seguida de ponteiro sobre outro. */
+  saindoPonteiro: Element | null;
+  /**
+   * Entrada de foco ou ponteiro em outro elemento sem a saída do anterior ter sido registrada: a saída não
+   * foi observada. Fica ligada até a validação, então a tentativa invalida.
+   */
+  saidaNaoObservada: boolean;
   /** Perda de foco sem destino numa navegação, ainda sem foco recebido para confirmá-la. */
   perdaPendente: boolean;
   /** Rolagem fora da janela de entrada, desde o armamento. */
@@ -534,7 +572,7 @@ export function baseRelativa(args: { capturar: boolean; max: number }): Resultad
       detalhe: 'foco perdido sem destino e sem foco recebido em seguida',
     };
   }
-  if (vigia.saidaSemCaptura || vigia.saidasPendentes.size > 0) {
+  if (vigia.saidaSemCaptura || vigia.saidasPendentes.size > 0 || vigia.saidaNaoObservada) {
     return {
       ok: false,
       motivo: 'saida-nao-observada',

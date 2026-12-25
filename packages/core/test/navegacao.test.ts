@@ -749,7 +749,9 @@ describe('regras de ponteiro: mudança em elemento que já perdeu o ponteiro inv
       await ctx.page.evaluate(() => {
         const primeiro = document.getElementById('primeiro') as HTMLElement;
         const segundo = document.getElementById('segundo') as HTMLElement;
+        // Sequência de navegador: cada saída precede a entrada seguinte.
         primeiro.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        primeiro.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
         segundo.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
         segundo.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
       });
@@ -1313,6 +1315,95 @@ describe('regras de teclado: mudança de foco não observada pela vigia invalida
   });
 
   it('perda de foco que a vigia não viu invalida a tentativa pela coerência do foco e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de teclado: saída de foco interrompida antes da vigia, com entrada de foco visível, invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // O focusout do primeiro botão é bloqueado por stopImmediatePropagation antes da vigia; o focusin do segundo
+  // é visível. O foco final é coerente, então só a checagem de entrada sem saída registrada invalida.
+  const doisTabsCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.waitForTimeout(200);
+      return { status: 'passed', reason: 'dois Tabs' };
+    },
+  };
+  const checks = [doisTabsCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/saida-imediata-foco-visivel.html`],
+      checks,
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/saida-imediata-foco-visivel.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('saída não observada seguida de foco visível invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de ponteiro: saída de ponteiro interrompida antes da vigia, com entrada visível, invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // O pointerout do primeiro botão é bloqueado antes da vigia; o pointerover do segundo é visível. Sem a saída
+  // registrada, a entrada no segundo não pode ser aceita como coerente.
+  const hoverCheck: AssertionCheck = {
+    interaction: true,
+    isolation: 'context',
+    meta: { ...assertionMeta, id: 'pointer-hover-focus' },
+    async run(ctx) {
+      await ctx.page.evaluate(() => {
+        const primeiro = document.getElementById('primeiro') as HTMLElement;
+        const segundo = document.getElementById('segundo') as HTMLElement;
+        primeiro.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        primeiro.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+        segundo.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        segundo.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+      });
+      return { status: 'passed', reason: 'ponteiro passou pelos dois botões' };
+    },
+  };
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/saida-imediata-ponteiro.html`],
+      checks: [hoverCheck],
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/saida-imediata-ponteiro.html`],
+      checks: [hoverCheck],
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('saída de ponteiro não observada seguida de entrada visível invalida a tentativa e o resultado é o do caminho original', () => {
     expect(porUnidade(run)).toEqual(porUnidade(original));
     const c = contadores(run);
     expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
