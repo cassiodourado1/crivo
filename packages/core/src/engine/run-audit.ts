@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, rename, rm } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import {
   chromium,
   request as playwrightRequest,
@@ -321,6 +321,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
       ids: TimingContext,
       nested: boolean,
       registrar?: (caminho: string) => void,
+      /** Pasta provisória da tentativa antecipada; ausente grava em capturas/ (definitivo). */
+      pasta?: string,
     ): CheckContext['capture'] =>
     async (opts = {}) => {
       if (!options.artifactsDir) return null;
@@ -329,8 +331,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
       captureCount.set(unitId, n);
       const suffix = opts.name ? opts.name.replace(/[^a-z0-9-]+/gi, '_').slice(0, 40) : String(n);
       const name = `${unitId.replace(/[^a-z0-9-]+/gi, '_')}-${suffix}.png`;
-      const dir = join(options.artifactsDir, 'capturas');
-      registrar?.(join(dir, name));
+      const dir = pasta ?? join(options.artifactsDir, 'capturas');
       await medir({ kind: 'capture', label: 'captura de evidência', ...ids, nested }, async () => {
         await mkdir(dir, { recursive: true });
         await page.screenshot({
@@ -338,6 +339,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           ...(opts.clip ? { clip: opts.clip } : {}),
         });
       });
+      // Registrado só depois de gravado: a publicação e a limpeza trabalham só com arquivos reais.
+      registrar?.(join(dir, name));
       return { path: `capturas/${name}`, highlight: opts.highlight ?? null };
     };
   let browser: Browser | undefined;
@@ -427,9 +430,11 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     });
   };
 
-  // Referência da sondagem por página × viewport (só com load observado e prontidão aceita).
+  // Saída da sondagem por página × viewport: referência (pronta, com load observado) ou motivo.
   const corridaAtiva = options.corridaLoad !== false;
-  const probeRefs = new Map<string, ProbeReference>();
+  const probeRefs = new Map<string, ProbeOutcome>();
+  // Capturas provisórias de tentativas antecipadas ficam em pasta própria até a aceitação.
+  let tentativaSeq = 0;
   // Contadores da corrida load × prontidão e caminho de prontidão por unidade (evidência).
   const antecipacao: Record<string, number> = {};
   const contar = (chave: string) => {
@@ -483,7 +488,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           const ready = await medir({ kind: 'readiness', label: 'sondagem', ...ids }, () =>
             waitForReadiness(probe.page as Page, {
               timeoutMs: limits.readinessTimeoutMs,
-              withLayout: true,
+              withLayout: corridaAtiva,
             }),
           );
           const shot =
@@ -495,19 +500,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   false,
                 )({ name: 'nao-pronta' }).catch(() => null)
               : null;
-          const { fingerprint: _fingerprint, layout: _layout, ...observed } = ready;
-          // Referência só com prontidão aceita e load observado nesta sondagem (graça estourada não conta).
-          if (
-            corridaAtiva &&
-            ready.status === 'ready' &&
-            probe.loadObserved === true &&
-            ready.layout !== undefined
-          ) {
-            probeRefs.set(`${target.pageId}|${viewport.viewportId}`, {
-              fingerprint: ready.fingerprint,
-              layout: ready.layout,
-              finalUrl: probe.load.finalUrl as string,
-            });
+          const { fingerprint: _fingerprint, layout: _layout, url: _url, ...observed } = ready;
+          // Corrida desligada não coleta nada; ligada, a saída (referência ou motivo) é registrada.
+          if (corridaAtiva) {
+            probeRefs.set(
+              `${target.pageId}|${viewport.viewportId}`,
+              sondagemParaCorrida(ready, probe.loadObserved === true),
+            );
           }
           probe.load.readiness = { ...observed, screenshot: shot };
           if (ready.status === 'not-ready') {
@@ -611,15 +610,18 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 conditions: ContextConditions | null;
                 ancora: ProbeReference | null;
                 repetido: boolean;
+                /** Pasta exclusiva da tentativa para capturas provisórias (null: definitivas). */
+                pasta: string | null;
               },
             ): Promise<
               { resultado: 'concluido' } | { resultado: 'invalidado'; motivo: string }
             > => {
-              const { dedicated, conditions, ancora, repetido } = opcoes;
+              const { dedicated, conditions, ancora, repetido, pasta } = opcoes;
               const interacts = group.some((c) => c.interaction === true);
               const ids = { pageId: target.pageId, viewportId: viewport.viewportId, stateId };
-              // Memo da tentativa: parte do memo do estado; só volta ao estado se a tentativa for aceita.
-              const memo = new Map<string, Promise<unknown>>(memoDoEstado);
+              // Memo: a tentativa antecipada usa um memo isolado e descartável (nenhuma regra
+              // elegível usa memo entre grupos); a execução original parte do memo do estado.
+              const memo = new Map<string, Promise<unknown>>(ancora ? [] : memoDoEstado);
               const devolverMemo = () => {
                 for (const [chave, valor] of memo) memoDoEstado.set(chave, valor);
               };
@@ -665,6 +667,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   { ...ids, checkId: check.meta.id },
                   true,
                   registrar,
+                  pasta ?? undefined,
                 ),
                 timing: (label: string, ms: number) =>
                   options.onTiming?.({
@@ -708,7 +711,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   medir,
                   ancora ?? undefined,
                 );
+                // Retorno da liberação recusada: contado mesmo quando a recusa termina sem página.
                 if (!prepared.page) {
+                  if (ancora && prepared.motivoRetorno !== undefined)
+                    contar(`retorno:${prepared.motivoRetorno}`);
                   // Falha na abertura antecipada: o caminho original é que decide o resultado.
                   if (prepared.antecipacaoFalhou)
                     return { resultado: 'invalidado', motivo: 'falha-abertura' };
@@ -718,35 +724,35 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 }
                 reached = true;
                 if (ancora && prepared.anticipated) contar('aceitas');
-                if (ancora && !prepared.anticipated)
-                  contar(`retorno:${prepared.motivoRetorno ?? 'desconhecido'}`);
+                if (ancora && !prepared.anticipated && prepared.motivoRetorno !== undefined)
+                  contar(`retorno:${prepared.motivoRetorno}`);
 
                 if (prepared.anticipated) {
-                  // Resultados ficam em buffer até a validação final; qualquer falha descarta tudo.
+                  // Resultados e capturas ficam provisórios até a validação final; qualquer falha
+                  // (inclusive erro de avaliação) descarta tudo e repete o grupo pelo caminho original.
                   const referencia = ancora as ProbeReference;
                   const aceite = { mutacoesAceitas: prepared.mutacoesAceitas ?? 0 };
                   const page = prepared.page;
                   const provisorios: { unit: PlanUnit; result: UnitResult }[] = [];
                   const arquivos: string[] = [];
-                  let motivo: string | null = null;
-                  // Depois de uma regra de interação, foco e rolagem já mudaram pela entrada da
-                  // regra: a validação passa a comparar o layout com a base da liberação.
-                  let interagiu = false;
-                  const modo = (): 'absoluto' | 'relativo' => (interagiu ? 'relativo' : 'absoluto');
-                  try {
+                  const capturasAntes = new Map(captureCount);
+                  const pastaTentativa = pasta;
+                  // Limpa a pasta da tentativa (sucesso ou não); falha de remoção vira limitação.
+                  const limparPasta = async () => {
+                    if (pastaTentativa === null) return;
+                    await rm(pastaTentativa, { recursive: true, force: true }).catch((error) => {
+                      limitations.push(
+                        `Capturas provisórias de uma tentativa antecipada não foram removidas (${pastaTentativa}): ${errorMessage(error)}`,
+                      );
+                    });
+                  };
+                  const validarGrupo = async (): Promise<string | null> => {
+                    let interagiu = false;
+                    const modo = () => (interagiu ? 'relativo' : 'absoluto');
                     for (const [i, check] of group.entries()) {
                       const unit = units[i] as PlanUnit;
-                      const antes = await checarAntecipada(
-                        page,
-                        referencia,
-                        aceite,
-                        i === 0 || interagiu,
-                        modo(),
-                      );
-                      if (!antes.ok) {
-                        motivo = antes.motivo;
-                        break;
-                      }
+                      const antes = await checarAntecipada(page, referencia, aceite, true, modo());
+                      if (!antes.ok) return antes.motivo;
                       const result = await rodar(
                         page,
                         check,
@@ -755,47 +761,65 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                         'antecipada',
                         (caminho) => arquivos.push(caminho),
                       );
-                      if (result.status === 'not-verified') {
-                        motivo = 'regra-nao-verificada';
-                        break;
-                      }
+                      if (result.status === 'not-verified') return 'regra-nao-verificada';
                       if (check.interaction === true) interagiu = true;
-                      const depois = await checarAntecipada(
-                        page,
-                        referencia,
-                        aceite,
-                        check.readOnly === true || check.interaction === true,
-                        modo(),
-                      );
-                      if (!depois.ok) {
-                        motivo = depois.motivo;
-                        break;
-                      }
+                      const depois = await checarAntecipada(page, referencia, aceite, true, modo());
+                      if (!depois.ok) return depois.motivo;
                       provisorios.push({ unit, result });
                     }
-                    if (motivo === null) {
-                      const final = await checarAntecipada(
-                        page,
-                        referencia,
-                        aceite,
-                        interagiu,
-                        modo(),
-                      );
-                      if (!final.ok) motivo = final.motivo;
-                    }
+                    const final = await checarAntecipada(page, referencia, aceite, true, modo());
+                    return final.ok ? null : final.motivo;
+                  };
+                  let motivo: string | null;
+                  try {
+                    motivo = await validarGrupo();
+                  } catch (error) {
+                    motivo = 'erro-validacao';
+                    limitations.push(
+                      `Validação antecipada de ${target.pageId}/${viewport.viewportId} falhou e a unidade voltou ao caminho original: ${errorMessage(error)}`,
+                    );
                   } finally {
                     await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
                       page.close().catch(() => undefined),
                     );
                   }
+                  if (motivo === null) {
+                    // Publica só as capturas da tentativa aceita; falha ao publicar invalida.
+                    const publicadas: string[] = [];
+                    try {
+                      if (arquivos.length > 0) {
+                        await mkdir(join(options.artifactsDir as string, 'capturas'), {
+                          recursive: true,
+                        });
+                      }
+                      for (const caminho of arquivos) {
+                        const destino = join(
+                          options.artifactsDir as string,
+                          'capturas',
+                          basename(caminho),
+                        );
+                        await rename(caminho, destino);
+                        publicadas.push(destino);
+                      }
+                    } catch (error) {
+                      motivo = 'captura-nao-publicada';
+                      for (const destino of publicadas) {
+                        await rm(destino, { force: true }).catch((erro) => {
+                          limitations.push(
+                            `Captura de tentativa não publicada não foi removida (${destino}): ${errorMessage(erro)}`,
+                          );
+                        });
+                      }
+                      limitations.push(
+                        `Capturas de uma tentativa antecipada não foram publicadas: ${errorMessage(error)}`,
+                      );
+                    }
+                  }
+                  await limparPasta();
                   if (motivo !== null) {
-                    // Descarta evidências provisórias (capturas) e o contador de capturas da unidade.
-                    await Promise.all(
-                      arquivos.map((caminho) =>
-                        rm(caminho, { force: true }).catch(() => undefined),
-                      ),
-                    );
-                    for (const unit of units) captureCount.delete(unit.unitId);
+                    // Invalidada: os contadores de captura voltam ao que o caminho original recebe.
+                    captureCount.clear();
+                    for (const [chave, valor] of capturasAntes) captureCount.set(chave, valor);
                     return { resultado: 'invalidado', motivo };
                   }
                   for (const { unit, result } of provisorios) {
@@ -803,7 +827,6 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                     results.set(unit.unitId, result);
                     prontidaoPorUnidade.set(unit.unitId, 'antecipada');
                   }
-                  devolverMemo();
                   contar('antecipados');
                   return { resultado: 'concluido' };
                 }
@@ -891,12 +914,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               // Corrida load × prontidão: só no estado loaded, com referência da sondagem e grupo elegível.
               let ancora: ProbeReference | null = null;
               if (stateId === 'loaded') {
-                const referencia = probeRefs.get(`${target.pageId}|${viewport.viewportId}`);
-                if (!referencia) contar('sem-referencia');
+                if (!corridaAtiva) contar('corrida-desligada');
                 else {
+                  const saida: ProbeOutcome = probeRefs.get(
+                    `${target.pageId}|${viewport.viewportId}`,
+                  ) ?? { motivo: 'sondagem-sem-pagina' };
                   const elegibilidade = anticipatedEligibility(group);
-                  if (elegibilidade.ok) ancora = referencia;
-                  else contar(`nao-elegivel:${elegibilidade.motivo}`);
+                  if ('motivo' in saida) contar(`sem-referencia:${saida.motivo}`);
+                  else if (!elegibilidade.ok) contar(`nao-elegivel:${elegibilidade.motivo}`);
+                  else if (!dedicated) contar('nao-elegivel:contexto-compartilhado');
+                  else ancora = saida.referencia;
                 }
               }
               if (ancora) {
@@ -906,15 +933,26 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   conditions,
                   ancora,
                   repetido: false,
+                  pasta:
+                    options.artifactsDir !== undefined
+                      ? join(options.artifactsDir, `.tentativa-${(tentativaSeq += 1)}`)
+                      : null,
                 });
                 if (tentativa.resultado === 'concluido') continue;
                 contar(`invalidadas:${tentativa.motivo}`);
+                // O prazo da auditoria é reavaliado antes da repetição pelo caminho original.
+                const tarde = deadlineReason();
+                if (tarde) {
+                  units.forEach((u) => notExecuted(u, tarde));
+                  continue;
+                }
               }
               await executeGroup(group, units, {
                 dedicated,
                 conditions,
                 ancora: null,
                 repetido: ancora !== null,
+                pasta: null,
               });
             }
             if (stateId !== 'loaded') {
@@ -1430,7 +1468,13 @@ async function preparePage(
       mutacoesAceitas?: number;
       motivoRetorno?: string;
     }
-  | { page?: undefined; reason: string; stateFailure: boolean; antecipacaoFalhou?: boolean }
+  | {
+      page?: undefined;
+      reason: string;
+      stateFailure: boolean;
+      antecipacaoFalhou?: boolean;
+      motivoRetorno?: string;
+    }
 > {
   let page: Page;
   let finalUrl: string;
@@ -1493,6 +1537,7 @@ async function preparePage(
       return {
         reason: `Página não carregada: ${validada.load.error ?? 'motivo desconhecido'}`,
         stateFailure: false,
+        motivoRetorno,
       };
     }
     page = validada.page;
@@ -1519,7 +1564,11 @@ async function preparePage(
   );
   if (ready.status === 'not-ready') {
     await page.close().catch(() => undefined);
-    return { reason: readinessReason(ready), stateFailure: false };
+    return {
+      reason: readinessReason(ready),
+      stateFailure: false,
+      ...(motivoRetorno !== undefined ? { motivoRetorno } : {}),
+    };
   }
   if (stateId === 'loaded') {
     // Regras interativas no loaded: a trava é armada depois do carregamento.
@@ -1554,15 +1603,18 @@ async function preparePage(
 
 function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   const v = ctx.viewport;
+  // A descrição é da validação aplicada a esta unidade, não de toda a página: ver limitations.
   const esperaDaPagina =
     ctx.prontidao === 'antecipada'
-      ? 'aguardar somente a prontidão antecipada, sem esperar o evento load (DOM, layout e precondições conferidos antes e depois da regra; em regras de interação, foco e rolagem só mudam por entrada da própria regra; ver limitations)'
+      ? `aguardar somente a prontidão, sem esperar o evento load (espera limitada pelo load: a regra roda antes dele); a liberação foi validada antes e depois desta regra (sem load, mesmo documento e URL, sem mutação do DOM, com texto, precondições e layout iguais à referência ou à base da liberação)${ctx.interativa ? '; foco e rolagem só são aceitos dentro da janela de entrada desta regra, atribuída por tempo e não por prova' : ''}`
       : ctx.prontidao === 'load-repetido'
         ? 'aguardar o evento load (grupo repetido em página nova após invalidação da via antecipada)'
         : 'aguardar o evento load';
   const stateStep =
     ctx.stateId === 'loaded'
-      ? `${esperaDaPagina} e não interagir.`
+      ? ctx.interativa
+        ? `${esperaDaPagina} e executar somente a interação descrita abaixo.`
+        : `${esperaDaPagina} e não interagir.`
       : `${esperaDaPagina} e levar a página ao estado ${ctx.stateId} (ver sampledPages.states).`;
   const evidence: Evidence = {
     requestedUrl: ctx.requestedUrl,
@@ -1586,7 +1638,10 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
 }
 
 type EvidenceContext = Pick<CheckContext, 'viewport' | 'finalUrl' | 'requestedUrl' | 'stateId'> &
-  Partial<Pick<CheckContext, 'conditions' | 'prontidao'>>;
+  Partial<Pick<CheckContext, 'conditions' | 'prontidao'>> & {
+    /** Regra de interação: a reprodução exige a interação descrita, não "não interagir". */
+    interativa?: boolean;
+  };
 
 function toOccurrence(
   input: OccurrenceInput,
@@ -1663,8 +1718,11 @@ async function executeCheck(
   }
 
   const data = outcome.data;
-  const evidence = data.evidence.map((e) => buildEvidence(e, ctx));
-  const occurrences = data.occurrences.map((o, i) => toOccurrence(o, i, ctx.unitId, ctx));
+  const contextoEvidencia: EvidenceContext = { ...ctx, interativa: check.interaction === true };
+  const evidence = data.evidence.map((e) => buildEvidence(e, contextoEvidencia));
+  const occurrences = data.occurrences.map((o, i) =>
+    toOccurrence(o, i, ctx.unitId, contextoEvidencia),
+  );
   const common = {
     unitId: ctx.unitId,
     checkId: meta.id,
@@ -1725,6 +1783,27 @@ export function egressLaunchOptions(proxy: string): { proxy: { server: string };
 }
 
 /** Resumo inspecionável da corrida load × prontidão desta execução (contadores por motivo). */
+/** Saída da sondagem para a corrida: a referência, ou o motivo de não haver referência. */
+type ProbeOutcome = { referencia: ProbeReference } | { motivo: string };
+
+/**
+ * Referência só com prontidão aceita, load observado e layout, URL e impressão digital da mesma
+ * amostra. Falha na coleta extra não altera o resultado da sondagem: a unidade segue sem referência.
+ */
+function sondagemParaCorrida(
+  ready: Awaited<ReturnType<typeof waitForReadiness>>,
+  loadObservado: boolean,
+): ProbeOutcome {
+  if (ready.status !== 'ready') return { motivo: 'sondagem-sem-prontidao' };
+  if (!loadObservado) return { motivo: 'sem-load-observado' };
+  if (ready.layout === undefined || ready.url === undefined || ready.url === '') {
+    return { motivo: 'coleta-falhou' };
+  }
+  return {
+    referencia: { fingerprint: ready.fingerprint, layout: ready.layout, finalUrl: ready.url },
+  };
+}
+
 function resumoAntecipacao(contagens: Record<string, number>): string {
   const partes = Object.entries(contagens)
     .sort(([a], [b]) => a.localeCompare(b))

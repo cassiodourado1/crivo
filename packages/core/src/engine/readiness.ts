@@ -45,6 +45,10 @@ export interface ReadinessSample {
    * viewport, rolagem e foco. Só calculado quando pedido (referência da corrida antecipada).
    */
   layout?: string;
+  /** URL (com fragmento) lida na mesma leitura da impressão digital. */
+  url: string;
+  /** Coleta de layout pedida e falhou: a leitura segue válida, sem referência. */
+  layoutErro?: boolean;
 }
 
 /** Limite de elementos lidos para a impressão digital de layout (custo por leitura). */
@@ -68,6 +72,7 @@ export function readinessSampleInPage(args: {
       signals: ['documento sem body'],
       excerpt: '',
       fingerprint: '',
+      url: location.href,
     };
   const fnv = (str: string) => {
     let h = 0x811c9dc5;
@@ -193,6 +198,18 @@ export function readinessSampleInPage(args: {
   )
     .slice(0, 400)
     .filter(visible).length;
+  // Só a leitura limpa (sem sinais e com conteúdo) pode ser aceita: o layout é colhido só nela.
+  // Falha na coleta não invalida a leitura: segue com o mesmo resultado de prontidão, sem layout
+  // (e sem referência para a corrida).
+  let layout: { layout?: string; layoutErro?: boolean } = {};
+  const limpa = signals.length === 0 && (text.length > 0 || semantic > 0);
+  if (max > 0 && limpa) {
+    try {
+      layout = { layout: layoutHash() };
+    } catch {
+      layout = { layoutErro: true };
+    }
+  }
   return {
     textLength: text.length,
     elements: body.getElementsByTagName('*').length,
@@ -201,7 +218,8 @@ export function readinessSampleInPage(args: {
     excerpt: text.slice(0, 200),
     // innerText depende de CSS e do viewport; innerHTML cobre atributos e nós ocultos.
     fingerprint: `${fnv(body.innerText ?? '')}-${fnv(body.innerHTML)}-${text.length}`,
-    ...(max > 0 ? { layout: layoutHash() } : {}),
+    url: location.href,
+    ...layout,
   };
 }
 
@@ -230,37 +248,28 @@ export interface ReadinessOptions {
    * Contagem de elementos ou tamanho de texto nunca bastam (uma tela provisória pode coincidir).
    */
   referenceFingerprint?: string;
-  /** Inclui a impressão digital de layout no resultado (sondagem que alimenta a corrida). */
+  /**
+   * Inclui a impressão digital de layout e a URL, lidas na mesma amostra aceita (sondagem que
+   * alimenta a corrida). Falha na coleta de layout deixa o resultado sem layout, sem alterar o status.
+   */
   withLayout?: boolean;
 }
 
-/** Aguarda a prontidão com prazo máximo; nunca lança por causa do conteúdo do site. */
+/**
+ * Aguarda a prontidão com prazo máximo; nunca lança por causa do conteúdo do site. Com
+ * `withLayout`, cada leitura já traz o layout e a URL; o resultado aceito usa a própria leitura,
+ * sem nova avaliação (impressão digital, layout e URL vêm da mesma amostra).
+ */
 export async function waitForReadiness(
   page: Page,
   options: ReadinessOptions,
-): Promise<Omit<Readiness, 'screenshot'> & { fingerprint: string; layout?: string }> {
+): Promise<Omit<Readiness, 'screenshot'> & { fingerprint: string; layout?: string; url?: string }> {
   const start = performance.now();
   const requireStability = options.requireStability ?? true;
+  const layoutMax = options.withLayout === true ? LAYOUT_MAX_ELEMENTS : 0;
   let prev: ReadinessSample | null = null;
   let last: ReadinessSample;
   let samples = 0;
-  // Impressão digital de layout só na leitura aceita: o laço da política fica como estava.
-  const concluirAceita = async (
-    s: ReadinessSample,
-    total: number,
-    inicio: number,
-    opts: ReadinessOptions,
-  ) => {
-    const final = result('ready', s, total, inicio, opts.timeoutMs);
-    if (opts.withLayout !== true) return final;
-    const com = await page.evaluate(readinessSampleInPage, {
-      loading: LOADING_TEXT.source,
-      small: SMALL_PAGE_TEXT,
-      share: DOMINANT_TEXT_SHARE,
-      layoutMax: LAYOUT_MAX_ELEMENTS,
-    });
-    return { ...final, layout: com.layout ?? '' };
-  };
   for (;;) {
     let s: ReadinessSample;
     try {
@@ -268,6 +277,7 @@ export async function waitForReadiness(
         loading: LOADING_TEXT.source,
         small: SMALL_PAGE_TEXT,
         share: DOMINANT_TEXT_SHARE,
+        layoutMax,
       });
     } catch (error) {
       // Navegação no meio da leitura (ex.: redirecionamento por script): nova leitura.
@@ -278,6 +288,7 @@ export async function waitForReadiness(
         signals: [`leitura interrompida: ${String(error).slice(0, 80)}`],
         excerpt: '',
         fingerprint: '',
+        url: '',
       };
     }
     samples += 1;
@@ -290,7 +301,7 @@ export async function waitForReadiness(
         s.fingerprint !== '' &&
         s.fingerprint === options.referenceFingerprint);
     if (clean && (!requireStability || stable)) {
-      return await concluirAceita(s, samples, start, options);
+      return result('ready', s, samples, start, options.timeoutMs);
     }
     prev = s;
     if (performance.now() - start + READINESS_INTERVAL_MS > options.timeoutMs) break;
@@ -306,10 +317,11 @@ function result(
   samples: number,
   start: number,
   timeoutMs: number,
-): Omit<Readiness, 'screenshot'> & { fingerprint: string; layout?: string } {
+): Omit<Readiness, 'screenshot'> & { fingerprint: string; layout?: string; url?: string } {
   return {
     fingerprint: s.fingerprint,
     ...(s.layout !== undefined ? { layout: s.layout } : {}),
+    ...(s.url !== '' ? { url: s.url } : {}),
     policy: READINESS_POLICY_VERSION,
     status,
     elapsedMs: Math.round(performance.now() - start),

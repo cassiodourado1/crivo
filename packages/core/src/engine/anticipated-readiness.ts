@@ -8,6 +8,7 @@ import {
   READINESS_POLICY_VERSION,
   SMALL_PAGE_TEXT,
   readinessSampleInPage,
+  type ReadinessSample,
 } from './readiness.js';
 
 /**
@@ -15,6 +16,10 @@ import {
  * de prontidão 1.2.0). A sondagem da mesma página × viewport fornece a referência; a recarga do
  * grupo é liberada antes do load só com a validação abaixo. Qualquer falha volta ao caminho
  * original, que é o da política 1.1.0 (espera do load e prontidão a partir do zero).
+ *
+ * Cada ponto de validação é UMA avaliação síncrona no navegador: a leitura traz vigia, URL,
+ * amostra, precondições e (quando pedida) a base de layout da mesma tarefa. A decisão é tomada
+ * em Node sobre essa leitura única, sem nova chamada ao navegador.
  */
 
 /** Referência gravada pela sondagem: só quando ela ficou pronta e o load foi observado nela. */
@@ -23,21 +28,19 @@ export interface ProbeReference {
   fingerprint: string;
   /** Impressão digital de geometria, estilos, foco e rolagem no momento da sondagem. */
   layout: string;
-  /** URL final da sondagem: a recarga antecipada precisa estar nela. */
+  /** URL final da mesma amostra da sondagem: a recarga antecipada precisa estar nela. */
   finalUrl: string;
 }
 
 /**
- * Regras de interação (teclado, foco, ponteiro) elegíveis à corrida, por ID. Só usam entradas de
- * teclado ou ponteiro e não mudam o DOM por desenho. Durante a regra, foco e rolagem podem mudar
- * apenas por essas entradas; mutação do DOM, troca de documento ou URL, layout de elemento não
- * focado e foco ou rolagem sem entrada invalidam o grupo (ver ANTICIPATED_METHOD).
+ * Regras elegíveis à corrida, por ID. Lista explícita: regra fora dela segue pelo caminho original,
+ * e todo integrante de um grupo precisa estar nela. Todas são de interação (só entradas de teclado
+ * ou ponteiro, sem mudança do DOM por desenho) e rodam em contexto descartável próprio. Foco e
+ * rolagem podem mudar apenas dentro da janela de entrada (ver ANTICIPATED_METHOD).
  */
-export const ANTICIPATED_INTERACTION_CHECKS: readonly string[] = [
+export const ANTICIPATED_CHECKS: readonly string[] = [
   'keyboard-traversal',
-  'keyboard-focus-visible',
   'keyboard-focus-order',
-  'keyboard-focus-not-obscured',
   'pointer-hover-focus',
 ];
 
@@ -69,35 +72,48 @@ export const ANTICIPATED_EXCLUDED_CHECKS: Readonly<Record<string, string>> = {
     'digita texto em campos de formulário e observa as mudanças que a própria digitação produz; essas mudanças são efeito da regra, não estado da página.',
   'keyboard-skip-link':
     'ativa o link de salto, que troca o fragmento da URL durante a regra; a URL muda sempre que o link existe, então a tentativa é descartada sempre. Em site público isso é custo sem ganho, e o grupo segue pelo caminho original.',
+  'axe-wcag':
+    'roda no contexto compartilhado da página × viewport, que não é descartável: uma tentativa invalidada deixaria cookies e armazenamento para a repetição, que não partiria do estado do caminho original. A corrida exige contexto descartável.',
+  'axe-best-practice':
+    'roda no contexto compartilhado da página × viewport, que não é descartável (mesmo motivo de axe-wcag). A corrida exige contexto descartável.',
+  'keyboard-focus-visible':
+    'captura a tela quando reprova (evidência). Uma captura antes do load espera os recursos pendentes da página e, medida na fixture, passou de 27 s até o estouro de 30 s da regra; a tentativa acabaria invalidada por tempo ou por load, sem ganho. Reprovações são comuns em site real, então a regra segue pelo caminho original.',
+  'keyboard-focus-not-obscured':
+    'captura a tela quando reprova (evidência), com o mesmo custo de keyboard-focus-visible antes do load. A regra segue pelo caminho original.',
+  'content-zoom':
+    'redimensiona o texto alterando o estilo do elemento raiz e restaura o valor ao fim; esse efeito próprio é mudança do DOM indistinguível de mudança da página, então toda tentativa seria invalidada.',
+  'layout-text-spacing':
+    'aplica uma folha de estilos que altera o layout da página durante a regra; esse efeito próprio é indistinguível de mudança da página, então toda tentativa seria invalidada.',
 };
 
+export type MotivoElegibilidade = 'regra-excluida' | 'condicoes' | 'nao-listada';
+
 export type Elegibilidade =
-  | { ok: true }
-  | { ok: false; motivo: 'interacao' | 'condicoes' | 'regra-excluida'; detalhe: string };
+  { ok: true } | { ok: false; motivo: MotivoElegibilidade; detalhe: string };
 
 /**
- * Elegibilidade por grupo inteiro. Grupos com regra excluída, com condições próprias (viewport,
- * cores forçadas, movimento reduzido) ou de interação fora da lista ANTICIPATED_INTERACTION_CHECKS
- * seguem pelo caminho original.
+ * Elegibilidade por grupo inteiro: todo integrante precisa estar em ANTICIPATED_CHECKS e não pode
+ * estar excluído nem ter condições próprias (viewport, cores forçadas, movimento reduzido).
  */
 export function anticipatedEligibility(group: readonly CheckDefinition[]): Elegibilidade {
   for (const check of group) {
-    const excluida = ANTICIPATED_EXCLUDED_CHECKS[check.meta.id];
+    const id = check.meta.id;
+    const excluida = ANTICIPATED_EXCLUDED_CHECKS[id];
     if (excluida !== undefined) {
-      return { ok: false, motivo: 'regra-excluida', detalhe: `${check.meta.id}: ${excluida}` };
+      return { ok: false, motivo: 'regra-excluida', detalhe: `${id}: ${excluida}` };
     }
     if (check.conditions !== undefined) {
       return {
         ok: false,
         motivo: 'condicoes',
-        detalhe: `${check.meta.id}: contexto com condições próprias; a sondagem não representa a condição e fazer uma sondagem nela custa a mesma carga.`,
+        detalhe: `${id}: contexto com condições próprias; a sondagem não representa a condição e fazer uma sondagem nela custa a mesma carga.`,
       };
     }
-    if (check.interaction === true && !ANTICIPATED_INTERACTION_CHECKS.includes(check.meta.id)) {
+    if (!ANTICIPATED_CHECKS.includes(id)) {
       return {
         ok: false,
-        motivo: 'interacao',
-        detalhe: `${check.meta.id}: regra de interação fora da lista elegível; a mudança de foco ou rolagem não tem atribuição de entrada verificável.`,
+        motivo: 'nao-listada',
+        detalhe: `${id}: fora da lista explícita de regras antecipáveis (ANTICIPATED_CHECKS).`,
       };
     }
   }
@@ -106,21 +122,25 @@ export function anticipatedEligibility(group: readonly CheckDefinition[]): Elegi
 
 /** Texto do método para a execução: elegibilidade, validações e limite honesto. */
 export const ANTICIPATED_METHOD = [
-  `Corrida load × prontidão ${READINESS_POLICY_VERSION}, somente em grupos elegíveis do estado loaded, com referência da sondagem (pronta e com load observado).`,
-  `Elegíveis: grupos sem regra excluída e sem condições próprias; regras de interação só se estiverem na lista ${ANTICIPATED_INTERACTION_CHECKS.join(', ')}. Não elegíveis (caminho original): demais regras de interação, regras com condições (viewport, cores forçadas, movimento reduzido), estados interativos e grupos que contêm uma regra excluída.`,
+  `Corrida load × prontidão ${READINESS_POLICY_VERSION}, somente em grupos elegíveis do estado loaded, com referência da sondagem (pronta, com load observado; URL, impressão digital e layout da mesma amostra).`,
+  `Elegíveis: lista explícita ${ANTICIPATED_CHECKS.join(', ')}; todo integrante do grupo precisa estar nela, e o grupo precisa usar contexto descartável (o contexto compartilhado não é elegível, para que a repetição parta do estado do caminho original). Não elegíveis (caminho original): regras fora da lista, regras com condições (viewport, cores forçadas, movimento reduzido), estados interativos, grupos com regra excluída.`,
   `Regras excluídas (ID: motivo): ${Object.entries(ANTICIPATED_EXCLUDED_CHECKS)
     .map(([id, motivo]) => `${id} (${motivo})`)
     .join(' ')}`,
-  'Liberação antes do load: duas leituras consecutivas, a cada 500 ms, sem sinais de carregamento, com conteúdo, com impressão digital de texto/HTML e de layout idênticas à referência, sem mutação do DOM no intervalo (observador armado antes da primeira leitura), com fontes carregadas, folhas de estilo aplicadas e imagens completas, na mesma URL final, e sem evento load.',
-  'Validação antes da primeira regra do grupo: sem load, mesmo documento, sem mutação desde a liberação, mesma impressão digital, layout idêntico à referência (inclui foco e rolagem) e precondições. Depois de cada regra de leitura apenas (readOnly), a mesma validação; regras não-readOnly que não são de interação podem alterar a página e são conferidas só quanto a load e documento. Qualquer falha descarta os resultados provisórios e repete o grupo inteiro pelo caminho original, em página nova.',
-  `Regras de interação: a trava de navegação é armada depois da liberação e a base de layout é gravada nesse ponto, sem foco e rolagem. Durante e depois de cada regra, mudança do DOM, troca de documento ou URL, impressão digital de texto diferente, geometria ou estilo de elemento não focado diferente da base, precondições ou load invalidam. Foco ou rolagem só valem como efeito da regra quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa; foco ou rolagem fora dessa janela invalidam. Elementos que receberam foco desde a liberação não são comparados quanto à geometria.`,
-  'Limite: a referência prova só o que a sondagem e a leitura antecipada observaram. Conteúdo, estilo ou efeito que chega depois da última validação e antes do fim do grupo, sem mutação do DOM nem mudança de layout observáveis, não é detectado; foco ou rolagem disparados por temporizador logo após uma entrada podem ser atribuídos à entrada; e a equivalência de tempo depende da temporização da página.',
+  'Liberação antes do load: duas leituras consecutivas, a cada 500 ms, sem sinais de carregamento, com conteúdo, com impressão digital de texto/HTML e de layout idênticas à referência, sem mutação do DOM no intervalo (vigia armada antes da primeira leitura), com fontes carregadas, folhas de estilo aplicadas e imagens completas, na mesma URL final, sem evento load. Cada leitura é uma avaliação síncrona que traz vigia, URL, amostra e precondições. O prazo da graça é conferido de novo depois da última leitura e antes da aceitação.',
+  'Validação em cada ponto do grupo (antes de cada regra e depois dela): uma leitura síncrona com load não disparado, mesmo documento e URL, nenhuma mutação do DOM desde a liberação, mesma impressão digital de texto/HTML e precondições. Antes de qualquer regra de interação, o layout completo (com foco e rolagem) é comparado à referência; depois dela, o layout é comparado à base gravada na liberação. Erro de avaliação conta como invalidação.',
+  `Regras de interação: a trava de navegação é armada depois da liberação e a base de layout é gravada nesse ponto, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam. Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
+  'Invalidação: descarta resultados provisórios e capturas da tentativa (pasta exclusiva, publicada só se aceita), restaura o contador de capturas e repete o grupo pelo caminho original, em página nova, desde que o prazo da auditoria ainda valha.',
+  'Limite: a referência prova só o que a sondagem e as leituras antecipadas observaram. Conteúdo, estilo ou efeito que chega depois da última validação e antes do fim do grupo, sem mutação do DOM nem mudança de layout observáveis, não é detectado; foco ou rolagem disparados por temporizador logo após uma entrada podem ser atribuídos à entrada; a comparação de estado enquanto o foco ou o ponteiro está no elemento não cobre propriedades de estado; e a equivalência de tempo depende da temporização da página.',
 ].join(' ');
 
 /** Função serializável: vigia mutações do documento, foco e rolagem (armada antes da primeira leitura). */
 export function armarVigia(janelaMs: number): boolean {
-  const w = window as unknown as { __validadorVigia?: VigiaPagina };
-  w.__validadorVigia?.obs.disconnect();
+  const w = window as unknown as { __validadorVigia?: VigiaPagina; __validadorBase?: unknown };
+  // Vigia de tentativa anterior na mesma página: desarma antes de armar a nova.
+  w.__validadorVigia?.desarmar();
+  delete w.__validadorBase;
+  const ouvintes: [string, (evento: Event) => void, boolean][] = [];
   const vigia: VigiaPagina = {
     doc: document,
     n: 0,
@@ -131,8 +151,14 @@ export function armarVigia(janelaMs: number): boolean {
     turno: false,
     focoExterno: 0,
     rolagemExterna: 0,
-    excl: new Set<Element>(),
+    focado: null,
+    apontado: null,
     divergencia: null,
+    desarmar: () => {
+      vigia.obs.disconnect();
+      for (const [tipo, fn, captura] of ouvintes) document.removeEventListener(tipo, fn, captura);
+      ouvintes.length = 0;
+    },
   };
   vigia.obs.observe(document, {
     subtree: true,
@@ -140,6 +166,10 @@ export function armarVigia(janelaMs: number): boolean {
     attributes: true,
     characterData: true,
   });
+  const ouvir = (tipo: string, fn: (evento: Event) => void, captura: boolean) => {
+    document.addEventListener(tipo, fn, captura);
+    ouvintes.push([tipo, fn, captura]);
+  };
   // Entrada do método (teclado ou ponteiro): o foco recebido na mesma tarefa é da entrada.
   const entrada = () => {
     vigia.entradaEm = performance.now();
@@ -149,37 +179,51 @@ export function armarVigia(janelaMs: number): boolean {
     }, 0);
   };
   for (const tipo of ['keydown', 'pointerdown', 'mousedown', 'touchstart']) {
-    document.addEventListener(tipo, entrada, true);
+    ouvir(tipo, entrada, true);
   }
   // Divergência de layout observada durante a regra: amostra de forma síncrona em cada foco e em
   // cada ponteiro sobre elemento. Nesses eventos o estado :focus/:hover já está definido, e a leitura
   // de layout força o estilo novo; assim a mudança transitória de um elemento não focado é vista
   // mesmo que volte ao normal antes do fim da regra (um temporizador chega tarde demais).
   const amostrar = () => {
-    const base = (window as unknown as { __validadorBase?: { comparar: () => string | null } })
-      .__validadorBase;
+    const base = w.__validadorBase as { comparar: () => string | null } | undefined;
     if (!base || vigia.divergencia !== null) return;
     vigia.divergencia = base.comparar();
   };
-  document.addEventListener(
+  ouvir(
     'focusin',
     (evento) => {
-      if (evento.target instanceof Element) vigia.excl.add(evento.target);
+      // O elemento que perde o foco volta à comparação completa no focusout; o que recebe fica
+      // comparado sem as propriedades de estado enquanto o tiver.
+      if (evento.target instanceof Element) vigia.focado = evento.target;
       if (!vigia.turno) vigia.focoExterno += 1;
       amostrar();
     },
     true,
   );
-  document.addEventListener(
+  ouvir(
+    'focusout',
+    (evento) => {
+      if (evento.target === vigia.focado) vigia.focado = null;
+    },
+    true,
+  );
+  ouvir(
     'pointerover',
     (evento) => {
-      // O alvo do ponteiro muda pelo próprio ponteiro: a geometria dele não é comparada.
-      if (evento.target instanceof Element) vigia.excl.add(evento.target);
+      if (evento.target instanceof Element) vigia.apontado = evento.target;
       amostrar();
     },
     true,
   );
-  document.addEventListener(
+  ouvir(
+    'pointerout',
+    (evento) => {
+      if (evento.target === vigia.apontado) vigia.apontado = null;
+    },
+    true,
+  );
+  ouvir(
     'scroll',
     () => {
       if (performance.now() - vigia.entradaEm > janelaMs) vigia.rolagemExterna += 1;
@@ -187,6 +231,15 @@ export function armarVigia(janelaMs: number): boolean {
     true,
   );
   w.__validadorVigia = vigia;
+  return true;
+}
+
+/** Função serializável: desarma a vigia (observador e ouvintes) e apaga a base da página. */
+export function desarmarVigia(): boolean {
+  const w = window as unknown as { __validadorVigia?: VigiaPagina; __validadorBase?: unknown };
+  w.__validadorVigia?.desarmar();
+  delete w.__validadorVigia;
+  delete w.__validadorBase;
   return true;
 }
 
@@ -202,10 +255,13 @@ interface VigiaPagina {
   focoExterno: number;
   /** Rolagem fora da janela de entrada, desde o armamento. */
   rolagemExterna: number;
-  /** Elementos que receberam foco desde o armamento: a geometria deles não é comparada. */
-  excl: Set<Element>;
+  /** Elemento com foco agora (comparado sem as propriedades de estado enquanto o tiver). */
+  focado: Element | null;
+  /** Elemento sob o ponteiro agora (mesmo tratamento do foco). */
+  apontado: Element | null;
   /** Primeira divergência de layout de elemento não focado observada durante a regra. */
   divergencia: string | null;
+  desarmar: () => void;
 }
 
 export interface EstadoVigia {
@@ -245,8 +301,9 @@ export type ResultadoBase =
  * documento, exceto fixed e sticky, e estilos relevantes) e as contagens de foco e rolagem externos,
  * no estado já validado, e uma função de comparação que a vigia também usa durante a regra.
  * Sem `capturar`, confere: nenhum foco ou rolagem ocorreu fora de uma entrada, nenhuma divergência
- * foi observada durante a regra e o estado atual não tem elemento não focado diferente da base.
- * Elementos que receberam foco ou ponteiro desde o armamento não são comparados.
+ * foi observada durante a regra e o estado atual não tem elemento diferente da base.
+ * O elemento com foco ou ponteiro agora é comparado sem as propriedades de estado; os demais, por
+ * completo (inclusive os que perderam o foco ou o ponteiro).
  */
 export function baseRelativa(args: { capturar: boolean; max: number }): ResultadoBase {
   const w = window as unknown as {
@@ -259,13 +316,13 @@ export function baseRelativa(args: { capturar: boolean; max: number }): Resultad
   };
   const vigia = w.__validadorVigia;
   if (!vigia) return { ok: false, motivo: 'layout', detalhe: 'vigia ausente' };
-  const sig = (el: Element): string => {
+  const sig = (el: Element, reduzida: boolean): string => {
     const s = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     const fixo = s.position === 'fixed' || s.position === 'sticky';
     const x = fixo ? r.left : r.left + window.scrollX;
     const y = fixo ? r.top : r.top + window.scrollY;
-    return [
+    const campos = [
       el.localName,
       x.toFixed(1),
       y.toFixed(1),
@@ -274,33 +331,45 @@ export function baseRelativa(args: { capturar: boolean; max: number }): Resultad
       s.display,
       s.visibility,
       s.position,
-      s.opacity,
-      s.color,
-      s.backgroundColor,
       s.fontFamily,
       s.fontSize,
       s.fontWeight,
       s.lineHeight,
       s.letterSpacing,
       s.wordSpacing,
-      s.outlineStyle,
-      s.transform,
-      s.borderTopWidth,
       s.paddingTop,
-    ].join('|');
+    ];
+    // Propriedades que o próprio foco e o próprio ponteiro costumam alterar; ficam de fora só
+    // enquanto o elemento está ativo.
+    if (!reduzida) {
+      campos.push(s.opacity, s.color, s.backgroundColor, s.outlineStyle, s.transform);
+      campos.push(s.borderTopWidth);
+    }
+    return campos.join('|');
   };
+  const ativo = (el: Element) => el === vigia.focado || el === vigia.apontado;
   if (args.capturar) {
-    if (document.activeElement) vigia.excl.add(document.activeElement);
+    // Foco já presente no armamento (ex.: autofocus) entra como ativo, com a base no mesmo estado.
+    const foco = document.activeElement;
+    if (foco instanceof Element && foco !== document.body && foco !== document.documentElement) {
+      vigia.focado = foco;
+    }
     const els = Array.from(document.body.getElementsByTagName('*')).slice(0, args.max);
-    const sigs = els.map(sig);
+    const completas = els.map((el) => sig(el, false));
+    const reduzidas = els.map((el) => sig(el, true));
     const comparar = (): string | null => {
       for (let i = 0; i < els.length; i += 1) {
         const el = els[i] as Element;
-        if (vigia.excl.has(el)) continue;
-        if (!el.isConnected) return 'elemento não focado removido';
-        if (sig(el) !== sigs[i]) {
+        const estaAtivo = ativo(el);
+        if (!el.isConnected) {
+          // Remoção de elemento ativo é mudança do DOM: a contagem da vigia a apanha.
+          if (estaAtivo) continue;
+          return 'elemento não focado removido';
+        }
+        const esperado = estaAtivo ? reduzidas[i] : completas[i];
+        if (sig(el, estaAtivo) !== esperado) {
           const nome = `${el.localName}${el.id ? `#${el.id}` : ''}`.slice(0, 60);
-          return `geometria ou estilo de elemento não focado mudou (${nome})`;
+          return `geometria ou estilo de elemento ${estaAtivo ? 'com foco ou ponteiro' : 'não focado'} mudou (${nome})`;
         }
       }
       return null;
@@ -365,6 +434,73 @@ export function precondicoesPagina(): Precondicoes {
   return { ok: pendencias.length === 0, pendencias };
 }
 
+/** Argumentos da leitura única; o JSON é enviado como texto para a avaliação composta. */
+export interface ArgsLeitura {
+  loading: string;
+  small: number;
+  share: number;
+  /** Elementos com impressão digital de layout nesta leitura (0 desliga). */
+  layoutMax: number;
+  /** Com `true`, a leitura também compara a base gravada pela liberação (modo relativo). */
+  relativo: boolean;
+}
+
+/** Resultado de uma única leitura síncrona do navegador. */
+export interface LeituraAntecipada {
+  /** URL (com fragmento) no mesmo instante da vigia e da amostra. */
+  url: string;
+  estado: EstadoVigia;
+  amostra: ReadinessSample;
+  precondicoes: Precondicoes;
+  base: ResultadoBase | null;
+}
+
+/**
+ * Corpo da leitura única, como texto. Não é uma função do módulo: a avaliação do Playwright envia
+ * só o texto, e uma referência a outro módulo (importado) não existe na página. Por isso o corpo
+ * chama apenas as auxiliares de `LEITURA_AUXILIARES`, que são compostas no mesmo escopo.
+ */
+const CORPO_LEITURA = `function leituraNaPagina(args) {
+  const estado = estadoVigia();
+  const url = location.href;
+  const amostra = readinessSampleInPage({
+    loading: args.loading,
+    small: args.small,
+    share: args.share,
+    layoutMax: args.layoutMax,
+  });
+  const precondicoes = precondicoesPagina();
+  const base = args.relativo ? baseRelativa({ capturar: false, max: 0 }) : null;
+  return { url, estado, amostra, precondicoes, base };
+}`;
+
+/**
+ * Auxiliares serializáveis e autocontidas (sem referência a imports) compostas no escopo da leitura.
+ * Todas dependem só do DOM e de objetos globais da página.
+ */
+const LEITURA_AUXILIARES = [readinessSampleInPage, estadoVigia, precondicoesPagina, baseRelativa]
+  .map((f) => f.toString())
+  .join('\n');
+
+/** Texto da avaliação única: auxiliares e leitura no mesmo escopo, nada de fora dele. */
+const LEITURA_TEXTO = `${LEITURA_AUXILIARES}\n${CORPO_LEITURA}`;
+
+/** Executa uma leitura única; o resultado é decidido em Node sem nova chamada ao navegador. */
+async function lerNaPagina(page: Page, args: ArgsLeitura): Promise<LeituraAntecipada> {
+  const expressao = `(() => { ${LEITURA_TEXTO}\nreturn leituraNaPagina(${JSON.stringify(args)}); })()`;
+  return (await page.evaluate(expressao)) as LeituraAntecipada;
+}
+
+function argsLeitura(layoutMax: number, relativo: boolean): ArgsLeitura {
+  return {
+    loading: LOADING_TEXT.source,
+    small: SMALL_PAGE_TEXT,
+    share: DOMINANT_TEXT_SHARE,
+    layoutMax,
+    relativo,
+  };
+}
+
 export type ResultadoAceite =
   | { ok: true; mutacoesAceitas: number; leituras: number }
   | { ok: false; motivo: 'load-venceu' | 'prazo' | 'navegacao'; detalhe: string; leituras: number };
@@ -372,7 +508,8 @@ export type ResultadoAceite =
 /**
  * Libera a recarga antes do load: duas leituras consecutivas limpas, idênticas à referência, sem
  * mutação entre elas. Termina antes do load (aceita), quando o load dispara, na navegação ou no prazo
- * da graça. Nunca lança por causa do conteúdo do site.
+ * da graça. Recusa desarma a vigia, para a página seguir pelo caminho original sem efeitos dela.
+ * Nunca lança por causa do conteúdo do site.
  */
 export async function aceitarAntecipada(
   page: Page,
@@ -384,11 +521,27 @@ export async function aceitarAntecipada(
     detalhe: string,
     leituras: number,
   ): ResultadoAceite => ({ ok: false, motivo, detalhe, leituras });
+  let resultado: ResultadoAceite;
   try {
-    await page.evaluate(armarVigia, JANELA_ENTRADA_MS);
+    resultado = await tentarAceitar(page, referencia, opcoes, falha);
   } catch (error) {
-    return falha('navegacao', `vigia não armada: ${String(error).slice(0, 120)}`, 0);
+    resultado = falha('navegacao', `liberação interrompida: ${String(error).slice(0, 120)}`, 0);
   }
+  if (!resultado.ok) await page.evaluate(desarmarVigia).catch(() => undefined);
+  return resultado;
+}
+
+async function tentarAceitar(
+  page: Page,
+  referencia: ProbeReference,
+  opcoes: { loadFired: () => boolean; deadlineAt: number; graceMs: number },
+  falha: (
+    motivo: 'load-venceu' | 'prazo' | 'navegacao',
+    detalhe: string,
+    leituras: number,
+  ) => ResultadoAceite,
+): Promise<ResultadoAceite> {
+  await page.evaluate(armarVigia, JANELA_ENTRADA_MS);
   let streak = 0;
   let ultimaMutacao: number | null = null;
   let leituras = 0;
@@ -403,30 +556,13 @@ export async function aceitarAntecipada(
         leituras,
       );
     }
-    let amostra;
-    let estado: EstadoVigia;
-    let pre: Precondicoes;
-    try {
-      amostra = await page.evaluate(readinessSampleInPage, {
-        loading: LOADING_TEXT.source,
-        small: SMALL_PAGE_TEXT,
-        share: DOMINANT_TEXT_SHARE,
-        layoutMax: LAYOUT_MAX_ELEMENTS,
-      });
-      estado = await page.evaluate(estadoVigia);
-      pre = await page.evaluate(precondicoesPagina);
-    } catch (error) {
-      return falha(
-        'navegacao',
-        `leitura antecipada interrompida: ${String(error).slice(0, 120)}`,
-        leituras,
-      );
-    }
+    const leitura = await lerNaPagina(page, argsLeitura(LAYOUT_MAX_ELEMENTS, false));
     leituras += 1;
+    const { estado, amostra, precondicoes, url } = leitura;
     if (estado.carregou || opcoes.loadFired()) {
       return falha('load-venceu', 'o load começou durante a leitura antecipada', leituras);
     }
-    if (estado.mutacoes < 0 || !estado.mesmoDocumento || page.url() !== referencia.finalUrl) {
+    if (estado.mutacoes < 0 || !estado.mesmoDocumento || url !== referencia.finalUrl) {
       return falha('navegacao', 'documento ou URL final diferente da sondagem', leituras);
     }
     const mudou = ultimaMutacao !== null && estado.mutacoes !== ultimaMutacao;
@@ -434,9 +570,18 @@ export async function aceitarAntecipada(
     const limpa = amostra.signals.length === 0 && (amostra.textLength > 0 || amostra.semantic > 0);
     const igual =
       amostra.fingerprint === referencia.fingerprint && amostra.layout === referencia.layout;
-    const boa = limpa && igual && pre.ok && !mudou;
+    const boa = limpa && igual && precondicoes.ok && !mudou;
     streak = boa ? streak + 1 : 0;
-    if (streak >= 2) return { ok: true, mutacoesAceitas: estado.mutacoes, leituras };
+    if (streak >= 2) {
+      // Prazo e load conferidos de novo depois da última leitura e antes de aceitar.
+      if (opcoes.loadFired()) {
+        return falha('load-venceu', 'o load disparou antes da aceitação', leituras);
+      }
+      if (performance.now() >= opcoes.deadlineAt) {
+        return falha('prazo', 'o prazo da graça terminou antes da aceitação', leituras);
+      }
+      return { ok: true, mutacoesAceitas: estado.mutacoes, leituras };
+    }
     await page.waitForTimeout(READINESS_INTERVAL_MS);
   }
 }
@@ -448,36 +593,25 @@ export type MotivoInvalidacao =
   | 'layout'
   | 'precondicao'
   | 'foco-externo'
-  | 'rolagem-externa';
+  | 'rolagem-externa'
+  | 'erro-validacao';
 
 export type ResultadoChecagem =
   { ok: true } | { ok: false; motivo: MotivoInvalidacao; detalhe: string };
 
-/**
- * Validação em um ponto do grupo. Sempre: load não disparado, mesmo documento e URL. Completa:
- * também mutações desde a liberação e impressão digital de texto/HTML idêntica à referência.
- * No modo `absoluto` (antes da primeira regra, ou em grupos sem interação), o layout completo é
- * comparado à referência, com foco e rolagem. No modo `relativo` (depois de uma regra de
- * interação), foco e rolagem podem ter mudado pela entrada da regra: o layout é conferido contra a
- * base gravada na liberação, sem os elementos que receberam foco.
- */
-export async function checarAntecipada(
-  page: Page,
+/** Decisão sobre uma leitura única; função pura, sem chamada ao navegador. */
+export function decidirChecagem(
+  leitura: LeituraAntecipada,
   referencia: ProbeReference,
   aceite: { mutacoesAceitas: number },
   completa: boolean,
-  modo: 'absoluto' | 'relativo' = 'absoluto',
-): Promise<ResultadoChecagem> {
-  let estado: EstadoVigia;
-  try {
-    estado = await page.evaluate(estadoVigia);
-  } catch (error) {
-    return { ok: false, motivo: 'documento', detalhe: String(error).slice(0, 120) };
-  }
+  modo: 'absoluto' | 'relativo',
+): ResultadoChecagem {
+  const { estado, amostra, precondicoes, url, base } = leitura;
   if (estado.carregou) {
     return { ok: false, motivo: 'load-disparado', detalhe: 'o load disparou durante o grupo' };
   }
-  if (estado.mutacoes < 0 || !estado.mesmoDocumento || page.url() !== referencia.finalUrl) {
+  if (estado.mutacoes < 0 || !estado.mesmoDocumento || url !== referencia.finalUrl) {
     return { ok: false, motivo: 'documento', detalhe: 'documento ou URL final mudou' };
   }
   if (!completa) return { ok: true };
@@ -488,12 +622,6 @@ export async function checarAntecipada(
       detalhe: `${estado.mutacoes - aceite.mutacoesAceitas} mutação(ões) do DOM desde a liberação`,
     };
   }
-  const amostra = await page.evaluate(readinessSampleInPage, {
-    loading: LOADING_TEXT.source,
-    small: SMALL_PAGE_TEXT,
-    share: DOMINANT_TEXT_SHARE,
-    layoutMax: LAYOUT_MAX_ELEMENTS,
-  });
   if (amostra.fingerprint !== referencia.fingerprint) {
     return { ok: false, motivo: 'mutacao', detalhe: 'impressão digital de texto/HTML diferente' };
   }
@@ -502,16 +630,48 @@ export async function checarAntecipada(
       return {
         ok: false,
         motivo: 'layout',
-        detalhe: 'geometria, estilo, foco ou rolagem diferentes',
+        detalhe: amostra.layoutErro
+          ? 'coleta de layout falhou nesta leitura'
+          : 'geometria, estilo, foco ou rolagem diferentes',
       };
     }
   } else {
-    const base = await page.evaluate(baseRelativa, { capturar: false, max: LAYOUT_MAX_ELEMENTS });
-    if (!base.ok) return { ok: false, motivo: base.motivo, detalhe: base.detalhe };
+    if (base === null || !base.ok) {
+      const motivo = base?.ok === false ? base.motivo : 'layout';
+      const detalhe = base?.ok === false ? base.detalhe : 'base de layout ausente';
+      return { ok: false, motivo, detalhe };
+    }
   }
-  const pre = await page.evaluate(precondicoesPagina);
-  if (!pre.ok) {
-    return { ok: false, motivo: 'precondicao', detalhe: pre.pendencias.join('; ') };
+  if (!precondicoes.ok) {
+    return { ok: false, motivo: 'precondicao', detalhe: precondicoes.pendencias.join('; ') };
   }
   return { ok: true };
+}
+
+/**
+ * Validação em um ponto do grupo: uma leitura síncrona, decidida sobre ela. Sempre: load não
+ * disparado, mesmo documento e URL. Completa: também mutações desde a liberação, impressão digital
+ * de texto/HTML e layout (absoluto, com foco e rolagem; relativo, contra a base da liberação).
+ * Erro de avaliação vira invalidação (`erro-validacao`), nunca exceção para quem chama.
+ */
+export async function checarAntecipada(
+  page: Page,
+  referencia: ProbeReference,
+  aceite: { mutacoesAceitas: number },
+  completa: boolean,
+  modo: 'absoluto' | 'relativo' = 'absoluto',
+): Promise<ResultadoChecagem> {
+  try {
+    const leitura = await lerNaPagina(
+      page,
+      argsLeitura(completa && modo === 'absoluto' ? LAYOUT_MAX_ELEMENTS : 0, modo === 'relativo'),
+    );
+    return decidirChecagem(leitura, referencia, aceite, completa, modo);
+  } catch (error) {
+    return {
+      ok: false,
+      motivo: 'erro-validacao',
+      detalhe: `avaliação da validação falhou: ${String(error).slice(0, 120)}`,
+    };
+  }
 }
