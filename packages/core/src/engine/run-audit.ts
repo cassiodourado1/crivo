@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   chromium,
@@ -44,6 +44,7 @@ import {
   type ContextConditions,
   type EvidenceInput,
   type OccurrenceInput,
+  type ReadinessPath,
 } from './check-api.js';
 import {
   BrowserUnavailableError,
@@ -55,8 +56,16 @@ import {
 import { discoverPages, MAX_DISCOVERED_PAGES, readMenuLinks } from './discovery.js';
 import { groupFindings } from './grouping.js';
 import {
+  ANTICIPATED_METHOD,
+  aceitarAntecipada,
+  anticipatedEligibility,
+  checarAntecipada,
+  type ProbeReference,
+} from './anticipated-readiness.js';
+import {
   DEFAULT_READINESS_TIMEOUT_MS,
   READINESS_METHOD,
+  READINESS_POLICY_VERSION,
   readinessReason,
   waitForReadiness,
 } from './readiness.js';
@@ -144,6 +153,11 @@ export interface AuditOptions {
    * Cada regra continua recebendo página e contexto novos; só a rede é poupada nas recargas.
    */
   cacheResources?: boolean;
+  /**
+   * Corrida load × prontidão (política 1.2.0) nos grupos elegíveis do estado loaded (padrão: sim).
+   * Desligada, cada grupo espera o evento load como antes; usada para comparar resultados.
+   */
+  corridaLoad?: boolean;
 }
 
 /** Cache de recursos estáticos da execução (memória, com limite). */
@@ -216,6 +230,7 @@ const BASE_LIMITATIONS = [
   'Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento "context" usam um contexto descartável próprio.',
   AUTOPLAY_POLICY,
   READINESS_METHOD,
+  ANTICIPATED_METHOD,
   'groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.',
 ];
 
@@ -298,7 +313,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   };
   const captureCount = new Map<string, number>();
   const captureFor =
-    (page: Page, unitId: string, ids: TimingContext, nested: boolean): CheckContext['capture'] =>
+    (
+      page: Page,
+      unitId: string,
+      ids: TimingContext,
+      nested: boolean,
+      registrar?: (caminho: string) => void,
+    ): CheckContext['capture'] =>
     async (opts = {}) => {
       if (!options.artifactsDir) return null;
       const n = (captureCount.get(unitId) ?? 0) + 1;
@@ -307,6 +328,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
       const suffix = opts.name ? opts.name.replace(/[^a-z0-9-]+/gi, '_').slice(0, 40) : String(n);
       const name = `${unitId.replace(/[^a-z0-9-]+/gi, '_')}-${suffix}.png`;
       const dir = join(options.artifactsDir, 'capturas');
+      registrar?.(join(dir, name));
       await medir({ kind: 'capture', label: 'captura de evidência', ...ids, nested }, async () => {
         await mkdir(dir, { recursive: true });
         await page.screenshot({
@@ -403,6 +425,15 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     });
   };
 
+  // Referência da sondagem por página × viewport (só com load observado e prontidão aceita).
+  const corridaAtiva = options.corridaLoad !== false;
+  const probeRefs = new Map<string, ProbeReference>();
+  // Contadores da corrida load × prontidão e caminho de prontidão por unidade (evidência).
+  const antecipacao: Record<string, number> = {};
+  const contar = (chave: string) => {
+    antecipacao[chave] = (antecipacao[chave] ?? 0) + 1;
+  };
+  const prontidaoPorUnidade = new Map<string, ReadinessPath>();
   const sampledPages: SampledPage[] = targets.map((t) => ({
     pageId: t.pageId,
     requestedUrl: t.url,
@@ -448,7 +479,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           }
           // Política de prontidão: a tela de carregamento não é avaliada como conteúdo real.
           const ready = await medir({ kind: 'readiness', label: 'sondagem', ...ids }, () =>
-            waitForReadiness(probe.page as Page, { timeoutMs: limits.readinessTimeoutMs }),
+            waitForReadiness(probe.page as Page, {
+              timeoutMs: limits.readinessTimeoutMs,
+              withLayout: true,
+            }),
           );
           const shot =
             ready.status === 'not-ready'
@@ -459,7 +493,20 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   false,
                 )({ name: 'nao-pronta' }).catch(() => null)
               : null;
-          const { fingerprint: _fingerprint, ...observed } = ready;
+          const { fingerprint: _fingerprint, layout: _layout, ...observed } = ready;
+          // Referência só com prontidão aceita e load observado nesta sondagem (graça estourada não conta).
+          if (
+            corridaAtiva &&
+            ready.status === 'ready' &&
+            probe.loadObserved === true &&
+            ready.layout !== undefined
+          ) {
+            probeRefs.set(`${target.pageId}|${viewport.viewportId}`, {
+              fingerprint: ready.fingerprint,
+              layout: ready.layout,
+              finalUrl: probe.load.finalUrl as string,
+            });
+          }
           probe.load.readiness = { ...observed, screenshot: shot };
           if (ready.status === 'not-ready') {
             const reason = readinessReason(ready);
@@ -529,7 +576,6 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           for (const stateId of states) {
             const trigger =
               stateId === 'loaded' ? undefined : triggers[stateId as InteractiveState];
-            const memo = new Map<string, Promise<unknown>>();
             let unreachable: string | null = null;
             let reached = false;
             const stateChecks = options.checks.filter(
@@ -553,25 +599,30 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               groups.set(key, [...(groups.get(key) ?? []), c]);
             }
             const interactive = stateId !== 'loaded';
-            for (const group of groups.values()) {
-              const units = group.map((c) =>
-                ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
-              );
-              const late = deadlineReason();
-              if (late || unreachable) {
-                units.forEach((u) => notExecuted(u, late ?? (unreachable as string)));
-                continue;
-              }
+            // Memo compartilhado pelas regras da mesma página × viewport × estado (como antes).
+            const memoDoEstado = new Map<string, Promise<unknown>>();
+            const executeGroup = async (
+              group: CheckDefinition[],
+              units: PlanUnit[],
+              opcoes: {
+                dedicated: boolean;
+                conditions: ContextConditions | null;
+                ancora: ProbeReference | null;
+                repetido: boolean;
+              },
+            ): Promise<
+              { resultado: 'concluido' } | { resultado: 'invalidado'; motivo: string }
+            > => {
+              const { dedicated, conditions, ancora, repetido } = opcoes;
+              const interacts = group.some((c) => c.interaction === true);
+              const ids = { pageId: target.pageId, viewportId: viewport.viewportId, stateId };
+              // Memo da tentativa: parte do memo do estado; só volta ao estado se a tentativa for aceita.
+              const memo = new Map<string, Promise<unknown>>(memoDoEstado);
+              const devolverMemo = () => {
+                for (const [chave, valor] of memo) memoDoEstado.set(chave, valor);
+              };
               // Estados interativos: contexto descartável próprio por unidade de observação,
               // para que cookies, localStorage e efeitos do clique não cheguem às seguintes.
-              const interacts = group.some((c) => c.interaction === true);
-              const conditions = group[0]?.conditions?.(viewport) ?? null;
-              const dedicated =
-                interactive ||
-                interacts ||
-                conditions !== null ||
-                group.some((c) => c.isolation === 'context');
-              const ids = { pageId: target.pageId, viewportId: viewport.viewportId, stateId };
               const runContext = dedicated
                 ? await medir({ kind: 'context', label: 'contexto descartável', ...ids }, () =>
                     newGuardedContext(
@@ -583,10 +634,65 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                       cache,
                     ),
                   )
-                : context;
+                : (context as BrowserContext);
+              const contexto = (
+                page: Page,
+                check: CheckDefinition,
+                unit: PlanUnit,
+                finalUrl: string,
+                prontidao: ReadinessPath,
+                registrar?: (caminho: string) => void,
+              ): CheckContext => ({
+                page,
+                unitId: unit.unitId,
+                pageId: unit.pageId,
+                stateId,
+                viewport,
+                requestedUrl: target.url,
+                finalUrl,
+                prontidao,
+                memo: <T>(key: string, compute: () => Promise<T>) => {
+                  if (!memo.has(key)) memo.set(key, compute());
+                  return memo.get(key) as Promise<T>;
+                },
+                triggers,
+                conditions,
+                capture: captureFor(
+                  page,
+                  unit.unitId,
+                  { ...ids, checkId: check.meta.id },
+                  true,
+                  registrar,
+                ),
+                timing: (label: string, ms: number) =>
+                  options.onTiming?.({
+                    kind: 'rule-step',
+                    label: `${check.meta.id}: ${label}`,
+                    ms,
+                    ...ids,
+                    checkId: check.meta.id,
+                    nested: true,
+                  }),
+              });
+              const rodar = (
+                page: Page,
+                check: CheckDefinition,
+                unit: PlanUnit,
+                finalUrl: string,
+                prontidao: ReadinessPath,
+                registrar?: (caminho: string) => void,
+              ) =>
+                medir({ kind: 'check', label: check.meta.id, ...ids, checkId: check.meta.id }, () =>
+                  executeCheck(
+                    check,
+                    metaById.get(check.meta.id) as CheckMeta,
+                    contexto(page, check, unit, finalUrl, prontidao, registrar),
+                    limits.checkTimeoutMs,
+                  ),
+                );
               try {
                 const prepared = await preparePage(
-                  runContext as BrowserContext,
+                  runContext,
                   target.url,
                   resolved.origin,
                   limits,
@@ -598,13 +704,93 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   reference,
                   ids,
                   medir,
+                  ancora ?? undefined,
                 );
                 if (!prepared.page) {
+                  // Falha na abertura antecipada: o caminho original é que decide o resultado.
+                  if (prepared.antecipacaoFalhou)
+                    return { resultado: 'invalidado', motivo: 'falha-abertura' };
                   units.forEach((u) => notExecuted(u, prepared.reason));
                   if (prepared.stateFailure) unreachable = prepared.reason;
-                  continue;
+                  return { resultado: 'concluido' };
                 }
                 reached = true;
+                if (ancora && prepared.anticipated) contar('aceitas');
+                if (ancora && !prepared.anticipated)
+                  contar(`retorno:${prepared.motivoRetorno ?? 'desconhecido'}`);
+
+                if (prepared.anticipated) {
+                  // Resultados ficam em buffer até a validação final; qualquer falha descarta tudo.
+                  const referencia = ancora as ProbeReference;
+                  const aceite = { mutacoesAceitas: prepared.mutacoesAceitas ?? 0 };
+                  const page = prepared.page;
+                  const provisorios: { unit: PlanUnit; result: UnitResult }[] = [];
+                  const arquivos: string[] = [];
+                  let motivo: string | null = null;
+                  try {
+                    for (const [i, check] of group.entries()) {
+                      const unit = units[i] as PlanUnit;
+                      const antes = await checarAntecipada(page, referencia, aceite, i === 0);
+                      if (!antes.ok) {
+                        motivo = antes.motivo;
+                        break;
+                      }
+                      const result = await rodar(
+                        page,
+                        check,
+                        unit,
+                        prepared.finalUrl,
+                        'antecipada',
+                        (caminho) => arquivos.push(caminho),
+                      );
+                      if (result.status === 'not-verified') {
+                        motivo = 'regra-nao-verificada';
+                        break;
+                      }
+                      const depois = await checarAntecipada(
+                        page,
+                        referencia,
+                        aceite,
+                        check.readOnly === true,
+                      );
+                      if (!depois.ok) {
+                        motivo = depois.motivo;
+                        break;
+                      }
+                      provisorios.push({ unit, result });
+                    }
+                    if (motivo === null) {
+                      const final = await checarAntecipada(page, referencia, aceite, false);
+                      if (!final.ok) motivo = final.motivo;
+                    }
+                  } finally {
+                    await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
+                      page.close().catch(() => undefined),
+                    );
+                  }
+                  if (motivo !== null) {
+                    // Descarta evidências provisórias (capturas) e o contador de capturas da unidade.
+                    await Promise.all(
+                      arquivos.map((caminho) =>
+                        rm(caminho, { force: true }).catch(() => undefined),
+                      ),
+                    );
+                    for (const unit of units) captureCount.delete(unit.unitId);
+                    return { resultado: 'invalidado', motivo };
+                  }
+                  for (const { unit, result } of provisorios) {
+                    plan.set(unit.unitId, { ...stripReason(unit), executed: true });
+                    results.set(unit.unitId, result);
+                    prontidaoPorUnidade.set(unit.unitId, 'antecipada');
+                  }
+                  devolverMemo();
+                  contar('antecipados');
+                  return { resultado: 'concluido' };
+                }
+
+                // Caminho original (também quando a liberação antecipada foi recusada e a
+                // mesma página seguiu pelo load e pela prontidão originais).
+                const prontidaoDireta: ReadinessPath = repetido ? 'load-repetido' : 'load';
                 let page: Page | null = prepared.page;
                 let finalUrl = prepared.finalUrl;
                 try {
@@ -613,7 +799,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                     if (!page) {
                       // A regra anterior do grupo estourou o tempo: página nova para a seguinte.
                       const again = await preparePage(
-                        runContext as BrowserContext,
+                        runContext,
                         target.url,
                         resolved.origin,
                         limits,
@@ -633,48 +819,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                       page = again.page;
                       finalUrl = again.finalUrl;
                     }
-                    const ctx: CheckContext = {
-                      page,
-                      unitId: unit.unitId,
-                      pageId: unit.pageId,
-                      stateId,
-                      viewport,
-                      requestedUrl: target.url,
-                      finalUrl,
-                      memo: <T>(key: string, compute: () => Promise<T>) => {
-                        if (!memo.has(key)) memo.set(key, compute());
-                        return memo.get(key) as Promise<T>;
-                      },
-                      triggers,
-                      conditions,
-                      capture: captureFor(
-                        page,
-                        unit.unitId,
-                        { ...ids, checkId: check.meta.id },
-                        true,
-                      ),
-                      timing: (label: string, ms: number) =>
-                        options.onTiming?.({
-                          kind: 'rule-step',
-                          label: `${check.meta.id}: ${label}`,
-                          ms,
-                          ...ids,
-                          checkId: check.meta.id,
-                          nested: true,
-                        }),
-                    };
-                    const result = await medir(
-                      { kind: 'check', label: check.meta.id, ...ids, checkId: check.meta.id },
-                      () =>
-                        executeCheck(
-                          check,
-                          metaById.get(check.meta.id) as CheckMeta,
-                          ctx,
-                          limits.checkTimeoutMs,
-                        ),
-                    );
+                    const result = await rodar(page, check, unit, finalUrl, prontidaoDireta);
                     plan.set(unit.unitId, { ...stripReason(unit), executed: true });
                     results.set(unit.unitId, result);
+                    prontidaoPorUnidade.set(unit.unitId, prontidaoDireta);
                     if (
                       result.status === 'not-verified' &&
                       result.reason.startsWith('Tempo esgotado')
@@ -695,12 +843,59 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                       aberta.close().catch(() => undefined),
                     );
                 }
+                devolverMemo();
+                return { resultado: 'concluido' };
               } finally {
                 if (dedicated)
                   await medir({ kind: 'close', label: 'fechar contexto descartável', ...ids }, () =>
                     (runContext as BrowserContext).close().catch(() => undefined),
                   );
               }
+            };
+            for (const group of groups.values()) {
+              const units = group.map((c) =>
+                ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
+              );
+              const late = deadlineReason();
+              if (late || unreachable) {
+                units.forEach((u) => notExecuted(u, late ?? (unreachable as string)));
+                continue;
+              }
+              const interacts = group.some((c) => c.interaction === true);
+              const conditions = group[0]?.conditions?.(viewport) ?? null;
+              const dedicated =
+                interactive ||
+                interacts ||
+                conditions !== null ||
+                group.some((c) => c.isolation === 'context');
+              // Corrida load × prontidão: só no estado loaded, com referência da sondagem e grupo elegível.
+              let ancora: ProbeReference | null = null;
+              if (stateId === 'loaded') {
+                const referencia = probeRefs.get(`${target.pageId}|${viewport.viewportId}`);
+                if (!referencia) contar('sem-referencia');
+                else {
+                  const elegibilidade = anticipatedEligibility(group);
+                  if (elegibilidade.ok) ancora = referencia;
+                  else contar(`nao-elegivel:${elegibilidade.motivo}`);
+                }
+              }
+              if (ancora) {
+                contar('tentativas');
+                const tentativa = await executeGroup(group, units, {
+                  dedicated,
+                  conditions,
+                  ancora,
+                  repetido: false,
+                });
+                if (tentativa.resultado === 'concluido') continue;
+                contar(`invalidadas:${tentativa.motivo}`);
+              }
+              await executeGroup(group, units, {
+                dedicated,
+                conditions,
+                ancora: null,
+                repetido: ancora !== null,
+              });
             }
             if (stateId !== 'loaded') {
               const record = sampled.states.find(
@@ -772,6 +967,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             requestedUrl: urlOf.get(previous.pageId) as string,
             finalUrl: previous.evidence[0]?.finalUrl ?? (urlOf.get(previous.pageId) as string),
             stateId: previous.stateId,
+            ...(prontidaoPorUnidade.has(previous.unitId)
+              ? { prontidao: prontidaoPorUnidade.get(previous.unitId) as ReadinessPath }
+              : {}),
           }),
         ),
       };
@@ -796,6 +994,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   const groupedFindings = groupFindings(resultList);
   const axe = options.checks.find((c) => c.engine?.name === 'axe-core')?.engine;
 
+  // Resumo antes das limitações dinâmicas (ex.: navegador indisponível), que seguem no fim.
+  limitations.splice(BASE_LIMITATIONS.length, 0, resumoAntecipacao(antecipacao));
   const run: AuditRun = {
     schemaVersion: SCHEMA_VERSION,
     runId: randomUUID(),
@@ -1055,15 +1255,78 @@ async function guardContext(
 /** Espera máxima pelo evento load depois do DOM pronto. */
 const LOAD_GRACE_MS = 15_000;
 
-async function loadPage(
+type NavResponse = Awaited<ReturnType<Page['goto']>>;
+
+/** Página aberta com o DOM pronto; o load segue sendo aguardado em paralelo. */
+interface AbertaPagina {
+  page: Page;
+  response: NavResponse;
+  /** Resolve true quando o load dispara dentro da graça; false quando a graça estoura. */
+  loadEvent: Promise<boolean>;
+  loadFired: () => boolean;
+  graceMs: number;
+  /** Instante (performance.now) em que a graça termina, contado a partir do DOM pronto. */
+  graceEndsAt: number;
+}
+
+function falhaDeCarga(viewport: ViewportSpec, error: string): PageLoad {
+  return {
+    viewportId: viewport.viewportId,
+    status: 'failed',
+    finalUrl: null,
+    httpStatus: null,
+    contentType: null,
+    error,
+    readiness: null,
+  };
+}
+
+/** Navega até o DOM pronto e deixa o evento load em espera limitada (mesma graça de antes). */
+async function abrirPagina(
   context: BrowserContext,
   url: string,
-  origin: string,
   limits: AuditLimits,
-  viewport: ViewportSpec,
-): Promise<{ load: PageLoad; page?: Page }> {
+): Promise<AbertaPagina | { error: string }> {
   const page = await context.newPage();
   page.setDefaultTimeout(limits.checkTimeoutMs);
+  let response: NavResponse;
+  try {
+    // DOM pronto basta para seguir; o evento load ganha uma espera limitada, porque widgets de
+    // terceiros podem nunca deixá-lo disparar. A prontidão (readiness) confere a estabilidade.
+    response = await page.goto(url, {
+      waitUntil: 'domcontentloaded',
+      timeout: limits.navigationTimeoutMs,
+    });
+  } catch (error) {
+    void page.close().catch(() => undefined);
+    return { error: `erro de navegação: ${errorMessage(error)}` };
+  }
+  const graceMs = Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs);
+  let fired = false;
+  const loadEvent = page.waitForLoadState('load', { timeout: graceMs }).then(
+    () => {
+      fired = true;
+      return true;
+    },
+    () => false,
+  );
+  return {
+    page,
+    response,
+    loadEvent,
+    loadFired: () => fired,
+    graceMs,
+    graceEndsAt: performance.now() + graceMs,
+  };
+}
+
+/** Valida origem, HTTP e tipo do conteúdo de uma página já aberta (fecha a página se inválida). */
+async function validarCarga(
+  aberta: AbertaPagina,
+  origin: string,
+  viewport: ViewportSpec,
+): Promise<{ load: PageLoad; page?: Page }> {
+  const { page, response } = aberta;
   const fail = (error: string, extra: Partial<PageLoad> = {}): { load: PageLoad } => {
     void page.close().catch(() => undefined);
     return {
@@ -1079,21 +1342,6 @@ async function loadPage(
       },
     };
   };
-
-  let response;
-  try {
-    // DOM pronto basta para seguir; o evento load ganha uma espera limitada, porque widgets de
-    // terceiros podem nunca deixá-lo disparar. A prontidão (readiness) confere a estabilidade.
-    response = await page.goto(url, {
-      waitUntil: 'domcontentloaded',
-      timeout: limits.navigationTimeoutMs,
-    });
-    await page
-      .waitForLoadState('load', { timeout: Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs) })
-      .catch(() => undefined);
-  } catch (error) {
-    return fail(`erro de navegação: ${errorMessage(error)}`);
-  }
 
   const finalUrl = page.url();
   const httpStatus = response?.status() ?? null;
@@ -1122,7 +1370,24 @@ async function loadPage(
   };
 }
 
-/** Página nova, carregada e levada ao estado da unidade. */
+async function loadPage(
+  context: BrowserContext,
+  url: string,
+  origin: string,
+  limits: AuditLimits,
+  viewport: ViewportSpec,
+): Promise<{ load: PageLoad; page?: Page; loadObserved?: boolean }> {
+  const aberta = await abrirPagina(context, url, limits);
+  if ('error' in aberta) return { load: falhaDeCarga(viewport, aberta.error) };
+  const loadObserved = await aberta.loadEvent;
+  return { ...(await validarCarga(aberta, origin, viewport)), loadObserved };
+}
+
+/**
+ * Página nova, carregada e levada ao estado da unidade. Com `ancora` (grupo elegível do estado
+ * loaded), tenta liberar a página antes do load; se a liberação for recusada, segue na mesma
+ * página pelo saldo da graça e pela prontidão original, a partir do zero.
+ */
 async function preparePage(
   context: BrowserContext,
   url: string,
@@ -1136,20 +1401,79 @@ async function preparePage(
   reference: string | undefined,
   ids: TimingContext,
   medir: <T>(event: Omit<TimingEvent, 'ms'>, work: () => Promise<T>) => Promise<T>,
+  ancora?: ProbeReference,
 ): Promise<
-  { page: Page; finalUrl: string } | { page?: undefined; reason: string; stateFailure: boolean }
+  | {
+      page: Page;
+      finalUrl: string;
+      anticipated: boolean;
+      mutacoesAceitas?: number;
+      motivoRetorno?: string;
+    }
+  | { page?: undefined; reason: string; stateFailure: boolean; antecipacaoFalhou?: boolean }
 > {
-  const loaded = await medir({ kind: 'navigation', label: stateId, ...ids }, () =>
-    loadPage(context, url, origin, limits, viewport),
-  );
-  if (!loaded.page) {
-    return {
-      reason: `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`,
-      stateFailure: false,
-    };
+  let page: Page;
+  let finalUrl: string;
+  let motivoRetorno: string | undefined;
+  if (ancora) {
+    const abertura = await medir(
+      { kind: 'navigation', label: `${stateId} antecipada`, ...ids },
+      () => abrirPagina(context, url, limits),
+    );
+    if ('error' in abertura) {
+      return { reason: abertura.error, stateFailure: false, antecipacaoFalhou: true };
+    }
+    const aceite = await medir({ kind: 'readiness', label: `${stateId} antecipada`, ...ids }, () =>
+      aceitarAntecipada(abertura.page, ancora, {
+        loadFired: abertura.loadFired,
+        deadlineAt: abertura.graceEndsAt,
+        graceMs: abertura.graceMs,
+      }),
+    );
+    if (aceite.ok) {
+      const validada = await validarCarga(abertura, origin, viewport);
+      if (!validada.page) {
+        return {
+          reason: `Página não carregada: ${validada.load.error ?? 'motivo desconhecido'}`,
+          stateFailure: false,
+          antecipacaoFalhou: true,
+        };
+      }
+      return {
+        page: validada.page,
+        finalUrl: validada.load.finalUrl as string,
+        anticipated: true,
+        mutacoesAceitas: aceite.mutacoesAceitas,
+      };
+    }
+    // Liberação recusada: o saldo da graça e a prontidão original seguem na mesma página.
+    motivoRetorno = aceite.motivo;
+    await medir(
+      { kind: 'navigation', label: `${stateId} saldo da graça do load`, ...ids },
+      () => abertura.loadEvent,
+    );
+    const validada = await validarCarga(abertura, origin, viewport);
+    if (!validada.page) {
+      return {
+        reason: `Página não carregada: ${validada.load.error ?? 'motivo desconhecido'}`,
+        stateFailure: false,
+      };
+    }
+    page = validada.page;
+    finalUrl = validada.load.finalUrl as string;
+  } else {
+    const loaded = await medir({ kind: 'navigation', label: stateId, ...ids }, () =>
+      loadPage(context, url, origin, limits, viewport),
+    );
+    if (!loaded.page) {
+      return {
+        reason: `Página não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`,
+        stateFailure: false,
+      };
+    }
+    page = loaded.page;
+    finalUrl = loaded.load.finalUrl as string;
   }
-  const page = loaded.page;
-  const finalUrl = loaded.load.finalUrl as string;
   const ready = await medir({ kind: 'readiness', label: stateId, ...ids }, () =>
     waitForReadiness(page, {
       timeoutMs: limits.readinessTimeoutMs,
@@ -1164,7 +1488,12 @@ async function preparePage(
   if (stateId === 'loaded') {
     // Regras interativas no loaded: a trava é armada depois do carregamento.
     if (armForInteraction) armNavigationLock(context);
-    return { page, finalUrl };
+    return {
+      page,
+      finalUrl,
+      anticipated: false,
+      ...(motivoRetorno !== undefined ? { motivoRetorno } : {}),
+    };
   }
   if (!trigger || !(INTERACTIVE_STATES as readonly string[]).includes(stateId)) {
     await page.close().catch(() => undefined);
@@ -1175,7 +1504,7 @@ async function preparePage(
     const entered = await medir({ kind: 'transition', label: stateId, ...ids }, () =>
       enterState(page, stateId as InteractiveState, trigger),
     );
-    if (entered.reached) return { page, finalUrl };
+    if (entered.reached) return { page, finalUrl, anticipated: false };
     await page.close().catch(() => undefined);
     return { reason: `Estado ${stateId} não alcançado: ${entered.detail}.`, stateFailure: true };
   } catch (error) {
@@ -1189,10 +1518,16 @@ async function preparePage(
 
 function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   const v = ctx.viewport;
+  const esperaDaPagina =
+    ctx.prontidao === 'antecipada'
+      ? 'aguardar somente a prontidão antecipada, sem esperar o evento load (DOM, layout e precondições conferidos antes e depois da regra; ver limitations)'
+      : ctx.prontidao === 'load-repetido'
+        ? 'aguardar o evento load (grupo repetido em página nova após invalidação da via antecipada)'
+        : 'aguardar o evento load';
   const stateStep =
     ctx.stateId === 'loaded'
-      ? 'aguardar o evento load e não interagir.'
-      : `aguardar o evento load e levar a página ao estado ${ctx.stateId} (ver sampledPages.states).`;
+      ? `${esperaDaPagina} e não interagir.`
+      : `${esperaDaPagina} e levar a página ao estado ${ctx.stateId} (ver sampledPages.states).`;
   const evidence: Evidence = {
     requestedUrl: ctx.requestedUrl,
     finalUrl: ctx.finalUrl,
@@ -1215,7 +1550,7 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
 }
 
 type EvidenceContext = Pick<CheckContext, 'viewport' | 'finalUrl' | 'requestedUrl' | 'stateId'> &
-  Partial<Pick<CheckContext, 'conditions'>>;
+  Partial<Pick<CheckContext, 'conditions' | 'prontidao'>>;
 
 function toOccurrence(
   input: OccurrenceInput,
@@ -1351,4 +1686,14 @@ export function egressLaunchOptions(proxy: string): { proxy: { server: string };
       '--disable-quic',
     ],
   };
+}
+
+/** Resumo inspecionável da corrida load × prontidão desta execução (contadores por motivo). */
+function resumoAntecipacao(contagens: Record<string, number>): string {
+  const partes = Object.entries(contagens)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([chave, valor]) => `${chave}=${valor}`);
+  return `Corrida load × prontidão (política ${READINESS_POLICY_VERSION}), contadores desta execução: ${
+    partes.length > 0 ? partes.join('; ') : 'nenhum grupo do estado loaded com referência elegível'
+  }.`;
 }
