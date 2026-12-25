@@ -1192,3 +1192,130 @@ describe('regras de ponteiro: saída de ponteiro com propagação interrompida i
     expect(c.antecipados ?? 0).toBe(0);
   }, 300_000);
 });
+
+describe('regras de teclado: Tab cancelado com foco agendado pela página invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // O primeiro botão tem foco antes da vigia. O Tab é cancelado por handler de captura no window, que agenda
+  // o foco para o segundo por temporizador. A perda do primeiro não é ação padrão da entrada: invalida.
+  const tabCanceladoCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.waitForTimeout(700);
+      return { status: 'passed', reason: 'Tab cancelado e espera de 700 ms' };
+    },
+  };
+  const checks = [tabCanceladoCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/tab-cancelado-foco-timer.html`],
+      checks,
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/tab-cancelado-foco-timer.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('perda de foco de um Tab cancelado, seguida de foco por temporizador, invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    // Foco de chegada e perda são ambos externos aqui; a checagem de foco externo vem antes na ordem.
+    expect(
+      (c['invalidadas:foco-externo'] ?? 0) + (c['invalidadas:perda-foco-externa'] ?? 0),
+    ).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de teclado: saída de foco interrompida em captura no window invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // Dois Tabs: o primeiro foca o botão; o segundo move o foco, e a saída do primeiro é interrompida por handler
+  // de captura no window, antes da captura do document. Sem registro, a tentativa seria aceita.
+  const doisTabsCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.waitForTimeout(200);
+      return { status: 'passed', reason: 'dois Tabs' };
+    },
+  };
+  const checks = [doisTabsCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/saida-captura-window-foco.html`],
+      checks,
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/saida-captura-window-foco.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('focusout interrompido antes da captura do document invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de teclado: mudança de foco não observada pela vigia invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // O focusout é bloqueado por stopImmediatePropagation antes da vigia; o blur() da regra tira o foco sem
+  // nenhum evento registrado. A checagem de coerência do foco precisa invalidar.
+  const blurNaoObservadoCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await ctx.page.waitForTimeout(200);
+      return { status: 'passed', reason: 'foco removido por script' };
+    },
+  };
+  const checks = [blurNaoObservadoCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/foco-bloqueado-captura-window.html`],
+      checks,
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/foco-bloqueado-captura-window.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('perda de foco que a vigia não viu invalida a tentativa pela coerência do foco e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:saida-nao-observada'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});

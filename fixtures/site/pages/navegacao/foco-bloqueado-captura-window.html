@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: perda de foco bloqueada antes da vigia</title>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p>
+        <button id="primeiro" type="button">Primeiro</button>
+        <button id="segundo" type="button">Segundo</button>
+      </p>
+    </main>
+    <script>
+      // Handler de captura no window, registrado antes da vigia, interrompe a imediata propagação de focusout:
+      // a vigia não vê a perda de foco. Sem a checagem de coerência do foco, a mudança passaria sem registro.
+      document.getElementById('primeiro').focus();
+      window.addEventListener(
+        'focusout',
+        function (evento) {
+          evento.stopImmediatePropagation();
+        },
+        true,
+      );
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

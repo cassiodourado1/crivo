@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: saída de foco interrompida em captura no window</title>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p>
+        <button id="primeiro" type="button">Primeiro</button>
+        <button id="segundo" type="button">Segundo</button>
+      </p>
+    </main>
+    <script>
+      // Handler de captura no window interrompe a propagação da saída do primeiro botão antes de qualquer
+      // outro nó. A saída não chega ao document (captura nem borbulhamento), então a amostra não é feita.
+      // Precisa invalidar, sem depender de a vigia ter visto a saída na captura do document.
+      window.addEventListener(
+        'focusout',
+        function (evento) {
+          evento.stopPropagation();
+        },
+        true,
+      );
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

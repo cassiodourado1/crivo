@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: Tab cancelado com foco agendado pela página</title>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p>
+        <button id="primeiro" type="button">Primeiro</button>
+        <button id="segundo" type="button">Segundo</button>
+      </p>
+    </main>
+    <script>
+      // O primeiro botão recebe o foco antes da vigia (autofocus). O handler de captura no window cancela o
+      // Tab e agenda, por temporizador, o foco para o segundo botão. O temporizador é agendado antes da
+      // captura da vigia, então roda antes da limpeza do turno. A perda do primeiro não é da entrada: o Tab
+      // foi cancelado e nenhuma ação padrão moveu o foco. Precisa invalidar.
+      document.getElementById('primeiro').focus();
+      window.addEventListener(
+        'keydown',
+        function (evento) {
+          if (evento.key !== 'Tab') return;
+          evento.preventDefault();
+          setTimeout(function () {
+            document.getElementById('segundo').focus();
+          }, 0);
+        },
+        true,
+      );
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>
