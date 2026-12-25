@@ -129,7 +129,7 @@ export const ANTICIPATED_METHOD = [
     .join(' ')}`,
   'Liberação antes do load: duas leituras consecutivas, a cada 500 ms, sem sinais de carregamento, com conteúdo, com impressão digital de texto/HTML e de layout idênticas à referência, sem mutação do DOM no intervalo (vigia armada antes da primeira leitura), com fontes carregadas, folhas de estilo aplicadas e imagens completas, na mesma URL final, sem evento load. Cada leitura é uma avaliação síncrona que traz vigia, URL, amostra e precondições. O prazo da graça é conferido de novo depois da última leitura e antes da aceitação.',
   'Validação em cada ponto do grupo (antes de cada regra e depois dela): uma leitura síncrona com load não disparado, mesmo documento e URL, nenhuma mutação do DOM desde a liberação, mesma impressão digital de texto/HTML e precondições. Antes de qualquer regra de interação, o layout completo (com foco e rolagem) é comparado à referência; depois dela, o layout é comparado à base gravada na liberação. Erro de avaliação conta como invalidação.',
-  `Regras de interação: a trava de navegação é armada depois da liberação e a base de layout é gravada nesse ponto, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam. Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
+  `Regras de interação: a trava de navegação é armada depois da liberação e a base de layout é gravada nesse ponto, sem foco e rolagem. Foco ou rolagem só valem como efeito da entrada quando ocorrem dentro de ${JANELA_ENTRADA_MS} ms de uma entrada de teclado ou ponteiro na mesma tarefa (foco) ou nessa janela (rolagem); fora disso invalidam, e perda de foco sem entrada na mesma tarefa (ex.: blur por temporizador) também invalida. Enquanto um elemento tem foco ou ponteiro, a geometria dele é comparada sem as propriedades de estado (cor, fundo, opacidade, contorno, borda, transformação); ao perder o estado, volta à comparação completa. Mudança do DOM, troca de documento ou URL, texto diferente, precondições ou load invalidam sempre.`,
   'Invalidação: descarta resultados provisórios e capturas da tentativa (pasta exclusiva, publicada só se aceita), restaura o contador de capturas e repete o grupo pelo caminho original, em página nova, desde que o prazo da auditoria ainda valha.',
   'Limite: a referência prova só o que a sondagem e as leituras antecipadas observaram. Conteúdo, estilo ou efeito que chega depois da última validação e antes do fim do grupo, sem mutação do DOM nem mudança de layout observáveis, não é detectado; foco ou rolagem disparados por temporizador logo após uma entrada podem ser atribuídos à entrada; a comparação de estado enquanto o foco ou o ponteiro está no elemento não cobre propriedades de estado; e a equivalência de tempo depende da temporização da página.',
 ].join(' ');
@@ -150,6 +150,7 @@ export function armarVigia(janelaMs: number): boolean {
     entradaEm: Number.NEGATIVE_INFINITY,
     turno: false,
     focoExterno: 0,
+    perdaExterna: 0,
     rolagemExterna: 0,
     focado: null,
     apontado: null,
@@ -181,14 +182,17 @@ export function armarVigia(janelaMs: number): boolean {
   for (const tipo of ['keydown', 'pointerdown', 'mousedown', 'touchstart']) {
     ouvir(tipo, entrada, true);
   }
-  // Divergência de layout observada durante a regra: amostra de forma síncrona em cada foco e em
-  // cada ponteiro sobre elemento. Nesses eventos o estado :focus/:hover já está definido, e a leitura
-  // de layout força o estilo novo; assim a mudança transitória de um elemento não focado é vista
-  // mesmo que volte ao normal antes do fim da regra (um temporizador chega tarde demais).
-  const amostrar = () => {
-    const base = w.__validadorBase as { comparar: () => string | null } | undefined;
+  // Divergência de layout observada durante a regra: amostra de forma síncrona em cada foco, em cada
+  // ponteiro sobre elemento e em cada saída (perda de foco ou de ponteiro). Nesses eventos a leitura de
+  // layout força o estilo novo; assim a mudança transitória de um elemento é vista mesmo que volte ao
+  // normal antes do fim da regra (um temporizador chega tarde demais). `saindo` é o elemento que
+  // acaba de perder foco ou ponteiro: nessa amostra ele ainda é tratado como ativo, para que o próprio
+  // efeito de estado da saída não conte como divergência.
+  const amostrar = (saindo: Element | null = null) => {
+    const base = w.__validadorBase as
+      { comparar: (saindo: Element | null) => string | null } | undefined;
     if (!base || vigia.divergencia !== null) return;
-    vigia.divergencia = base.comparar();
+    vigia.divergencia = base.comparar(saindo);
   };
   ouvir(
     'focusin',
@@ -201,12 +205,20 @@ export function armarVigia(janelaMs: number): boolean {
     },
     true,
   );
+  // Saídas na fase de borbulhamento: os handlers de blur/pointerout da própria página já rodaram
+  // quando a amostra é feita, então a mudança que eles provocam entra na comparação.
   ouvir(
     'focusout',
     (evento) => {
-      if (evento.target === vigia.focado) vigia.focado = null;
+      const saindo = evento.target instanceof Element ? evento.target : null;
+      if (saindo !== null && saindo === vigia.focado) {
+        vigia.focado = null;
+        // Perda de foco sem entrada de teclado ou ponteiro na mesma tarefa (ex.: blur por temporizador).
+        if (!vigia.turno) vigia.perdaExterna += 1;
+      }
+      amostrar(saindo);
     },
-    true,
+    false,
   );
   ouvir(
     'pointerover',
@@ -219,9 +231,11 @@ export function armarVigia(janelaMs: number): boolean {
   ouvir(
     'pointerout',
     (evento) => {
-      if (evento.target === vigia.apontado) vigia.apontado = null;
+      const saindo = evento.target instanceof Element ? evento.target : null;
+      if (saindo !== null && saindo === vigia.apontado) vigia.apontado = null;
+      amostrar(saindo);
     },
-    true,
+    false,
   );
   ouvir(
     'scroll',
@@ -253,6 +267,8 @@ interface VigiaPagina {
   turno: boolean;
   /** Foco recebido sem entrada na mesma tarefa, desde o armamento. */
   focoExterno: number;
+  /** Foco perdido sem entrada na mesma tarefa (ex.: blur por temporizador), desde o armamento. */
+  perdaExterna: number;
   /** Rolagem fora da janela de entrada, desde o armamento. */
   rolagemExterna: number;
   /** Elemento com foco agora (comparado sem as propriedades de estado enquanto o tiver). */
@@ -294,23 +310,30 @@ export function estadoVigia(): EstadoVigia {
 
 export type ResultadoBase =
   | { ok: true }
-  | { ok: false; motivo: 'foco-externo' | 'rolagem-externa' | 'layout'; detalhe: string };
+  | {
+      ok: false;
+      motivo: 'foco-externo' | 'perda-foco-externa' | 'rolagem-externa' | 'layout';
+      detalhe: string;
+    };
 
 /**
  * Função serializável. Com `capturar`, grava a base de layout (geometria em coordenadas de
  * documento, exceto fixed e sticky, e estilos relevantes) e as contagens de foco e rolagem externos,
  * no estado já validado, e uma função de comparação que a vigia também usa durante a regra.
- * Sem `capturar`, confere: nenhum foco ou rolagem ocorreu fora de uma entrada, nenhuma divergência
- * foi observada durante a regra e o estado atual não tem elemento diferente da base.
+ * Sem `capturar`, confere: nenhum foco, perda de foco ou rolagem ocorreu fora de uma entrada, nenhuma
+ * divergência foi observada durante a regra (amostrada nas entradas e nas saídas de foco e ponteiro) e
+ * o estado atual não tem elemento diferente da base.
  * O elemento com foco ou ponteiro agora é comparado sem as propriedades de estado; os demais, por
- * completo (inclusive os que perderam o foco ou o ponteiro).
+ * completo (inclusive os que perderam o foco ou o ponteiro). Na amostra da própria saída, o elemento
+ * que sai ainda é tratado como ativo.
  */
 export function baseRelativa(args: { capturar: boolean; max: number }): ResultadoBase {
   const w = window as unknown as {
     __validadorVigia?: VigiaPagina;
     __validadorBase?: {
-      comparar: () => string | null;
+      comparar: (saindo: Element | null) => string | null;
       focoExterno: number;
+      perdaExterna: number;
       rolagemExterna: number;
     };
   };
@@ -357,10 +380,10 @@ export function baseRelativa(args: { capturar: boolean; max: number }): Resultad
     const els = Array.from(document.body.getElementsByTagName('*')).slice(0, args.max);
     const completas = els.map((el) => sig(el, false));
     const reduzidas = els.map((el) => sig(el, true));
-    const comparar = (): string | null => {
+    const comparar = (saindo: Element | null = null): string | null => {
       for (let i = 0; i < els.length; i += 1) {
         const el = els[i] as Element;
-        const estaAtivo = ativo(el);
+        const estaAtivo = ativo(el) || el === saindo;
         if (!el.isConnected) {
           // Remoção de elemento ativo é mudança do DOM: a contagem da vigia a apanha.
           if (estaAtivo) continue;
@@ -377,6 +400,7 @@ export function baseRelativa(args: { capturar: boolean; max: number }): Resultad
     w.__validadorBase = {
       comparar,
       focoExterno: vigia.focoExterno,
+      perdaExterna: vigia.perdaExterna,
       rolagemExterna: vigia.rolagemExterna,
     };
     return { ok: true };
@@ -390,6 +414,13 @@ export function baseRelativa(args: { capturar: boolean; max: number }): Resultad
       detalhe: 'foco recebido sem entrada de teclado ou ponteiro',
     };
   }
+  if (vigia.perdaExterna > base.perdaExterna) {
+    return {
+      ok: false,
+      motivo: 'perda-foco-externa',
+      detalhe: 'foco perdido sem entrada de teclado ou ponteiro',
+    };
+  }
   if (vigia.rolagemExterna > base.rolagemExterna) {
     return {
       ok: false,
@@ -397,7 +428,7 @@ export function baseRelativa(args: { capturar: boolean; max: number }): Resultad
       detalhe: 'rolagem fora da janela de entrada de teclado ou ponteiro',
     };
   }
-  const durante = vigia.divergencia ?? base.comparar();
+  const durante = vigia.divergencia ?? base.comparar(null);
   if (durante !== null) return { ok: false, motivo: 'layout', detalhe: durante };
   return { ok: true };
 }
@@ -593,6 +624,7 @@ export type MotivoInvalidacao =
   | 'layout'
   | 'precondicao'
   | 'foco-externo'
+  | 'perda-foco-externa'
   | 'rolagem-externa'
   | 'erro-validacao';
 

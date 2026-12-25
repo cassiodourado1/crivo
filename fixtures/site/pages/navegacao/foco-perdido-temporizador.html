@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: foco perdido por temporizador antes do load</title>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p>
+        <button id="primeiro" type="button">Primeiro</button>
+        <button id="segundo" type="button">Segundo</button>
+      </p>
+    </main>
+    <script>
+      // Quando o primeiro botão recebe foco, um temporizador tira o foco dele sem entrada do usuário.
+      // Não há mutação do DOM: a saída só aparece como perda de foco fora da entrada.
+      document.addEventListener('focusin', function (evento) {
+        if (evento.target.id !== 'primeiro') return;
+        setTimeout(function () {
+          document.getElementById('primeiro').blur();
+        }, 300);
+      });
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>

@@ -779,6 +779,84 @@ describe('regras de ponteiro: mudança em elemento que já perdeu o ponteiro inv
   }, 300_000);
 });
 
+describe('regras de teclado: perda de foco por temporizador antes do load invalida e repete', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // Depois do Tab, a regra espera 700 ms: o temporizador da página (300 ms) tira o foco antes da validação.
+  const tabEsperaCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.waitForTimeout(700);
+      return { status: 'passed', reason: 'Tab e espera de 700 ms' };
+    },
+  };
+  const checks = [tabEsperaCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({
+      urls: [`${server.url}navegacao/foco-perdido-temporizador.html`],
+      checks,
+    });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/foco-perdido-temporizador.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('perda de foco antes do load, sem mutação do DOM, invalida a tentativa e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:perda-foco-externa'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
+describe('regras de teclado: deslocamento transitório na saída do foco invalida', () => {
+  let server: FixtureServer;
+  let run: AuditRun;
+  let original: AuditRun;
+  // Tab foca o botão; Escape tira o foco na mesma tarefa (entrada). A saída desloca o botão por 50 ms.
+  const escapeCheck: AssertionCheck = {
+    interaction: true,
+    meta: { ...assertionMeta, id: 'keyboard-focus-order' },
+    async run(ctx) {
+      await ctx.page.keyboard.press('Tab');
+      await ctx.page.keyboard.press('Escape');
+      await ctx.page.waitForTimeout(300);
+      return { status: 'passed', reason: 'Tab e Escape' };
+    },
+  };
+  const checks = [escapeCheck];
+
+  beforeAll(async () => {
+    server = await startFixtureServer(0, { caminhoLentoMs: 3_000 });
+    run = await runAudit({ urls: [`${server.url}navegacao/foco-saida-transitoria.html`], checks });
+    original = await runAudit({
+      urls: [`${server.url}navegacao/foco-saida-transitoria.html`],
+      checks,
+      corridaLoad: false,
+    });
+  }, 300_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('a amostra feita na saída vê o deslocamento que volta ao normal antes da validação: invalida e o resultado é o do caminho original', () => {
+    expect(porUnidade(run)).toEqual(porUnidade(original));
+    const c = contadores(run);
+    expect(c['invalidadas:layout'] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(c.antecipados ?? 0).toBe(0);
+  }, 300_000);
+});
+
 describe('validação que lança vira invalidação', () => {
   let server: FixtureServer;
   let run: AuditRun;

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Navegação: deslocamento transitório na saída do foco</title>
+    <style id="estilos"></style>
+  </head>
+  <body>
+    <main>
+      <h1>Ações</h1>
+      <p><button id="primeiro" type="button">Primeiro</button></p>
+    </main>
+    <script>
+      // A tecla Escape tira o foco do botão na mesma tarefa da tecla (uma entrada). A saída desloca o
+      // botão por 50 ms e volta ao normal; a folha de estilos muda sem mutação do DOM.
+      const folha = document.getElementById('estilos').sheet;
+      const primeiro = document.getElementById('primeiro');
+      document.addEventListener('keydown', function (evento) {
+        if (evento.key === 'Escape' && document.activeElement === primeiro) primeiro.blur();
+      });
+      primeiro.addEventListener('blur', function () {
+        const regra = folha.insertRule(
+          '#primeiro { margin-left: 48px !important; }',
+          folha.cssRules.length,
+        );
+        setTimeout(function () {
+          folha.deleteRule(regra);
+        }, 50);
+      });
+    </script>
+    <!-- Quadro de terceiro: o evento load espera por ele (latência no teste). -->
+    <iframe
+      src="/navegacao/lento/quadro.html"
+      title="Quadro de terceiro"
+      width="200"
+      height="40"
+    ></iframe>
+  </body>
+</html>
