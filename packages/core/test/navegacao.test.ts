@@ -926,6 +926,42 @@ describe('corrida desligada é registrada como tal', () => {
   }, 240_000);
 });
 
+describe('modo da corrida e espera do caminho original são descritos com fidelidade', () => {
+  let server: FixtureServer;
+  beforeAll(async () => {
+    server = await startFixtureServer(0);
+  }, 60_000);
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('sem nenhum grupo loaded, o resumo ainda declara a corrida ativa', async () => {
+    const run = await runAudit({ urls: [`${server.url}navegacao/irrelevante.html`], checks: [] });
+    expect(run.limitations.some((l) => l.includes('modo ativa'))).toBe(true);
+  }, 240_000);
+
+  it('sem nenhum grupo loaded, o resumo declara a corrida desligada quando configurada assim', async () => {
+    const run = await runAudit({
+      urls: [`${server.url}navegacao/irrelevante.html`],
+      checks: [],
+      corridaLoad: false,
+    });
+    expect(run.limitations.some((l) => l.includes('modo desligada'))).toBe(true);
+  }, 240_000);
+
+  it('a evidência do caminho original descreve espera limitada pela graça, sem afirmar que o evento ocorreu', async () => {
+    const run = await runAudit({
+      urls: [`${server.url}navegacao/irrelevante.html`],
+      checks: [reprovadaCheck],
+      corridaLoad: false,
+    });
+    const unidade = run.results.find((r) => r.checkId === 'keyboard-focus-order');
+    const texto = unidade?.occurrences[0]?.evidence.reproduction ?? '';
+    expect(texto).toContain('com espera limitada até o fim da graça de 15 s');
+    expect(texto).not.toContain('aguardar o evento load e');
+  }, 240_000);
+});
+
 describe('capturas provisórias de tentativas', () => {
   let server: FixtureServer;
   beforeAll(async () => {

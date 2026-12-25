@@ -654,6 +654,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 requestedUrl: target.url,
                 finalUrl,
                 prontidao,
+                esperaCargaMs: graceDoLoad(limits),
                 memo: <T>(key: string, compute: () => Promise<T>) => {
                   if (!memo.has(key)) memo.set(key, compute());
                   return memo.get(key) as Promise<T>;
@@ -1052,7 +1053,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   const axe = options.checks.find((c) => c.engine?.name === 'axe-core')?.engine;
 
   // Resumo antes das limitações dinâmicas (ex.: navegador indisponível), que seguem no fim.
-  limitations.splice(BASE_LIMITATIONS.length, 0, resumoAntecipacao(antecipacao));
+  limitations.splice(BASE_LIMITATIONS.length, 0, resumoAntecipacao(antecipacao, corridaAtiva));
   const run: AuditRun = {
     schemaVersion: SCHEMA_VERSION,
     runId: randomUUID(),
@@ -1312,6 +1313,11 @@ async function guardContext(
 /** Espera máxima pelo evento load depois do DOM pronto. */
 const LOAD_GRACE_MS = 15_000;
 
+/** Fim da graça do evento load: espera máxima, em ms, antes de seguir sem ele (ver abrirPagina). */
+function graceDoLoad(limits: AuditLimits): number {
+  return Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs);
+}
+
 type NavResponse = Awaited<ReturnType<Page['goto']>>;
 
 /** Página aberta com o DOM pronto; o load segue sendo aguardado em paralelo. */
@@ -1358,7 +1364,7 @@ async function abrirPagina(
     void page.close().catch(() => undefined);
     return { error: `erro de navegação: ${errorMessage(error)}` };
   }
-  const graceMs = Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs);
+  const graceMs = graceDoLoad(limits);
   let fired = false;
   const loadEvent = page.waitForLoadState('load', { timeout: graceMs }).then(
     () => {
@@ -1518,12 +1524,6 @@ async function preparePage(
     // vigia tenha sido desarmada. Se não foi, a página não é reutilizável: a repetição parte de página
     // nova (e, por ser grupo dedicado, de contexto novo).
     motivoRetorno = aceite.motivo;
-    await medir(
-      { kind: 'navigation', label: `${stateId} saldo da graça do load`, ...ids },
-      () => abertura.loadEvent,
-    );
-    const validada = await validarCarga(abertura, origin, viewport);
-    if (!validada.page) {
     if (!aceite.vigiaDesarmada) {
       await abertura.page.close().catch(() => undefined);
       return {
@@ -1533,6 +1533,12 @@ async function preparePage(
         motivoRetorno,
       };
     }
+    await medir(
+      { kind: 'navigation', label: `${stateId} saldo da graça do load`, ...ids },
+      () => abertura.loadEvent,
+    );
+    const validada = await validarCarga(abertura, origin, viewport);
+    if (!validada.page) {
       return {
         reason: `Página não carregada: ${validada.load.error ?? 'motivo desconhecido'}`,
         stateFailure: false,
@@ -1603,12 +1609,18 @@ async function preparePage(
 function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   const v = ctx.viewport;
   // A descrição é da validação aplicada a esta unidade, não de toda a página: ver limitations.
+  // Caminho original: a espera pelo load é limitada (evento ou fim da graça); a evidência não afirma
+  // que o evento ocorreu, porque o resultado dele é observado por navegação e não é registrado aqui.
+  const esperaLimitada =
+    ctx.esperaCargaMs !== undefined
+      ? `com espera limitada até o fim da graça de ${ctx.esperaCargaMs / 1000} s`
+      : 'com espera limitada pelo fim da graça';
   const esperaDaPagina =
     ctx.prontidao === 'antecipada'
       ? `aguardar somente a prontidão, sem esperar o evento load (espera limitada pelo load: a regra roda antes dele); a liberação foi validada antes e depois desta regra (sem load, mesmo documento e URL, sem mutação do DOM, com texto, precondições e layout iguais à referência ou à base da liberação)${ctx.interativa ? '; foco e rolagem só são aceitos dentro da janela de entrada desta regra, atribuída por tempo e não por prova' : ''}`
       : ctx.prontidao === 'load-repetido'
-        ? 'aguardar o evento load (grupo repetido em página nova após invalidação da via antecipada)'
-        : 'aguardar o evento load';
+        ? `aguardar o evento load, ${esperaLimitada} (grupo repetido em página nova após invalidação da via antecipada); se o evento não ocorrer nesse prazo, a regra roda sem ele`
+        : `aguardar o evento load, ${esperaLimitada}; se o evento não ocorrer nesse prazo, a regra roda sem ele`;
   const stateStep =
     ctx.stateId === 'loaded'
       ? ctx.interativa
@@ -1637,7 +1649,7 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
 }
 
 type EvidenceContext = Pick<CheckContext, 'viewport' | 'finalUrl' | 'requestedUrl' | 'stateId'> &
-  Partial<Pick<CheckContext, 'conditions' | 'prontidao'>> & {
+  Partial<Pick<CheckContext, 'conditions' | 'prontidao' | 'esperaCargaMs'>> & {
     /** Regra de interação: a reprodução exige a interação descrita, não "não interagir". */
     interativa?: boolean;
   };
@@ -1803,11 +1815,15 @@ function sondagemParaCorrida(
   };
 }
 
-function resumoAntecipacao(contagens: Record<string, number>): string {
+/** Modo configurado sempre aparece, mesmo sem nenhum grupo do estado loaded (ativa ou desligada). */
+function resumoAntecipacao(contagens: Record<string, number>, corridaAtiva: boolean): string {
   const partes = Object.entries(contagens)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([chave, valor]) => `${chave}=${valor}`);
-  return `Corrida load × prontidão (política ${READINESS_POLICY_VERSION}), contadores desta execução: ${
-    partes.length > 0 ? partes.join('; ') : 'nenhum grupo do estado loaded com referência elegível'
-  }.`;
+  const semContagem = corridaAtiva
+    ? 'nenhum grupo do estado loaded com referência elegível'
+    : 'nenhum grupo do estado loaded nesta execução';
+  return `Corrida load × prontidão (política ${READINESS_POLICY_VERSION}), modo ${
+    corridaAtiva ? 'ativa' : 'desligada'
+  }; contadores desta execução: ${partes.length > 0 ? partes.join('; ') : semContagem}.`;
 }

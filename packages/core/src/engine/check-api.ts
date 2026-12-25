@@ -29,6 +29,8 @@ export interface CheckContext {
   readonly unitId: string;
   /** Caminho de prontidão realmente usado para esta unidade (evidência). */
   readonly prontidao?: ReadinessPath;
+  /** Fim da graça do evento load nesta navegação, em ms: limite da espera do caminho original (evidência). */
+  readonly esperaCargaMs?: number;
   readonly pageId: string;
   readonly stateId: StateId;
   readonly viewport: ViewportSpec;
