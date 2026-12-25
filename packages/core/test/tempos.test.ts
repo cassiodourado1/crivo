@@ -156,3 +156,47 @@ describe('agregarTempos', () => {
     expect(agregarTempos([], 0).residuoPercentual).toBe(0);
   });
 });
+
+describe('agregarTempos com durações fracionárias (performance.now)', () => {
+  it('mantém a precisão até a saída: arredonda a 0,001 ms e as tabelas fecham dentro da tolerância', () => {
+    const eventos: TimingEvent[] = [
+      ev({
+        kind: 'navigation',
+        ms: 1000.4321,
+        pageId: 'p1',
+        viewportId: 'mobile',
+        stateId: 'loaded',
+      }),
+      ev({
+        kind: 'check',
+        ms: 2000.1234567,
+        pageId: 'p1',
+        viewportId: 'mobile',
+        stateId: 'loaded',
+        checkId: 'r1',
+      }),
+      ev({
+        kind: 'check',
+        ms: 0.0004,
+        pageId: 'p1',
+        viewportId: 'mobile',
+        stateId: 'loaded',
+        checkId: 'r2',
+      }),
+    ];
+    const total = 3000.5559567;
+    const a = agregarTempos(eventos, total);
+    expect(a.totalParedeMs).toBe(3000.556);
+    expect(a.somaNaoAninhadosMs).toBe(3000.556);
+    expect(a.residuoNaoAtribuidoMs).toBeCloseTo(0, 6);
+    for (const tabela of [a.fases, a.paginas, a.viewports, a.estados, a.regras]) {
+      for (const l of tabela) {
+        expect(Number.isFinite(l.somaMs)).toBe(true);
+        expect(Math.round(l.somaMs * 1000) / 1000).toBe(l.somaMs);
+      }
+      const soma = tabela.reduce((s, l) => s + l.somaMs, 0);
+      expect(Math.abs(soma - total)).toBeLessThanOrEqual(0.001 * tabela.length);
+    }
+    expect(a.regras.find((l) => l.chave === 'r2')?.mediaMs).toBe(0);
+  });
+});

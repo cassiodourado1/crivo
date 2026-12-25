@@ -3,6 +3,9 @@ import type { TimingEvent } from './run-audit.js';
 /** Rótulo do resíduo: custo do total de parede que nenhum evento não aninhado cobre. */
 export const RESIDUO_ROTULO = 'não atribuído';
 
+/** Arredonda para 0,001 ms (microssegundo). Só é aplicado na saída da agregação. */
+const arred = (ms: number): number => Math.round(ms * 1000) / 1000;
+
 export interface LinhaTempo {
   chave: string;
   /** Eventos somados nesta linha (0 na linha de resíduo). */
@@ -21,7 +24,11 @@ export interface TemposAgregados {
   totalParedeMs: number;
   /** Soma dos eventos não aninhados (cada custo contado uma vez). */
   somaNaoAninhadosMs: number;
-  /** Total de parede menos a soma. Negativo indica eventos sobrepostos (erro de medição). */
+  /**
+   * Total de parede menos a soma. Negativo indica eventos sobrepostos (erro de medição).
+   * Valores em ms com até 3 casas: cada linha é arredondada, então a soma de uma tabela pode
+   * diferir do total em até 0,001 ms por linha.
+   */
   residuoNaoAtribuidoMs: number;
   residuoPercentual: number;
   fases: LinhaTempo[];
@@ -52,16 +59,19 @@ function linhas(mapa: Map<string, Acumulo>): LinhaTempo[] {
     .map(([chave, a]) => ({
       chave,
       n: a.n,
-      somaMs: a.somaMs,
-      mediaMs: Math.round(a.somaMs / a.n),
-      maxMs: a.maxMs,
+      somaMs: arred(a.somaMs),
+      mediaMs: arred(a.somaMs / a.n),
+      maxMs: arred(a.maxMs),
     }))
     .sort((x, y) => y.somaMs - x.somaMs || x.chave.localeCompare(y.chave));
 }
 
 /** Acrescenta a linha de resíduo, para que a dimensão feche com o total de parede. */
 function comResiduo(tabela: LinhaTempo[], residuo: number): LinhaTempo[] {
-  return [...tabela, { chave: RESIDUO_ROTULO, n: 0, somaMs: residuo, mediaMs: null, maxMs: null }];
+  return [
+    ...tabela,
+    { chave: RESIDUO_ROTULO, n: 0, somaMs: arred(residuo), mediaMs: null, maxMs: null },
+  ];
 }
 
 /**
@@ -117,16 +127,16 @@ export function agregarTempos(
       fase: a.fase,
       regra: a.regra,
       n: a.n,
-      somaMs: a.somaMs,
-      mediaMs: Math.round(a.somaMs / a.n),
-      maxMs: a.maxMs,
+      somaMs: arred(a.somaMs),
+      mediaMs: arred(a.somaMs / a.n),
+      maxMs: arred(a.maxMs),
     }))
     .sort((x, y) => y.somaMs - x.somaMs || x.chave.localeCompare(y.chave));
 
   return {
-    totalParedeMs,
-    somaNaoAninhadosMs: somaNaoAninhados,
-    residuoNaoAtribuidoMs: residuo,
+    totalParedeMs: arred(totalParedeMs),
+    somaNaoAninhadosMs: arred(somaNaoAninhados),
+    residuoNaoAtribuidoMs: arred(residuo),
     residuoPercentual: totalParedeMs > 0 ? Math.round((residuo / totalParedeMs) * 1000) / 10 : 0,
     fases: tFases,
     paginas: tPaginas,

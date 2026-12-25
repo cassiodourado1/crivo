@@ -166,6 +166,9 @@ const CACHEABLE_TYPES = new Set(['script', 'stylesheet', 'image', 'font']);
  * uma página, viewport, estado ou regra, eles são informados. `nested` marca custo já contido
  * em outro evento (captura e passo de regra dentro de uma verificação): quem soma os eventos
  * deve ignorá-los para não contar duas vezes.
+ *
+ * `ms` vem de performance.now() (relógio monotônico): é fracionário e nunca negativo, mesmo se o
+ * relógio do sistema for ajustado. A precisão é mantida até a agregação, que arredonda.
  */
 export interface TimingEvent {
   kind:
@@ -249,10 +252,11 @@ interface Target {
 /** Executa a auditoria e devolve o objeto já validado pelo contrato. */
 export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   const limits: AuditLimits = { ...DEFAULT_LIMITS, ...options.limits };
-  const startedAt = Date.now();
-  const createdAt = new Date(startedAt).toISOString();
+  // Intervalos usam o relógio monotônico (performance.now); Date fica só para createdAt.
+  const startedAt = performance.now();
+  const createdAt = new Date().toISOString();
   const deadlineReason = () =>
-    Date.now() - startedAt > limits.runTimeoutMs
+    performance.now() - startedAt > limits.runTimeoutMs
       ? `Orçamento de tempo da execução (${limits.runTimeoutMs} ms) esgotado antes desta unidade.`
       : null;
 
@@ -282,10 +286,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   const limitations = [...BASE_LIMITATIONS];
   const cache = options.cacheResources === false ? null : new ResourceCache();
   const timing = (event: TimingEvent | Omit<TimingEvent, 'ms'>, start: number) =>
-    options.onTiming?.({ ...event, ms: Date.now() - start });
+    options.onTiming?.({ ...event, ms: performance.now() - start });
   // Mede uma etapa assíncrona, mesmo quando ela falha (o evento sai no finally).
   const medir = async <T>(event: Omit<TimingEvent, 'ms'>, work: () => Promise<T>): Promise<T> => {
-    const t0 = Date.now();
+    const t0 = performance.now();
     try {
       return await work();
     } finally {
@@ -746,7 +750,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   }
 
   // Agregação entre páginas (ex.: títulos repetidos), por regra, viewport e estado.
-  const tAgregacao = Date.now();
+  const tAgregacao = performance.now();
   for (const check of options.checks) {
     const aggregate = (check as AssertionCheck).aggregate?.bind(check);
     if (check.meta.kind !== 'assertion' || !aggregate) continue;
@@ -781,7 +785,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   }
 
   timing({ kind: 'aggregation', label: 'agregação entre páginas' }, tAgregacao);
-  const tFinal = Date.now();
+  const tFinal = performance.now();
   const planUnits = [...plan.values()];
   for (const unit of planUnits) {
     if (!results.has(unit.unitId)) notExecuted(unit, 'Unidade planejada sem resultado registrado.');
@@ -1248,7 +1252,7 @@ async function executeCheck(
   ctx: CheckContext,
   timeoutMs: number,
 ): Promise<UnitResult> {
-  const started = Date.now();
+  const started = performance.now();
   const failed = (reason: string) =>
     notVerifiedResult(
       {
@@ -1261,7 +1265,7 @@ async function executeCheck(
       meta,
       reason,
       true,
-      Date.now() - started,
+      Math.round(performance.now() - started),
     );
 
   let raw: unknown;
@@ -1299,7 +1303,7 @@ async function executeCheck(
     reason: data.reason,
     evidence,
     occurrences,
-    durationMs: Date.now() - started,
+    durationMs: Math.round(performance.now() - started),
   };
   const candidate =
     meta.kind === 'assertion'
