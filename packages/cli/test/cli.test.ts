@@ -787,25 +787,63 @@ describe('validador reauditar', () => {
     const { url, base } = await criarBase('concorrente', HTML_SEM_LANG);
     paginas.set('/reauditar/concorrente.html', HTML_COM_LANG);
     const saida = pasta('concorrente-saida');
+    // Barreira na regra: a vencedora fica dentro da auditoria até a perdedora ser recusada.
+    // O contador prova que a perdedora nunca chamou a auditoria.
+    let chamadas = 0;
+    let entrou!: () => void;
+    let liberar!: () => void;
+    const entrouNaAuditoria = new Promise<void>((ok) => {
+      entrou = ok;
+    });
+    const barreira = new Promise<void>((ok) => {
+      liberar = ok;
+    });
+    const regraComBarreira = {
+      ...pageLanguageCheck,
+      run: async (ctx: never) => {
+        chamadas += 1;
+        if (chamadas === 1) {
+          entrou();
+          await barreira;
+        }
+        return pageLanguageCheck.run(ctx);
+      },
+    } as never;
     const ioA = captureIo();
+    const promessaA = runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioA, {
+      audit: { checks: [regraComBarreira] },
+    });
+    await entrouNaAuditoria;
     const ioB = captureIo();
-    const [codigoA, codigoB] = await Promise.all([
-      runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioA, {
-        audit: idioma,
-      }),
-      runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioB, {
-        audit: idioma,
-      }),
-    ]);
-    expect([codigoA, codigoB].sort()).toEqual([EXIT.ok, EXIT.uso]);
-    const perdedora = codigoA === EXIT.uso ? ioA : ioB;
-    expect(perdedora.stderr[0]).toMatch(/já está reservada por outra reauditoria/);
-    expect(perdedora.stderr[0]).toContain('Nada foi auditado nem gravado.');
+    const codigoB = await runCli(
+      ['reauditar', '--base', base, '--url', url, '--saida', saida],
+      ioB,
+      { audit: { checks: [regraComBarreira] } },
+    );
+    expect(codigoB).toBe(EXIT.uso);
+    expect(ioB.stderr[0]).toMatch(/já está reservada por outra reauditoria/);
+    expect(chamadas).toBe(1);
+    liberar();
+    expect(await promessaA).toBe(EXIT.ok);
     expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
     const comparacao = parseComparacao(
       JSON.parse(await readFile(join(saida, 'comparacao', 'comparison.json'), 'utf8')),
     );
     expect(comparacao.resumo.resolvidos).toBe(2);
+    // Aquisição depois de a vencedora liberar: a revalidação recusa pelo comparison.json
+    // existente, sem chamar a auditoria de novo nem sobrescrever findings.json.
+    const findingsAntes = await readFile(join(saida, 'findings.json'));
+    const chamadasAntes = chamadas;
+    const ioC = captureIo();
+    expect(
+      await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioC, {
+        audit: { checks: [regraComBarreira] },
+      }),
+    ).toBe(EXIT.uso);
+    expect(ioC.stderr[0]).toMatch(/comparison\.json já existe/);
+    expect(chamadas).toBe(chamadasAntes);
+    expect(await readFile(join(saida, 'findings.json'))).toEqual(findingsAntes);
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
   }, 180_000);
 
   it('reserva esquecida na saída recusa antes de auditar, sem gravar artefato', async () => {

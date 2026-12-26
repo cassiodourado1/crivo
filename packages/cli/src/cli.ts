@@ -665,10 +665,16 @@ async function reservarSaidaReauditar(outDir: string): Promise<string | null> {
   try {
     await mkdir(outDir, { recursive: true });
     const handle = await open(reserva, 'wx');
-    await handle.writeFile(`${process.pid}\n`);
-    await handle.close();
+    try {
+      await handle.writeFile(`${process.pid}\n`);
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
     return null;
   } catch (erro) {
+    if ((erro as NodeJS.ErrnoException).code !== 'EEXIST') {
+      await rm(reserva, { force: true }).catch(() => undefined);
+    }
     if ((erro as NodeJS.ErrnoException).code === 'EEXIST') {
       return `a pasta de saída ${outDir} já está reservada por outra reauditoria em andamento. Aguarde ela terminar ou escolha outra pasta com --saida. Se nenhuma reauditoria estiver rodando, remova ${reserva} manualmente.`;
     }
@@ -749,6 +755,19 @@ async function reauditar(
     return EXIT.uso;
   }
   try {
+    // Revalida com a reserva adquirida: outra reauditoria pode ter concluído e liberado a
+    // reserva entre a conferência inicial e esta aquisição, deixando comparison.json na pasta.
+    let recusaRevalidacao: string | null;
+    try {
+      recusaRevalidacao = await conferirSaidaReauditar(outDir, basePath);
+    } catch (erro) {
+      const motivo = erro instanceof Error ? erro.message : String(erro);
+      recusaRevalidacao = `não foi possível verificar a pasta de saída (${motivo}).`;
+    }
+    if (recusaRevalidacao !== null) {
+      io.err(`Erro: ${recusaRevalidacao} Nada foi auditado nem gravado.`);
+      return EXIT.uso;
+    }
     return await reauditarReservado(basePath, url, outDir, io, overrides);
   } finally {
     await rm(join(outDir, '.reauditar-reserva'), { force: true }).catch(() => undefined);
