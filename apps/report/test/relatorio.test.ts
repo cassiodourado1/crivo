@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright';
@@ -26,6 +26,7 @@ let browser: Browser;
 let generated: GenerateResult;
 let semDesempenho: GenerateResult;
 let html: string;
+let findingsPath: string;
 let selfAudit: AuditRun;
 const work = mkdtempSync(join(tmpdir(), 'relatorio-'));
 const outDir = join(work, 'relatorio');
@@ -45,6 +46,7 @@ beforeAll(async () => {
     artifactsDir: join(work, 'auditoria'),
   });
   const findings = await writeAuditOutput(run, join(work, 'auditoria'));
+  findingsPath = findings;
   const perf = await runDesempenho({
     urls: [`${fixture.url}m4/xss.html`, `${fixture.url}m2/visual/ruim.html`],
     runs: 1,
@@ -104,6 +106,47 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     // Nenhum link para o servidor temporário usado na impressão.
     // (links de páginas do site auditado são legítimos; links de captura viram caminho em texto).
     for (const raw of [exec, tech]) expect(raw).not.toMatch(/\/URI\s*\([^)]*\/capturas\//);
+  });
+
+  it('regenerar na mesma pasta troca a captura pela da execução atual', async () => {
+    const issue = generated.view.issues.find((i) => i.screenshot);
+    expect(issue?.screenshot).toBeTruthy();
+    const src = issue!.screenshot!.src;
+    const bytesA = await readFile(join(outDir, src));
+    const outra = generated.view.issues.find((i) => i.screenshot && i.screenshot.src !== src);
+    const bytesB = outra
+      ? await readFile(join(outDir, outra.screenshot!.src))
+      : Buffer.concat([bytesA, Buffer.from([0])]);
+    expect(bytesB.equals(bytesA)).toBe(false);
+    const montar = async (nome: string, bytes: Buffer) => {
+      const dir = join(work, nome);
+      await cp(join(work, 'auditoria', 'capturas'), join(dir, 'capturas'), { recursive: true });
+      await copyFile(findingsPath, join(dir, 'findings.json'));
+      await writeFile(join(dir, src), bytes);
+      return join(dir, 'findings.json');
+    };
+    const destino = join(work, 'regenerado');
+    await generateReport({
+      findingsPath: await montar('cap-a', bytesA),
+      outDir: destino,
+      pdf: false,
+    });
+    expect((await readFile(join(destino, src))).equals(bytesA)).toBe(true);
+    const segunda = await generateReport({
+      findingsPath: await montar('cap-b', bytesB),
+      outDir: destino,
+      pdf: false,
+    });
+    expect(segunda.capturesCopied).toBeGreaterThan(0);
+    expect((await readFile(join(destino, src))).equals(bytesB)).toBe(true);
+    // Captura já no próprio destino: não copia sobre si mesma nem apaga.
+    await copyFile(findingsPath, join(destino, 'findings.json'));
+    await generateReport({
+      findingsPath: join(destino, 'findings.json'),
+      outDir: destino,
+      pdf: false,
+    });
+    expect((await readFile(join(destino, src))).equals(bytesB)).toBe(true);
   });
 
   it('PDF executivo: omite o anexo por elemento e diz onde ele está; o HTML continua completo', async () => {
