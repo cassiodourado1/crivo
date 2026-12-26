@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { CheckIdSchema, CheckMetaSchema } from './check-meta.js';
-import { AnalysisSchema, computeAnalysis } from './analysis.js';
+import { AnalysisSchema, computeAnalysisVersion } from './analysis.js';
 import { computeCoverage, computeSummary, CoverageSchema, SummarySchema } from './metrics.js';
 import {
   GroupedFindingSchema,
@@ -403,7 +403,12 @@ function refineRun(
     issue(['coverage'], 'coverage diverge dos resultados');
   }
   if ('analysis' in run) {
-    if (!isDeepStrictEqual(computeAnalysis(run.results, run.checks), run.analysis)) {
+    if (
+      !isDeepStrictEqual(
+        computeAnalysisVersion(run.results, run.checks, run.analysis.version),
+        run.analysis,
+      )
+    ) {
       issue(['analysis'], 'analysis diverge dos resultados');
     }
   }

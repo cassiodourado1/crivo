@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ANALYSIS_VERSION,
   computeAnalysis,
+  computeAnalysisVersion,
   issueIdFor,
   migrateFindings020To030,
   migrateFindingsLegacy,
@@ -90,6 +92,59 @@ describe('análise M3: problemas agregados', () => {
   it('causas axe ":incomplete" em unidade reprovada contam como revisão', () => {
     const r = failed('mobile', 'p1', '#a', 'axe:color-contrast:incomplete');
     expect(computeAnalysis([r], [assertionMeta]).issues[0]!.sourceStatus).toBe('needs-review');
+  });
+
+  it('causas de revisão do foco em unidade reprovada não viram falha alta (1.1.0)', () => {
+    const focusMeta = {
+      ...assertionMeta,
+      id: 'keyboard-focus-visible',
+      family: 'keyboard' as const,
+    };
+    const base = result('assertion', 'failed', focusMeta.id, 'mobile', 'p1', {
+      completeness: 'partial',
+    });
+    const causes = [
+      'focus-visible-hidden',
+      'focus-visible-none',
+      'focus-visible-unstable',
+      'focus-visible-outside',
+      'focus-visible-caret',
+      'focus-visible-budget',
+    ];
+    const mixed: UnitResult = {
+      ...base,
+      occurrences: causes.map((cause, i) => ({
+        occurrenceId: `${base.unitId}#${i + 1}`,
+        unitId: base.unitId,
+        cause,
+        message: 'Ocorrência.',
+        evidence: {
+          requestedUrl: 'https://exemplo.com.br/',
+          finalUrl: 'https://exemplo.com.br/',
+          viewportId: 'mobile',
+          stateId: 'loaded',
+          reproduction: 'Pressionar Tab.',
+          selector: `#el-${i}`,
+        },
+      })),
+    } as UnitResult;
+    const a = computeAnalysis([mixed], [focusMeta]);
+    expect(a.version).toBe(ANALYSIS_VERSION);
+    const byCause = new Map(a.issues.map((i) => [i.cause, i]));
+    for (const cause of ['focus-visible-hidden', 'focus-visible-none']) {
+      expect(byCause.get(cause)).toMatchObject({ sourceStatus: 'failed', priority: 'alta' });
+    }
+    for (const cause of causes.slice(2)) {
+      expect(byCause.get(cause), cause).toMatchObject({
+        sourceStatus: 'needs-review',
+        priority: 'baixa',
+      });
+    }
+    expect(a.bySourceStatus).toEqual({ failed: 2, 'needs-review': 4 });
+    // Leitura de findings antigos: a análise 1.0.0 continua recalculável como era.
+    const legacy = computeAnalysisVersion([mixed], [focusMeta], '1.0.0');
+    expect(legacy.version).toBe('1.0.0');
+    expect(legacy.bySourceStatus).toEqual({ failed: 6, 'needs-review': 0 });
   });
 
   it('informativas, aprovadas, não aplicáveis e não verificadas não viram problema', () => {
