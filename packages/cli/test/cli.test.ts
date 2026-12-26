@@ -862,6 +862,36 @@ describe('validador reauditar', () => {
     expect(await readFile(base)).toEqual(baseAntes);
   }, 300_000);
 
+  it('vencedora conclui entre a conferência e a reserva: revalidação sob reserva recusa sem auditar', async () => {
+    const { url, base } = await criarBase('revalidacao', HTML_SEM_LANG);
+    paginas.set('/reauditar/revalidacao.html', HTML_COM_LANG);
+    const saida = pasta('revalidacao-saida');
+    let chamadas = 0;
+    const regraContadora = {
+      ...pageLanguageCheck,
+      run: (ctx: Parameters<typeof pageLanguageCheck.run>[0]) => {
+        chamadas += 1;
+        return pageLanguageCheck.run(ctx);
+      },
+    };
+    const io = captureIo();
+    // O gancho simula a vencedora concluindo depois da conferência inicial desta execução e
+    // antes da reserva: só a revalidação sob reserva pode recusar pelo comparison.json gravado.
+    const codigo = await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], io, {
+      audit: { checks: [regraContadora] },
+      antesReservarSaida: async () => {
+        await mkdir(join(saida, 'comparacao'), { recursive: true });
+        await writeFile(join(saida, 'comparacao', 'comparison.json'), '{}\n', 'utf8');
+        await writeFile(join(saida, 'findings.json'), 'findings da vencedora\n', 'utf8');
+      },
+    });
+    expect(codigo).toBe(EXIT.uso);
+    expect(io.stderr[0]).toMatch(/comparison\.json já existe/);
+    expect(chamadas).toBe(0);
+    expect(await readFile(join(saida, 'findings.json'), 'utf8')).toBe('findings da vencedora\n');
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+  }, 180_000);
+
   it('saída existente nos termos aceitos: pasta com findings.json regular segue reutilizável', async () => {
     const { url, base } = await criarBase('existente', HTML_SEM_LANG);
     paginas.set('/reauditar/existente.html', HTML_COM_LANG);

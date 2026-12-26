@@ -94,6 +94,8 @@ export interface CliOverrides {
   >;
   env?: Readonly<Record<string, string | undefined>>;
   now?: () => Date;
+  /** Gancho de teste: roda entre a conferência inicial da saída e a reserva, no reauditar. */
+  antesReservarSaida?: () => Promise<void>;
 }
 
 const AJUDA = `Uso:
@@ -806,12 +808,27 @@ async function reauditar(
     return EXIT.uso;
   }
   const outDir = resolve(saida);
+  await overrides.antesReservarSaida?.();
   const reserva = await reservarSaidaReauditar(outDir);
   if ('recusa' in reserva) {
     io.err(`Erro: ${reserva.recusa} Nada foi auditado.`);
     return EXIT.uso;
   }
   try {
+    // Revalidar sob a reserva: outra reauditoria pode ter concluído e liberado a pasta entre a
+    // conferência inicial e esta aquisição, deixando comparison.json e relatório gravados.
+    // Sem revalidar, esta execução auditaria e sobrescreveria o findings.json dela.
+    let recusaRevalidacao: string | null;
+    try {
+      recusaRevalidacao = await conferirSaidaReauditar(outDir, basePath);
+    } catch (erro) {
+      const motivo = erro instanceof Error ? erro.message : String(erro);
+      recusaRevalidacao = `não foi possível verificar a pasta de saída (${motivo}).`;
+    }
+    if (recusaRevalidacao !== null) {
+      io.err(`Erro: ${recusaRevalidacao} Nada foi auditado.`);
+      return EXIT.uso;
+    }
     return await executarReauditoria(basePath, url, outDir, io, overrides);
   } finally {
     await liberarSaidaReauditar(reserva.reserva, io);
