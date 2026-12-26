@@ -84,6 +84,8 @@ export interface CliOverrides {
   >;
   env?: Readonly<Record<string, string | undefined>>;
   now?: () => Date;
+  /** Gancho de teste: roda entre a conferência inicial da saída e a reserva, no reauditar. */
+  antesReservarSaida?: () => Promise<void>;
 }
 
 const AJUDA = `Uso:
@@ -751,6 +753,7 @@ async function reauditar(
     return EXIT.uso;
   }
   const outDir = resolve(saida);
+  await overrides.antesReservarSaida?.();
   const recusaReserva = await reservarSaidaReauditar(outDir);
   if (recusaReserva !== null) {
     io.err(`Erro: ${recusaReserva} Nada foi auditado nem gravado.`);
