@@ -10,9 +10,16 @@ import type { Readiness } from '../contracts/findings.js';
  * (3) duas leituras consecutivas têm estrutura estável. Tudo dentro de um prazo máximo.
  * Não existe detector universal de SPA pronta: os limites estão em READINESS_METHOD.
  */
-export const READINESS_POLICY_VERSION = '1.1.0';
+export const READINESS_POLICY_VERSION = '1.2.0';
 export const READINESS_INTERVAL_MS = 500;
 export const DEFAULT_READINESS_TIMEOUT_MS = 10_000;
+/**
+ * Piso para declarar pronta uma página sem nenhum texto visível (1.2.0): cascas de SPA
+ * com elemento semântico visível (imagem, botão de ícone) e texto zero ficavam estáveis
+ * em 500 ms e eram aceitas antes de o conteúdo chegar. O piso só adia a declaração;
+ * não prolonga o prazo de prontidão.
+ */
+export const EMPTY_TEXT_FLOOR_MS = 2_000;
 
 /** Palavras genéricas de carregamento (pt, en, es), sem nomes de framework ou de site. */
 export const LOADING_TEXT =
@@ -25,10 +32,10 @@ export const DOMINANT_TEXT_SHARE = 0.3;
 export const READINESS_METHOD = [
   `Política de prontidão ${READINESS_POLICY_VERSION}: após o evento load, leituras a cada ${READINESS_INTERVAL_MS} ms até o prazo (padrão ${DEFAULT_READINESS_TIMEOUT_MS / 1000} s).`,
   `Sinais de conteúdo não pronto: aria-busy="true", role="progressbar" e texto curto de carregamento (${LOADING_TEXT.source}) quando dominam a página (o elemento contém pelo menos ${DOMINANT_TEXT_SHARE * 100}% do texto visível, cobre pelo menos 25% do viewport, é html/body/main ou contém o main, ou, só para o texto de carregamento, a página toda tem até ${SMALL_PAGE_TEXT} caracteres visíveis); e main/[role=main] exibido sem texto nem mídia, quando nenhum outro main exibido tem conteúdo (main oculto não conta; 1.1.0: um role=main vazio de embed não bloqueia a página).`,
-  'Pronta: nenhum sinal, conteúdo visível (texto ou ao menos um elemento semântico: link, título, imagem, controle, parágrafo ou item de lista) e duas leituras consecutivas estáveis (variação de elementos até max(3, 2%) e de texto até max(20, 2%)).',
+  `Pronta: nenhum sinal, conteúdo visível (texto ou ao menos um elemento semântico: link, título, imagem, controle, parágrafo ou item de lista) e duas leituras consecutivas estáveis (variação de elementos até max(3, 2%) e de texto até max(20, 2%)). Sem nenhum texto visível, a declaração espera ao menos ${EMPTY_TEXT_FLOOR_MS / 1000} s de observação (1.2.0: casca de SPA com semântico visível e texto zero não é aceita na primeira estabilidade); se o prazo de prontidão acabar antes do piso, a página fica not-ready. Recarga com impressão digital idêntica à do estado já aceito na sondagem dispensa o piso, pois é o mesmo DOM já aceito.`,
   'Recargas da mesma página × viewport (uma por grupo de regras): aceitas na primeira leitura só quando, sem sinais e com conteúdo, a impressão digital (hash do texto visível renderizado e do innerHTML) é idêntica à do estado aceito na sondagem; não é prova de prontidão, só de que é o mesmo DOM já aceito. Qualquer diferença, inclusive por outro viewport ou condição de contexto, usa o critério conservador de estabilidade.',
   'continuous-updates: sem sinal e com conteúdo, mas instável até o prazo (ex.: feed ou relógio com mudança estrutural); a auditoria segue e a limitação é registrada. not-ready: sinal presente ou sem conteúdo no prazo; as unidades da página × viewport ficam not-verified com motivo e evidência.',
-  'Limite: não existe detector universal de página pronta. Conteúdo que chega sem nenhum sinal observável depois de uma tela com conteúdo estável não é detectado; indicadores fora destes sinais (ex.: tela só com logotipo e animação, sem texto de carregamento nem ARIA no contêiner) não são reconhecidos e a página pode ser tratada como pronta.',
+  'Limite: não existe detector universal de página pronta. Casca sem texto que persiste além do piso, ou casca com alguma palavra visível, ainda pode ser aceita antes do conteúdo real. Conteúdo que chega sem nenhum sinal observável depois de uma tela com conteúdo estável não é detectado; indicadores fora destes sinais (ex.: tela só com logotipo e animação, sem texto de carregamento nem ARIA no contêiner) não são reconhecidos e a página pode ser tratada como pronta.',
 ].join(' ');
 
 export interface ReadinessSample {
@@ -209,18 +216,35 @@ export async function waitForReadiness(
     samples += 1;
     last = s;
     const clean = s.signals.length === 0 && hasContent(s);
-    const stable =
-      (prev !== null && stableBetween(prev, s)) ||
-      (prev === null &&
-        options.referenceFingerprint !== undefined &&
-        s.fingerprint !== '' &&
-        s.fingerprint === options.referenceFingerprint);
-    if (clean && (!requireStability || stable)) {
+    const fingerprintMatch =
+      prev === null &&
+      options.referenceFingerprint !== undefined &&
+      s.fingerprint !== '' &&
+      s.fingerprint === options.referenceFingerprint;
+    const stable = (prev !== null && stableBetween(prev, s)) || fingerprintMatch;
+    // Piso de texto vazio: sem texto visível, estabilidade rápida não basta (casca de
+    // SPA). A impressão digital idêntica à da sondagem já aceita dispensa o piso.
+    const floorOk =
+      s.textLength > 0 || fingerprintMatch || performance.now() - start >= EMPTY_TEXT_FLOOR_MS;
+    if (clean && (!requireStability || stable) && floorOk) {
       return result('ready', s, samples, start, options.timeoutMs);
     }
     prev = s;
     if (performance.now() - start + READINESS_INTERVAL_MS > options.timeoutMs) break;
     await page.waitForTimeout(READINESS_INTERVAL_MS);
+  }
+  const floorBlocked =
+    last.signals.length === 0 &&
+    hasContent(last) &&
+    last.textLength === 0 &&
+    performance.now() - start < EMPTY_TEXT_FLOOR_MS;
+  if (floorBlocked) {
+    last = {
+      ...last,
+      signals: [
+        `sem texto visível antes do piso de ${EMPTY_TEXT_FLOOR_MS / 1000} s de observação (possível casca de SPA)`,
+      ],
+    };
   }
   const status = last.signals.length === 0 && hasContent(last) ? 'continuous-updates' : 'not-ready';
   return result(status, last, samples, start, options.timeoutMs);
