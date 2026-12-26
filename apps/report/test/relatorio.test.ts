@@ -400,6 +400,21 @@ describe('investigação guiada no HTML: casos controlados com e sem lacunas', (
     await page.close();
   });
 
+  it('com lacunas: nenhum landmark repete o nome acessível na árvore do Chromium (landmark-unique)', async () => {
+    const page = await navegador.newPage();
+    await page.goto(servidorCom.url);
+    // Árvore de acessibilidade real: os nomes são os calculados pelo navegador, não os atributos.
+    const arvore = await page.locator('body').ariaSnapshot();
+    const marcos = [
+      ...arvore.matchAll(/^\s*- (region|navigation|form|complementary) "([^"]*)"/gm),
+    ].map((m) => `${m[1]}: ${m[2]}`);
+    expect(marcos.filter((nome, i) => marcos.indexOf(nome) !== i)).toEqual([]);
+    const total = com.view.investigacaoGuiada.total;
+    expect(marcos).toContain(`region: Investigação guiada das lacunas (${total})`);
+    expect(marcos.some((m) => m.startsWith('region: Tabela de lacunas por unidade'))).toBe(true);
+    await page.close();
+  });
+
   it('com lacunas: nenhum dado sensível do motivo chega ao HTML, e o sentido do motivo permanece', async () => {
     const publicado = await readFile(com.html, 'utf8');
     for (const segredo of SEGREDOS) expect(publicado, segredo).not.toContain(segredo);
@@ -439,7 +454,11 @@ describe('investigação guiada no HTML: casos controlados com e sem lacunas', (
     const regiao = page.locator('section.investigacao-guiada .tabela-rolagem');
     expect(await regiao.getAttribute('tabindex')).toBe('0');
     expect(await regiao.getAttribute('role')).toBe('region');
-    expect(await regiao.getAttribute('aria-labelledby')).toBe('t-investigacao');
+    // Nome próprio da região: não repete o nome da seção (evita landmark-unique).
+    expect(await regiao.getAttribute('aria-labelledby')).toBeNull();
+    expect(await regiao.getAttribute('aria-label')).toBe(
+      'Tabela de lacunas por unidade, com rolagem horizontal',
+    );
 
     let alcancada = false;
     for (let i = 0; i < 400 && !alcancada; i += 1) {

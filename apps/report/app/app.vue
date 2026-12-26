@@ -746,7 +746,7 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                 class="tabela-rolagem"
                 tabindex="0"
                 role="region"
-                aria-labelledby="t-investigacao"
+                aria-label="Tabela de lacunas por unidade, com rolagem horizontal"
               >
                 <table>
                   <caption class="vh">
