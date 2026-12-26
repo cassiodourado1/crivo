@@ -27,6 +27,7 @@ import {
   type ResumoComparacao,
   type StatusItem,
 } from '@validador/core';
+import { classificarOcorrencia, type Classificacao } from '../prompt-correcao.ts';
 import { safeCapturePath } from '../safe.ts';
 import { identificadoresDeApresentacao, urlApresentada } from './apresentacao.ts';
 
@@ -79,6 +80,11 @@ export interface OcorrenciaVisao {
   occurrenceId: string;
   causa: string;
   mensagem: string;
+  /**
+   * Mesma classificação do relatório individual: ocorrência de unidade parcial pode estar
+   * confirmada mesmo quando a evolução do item é indeterminada. Null fora de falha/indício.
+   */
+  classificacao: Classificacao | null;
   evidencia: EvidenciaVisao;
 }
 
@@ -327,11 +333,16 @@ function evidenciaVisao(
   };
 }
 
-function ocorrenciaVisao(o: Occurrence, solicitada: string): OcorrenciaVisao {
+function ocorrenciaVisao(
+  o: Occurrence,
+  solicitada: string,
+  unidade: AuditRun['results'][number],
+): OcorrenciaVisao {
   return {
     occurrenceId: o.occurrenceId,
     causa: o.cause,
     mensagem: o.message,
+    classificacao: classificarOcorrencia(unidade, o),
     evidencia: evidenciaVisao(o.evidence, solicitada),
   };
 }
@@ -367,7 +378,7 @@ function ladoVisao(
     if (!achada) {
       throw new ErroVisaoComparacao(`${lado}: ocorrência ${id} ausente da unidade`);
     }
-    return ocorrenciaVisao(achada, exibirSolicitada(achada.evidence.requestedUrl));
+    return ocorrenciaVisao(achada, exibirSolicitada(achada.evidence.requestedUrl), unidade);
   });
   return {
     runId: referencia.runId,

@@ -146,8 +146,8 @@ describe('dados sensíveis no texto copiável (correção com IA)', () => {
     );
 
     expect(blocos.length).toBeGreaterThan(0);
+    expect(blocos.some((bloco) => bloco.includes(caminhoPersistente(visao)))).toBe(true);
     for (const bloco of blocos) {
-      expect(bloco).toContain(caminhoPersistente(visao));
       expect(bloco).not.toContain('sk_live');
       expect(bloco).not.toContain('ana@exemplo.test');
       expect(bloco).not.toContain('SEGREDO-ABC123XYZ789');

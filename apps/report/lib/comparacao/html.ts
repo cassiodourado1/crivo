@@ -200,7 +200,7 @@ function renderLado(
       ? dados.ocorrencias
           .map(
             (o) =>
-              `<article class="ocorrencia"><h5>Ocorrência ${esc(o.occurrenceId)}</h5><p><span class="rotulo">Causa:</span> <code>${esc(textoApresentado(o.causa))}</code></p><p>${esc(textoApresentado(o.mensagem))}</p>${renderEvidencia(o.evidencia, lado, opcoes, `${contextoLado}, ocorrência ${o.occurrenceId}`)}</article>`,
+              `<article class="ocorrencia"><h5>Ocorrência ${esc(o.occurrenceId)}</h5>${o.classificacao === 'confirmada' ? '<p><span class="rotulo">Evidência:</span> confirmada nesta execução.</p>' : o.classificacao === 'nao-confirmada' ? '<p><span class="rotulo">Evidência:</span> não confirmada, pendência de revisão.</p>' : ''}<p><span class="rotulo">Causa:</span> <code>${esc(textoApresentado(o.causa))}</code></p><p>${esc(textoApresentado(o.mensagem))}</p>${renderEvidencia(o.evidencia, lado, opcoes, `${contextoLado}, ocorrência ${o.occurrenceId}`)}</article>`,
           )
           .join('')
       : `<p>Sem ocorrências neste lado. Unidade: ${esc(dados.statusUnidade)}. ${esc(textoApresentado(dados.motivoUnidade))}</p>${dados.evidencias.map((e, indice) => renderEvidencia(e, lado, opcoes, contextoEvidenciaGeral(contextoLado, indice, dados.evidencias.length))).join('')}`;
