@@ -705,6 +705,23 @@ describe('validador reauditar', () => {
     return { url, base: join(saida, 'findings.json') };
   }
 
+  /** Base válida com duas URLs, para as reauditorias concorrentes disputarem a mesma saída. */
+  async function criarBaseDuasUrls(nome: string) {
+    const caminhoA = `/reauditar/${nome}-a.html`;
+    const caminhoB = `/reauditar/${nome}-b.html`;
+    paginas.set(caminhoA, HTML_SEM_LANG);
+    paginas.set(caminhoB, HTML_SEM_LANG);
+    const saida = pasta(`${nome}-base`);
+    expect(
+      await runCli(['auditar', urlDe(caminhoA), urlDe(caminhoB), '--saida', saida], captureIo(), {
+        audit: idioma,
+      }),
+    ).toBe(EXIT.ok);
+    paginas.set(caminhoA, HTML_COM_LANG);
+    paginas.set(caminhoB, HTML_COM_LANG);
+    return { urlA: urlDe(caminhoA), urlB: urlDe(caminhoB), base: join(saida, 'findings.json') };
+  }
+
   beforeAll(async () => {
     paginas = new Map();
     servidor = createServer((req, res) => {
@@ -781,6 +798,135 @@ describe('validador reauditar', () => {
     expect(out).toContain(join(saida, 'relatorio-comparativo', 'index.html'));
     expect(out).toContain('Reauditoria concluída nesta execução');
     expect(out).not.toContain('Auditoria parcial');
+  }, 180_000);
+
+  // Regressão da prova de 2026-12-26: sem reserva, as duas execuções passavam pela conferência da
+  // mesma saída inexistente e a segunda sobrescrevia o findings.json da primeira, deixando
+  // comparação e relatório de uma execução com findings de outra.
+  it('concorrentes na mesma saída: 20 pares, exatamente uma autorizada por par, zero sobrescritas', async () => {
+    const { urlA, urlB, base } = await criarBaseDuasUrls('concorrente');
+    const baseAntes = await readFile(base);
+    let protegidos = 0;
+    for (let par = 1; par <= 20; par += 1) {
+      const saida = pasta(`concorrente-${par}`);
+      // A regra injetada só sincroniza: segura A dentro da auditoria, antes de gravar, enquanto B
+      // tenta a mesma saída. Filesystem, comparação e relatório são os reais.
+      const entradas = new Map<string, number>();
+      let sinalizarEntrada!: () => void;
+      const entrouA = new Promise<void>((resolve) => (sinalizarEntrada = resolve));
+      let liberarA!: () => void;
+      const portaoA = new Promise<void>((resolve) => (liberarA = resolve));
+      const checkPortao = {
+        ...pageLanguageCheck,
+        run: async (ctx: Parameters<typeof pageLanguageCheck.run>[0]) => {
+          entradas.set(ctx.requestedUrl, (entradas.get(ctx.requestedUrl) ?? 0) + 1);
+          if (ctx.requestedUrl === urlA) {
+            sinalizarEntrada();
+            await portaoA;
+          }
+          return pageLanguageCheck.run(ctx);
+        },
+      };
+      const ioA = captureIo();
+      const pA = runCli(['reauditar', '--base', base, '--url', urlA, '--saida', saida], ioA, {
+        audit: { checks: [checkPortao] },
+      });
+      await entrouA;
+      const ioB = captureIo();
+      const codeB = await runCli(
+        ['reauditar', '--base', base, '--url', urlB, '--saida', saida],
+        ioB,
+        { audit: { checks: [checkPortao] } },
+      );
+      liberarA();
+      const codeA = await pA;
+
+      expect(codeB).toBe(EXIT.uso);
+      expect(ioB.stderr[0]).toMatch(/^Erro: outra reauditoria já está usando a pasta de saída /);
+      expect(ioB.stderr[0]).toContain('Nada foi auditado.');
+      expect(entradas.get(urlB) ?? 0).toBe(0);
+      expect(codeA).toBe(EXIT.ok);
+      expect(ioA.stderr).toEqual([]);
+      expect([codeA, codeB].filter((c) => c === EXIT.ok)).toHaveLength(1);
+      const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+      expect(run.sampledPages.map((pg) => pg.requestedUrl)).toEqual([urlA]);
+      const comparacao = parseComparacao(
+        JSON.parse(await readFile(join(saida, 'comparacao', 'comparison.json'), 'utf8')),
+      );
+      expect(comparacao.execucoes.atual.runId).toBe(run.runId);
+      expect(await existe(join(saida, 'relatorio-comparativo', 'index.html'))).toBe(true);
+      expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+      protegidos += 1;
+    }
+    expect(protegidos).toBe(20);
+    expect(await readFile(base)).toEqual(baseAntes);
+  }, 300_000);
+
+  it('saída existente nos termos aceitos: pasta com findings.json regular segue reutilizável', async () => {
+    const { url, base } = await criarBase('existente', HTML_SEM_LANG);
+    paginas.set('/reauditar/existente.html', HTML_COM_LANG);
+    const saida = pasta('existente-saida');
+    await mkdir(saida, { recursive: true });
+    await writeFile(join(saida, 'findings.json'), 'resultado anterior\n', 'utf8');
+
+    const io = captureIo();
+    expect(
+      await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], io, {
+        audit: idioma,
+      }),
+    ).toBe(EXIT.ok);
+    expect(io.stderr).toEqual([]);
+    const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.sampledPages.map((pg) => pg.requestedUrl)).toEqual([url]);
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+  }, 180_000);
+
+  it('reserva já presente: recusa antes de auditar, sem tocar na reserva nem na base', async () => {
+    const { url, base } = await criarBase('reservada', HTML_SEM_LANG);
+    const antes = await readFile(base);
+    const saida = pasta('reservada-saida');
+    await mkdir(saida, { recursive: true });
+    const reserva = join(saida, '.reauditar-reserva');
+    await writeFile(reserva, 'reauditoria em andamento: pid 999999\n', 'utf8');
+
+    const io = captureIo();
+    expect(
+      await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], io, {
+        audit: idioma,
+      }),
+    ).toBe(EXIT.uso);
+    expect(io.stdout).toEqual([]);
+    expect(io.stderr[0]).toMatch(/^Erro: outra reauditoria já está usando a pasta de saída /);
+    expect(io.stderr[0]).toContain('pid 999999');
+    expect(await readFile(reserva, 'utf8')).toContain('pid 999999');
+    expect(await existe(join(saida, 'findings.json'))).toBe(false);
+    expect(await existe(join(saida, 'comparacao'))).toBe(false);
+    expect(await readFile(base)).toEqual(antes);
+  }, 180_000);
+
+  it('falha intermediária libera a reserva: a mesma saída aceita a tentativa seguinte', async () => {
+    const { url, base } = await criarBase('falha', HTML_SEM_LANG);
+    paginas.set('/reauditar/falha.html', HTML_COM_LANG);
+    const saida = pasta('falha-saida');
+    const ausente = "browserType.launch: Executable doesn't exist (teste)";
+
+    const ioFalha = captureIo();
+    expect(
+      await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioFalha, {
+        audit: { ...idioma, launchBrowser: () => Promise.reject(new Error(ausente)) },
+      }),
+    ).toBe(EXIT.erro);
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+    expect(await existe(join(saida, 'comparacao', 'comparison.json'))).toBe(false);
+
+    const io = captureIo();
+    expect(
+      await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], io, {
+        audit: idioma,
+      }),
+    ).toBe(EXIT.ok);
+    expect(io.stderr).toEqual([]);
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
   }, 180_000);
 
   it('URL ausente da base: erro de uso que lista as URLs da base e não grava nada', async () => {

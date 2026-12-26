@@ -1,6 +1,16 @@
 import { spawn } from 'node:child_process';
 import type { Stats } from 'node:fs';
-import { lstat, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  stat,
+  unlink,
+  writeFile,
+  type FileHandle,
+} from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -129,6 +139,8 @@ reauditar
   no contrato atual (0.4.0); converta arquivos antigos com migrar. A base não é alterada.
   Se a reauditoria não concluir todas as verificações, o relatório é gerado e declara a
   parcialidade. A comparação confirma só os itens resolvidos que ela lista. Não é conformidade.
+  A pasta de saída é reservada exclusivamente durante a execução: outra reauditoria na mesma
+  pasta é recusada antes de auditar, para os artefatos nunca misturarem execuções.
 
   --base <arquivo>      findings.json da auditoria anterior (obrigatório)
   --url <url>           URL exata, como consta na base (obrigatório; não é posicional)
@@ -653,6 +665,81 @@ async function conferirSaidaReauditar(outDir: string, basePath: string): Promise
   return null;
 }
 
+/** Arquivo de reserva exclusiva da pasta de saída durante uma reauditoria. */
+const RESERVA_REAUDITAR = '.reauditar-reserva';
+
+interface ReservaSaida {
+  caminho: string;
+  handle: FileHandle;
+}
+
+/**
+ * Reserva a pasta de saída com criação exclusiva do arquivo de reserva, antes da auditoria.
+ * Conferir a pasta não basta: duas execuções concorrentes passariam pela conferência da mesma
+ * saída inexistente e a segunda sobrescreveria o findings.json da primeira, deixando comparação
+ * e relatório de uma execução com findings de outra. A reserva é mantida até o fim do relatório
+ * e liberada em finally; pasta existente continua aceita nos mesmos termos da conferência.
+ * Devolve a reserva, ou o motivo da recusa quando outra execução já detém a pasta.
+ */
+async function reservarSaidaReauditar(
+  outDir: string,
+): Promise<{ reserva: ReservaSaida } | { recusa: string }> {
+  const caminho = join(outDir, RESERVA_REAUDITAR);
+  try {
+    await mkdir(outDir, { recursive: true });
+    // A conferência já recusou link simbólico; reconferir depois de criar fecha a troca da pasta
+    // entre a conferência e a reserva, para a gravação não seguir um link plantado nesse intervalo.
+    const info = await lstat(outDir);
+    if (!info.isDirectory()) {
+      return {
+        recusa: `a pasta de saída ${outDir} não é uma pasta comum (é link simbólico ou arquivo).`,
+      };
+    }
+    const handle = await open(caminho, 'wx', 0o600);
+    try {
+      await handle.writeFile(
+        `reauditoria em andamento: pid ${process.pid}, início ${new Date().toISOString()}\n`,
+        'utf8',
+      );
+    } catch (erro) {
+      // Sem desfazer, a reserva recém-criada bloquearia a pasta sem execução alguma detendo-a.
+      await handle.close().catch(() => undefined);
+      await unlink(caminho).catch(() => undefined);
+      throw erro;
+    }
+    return { reserva: { caminho, handle } };
+  } catch (erro) {
+    const eexist = erro as NodeJS.ErrnoException;
+    if (eexist.code === 'EEXIST' && eexist.path === caminho) {
+      const detalhe = await readFile(caminho, 'utf8').catch(() => '');
+      const quem = detalhe.trim() ? ` (${detalhe.trim()})` : '';
+      return {
+        recusa:
+          `outra reauditoria já está usando a pasta de saída ${outDir}${quem}. ` +
+          `Aguarde ela terminar ou escolha outra pasta com --saida. ` +
+          `Se nenhuma reauditoria estiver em andamento, remova ${caminho} e tente de novo.`,
+      };
+    }
+    const motivo = erro instanceof Error ? erro.message : String(erro);
+    return { recusa: `não foi possível reservar a pasta de saída ${outDir} (${motivo}).` };
+  }
+}
+
+/** Libera a reserva; falha ao liberar vira aviso e não muda o resultado já produzido. */
+async function liberarSaidaReauditar(reserva: ReservaSaida, io: CliIo): Promise<void> {
+  try {
+    await reserva.handle.close().catch(() => undefined);
+    await unlink(reserva.caminho);
+  } catch (erro) {
+    if ((erro as NodeJS.ErrnoException).code === 'ENOENT') return;
+    const motivo = erro instanceof Error ? erro.message : String(erro);
+    io.err(
+      `Aviso: não foi possível liberar a reserva da pasta de saída (${reserva.caminho}: ${motivo}). ` +
+        'Remova o arquivo antes da próxima reauditoria nessa pasta.',
+    );
+  }
+}
+
 /**
  * Reauditoria de uma página: valida a base e a URL antes de auditar; audita a URL exata; compara
  * com a base e gera o relatório. Falha antes da auditoria não grava nada. Execução parcial segue
@@ -719,6 +806,26 @@ async function reauditar(
     return EXIT.uso;
   }
   const outDir = resolve(saida);
+  const reserva = await reservarSaidaReauditar(outDir);
+  if ('recusa' in reserva) {
+    io.err(`Erro: ${reserva.recusa} Nada foi auditado.`);
+    return EXIT.uso;
+  }
+  try {
+    return await executarReauditoria(basePath, url, outDir, io, overrides);
+  } finally {
+    await liberarSaidaReauditar(reserva.reserva, io);
+  }
+}
+
+/** Corpo da reauditoria com a pasta de saída já reservada: audita, compara e gera o relatório. */
+async function executarReauditoria(
+  basePath: string,
+  url: string,
+  outDir: string,
+  io: CliIo,
+  overrides: CliOverrides,
+): Promise<number> {
   const findingsAtual = join(outDir, 'findings.json');
   const comparacaoDir = join(outDir, 'comparacao');
   const comparacaoArquivo = join(comparacaoDir, 'comparison.json');
