@@ -192,7 +192,7 @@ describe('validador migrar', () => {
     expect(migrated.schemaVersion).toBe('0.4.0');
     expect(migrated.results).toEqual(original.results);
     expect(migrated.coverage).toEqual(original.coverage);
-    expect(migrated.analysis.version).toBe('1.0.0');
+    expect(migrated.analysis.version).toBe('1.1.0');
   });
 
   it('bloqueia e explica quando há critério removido; não sobrescreve saída existente', async () => {
