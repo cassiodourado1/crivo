@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import { parseAuditRun, runAudit, type AssertionCheck, type AuditRun } from '@validador/core';
 import { assertionMeta } from './helpers.js';
@@ -26,12 +26,18 @@ const sonda: AssertionCheck = {
   },
 };
 const ordem: string[] = [];
+let relogioFalso = 0;
+let avancoLenta = 4000;
 const lenta: AssertionCheck = {
   meta: { ...assertionMeta, id: 'teste-lenta-loaded' },
-  async run(ctx) {
+  run(ctx) {
     ordem.push(`${ctx.pageId}:${ctx.viewport.viewportId}:lenta`);
-    await ctx.page.waitForTimeout(2500);
-    return { status: 'passed', reason: 'ok', evidence: [{ reproductionStep: 'x' }] };
+    relogioFalso += avancoLenta;
+    return Promise.resolve({
+      status: 'passed',
+      reason: 'ok',
+      evidence: [{ reproductionStep: 'x' }],
+    });
   },
 };
 const soLoaded: AssertionCheck = {
@@ -125,36 +131,79 @@ describe('estados menu-open e modal-open', () => {
 });
 
 describe('orçamento por página/viewport', () => {
-  it('baseline dos dois viewports antes do interativo; adiado retoma ou fica not-verified', async () => {
+  it('baseline dos dois viewports antes do interativo; adiado retoma com saldo', async () => {
     ordem.length = 0;
-    const run2 = await runAudit({
-      urls: [`${server.url}menu.html`],
-      checks: [lenta, sonda],
-      limits: { runTimeoutMs: 8000 },
-    });
-    expect(() => parseAuditRun(run2)).not.toThrow();
-    // Cota local: 0,75 * 8000 / 2 viewports = 3000 ms. A regra lenta estoura a cota,
-    // a sonda loaded é adiada e o menu dos dois viewports roda antes da retomada.
-    expect(ordem.slice(0, 3)).toEqual([
-      'p1:mobile:lenta',
-      'p1:desktop:lenta',
-      'p1:mobile:menu-open',
-    ]);
-    expect(run2.sampledPages[0]?.loads).toHaveLength(2);
-    const states = run2.sampledPages[0]?.states ?? [];
-    expect(new Set(states.map((st) => `${st.viewportId}:${st.stateId}`)).size).toBe(states.length);
-    expect(run2.limitations.join(' ')).toMatch(/Orçamento por página\/viewport/);
-    // Ordem canônica do plano: página, viewport, estado, regra.
-    expect(run2.executionPlan.units.map((u) => u.unitId)).toEqual([
-      'teste-lenta-loaded::p1::loaded::mobile',
-      'teste-sonda-estado::p1::loaded::mobile',
-      'teste-sonda-estado::p1::menu-open::mobile',
-      'teste-lenta-loaded::p1::loaded::desktop',
-      'teste-sonda-estado::p1::loaded::desktop',
-      'teste-sonda-estado::p1::menu-open::desktop',
-    ]);
-    expect(run2.results.map((r) => r.unitId)).toEqual(
-      run2.executionPlan.units.map((u) => u.unitId),
-    );
+    relogioFalso = 0;
+    avancoLenta = 4000;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => relogioFalso);
+    try {
+      const run2 = await runAudit({
+        urls: [`${server.url}menu.html`],
+        checks: [lenta, sonda],
+        limits: { runTimeoutMs: 10_000 },
+      });
+      expect(() => parseAuditRun(run2)).not.toThrow();
+      // Cota local: 0,75 * 10000 / 2 viewports = 3750 ms. A regra lenta avança o
+      // relógio controlado além da cota, a sonda loaded é adiada nos dois viewports,
+      // o menu roda na fase 2 e a sonda loaded retoma na fase 3 com o saldo.
+      expect(ordem).toEqual([
+        'p1:mobile:lenta',
+        'p1:desktop:lenta',
+        'p1:mobile:menu-open',
+        'p1:desktop:menu-open',
+        'p1:mobile:loaded',
+        'p1:desktop:loaded',
+      ]);
+      expect(run2.sampledPages[0]?.loads).toHaveLength(2);
+      const states = run2.sampledPages[0]?.states ?? [];
+      expect(new Set(states.map((st) => `${st.viewportId}:${st.stateId}`)).size).toBe(
+        states.length,
+      );
+      expect(run2.limitations.join(' ')).toMatch(/Orçamento por página\/viewport/);
+      // Ordem canônica do plano: página, viewport, estado, regra.
+      expect(run2.executionPlan.units.map((u) => u.unitId)).toEqual([
+        'teste-lenta-loaded::p1::loaded::mobile',
+        'teste-sonda-estado::p1::loaded::mobile',
+        'teste-sonda-estado::p1::menu-open::mobile',
+        'teste-lenta-loaded::p1::loaded::desktop',
+        'teste-sonda-estado::p1::loaded::desktop',
+        'teste-sonda-estado::p1::menu-open::desktop',
+      ]);
+      expect(run2.results.map((r) => r.unitId)).toEqual(
+        run2.executionPlan.units.map((u) => u.unitId),
+      );
+      expect(run2.executionPlan.units.every((u) => u.executed)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 120_000);
+
+  it('corte antes da retomada: pendente not-verified sem abrir contexto de retomada', async () => {
+    ordem.length = 0;
+    relogioFalso = 0;
+    avancoLenta = 5000;
+    const rotulos: string[] = [];
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => relogioFalso);
+    try {
+      const run3 = await runAudit({
+        urls: [`${server.url}menu.html`],
+        checks: [lenta, sonda],
+        limits: { runTimeoutMs: 8000 },
+        onTiming: (e) => rotulos.push(e.label),
+      });
+      expect(ordem).toEqual(['p1:mobile:lenta', 'p1:desktop:lenta']);
+      const sondaLoaded = run3.executionPlan.units.filter(
+        (u) => u.checkId === 'teste-sonda-estado' && u.stateId === 'loaded',
+      );
+      expect(sondaLoaded.every((u) => !u.executed)).toBe(true);
+      for (const unit of sondaLoaded) {
+        const result = run3.results.find((r) => r.unitId === unit.unitId);
+        expect(result).toMatchObject({ status: 'not-verified', completeness: 'not-executed' });
+        expect(result?.reason).toMatch(/Orçamento de tempo da execução/);
+      }
+      expect(rotulos).not.toContain('contexto da retomada');
+    } finally {
+      spy.mockRestore();
+    }
   }, 120_000);
 });

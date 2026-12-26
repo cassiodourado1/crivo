@@ -635,6 +635,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
         notExecuted(unit, reason);
       }
     }
+    for (const record of pair.sampled.states) {
+      if (record.viewportId !== pair.viewport.viewportId || record.status !== 'planned') continue;
+      const reached = pair.reachedByState.has(record.stateId as InteractiveState);
+      record.status = reached ? 'reached' : 'not-reached';
+      if (!reached) record.detail = reason;
+    }
     pair.ok = false;
     pair.deferredLoaded = [];
   };
@@ -859,7 +865,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     }
     if (deferredAny) {
       limitations.push(
-        `Orçamento por página/viewport: o baseline (loaded) de cada par roda primeiro até uma cota local de ${Math.round(quotaMs / 1000)} s (75% da fatia justa do prazo da execução); os estados interativos rodam em seguida e os grupos loaded adiados são retomados com o saldo. Grupo já admitido pode passar da cota e do prazo; nenhum grupo novo começa depois do prazo.`,
+        `Orçamento por página/viewport: o baseline (loaded) de cada par roda primeiro até uma cota local de ${(quotaMs / 1000).toFixed(quotaMs < 10_000 ? 1 : 0)} s (75% da fatia justa do prazo da execução); os estados interativos rodam em seguida e os grupos loaded adiados são retomados com o saldo. Grupo já admitido pode passar da cota e do prazo; nenhum grupo novo começa depois do prazo.`,
       );
     }
     if (pendingAfterCut) {
