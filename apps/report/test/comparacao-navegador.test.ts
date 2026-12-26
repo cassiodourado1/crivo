@@ -324,6 +324,48 @@ describe('leitura e foco no comparativo (M11.3)', () => {
     expect(await detalheAberto(pagina, 'det-c3')).toBe(true);
   });
 
+  it('histórico com filtro: voltar para evidência oculta limpa os filtros, anuncia e foca', async () => {
+    await irAoTopo();
+    await ativar('a[href="#c2-atual"]');
+    await esperarFoco(pagina, 'c2-atual-titulo');
+    // c2 é not-comparable: o filtro resolved oculta c2 e mantém c3.
+    await pagina.selectOption('#filtro-status', 'resolved');
+    expect(await resultadoTexto()).toBe('Mostrando 2 de 4 itens.');
+    expect(await pagina.$eval('#c2', (el) => (el as HTMLElement).hidden)).toBe(true);
+    await ativar('a[href="#c3-base"]');
+    await esperarFoco(pagina, 'c3-base-titulo');
+    await pagina.goBack({ waitUntil: 'load' });
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c2-atual');
+    await esperarFoco(pagina, 'c2-atual-titulo');
+    expect(await focoAtivo(pagina)).toBe('c2-atual-titulo');
+    expect(await detalheAberto(pagina, 'det-c2')).toBe(true);
+    expect(await pagina.locator('#c2-atual').isVisible()).toBe(true);
+    expect(await pagina.inputValue('#filtro-status')).toBe('');
+    expect(await resultadoTexto()).toBe(
+      'Filtros limpos para mostrar a evidência escolhida. Mostrando 4 de 4 itens.',
+    );
+    await pagina.goForward({ waitUntil: 'load' });
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c3-base');
+    await esperarFoco(pagina, 'c3-base-titulo');
+    expect(await detalheAberto(pagina, 'det-c3')).toBe(true);
+  });
+
+  it('histórico com filtro: destino já visível preserva os filtros', async () => {
+    await irAoTopo();
+    await pagina.selectOption('#filtro-status', 'resolved');
+    expect(await resultadoTexto()).toBe('Mostrando 2 de 4 itens.');
+    await ativar('a[href="#c3-base"]');
+    await esperarFoco(pagina, 'c3-base-titulo');
+    await ativar('a[href="#c4-base"]');
+    await esperarFoco(pagina, 'c4-base-titulo');
+    await pagina.goBack({ waitUntil: 'load' });
+    expect(await pagina.evaluate(() => location.hash)).toBe('#c3-base');
+    await esperarFoco(pagina, 'c3-base-titulo');
+    expect(await pagina.inputValue('#filtro-status')).toBe('resolved');
+    expect(await resultadoTexto()).toBe('Mostrando 2 de 4 itens.');
+    await ativar('#filtro-limpar');
+  });
+
   it('histórico: o fragmento entra no histórico e voltar desfaz a navegação', async () => {
     await irAoTopo();
     await ativar('a[href="#c2-atual"]');

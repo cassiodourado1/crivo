@@ -15,6 +15,10 @@
     return /-(base|atual)$/.test(id);
   }
 
+  // Preenchido na seção de filtros abaixo: limpa os filtros só quando o destino está oculto por
+  // eles (ex.: voltar pelo histórico para uma evidência fora do filtro atual).
+  var recuperarDestinoFiltrado = null;
+
   /**
    * Abre o detalhe que contém o lado escolhido e leva o foco ao título dele. Vale também quando o
    * lado não tem evidência: a seção existe e explica o motivo.
@@ -24,6 +28,7 @@
     var secao = document.getElementById(id);
     var titulo = document.getElementById(id + '-titulo');
     if (!secao || !titulo) return;
+    if (recuperarDestinoFiltrado) recuperarDestinoFiltrado(secao);
     var detalhe = secao.closest('details');
     if (detalhe && !detalhe.open) detalhe.open = true;
     titulo.focus();
@@ -164,12 +169,26 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-filtro]'), function (campo) {
     campo.addEventListener('change', aplicar);
   });
-  limpar.addEventListener('click', function () {
+  function limparFiltros() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-filtro]'), function (campo) {
       campo.value = '';
     });
     aplicar();
-  });
+  }
+  limpar.addEventListener('click', limparFiltros);
+
+  // Navegação (clique, fragmento, voltar/avançar) para evidência oculta pelos filtros: sem isto o
+  // fragmento muda, mas o destino continua invisível e sem foco. Limpa os filtros, reaplica e
+  // anuncia a limpeza junto da contagem. Destino já visível preserva os filtros como estão.
+  recuperarDestinoFiltrado = function (secaoDestino) {
+    var linhaDetalhe = secaoDestino.closest('tr[data-detalhe-de]');
+    if (!linhaDetalhe || !linhaDetalhe.hidden) return;
+    limparFiltros();
+    anunciar(
+      resultado,
+      'Filtros limpos para mostrar a evidência escolhida. ' + resultado.textContent,
+    );
+  };
 
   // Preparar correção com IA: só habilita com o par escolhido explicitamente e um item válido.
   // As mensagens e a ordem de montagem seguem lib/comparacao/correcao.ts (validarSelecaoPar e
