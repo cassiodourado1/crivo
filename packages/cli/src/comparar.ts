@@ -1,8 +1,9 @@
 import { constants } from 'node:fs';
-import { link, mkdir, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
+import { link, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   compararAuditorias,
+  criarPastaDeSaida,
   ErroOrcamentoComparacao,
   ErroRedacaoComparacao,
   LIMITES_COMPARACAO_PADRAO,
@@ -81,7 +82,7 @@ export async function publicar(
     rm(caminho, { recursive: true, force: true }),
 ): Promise<Publicacao> {
   const destino = join(dir, 'comparison.json');
-  await mkdir(dir, { recursive: true });
+  await criarPastaDeSaida(dir);
   const temporario = await mkdtemp(join(dir, '.comparison-'));
   const avisos: string[] = [];
   try {

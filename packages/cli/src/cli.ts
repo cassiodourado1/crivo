@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { Stats } from 'node:fs';
-import { lstat, mkdir, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -26,6 +26,7 @@ import {
   runAudit,
   serializeAuditRun,
   TargetValidationError,
+  criarPastaDeSaida,
   writeAuditOutput,
   type AuditOptions,
   type AuditRun,
@@ -666,7 +667,7 @@ async function reservarSaidaReauditar(outDir: string): Promise<string | null> {
   const reserva = join(outDir, '.reauditar-reserva');
   let adquirida = false;
   try {
-    await mkdir(outDir, { recursive: true });
+    await criarPastaDeSaida(outDir);
     const handle = await open(reserva, 'wx');
     adquirida = true;
     try {
