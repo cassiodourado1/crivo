@@ -185,11 +185,29 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       // do PDF são claras e usam acentos próprios com contraste sobre branco.
       `@media screen{:root{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@media print{.capa{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@page{@bottom-left{content:${cssString(`${branding.nome} · ${branding.subtitulo}`)}}}\n`,
     );
+    const capturasCopiadas = new Set<string>();
     for (const issue of view.issues) {
       if (!issue.screenshot) continue;
       const target = join(outDir, issue.screenshot.src);
-      if (await stat(target).catch(() => null)) continue;
-      await copyFile(join(sourceDir, issue.screenshot.src), target);
+      if (capturasCopiadas.has(target)) continue;
+      capturasCopiadas.add(target);
+      const source = join(sourceDir, issue.screenshot.src);
+      // Regenerar na mesma pasta precisa trocar a captura pela da execução atual;
+      // só dispensa a cópia quando origem e destino são o mesmo arquivo.
+      if (resolve(source) === resolve(target)) continue;
+      const [origemStat, destinoStat] = await Promise.all([
+        stat(source).catch(() => null),
+        stat(target).catch(() => null),
+      ]);
+      if (
+        origemStat &&
+        destinoStat &&
+        origemStat.dev === destinoStat.dev &&
+        origemStat.ino === destinoStat.ino
+      )
+        continue;
+      await mkdir(dirname(target), { recursive: true });
+      await copyFile(source, target);
       capturesCopied += 1;
     }
 
