@@ -783,6 +783,113 @@ describe('validador reauditar', () => {
     expect(out).not.toContain('Auditoria parcial');
   }, 180_000);
 
+  it('duas reauditorias simultâneas na mesma saída: uma conclui, a outra é recusada antes de auditar e a reserva é liberada', async () => {
+    const { url, base } = await criarBase('concorrente', HTML_SEM_LANG);
+    paginas.set('/reauditar/concorrente.html', HTML_COM_LANG);
+    const saida = pasta('concorrente-saida');
+    // Barreira na regra: a vencedora fica dentro da auditoria até a perdedora ser recusada.
+    // O contador prova que a perdedora nunca chamou a auditoria.
+    let chamadas = 0;
+    let entrou!: () => void;
+    let liberar!: () => void;
+    const entrouNaAuditoria = new Promise<void>((ok) => {
+      entrou = ok;
+    });
+    const barreira = new Promise<void>((ok) => {
+      liberar = ok;
+    });
+    const regraComBarreira = {
+      ...pageLanguageCheck,
+      run: async (ctx: never) => {
+        chamadas += 1;
+        if (chamadas === 1) {
+          entrou();
+          await barreira;
+        }
+        return pageLanguageCheck.run(ctx);
+      },
+    } as never;
+    const ioA = captureIo();
+    const promessaA = runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioA, {
+      audit: { checks: [regraComBarreira] },
+    });
+    await entrouNaAuditoria;
+    const ioB = captureIo();
+    const codigoB = await runCli(
+      ['reauditar', '--base', base, '--url', url, '--saida', saida],
+      ioB,
+      { audit: { checks: [regraComBarreira] } },
+    );
+    expect(codigoB).toBe(EXIT.uso);
+    expect(ioB.stderr[0]).toMatch(/já está reservada por outra reauditoria/);
+    expect(chamadas).toBe(1);
+    liberar();
+    expect(await promessaA).toBe(EXIT.ok);
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+    const comparacao = parseComparacao(
+      JSON.parse(await readFile(join(saida, 'comparacao', 'comparison.json'), 'utf8')),
+    );
+    expect(comparacao.resumo.resolvidos).toBe(2);
+    // Aquisição depois de a vencedora liberar: a revalidação recusa pelo comparison.json
+    // existente, sem chamar a auditoria de novo nem sobrescrever findings.json.
+    const findingsAntes = await readFile(join(saida, 'findings.json'));
+    const chamadasAntes = chamadas;
+    const ioC = captureIo();
+    expect(
+      await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioC, {
+        audit: { checks: [regraComBarreira] },
+      }),
+    ).toBe(EXIT.uso);
+    expect(ioC.stderr[0]).toMatch(/comparison\.json já existe/);
+    expect(chamadas).toBe(chamadasAntes);
+    expect(await readFile(join(saida, 'findings.json'))).toEqual(findingsAntes);
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+  }, 180_000);
+
+  it('vencedora conclui entre a conferência inicial e a aquisição: revalidação sob reserva recusa sem auditar', async () => {
+    const { url, base } = await criarBase('revalidacao', HTML_SEM_LANG);
+    const saida = pasta('revalidacao-saida');
+    let chamadas = 0;
+    const regraContadora = {
+      ...pageLanguageCheck,
+      run: (ctx: never) => {
+        chamadas += 1;
+        return pageLanguageCheck.run(ctx);
+      },
+    } as never;
+    const io = captureIo();
+    // Barreira determinística: comparison.json só aparece depois da conferência inicial
+    // e antes da reserva, então só a revalidação sob reserva pode recusar.
+    const codigo = await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], io, {
+      audit: { checks: [regraContadora] },
+      antesReservarSaida: async () => {
+        await mkdir(join(saida, 'comparacao'), { recursive: true });
+        await writeFile(join(saida, 'comparacao', 'comparison.json'), '{}', 'utf8');
+      },
+    });
+    expect(codigo).toBe(EXIT.uso);
+    expect(io.stderr[0]).toMatch(/comparison\.json já existe/);
+    expect(chamadas).toBe(0);
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+    expect(await existe(join(saida, 'findings.json'))).toBe(false);
+  }, 180_000);
+
+  it('reserva esquecida na saída recusa antes de auditar, sem gravar artefato', async () => {
+    const { url, base } = await criarBase('reserva', HTML_SEM_LANG);
+    const saida = pasta('reserva-saida');
+    await mkdir(saida, { recursive: true });
+    await writeFile(join(saida, '.reauditar-reserva'), '999999\n', 'utf8');
+    const io = captureIo();
+    expect(
+      await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], io, {
+        audit: idioma,
+      }),
+    ).toBe(EXIT.uso);
+    expect(io.stderr[0]).toMatch(/já está reservada por outra reauditoria/);
+    expect(await existe(join(saida, 'findings.json'))).toBe(false);
+    expect(await readdir(saida)).toEqual(['.reauditar-reserva']);
+  }, 180_000);
+
   it('URL ausente da base: erro de uso que lista as URLs da base e não grava nada', async () => {
     const { url, base } = await criarBase('ausente', HTML_SEM_LANG);
     const saida = pasta('ausente-saida');

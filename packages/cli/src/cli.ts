@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { Stats } from 'node:fs';
-import { lstat, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -84,6 +84,8 @@ export interface CliOverrides {
   >;
   env?: Readonly<Record<string, string | undefined>>;
   now?: () => Date;
+  /** Gancho de teste: roda entre a conferência inicial da saída e a reserva, no reauditar. */
+  antesReservarSaida?: () => Promise<void>;
 }
 
 const AJUDA = `Uso:
@@ -654,6 +656,38 @@ async function conferirSaidaReauditar(outDir: string, basePath: string): Promise
 }
 
 /**
+ * Reserva exclusiva da pasta de saída da reauditoria, criada antes de auditar e removida no fim.
+ * Sem ela, duas reauditorias simultâneas na mesma pasta passam juntas pela conferência inicial,
+ * auditam as duas e só colidem tarde, no comparar, podendo sobrescrever findings.json uma da outra.
+ * Criação com 'wx' é atômica: quem perde recebe recusa de uso antes de auditar. Reserva esquecida
+ * por processo morto bloqueia com mensagem explícita, nunca é removida em silêncio.
+ */
+async function reservarSaidaReauditar(outDir: string): Promise<string | null> {
+  const reserva = join(outDir, '.reauditar-reserva');
+  let adquirida = false;
+  try {
+    await mkdir(outDir, { recursive: true });
+    const handle = await open(reserva, 'wx');
+    adquirida = true;
+    try {
+      await handle.writeFile(`${process.pid}\n`);
+    } finally {
+      await handle.close();
+    }
+    return null;
+  } catch (erro) {
+    if (adquirida) {
+      await rm(reserva, { force: true }).catch(() => undefined);
+    }
+    if ((erro as NodeJS.ErrnoException).code === 'EEXIST') {
+      return `a pasta de saída ${outDir} já está reservada por outra reauditoria em andamento. Aguarde ela terminar ou escolha outra pasta com --saida. Se nenhuma reauditoria estiver rodando, remova ${reserva} manualmente.`;
+    }
+    const motivo = erro instanceof Error ? erro.message : String(erro);
+    return `não foi possível reservar a pasta de saída (${motivo}).`;
+  }
+}
+
+/**
  * Reauditoria de uma página: valida a base e a URL antes de auditar; audita a URL exata; compara
  * com a base e gera o relatório. Falha antes da auditoria não grava nada. Execução parcial segue
  * para comparação e relatório, e o texto final declara a parcialidade.
@@ -719,6 +753,39 @@ async function reauditar(
     return EXIT.uso;
   }
   const outDir = resolve(saida);
+  await overrides.antesReservarSaida?.();
+  const recusaReserva = await reservarSaidaReauditar(outDir);
+  if (recusaReserva !== null) {
+    io.err(`Erro: ${recusaReserva} Nada foi auditado nem gravado.`);
+    return EXIT.uso;
+  }
+  try {
+    // Revalida com a reserva adquirida: outra reauditoria pode ter concluído e liberado a
+    // reserva entre a conferência inicial e esta aquisição, deixando comparison.json na pasta.
+    let recusaRevalidacao: string | null;
+    try {
+      recusaRevalidacao = await conferirSaidaReauditar(outDir, basePath);
+    } catch (erro) {
+      const motivo = erro instanceof Error ? erro.message : String(erro);
+      recusaRevalidacao = `não foi possível verificar a pasta de saída (${motivo}).`;
+    }
+    if (recusaRevalidacao !== null) {
+      io.err(`Erro: ${recusaRevalidacao} Nada foi auditado nem gravado.`);
+      return EXIT.uso;
+    }
+    return await reauditarReservado(basePath, url, outDir, io, overrides);
+  } finally {
+    await rm(join(outDir, '.reauditar-reserva'), { force: true }).catch(() => undefined);
+  }
+}
+
+async function reauditarReservado(
+  basePath: string,
+  url: string,
+  outDir: string,
+  io: CliIo,
+  overrides: CliOverrides,
+): Promise<number> {
   const findingsAtual = join(outDir, 'findings.json');
   const comparacaoDir = join(outDir, 'comparacao');
   const comparacaoArquivo = join(comparacaoDir, 'comparison.json');
