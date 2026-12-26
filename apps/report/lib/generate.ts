@@ -12,6 +12,7 @@ import { parseDiagnostico } from '@validador/diagnostico';
 import { buildDiagnosticoView } from './diagnostico-view.ts';
 import { pngSize } from './safe.ts';
 import { prepararPacote } from './prompt-correcao.ts';
+import { textoApresentado } from './comparacao/html.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
 import { withLock } from './trava.ts';
@@ -99,7 +100,12 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       }
     }
   }
-  const view = buildReportView(runData, { branding, imageSize: sizeOf });
+  // Motivos publicados passam pelo mesmo saneador das comparações (URLs, dados pessoais e segredos).
+  const view = buildReportView(runData, {
+    branding,
+    imageSize: sizeOf,
+    redigirMotivo: textoApresentado,
+  });
   if (options.desempenhoPath) {
     const perf = parseDesempenho(
       JSON.parse(await readFile(resolve(options.desempenhoPath), 'utf8')),

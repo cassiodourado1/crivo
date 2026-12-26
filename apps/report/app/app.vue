@@ -724,6 +724,65 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
               </table>
             </template>
 
+            <section
+              v-if="view.investigacaoGuiada.total"
+              class="investigacao-guiada"
+              aria-labelledby="t-investigacao"
+            >
+              <h3 id="t-investigacao">
+                Investigação guiada das lacunas ({{ view.investigacaoGuiada.total }})
+              </h3>
+              <p>
+                São {{ view.investigacaoGuiada.total }}
+                {{
+                  view.investigacaoGuiada.total === 1
+                    ? 'verificação parcial ou não concluída'
+                    : 'verificações parciais ou não concluídas'
+                }}
+                e cada uma aponta o que falta verificar. Não são aprovações nem reprovações: a
+                cobertura e as contagens acima não mudam com esta lista.
+              </p>
+              <div
+                class="tabela-rolagem"
+                tabindex="0"
+                role="region"
+                aria-label="Tabela de lacunas por unidade, com rolagem horizontal"
+              >
+                <table>
+                  <caption class="vh">
+                    Lacunas por unidade: regra, página, estado, viewport, status, completude, motivo
+                    registrado e próximo passo
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Regra</th>
+                      <th scope="col">Página</th>
+                      <th scope="col">Estado</th>
+                      <th scope="col">Viewport</th>
+                      <th scope="col">Status e completude</th>
+                      <th scope="col">Motivo registrado</th>
+                      <th scope="col">Próximo passo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="l in view.investigacaoGuiada.itens" :key="l.unitId">
+                      <th scope="row">{{ l.ruleTitle }} ({{ l.checkId }})</th>
+                      <td>
+                        {{ l.pageId }}:
+                        <a v-if="l.pageUrl.href" :href="l.pageUrl.href">{{ l.pageUrl.text }}</a>
+                        <span v-else>{{ l.pageUrl.text }}</span>
+                      </td>
+                      <td>{{ l.state }}</td>
+                      <td>{{ l.viewport }}</td>
+                      <td>{{ l.status }}; {{ l.completude }}</td>
+                      <td>{{ l.motivoPublico }}</td>
+                      <td>{{ l.proximoPasso }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             <template v-if="view.informational.length">
               <h3>Informações observadas</h3>
               <p>Informação descritiva: não é aprovação nem violação e não entra na cobertura.</p>

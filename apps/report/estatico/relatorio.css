@@ -846,6 +846,14 @@ table {
   width: 100%;
   margin: 0.5rem 0 1.25rem;
 }
+/* Tabela larga em telas estreitas: rolagem horizontal da região, focável pelo teclado. A largura
+   mínima mantém as colunas legíveis; abaixo dela a região rola, em vez de espremer o texto. */
+.tabela-rolagem {
+  overflow-x: auto;
+}
+.tabela-rolagem table {
+  min-width: 40rem;
+}
 th,
 td {
   border: 1px solid var(--borda);
