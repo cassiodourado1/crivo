@@ -71,7 +71,9 @@
   else window.addEventListener('load', aoFragmento);
 
   // Resumo para copiar da visão executiva: o texto já vem pronto no campo somente leitura. O botão
-  // só copia e anuncia o resultado; se o clipboard falhar ou não existir, o foco e a seleção vão
+  // nasce oculto no HTML e só aparece depois que o manipulador abaixo é registrado: sem JavaScript
+  // não fica um controle inoperante na página nem na ordem de tabulação, e o texto continua
+  // selecionável para cópia manual. Se o clipboard falhar ou não existir, o foco e a seleção vão
   // ao texto para cópia manual. Fica antes da guarda dos filtros: o resumo existe sem a tabela.
   var resumoCopiar = document.getElementById('resumo-copiar');
   var resumoTexto = document.getElementById('resumo-texto');
@@ -108,6 +110,7 @@
         selecionarResumo('O texto está selecionado para cópia manual.');
       }
     });
+    resumoCopiar.hidden = false;
   }
 
   var tabela = document.getElementById('tabela-itens');

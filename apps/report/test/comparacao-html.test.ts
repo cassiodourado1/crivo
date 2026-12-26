@@ -423,7 +423,7 @@ describe('HTML do comparativo: resumo para copiar', () => {
     expect(doc).toContain(
       '<textarea id="resumo-texto" readonly rows="10" spellcheck="false" aria-describedby="resumo-estado">',
     );
-    expect(doc).toContain('<button type="button" id="resumo-copiar">Copiar resumo</button>');
+    expect(doc).toContain('<button type="button" id="resumo-copiar" hidden>Copiar resumo</button>');
     expect(doc).toContain(
       '<p id="resumo-estado" role="status" aria-live="polite" aria-atomic="true"></p>',
     );
