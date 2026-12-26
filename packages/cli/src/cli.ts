@@ -662,17 +662,19 @@ async function conferirSaidaReauditar(outDir: string, basePath: string): Promise
  */
 async function reservarSaidaReauditar(outDir: string): Promise<string | null> {
   const reserva = join(outDir, '.reauditar-reserva');
+  let adquirida = false;
   try {
     await mkdir(outDir, { recursive: true });
     const handle = await open(reserva, 'wx');
+    adquirida = true;
     try {
       await handle.writeFile(`${process.pid}\n`);
     } finally {
-      await handle.close().catch(() => undefined);
+      await handle.close();
     }
     return null;
   } catch (erro) {
-    if ((erro as NodeJS.ErrnoException).code !== 'EEXIST') {
+    if (adquirida) {
       await rm(reserva, { force: true }).catch(() => undefined);
     }
     if ((erro as NodeJS.ErrnoException).code === 'EEXIST') {

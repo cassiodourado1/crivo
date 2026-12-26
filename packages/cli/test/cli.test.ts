@@ -846,6 +846,39 @@ describe('validador reauditar', () => {
     expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
   }, 180_000);
 
+  it('vencedora conclui entre a conferência inicial e a aquisição: revalidação sob reserva recusa sem auditar', async () => {
+    const { url, base } = await criarBase('revalidacao', HTML_SEM_LANG);
+    const saida = pasta('revalidacao-saida');
+    // Muitas capturas tornam a conferência inicial lenta o bastante para a vencedora
+    // concluir no meio dela: a checagem de comparison.json já passou quando ele aparece,
+    // então só a revalidação sob reserva pode recusar.
+    const capturas = join(saida, 'capturas');
+    await mkdir(capturas, { recursive: true });
+    await Promise.all(
+      Array.from({ length: 20000 }, (_, i) => writeFile(join(capturas, `c${i}.png`), 'x')),
+    );
+    let chamadas = 0;
+    const regraContadora = {
+      ...pageLanguageCheck,
+      run: (ctx: never) => {
+        chamadas += 1;
+        return pageLanguageCheck.run(ctx);
+      },
+    } as never;
+    const io = captureIo();
+    const promessa = runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], io, {
+      audit: { checks: [regraContadora] },
+    });
+    await new Promise((ok) => setTimeout(ok, 100));
+    await mkdir(join(saida, 'comparacao'), { recursive: true });
+    await writeFile(join(saida, 'comparacao', 'comparison.json'), '{}', 'utf8');
+    expect(await promessa).toBe(EXIT.uso);
+    expect(io.stderr[0]).toMatch(/comparison\.json já existe/);
+    expect(chamadas).toBe(0);
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+    expect(await existe(join(saida, 'findings.json'))).toBe(false);
+  }, 180_000);
+
   it('reserva esquecida na saída recusa antes de auditar, sem gravar artefato', async () => {
     const { url, base } = await criarBase('reserva', HTML_SEM_LANG);
     const saida = pasta('reserva-saida');
