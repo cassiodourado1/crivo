@@ -414,26 +414,273 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     states: [],
   }));
 
+  // Orçamento por página/viewport: a fase 1 executa o baseline (loaded) de cada par até
+  // uma cota local (75% da fatia justa do prazo), a fase 2 executa os estados interativos
+  // detectados e a fase 3 retoma os grupos loaded adiados com o saldo. Sem isso, as
+  // primeiras páginas consomem o prazo inteiro e as últimas nem começam.
+  const quotaMs = (0.75 * limits.runTimeoutMs) / (targets.length * VIEWPORTS.length);
+  interface PairWork {
+    target: Target;
+    viewport: ViewportSpec;
+    sampled: SampledPage;
+    ok: boolean;
+    triggers: Partial<Record<InteractiveState, StateTrigger>>;
+    interactiveStates: InteractiveState[];
+    requireStability: boolean;
+    reference: string | undefined;
+    deferredLoaded: CheckDefinition[][];
+    memoByState: Map<StateId, Map<string, Promise<unknown>>>;
+    unreachableByState: Map<StateId, string>;
+    reachedByState: Set<StateId>;
+  }
+  const pairs: PairWork[] = [];
+  let deferredAny = false;
+  let pendingAfterCut = false;
+
+  const stateGroups = (stateId: StateId, viewport: ViewportSpec): CheckDefinition[][] => {
+    const stateChecks = options.checks.filter(
+      (c) =>
+        checkStates(c).includes(stateId) &&
+        (c.viewports === undefined || c.viewports.includes(viewport.viewportId)),
+    );
+    // Grupos de observação: regras do mesmo motor externo (axe-wcag e
+    // axe-best-practice) leem a mesma observação; regras declaradas somente de
+    // leitura (sem interação nem alteração da página) compartilham uma página
+    // carregada; as demais, uma página (ou contexto) cada.
+    const groups = new Map<string, CheckDefinition[]>();
+    for (const c of stateChecks) {
+      const sharesReadOnly =
+        c.readOnly === true && !c.interaction && c.isolation !== 'context' && !c.conditions;
+      const key = c.engine
+        ? `engine:${c.engine.name}`
+        : sharesReadOnly
+          ? 'read-only'
+          : `check:${c.meta.id}`;
+      groups.set(key, [...(groups.get(key) ?? []), c]);
+    }
+    return [...groups.values()];
+  };
+
+  const runGroups = async (
+    pair: PairWork,
+    stateId: StateId,
+    groupList: CheckDefinition[][],
+    sharedContext: BrowserContext | undefined,
+    quotaStart: number | null,
+  ): Promise<CheckDefinition[][]> => {
+    const { target, viewport } = pair;
+    const trigger = stateId === 'loaded' ? undefined : pair.triggers[stateId as InteractiveState];
+    if (!pair.memoByState.has(stateId)) pair.memoByState.set(stateId, new Map());
+    const memo = pair.memoByState.get(stateId) as Map<string, Promise<unknown>>;
+    const interactive = stateId !== 'loaded';
+    const deferred: CheckDefinition[][] = [];
+    for (const group of groupList) {
+      const units = group.map((c) =>
+        ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
+      );
+      if (quotaStart !== null && performance.now() - quotaStart >= quotaMs) {
+        deferred.push(group);
+        continue;
+      }
+      const unreachable = pair.unreachableByState.get(stateId) ?? null;
+      const late = deadlineReason();
+      if (late || unreachable) {
+        if (late) pendingAfterCut = true;
+        units.forEach((u) => notExecuted(u, late ?? (unreachable as string)));
+        continue;
+      }
+      // Estados interativos: contexto descartável próprio por unidade de observação,
+      // para que cookies, localStorage e efeitos do clique não cheguem às seguintes.
+      const interacts = group.some((c) => c.interaction === true);
+      const conditions = group[0]?.conditions?.(viewport) ?? null;
+      const dedicated =
+        interactive ||
+        interacts ||
+        conditions !== null ||
+        group.some((c) => c.isolation === 'context');
+      const ids = { pageId: target.pageId, viewportId: viewport.viewportId, stateId };
+      const runContext = dedicated
+        ? await medir({ kind: 'context', label: 'contexto descartável', ...ids }, () =>
+            newGuardedContext(
+              browser as Browser,
+              viewport,
+              userAgent,
+              resolved.origin,
+              conditions,
+              cache,
+            ),
+          )
+        : sharedContext;
+      try {
+        const prepared = await preparePage(
+          runContext as BrowserContext,
+          target.url,
+          resolved.origin,
+          limits,
+          viewport,
+          stateId,
+          trigger,
+          interacts,
+          pair.requireStability,
+          pair.reference,
+          ids,
+          medir,
+        );
+        if (!prepared.page) {
+          units.forEach((u) => notExecuted(u, prepared.reason));
+          if (prepared.stateFailure) pair.unreachableByState.set(stateId, prepared.reason);
+          continue;
+        }
+        pair.reachedByState.add(stateId);
+        let page: Page | null = prepared.page;
+        let finalUrl = prepared.finalUrl;
+        try {
+          for (const [i, check] of group.entries()) {
+            const unit = units[i] as PlanUnit;
+            if (!page) {
+              // A regra anterior do grupo estourou o tempo: página nova para a seguinte.
+              const again = await preparePage(
+                runContext as BrowserContext,
+                target.url,
+                resolved.origin,
+                limits,
+                viewport,
+                stateId,
+                trigger,
+                interacts,
+                pair.requireStability,
+                pair.reference,
+                ids,
+                medir,
+              );
+              if (!again.page) {
+                notExecuted(unit, again.reason);
+                continue;
+              }
+              page = again.page;
+              finalUrl = again.finalUrl;
+            }
+            const ctx: CheckContext = {
+              page,
+              unitId: unit.unitId,
+              pageId: unit.pageId,
+              stateId,
+              viewport,
+              requestedUrl: target.url,
+              finalUrl,
+              memo: <T>(key: string, compute: () => Promise<T>) => {
+                if (!memo.has(key)) memo.set(key, compute());
+                return memo.get(key) as Promise<T>;
+              },
+              triggers: pair.triggers,
+              conditions,
+              capture: captureFor(page, unit.unitId, { ...ids, checkId: check.meta.id }, true),
+              timing: (label: string, ms: number) =>
+                options.onTiming?.({
+                  kind: 'rule-step',
+                  label: `${check.meta.id}: ${label}`,
+                  ms,
+                  ...ids,
+                  checkId: check.meta.id,
+                  nested: true,
+                }),
+            };
+            const result = await medir(
+              { kind: 'check', label: check.meta.id, ...ids, checkId: check.meta.id },
+              () =>
+                executeCheck(
+                  check,
+                  metaById.get(check.meta.id) as CheckMeta,
+                  ctx,
+                  limits.checkTimeoutMs,
+                ),
+            );
+            plan.set(unit.unitId, { ...stripReason(unit), executed: true });
+            results.set(unit.unitId, result);
+            if (result.status === 'not-verified' && result.reason.startsWith('Tempo esgotado')) {
+              // Fecha a página para interromper a regra pendente; as seguintes do grupo
+              // recebem uma página nova (isolamento preservado).
+              const pendente = page;
+              await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
+                pendente.close().catch(() => undefined),
+              );
+              page = null;
+            }
+          }
+        } finally {
+          const aberta = page;
+          if (aberta)
+            await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
+              aberta.close().catch(() => undefined),
+            );
+        }
+      } finally {
+        if (dedicated)
+          await medir({ kind: 'close', label: 'fechar contexto descartável', ...ids }, () =>
+            (runContext as BrowserContext).close().catch(() => undefined),
+          );
+      }
+    }
+    return deferred;
+  };
+
+  const failPair = (pair: PairWork, error: unknown): void => {
+    const reason = `Falha no contexto do navegador: ${errorMessage(error)}`;
+    if (!pair.sampled.loads.some((l) => l.viewportId === pair.viewport.viewportId)) {
+      pair.sampled.loads.push({ ...skipped(pair.viewport, reason), status: 'failed' });
+    }
+    for (const unit of plan.values()) {
+      if (
+        unit.pageId === pair.target.pageId &&
+        unit.viewportId === pair.viewport.viewportId &&
+        !results.has(unit.unitId)
+      ) {
+        notExecuted(unit, reason);
+      }
+    }
+    for (const record of pair.sampled.states) {
+      if (record.viewportId !== pair.viewport.viewportId || record.status !== 'planned') continue;
+      const reached = pair.reachedByState.has(record.stateId as InteractiveState);
+      record.status = reached ? 'reached' : 'not-reached';
+      if (!reached) record.detail = reason;
+    }
+    pair.ok = false;
+    pair.deferredLoaded = [];
+  };
+
   try {
+    // Fase 1: sondagem e baseline loaded de cada par, até a cota local.
     for (const target of targets) {
       const sampled = sampledPages.find((p) => p.pageId === target.pageId) as SampledPage;
       for (const viewport of VIEWPORTS) {
-        const loadedChecks = options.checks.filter(
-          (c) =>
-            checkStates(c).includes('loaded') &&
-            (c.viewports === undefined || c.viewports.includes(viewport.viewportId)),
-        );
-        const loadedUnits = loadedChecks.map((c) =>
-          ensureUnit(c.meta.id, target.pageId, 'loaded', viewport.viewportId),
-        );
+        const pair: PairWork = {
+          target,
+          viewport,
+          sampled,
+          ok: false,
+          triggers: {},
+          interactiveStates: [],
+          requireStability: false,
+          reference: undefined,
+          deferredLoaded: [],
+          memoByState: new Map(),
+          unreachableByState: new Map(),
+          reachedByState: new Set(),
+        };
+        pairs.push(pair);
+        const loadedUnits = stateGroups('loaded', viewport)
+          .flat()
+          .map((c) => ensureUnit(c.meta.id, target.pageId, 'loaded', viewport.viewportId));
         const skip = !browser ? 'Navegador indisponível.' : deadlineReason();
         if (skip || !browser) {
+          if (skip && browser) pendingAfterCut = true;
           sampled.loads.push(skipped(viewport, skip ?? 'Navegador indisponível.'));
           loadedUnits.forEach((u) => notExecuted(u, skip ?? 'Navegador indisponível.'));
           continue;
         }
 
         let context: BrowserContext | undefined;
+        const quotaStart = performance.now();
         try {
           const ids = { pageId: target.pageId, viewportId: viewport.viewportId };
           context = await medir({ kind: 'context', label: 'contexto da sondagem', ...ids }, () =>
@@ -490,9 +737,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               `Página ${target.pageId} (${viewport.viewportId}): conteúdo em atualização contínua até o prazo de prontidão (${limits.readinessTimeoutMs / 1000} s); os resultados refletem o momento de cada observação.`,
             );
           }
-          const requireStability = ready.status === 'ready';
-          const reference = ready.status === 'ready' ? ready.fingerprint : undefined;
-          let triggers: Partial<Record<InteractiveState, StateTrigger>> = {};
+          pair.requireStability = ready.status === 'ready';
+          pair.reference = ready.status === 'ready' ? ready.fingerprint : undefined;
           const wantsInteractive = options.checks.some(
             (c) =>
               checkStates(c).some((st) => st !== 'loaded') &&
@@ -500,8 +746,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           );
           // Detecção só lê o DOM; os gatilhos também servem às regras de teclado no loaded.
           try {
-            triggers = await medir({ kind: 'probe', label: 'detecção de gatilhos', ...ids }, () =>
-              detectTriggers(probe.page as Page),
+            pair.triggers = await medir(
+              { kind: 'probe', label: 'detecção de gatilhos', ...ids },
+              () => detectTriggers(probe.page as Page),
             );
           } catch (error) {
             limitations.push(
@@ -512,10 +759,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             (probe.page as Page).close().catch(() => undefined),
           );
 
-          const states: StateId[] = ['loaded'];
           if (wantsInteractive) {
             for (const state of INTERACTIVE_STATES) {
-              const trigger = triggers[state];
+              const trigger = pair.triggers[state];
               sampled.states.push({
                 viewportId: viewport.viewportId,
                 stateId: state,
@@ -525,210 +771,26 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   ? `gatilho detectado: "${truncateText(trigger.label || trigger.selector, 80).text}"`
                   : 'nenhum gatilho genérico detectado pelo método; estado não planejado',
               });
-              if (trigger) states.push(state);
-            }
-          }
-
-          for (const stateId of states) {
-            const trigger =
-              stateId === 'loaded' ? undefined : triggers[stateId as InteractiveState];
-            const memo = new Map<string, Promise<unknown>>();
-            let unreachable: string | null = null;
-            let reached = false;
-            const stateChecks = options.checks.filter(
-              (c) =>
-                checkStates(c).includes(stateId) &&
-                (c.viewports === undefined || c.viewports.includes(viewport.viewportId)),
-            );
-            // Grupos de observação: regras do mesmo motor externo (axe-wcag e
-            // axe-best-practice) leem a mesma observação; regras declaradas somente de
-            // leitura (sem interação nem alteração da página) compartilham uma página
-            // carregada; as demais, uma página (ou contexto) cada.
-            const groups = new Map<string, CheckDefinition[]>();
-            for (const c of stateChecks) {
-              const sharesReadOnly =
-                c.readOnly === true && !c.interaction && c.isolation !== 'context' && !c.conditions;
-              const key = c.engine
-                ? `engine:${c.engine.name}`
-                : sharesReadOnly
-                  ? 'read-only'
-                  : `check:${c.meta.id}`;
-              groups.set(key, [...(groups.get(key) ?? []), c]);
-            }
-            const interactive = stateId !== 'loaded';
-            for (const group of groups.values()) {
-              const units = group.map((c) =>
-                ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
-              );
-              const late = deadlineReason();
-              if (late || unreachable) {
-                units.forEach((u) => notExecuted(u, late ?? (unreachable as string)));
-                continue;
-              }
-              // Estados interativos: contexto descartável próprio por unidade de observação,
-              // para que cookies, localStorage e efeitos do clique não cheguem às seguintes.
-              const interacts = group.some((c) => c.interaction === true);
-              const conditions = group[0]?.conditions?.(viewport) ?? null;
-              const dedicated =
-                interactive ||
-                interacts ||
-                conditions !== null ||
-                group.some((c) => c.isolation === 'context');
-              const ids = { pageId: target.pageId, viewportId: viewport.viewportId, stateId };
-              const runContext = dedicated
-                ? await medir({ kind: 'context', label: 'contexto descartável', ...ids }, () =>
-                    newGuardedContext(
-                      browser as Browser,
-                      viewport,
-                      userAgent,
-                      resolved.origin,
-                      conditions,
-                      cache,
-                    ),
-                  )
-                : context;
-              try {
-                const prepared = await preparePage(
-                  runContext as BrowserContext,
-                  target.url,
-                  resolved.origin,
-                  limits,
-                  viewport,
-                  stateId,
-                  trigger,
-                  interacts,
-                  requireStability,
-                  reference,
-                  ids,
-                  medir,
-                );
-                if (!prepared.page) {
-                  units.forEach((u) => notExecuted(u, prepared.reason));
-                  if (prepared.stateFailure) unreachable = prepared.reason;
-                  continue;
-                }
-                reached = true;
-                let page: Page | null = prepared.page;
-                let finalUrl = prepared.finalUrl;
-                try {
-                  for (const [i, check] of group.entries()) {
-                    const unit = units[i] as PlanUnit;
-                    if (!page) {
-                      // A regra anterior do grupo estourou o tempo: página nova para a seguinte.
-                      const again = await preparePage(
-                        runContext as BrowserContext,
-                        target.url,
-                        resolved.origin,
-                        limits,
-                        viewport,
-                        stateId,
-                        trigger,
-                        interacts,
-                        requireStability,
-                        reference,
-                        ids,
-                        medir,
-                      );
-                      if (!again.page) {
-                        notExecuted(unit, again.reason);
-                        continue;
-                      }
-                      page = again.page;
-                      finalUrl = again.finalUrl;
-                    }
-                    const ctx: CheckContext = {
-                      page,
-                      unitId: unit.unitId,
-                      pageId: unit.pageId,
-                      stateId,
-                      viewport,
-                      requestedUrl: target.url,
-                      finalUrl,
-                      memo: <T>(key: string, compute: () => Promise<T>) => {
-                        if (!memo.has(key)) memo.set(key, compute());
-                        return memo.get(key) as Promise<T>;
-                      },
-                      triggers,
-                      conditions,
-                      capture: captureFor(
-                        page,
-                        unit.unitId,
-                        { ...ids, checkId: check.meta.id },
-                        true,
-                      ),
-                      timing: (label: string, ms: number) =>
-                        options.onTiming?.({
-                          kind: 'rule-step',
-                          label: `${check.meta.id}: ${label}`,
-                          ms,
-                          ...ids,
-                          checkId: check.meta.id,
-                          nested: true,
-                        }),
-                    };
-                    const result = await medir(
-                      { kind: 'check', label: check.meta.id, ...ids, checkId: check.meta.id },
-                      () =>
-                        executeCheck(
-                          check,
-                          metaById.get(check.meta.id) as CheckMeta,
-                          ctx,
-                          limits.checkTimeoutMs,
-                        ),
-                    );
-                    plan.set(unit.unitId, { ...stripReason(unit), executed: true });
-                    results.set(unit.unitId, result);
-                    if (
-                      result.status === 'not-verified' &&
-                      result.reason.startsWith('Tempo esgotado')
-                    ) {
-                      // Fecha a página para interromper a regra pendente; as seguintes do grupo
-                      // recebem uma página nova (isolamento preservado).
-                      const pendente = page;
-                      await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
-                        pendente.close().catch(() => undefined),
-                      );
-                      page = null;
-                    }
-                  }
-                } finally {
-                  const aberta = page;
-                  if (aberta)
-                    await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
-                      aberta.close().catch(() => undefined),
-                    );
-                }
-              } finally {
-                if (dedicated)
-                  await medir({ kind: 'close', label: 'fechar contexto descartável', ...ids }, () =>
-                    (runContext as BrowserContext).close().catch(() => undefined),
-                  );
-              }
-            }
-            if (stateId !== 'loaded') {
-              const record = sampled.states.find(
-                (st) => st.viewportId === viewport.viewportId && st.stateId === stateId,
-              );
-              if (record) {
-                record.status = reached ? 'reached' : 'not-reached';
-                if (!reached && unreachable) record.detail = unreachable;
+              if (trigger) {
+                pair.interactiveStates.push(state);
+                // Registra as unidades já na sondagem: o adiamento é da fila, não do plano.
+                for (const group of stateGroups(state, viewport))
+                  for (const c of group)
+                    ensureUnit(c.meta.id, target.pageId, state, viewport.viewportId);
               }
             }
           }
+          pair.ok = true;
+          pair.deferredLoaded = await runGroups(
+            pair,
+            'loaded',
+            stateGroups('loaded', viewport),
+            context,
+            quotaStart,
+          );
+          if (pair.deferredLoaded.length > 0) deferredAny = true;
         } catch (error) {
-          const reason = `Falha no contexto do navegador: ${errorMessage(error)}`;
-          if (!sampled.loads.some((l) => l.viewportId === viewport.viewportId)) {
-            sampled.loads.push({ ...skipped(viewport, reason), status: 'failed' });
-          }
-          for (const unit of plan.values()) {
-            if (
-              unit.pageId === target.pageId &&
-              unit.viewportId === viewport.viewportId &&
-              !results.has(unit.unitId)
-            ) {
-              notExecuted(unit, reason);
-            }
-          }
+          failPair(pair, error);
         } finally {
           const contextoViewport = context;
           if (contextoViewport)
@@ -744,6 +806,76 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
         }
       }
     }
+
+    // Fase 2: estados interativos detectados, com os gatilhos da sondagem revalidados
+    // na página nova de cada grupo (preparePage/enterState).
+    for (const pair of pairs) {
+      if (!pair.ok) continue;
+      try {
+        for (const stateId of pair.interactiveStates) {
+          await runGroups(pair, stateId, stateGroups(stateId, pair.viewport), undefined, null);
+          const record = pair.sampled.states.find(
+            (st) => st.viewportId === pair.viewport.viewportId && st.stateId === stateId,
+          );
+          if (record) {
+            const reached = pair.reachedByState.has(stateId);
+            record.status = reached ? 'reached' : 'not-reached';
+            if (!reached) {
+              const reason = pair.unreachableByState.get(stateId) ?? deadlineReason() ?? undefined;
+              if (reason) record.detail = reason;
+            }
+          }
+        }
+      } catch (error) {
+        failPair(pair, error);
+      }
+    }
+
+    // Fase 3: grupos loaded adiados pela cota, com o saldo do prazo e contexto novo.
+    for (const pair of pairs) {
+      if (!pair.ok || pair.deferredLoaded.length === 0) continue;
+      let context: BrowserContext | undefined;
+      try {
+        if (browser && !deadlineReason()) {
+          context = await medir(
+            {
+              kind: 'context',
+              label: 'contexto da retomada',
+              pageId: pair.target.pageId,
+              viewportId: pair.viewport.viewportId,
+            },
+            () =>
+              newGuardedContext(browser, pair.viewport, userAgent, resolved.origin, null, cache),
+          );
+        }
+        await runGroups(pair, 'loaded', pair.deferredLoaded, context, null);
+        pair.deferredLoaded = [];
+      } catch (error) {
+        failPair(pair, error);
+      } finally {
+        const contextoRetomada = context;
+        if (contextoRetomada)
+          await medir(
+            {
+              kind: 'close',
+              label: 'fechar contexto da retomada',
+              pageId: pair.target.pageId,
+              viewportId: pair.viewport.viewportId,
+            },
+            () => contextoRetomada.close().catch(() => undefined),
+          );
+      }
+    }
+    if (deferredAny) {
+      limitations.push(
+        `Orçamento por página/viewport: o baseline (loaded) de cada par roda primeiro até uma cota local de ${(quotaMs / 1000).toFixed(quotaMs < 10_000 ? 1 : 0)} s (75% da fatia justa do prazo da execução); os estados interativos rodam em seguida e os grupos loaded adiados são retomados com o saldo. Grupo já admitido pode passar da cota e do prazo; nenhum grupo novo começa depois do prazo.`,
+      );
+    }
+    if (pendingAfterCut) {
+      limitations.push(
+        'O prazo da execução esgotou com trabalho pendente: unidades não iniciadas ficaram not-verified com o motivo, sem admissão de grupos novos depois do corte.',
+      );
+    }
   } finally {
     const navegador = browser;
     if (navegador)
@@ -752,14 +884,36 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
       );
   }
 
+  // Ordem canônica do plano/resultados: página, viewport, estado e regra, independente
+  // da ordem em que as fases executaram os grupos.
+  const canonicalUnits = (units: PlanUnit[]): PlanUnit[] => {
+    const pageOrder = new Map(targets.map((t, i) => [t.pageId, i]));
+    const viewportOrder = new Map(VIEWPORTS.map((v, i) => [v.viewportId, i]));
+    const stateOrder = new Map(
+      (['loaded', ...INTERACTIVE_STATES] as StateId[]).map((st, i) => [st, i]),
+    );
+    const checkOrder = new Map(options.checks.map((c, i) => [c.meta.id, i]));
+    return [...units].sort(
+      (a, b) =>
+        (pageOrder.get(a.pageId) ?? 0) - (pageOrder.get(b.pageId) ?? 0) ||
+        (viewportOrder.get(a.viewportId) ?? 0) - (viewportOrder.get(b.viewportId) ?? 0) ||
+        (stateOrder.get(a.stateId) ?? 0) - (stateOrder.get(b.stateId) ?? 0) ||
+        (checkOrder.get(a.checkId) ?? 0) - (checkOrder.get(b.checkId) ?? 0),
+    );
+  };
+
   // Agregação entre páginas (ex.: títulos repetidos), por regra, viewport e estado.
   const tAgregacao = performance.now();
   for (const check of options.checks) {
     const aggregate = (check as AssertionCheck).aggregate?.bind(check);
     if (check.meta.kind !== 'assertion' || !aggregate) continue;
     const meta = metaById.get(check.meta.id) as CheckMeta;
-    const entries: AggregateEntry[] = [...results.values()]
-      .filter((r) => r.checkId === check.meta.id && plan.get(r.unitId)?.executed)
+    const entries: AggregateEntry[] = canonicalUnits([...plan.values()])
+      .map((u) => results.get(u.unitId))
+      .filter(
+        (r): r is UnitResult =>
+          r !== undefined && r.checkId === check.meta.id && plan.get(r.unitId)?.executed === true,
+      )
       .map((r) => ({ result: r, requestedUrl: urlOf.get(r.pageId) as string }));
     for (const override of aggregate(entries)) {
       const previous = results.get(override.unitId);
@@ -793,7 +947,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   for (const unit of planUnits) {
     if (!results.has(unit.unitId)) notExecuted(unit, 'Unidade planejada sem resultado registrado.');
   }
-  const finalUnits = [...plan.values()];
+  const finalUnits = canonicalUnits([...plan.values()]);
   const resultList = finalUnits.map((u) => results.get(u.unitId) as UnitResult);
   const executed = finalUnits.filter((u) => u.executed).length;
   const groupedFindings = groupFindings(resultList);
