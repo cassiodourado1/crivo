@@ -12,11 +12,16 @@ import {
 } from '@validador/core';
 import type { CliIo, EXIT } from './cli.js';
 
-type Lado = 'base' | 'atual';
+export type Lado = 'base' | 'atual';
 
-class ErroEntradaComparacao extends Error {}
+/** Entrada inválida (arquivo não regular, UTF-8 inválido, mudança durante a leitura): erro de uso. */
+export class ErroEntradaComparacao extends Error {}
 
-async function lerArquivo(caminho: string, lado: Lado): Promise<string> {
+/**
+ * Lê um findings.json de comparação com as mesmas validações de comparar: arquivo regular, teto de
+ * bytes e UTF-8 estrito. Lança ErroEntradaComparacao ou ErroOrcamentoComparacao.
+ */
+export async function lerArquivo(caminho: string, lado: Lado): Promise<string> {
   const teto = LIMITES_COMPARACAO_PADRAO.maxBytesPorArquivo;
   try {
     // O descritor usado para medir é o mesmo usado para ler. O_NONBLOCK evita espera em FIFO.
