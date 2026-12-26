@@ -54,6 +54,3 @@ registros de conversas usados nas decisões. Não são instruções atuais; os d
 de entrega prevalecem quando houver diferença.
 
 - [proposta-demo-produto.md](planejamento/proposta-demo-produto.md): rascunho para discussão da demo.
-- [proposta-correcao-assistida-ia.md](planejamento/proposta-correcao-assistida-ia.md): escopo original
-  do botão "Preparar correção com IA". O comportamento atual está em
-  [correcao-com-ia.md](correcao-com-ia.md).
