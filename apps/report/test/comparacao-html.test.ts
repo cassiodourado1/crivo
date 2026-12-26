@@ -13,7 +13,11 @@ import {
   EXECUCOES,
 } from '../../../packages/core/test/comparacao-helpers.ts';
 import { REPORT_CSP } from '../lib/postprocess.ts';
-import { chaveCaptura, renderizarComparacao } from '../lib/comparacao/html.ts';
+import {
+  chaveCaptura,
+  renderizarComparacao,
+  textoResumoComparacao,
+} from '../lib/comparacao/html.ts';
 import { montarVisaoComparacao, type VisaoComparacao } from '../lib/comparacao/visao.ts';
 
 function preparar(
@@ -388,5 +392,105 @@ describe('HTML do comparativo: navegação, tabela, evidências e filtros (M11.3
     const doc = html(AB());
     expect(doc).not.toContain('Gravidade anterior → posterior');
     expect(doc).toContain('Detalhes e evidências do item c1');
+  });
+});
+
+describe('HTML do comparativo: resumo para copiar', () => {
+  const visaoDe = (par: ReturnType<typeof preparar>) =>
+    montarVisaoComparacao(par.comparacao, par.runs, par.identidades);
+
+  it('defeitoA para corrigidoB: números, denominador e contagem por item, sem virar duas correções', () => {
+    const visao = visaoDe(AB());
+    const resumo = textoResumoComparacao(visao);
+    // Resolvidos 2 são a mesma regra na mesma página, desktop e mobile: a contagem é por item.
+    expect(resumo).toContain('Transições confirmadas: 2. Itens comparados: 4.');
+    expect(resumo).toContain(
+      'Resolvidos na verificação comparada: 2. Novos: 0. Persistentes: 0. Não comparáveis: 2. Não verificados: 0.',
+    );
+    expect(resumo).toContain(
+      'A contagem é por item comparado (regra, página, estado e viewport), não por correção independente.',
+    );
+    expect(resumo).toContain('Unidades verificadas nos dois lados: 8 de 20 unidades cruzadas.');
+    expect(resumo).toContain(
+      'Páginas comuns às duas amostras: 5. Só na anterior: 0. Só na posterior: 0.',
+    );
+    expect(resumo).toContain('não há percentual de melhora');
+    expect(resumo).toContain('não declara conformidade WCAG');
+    expect(resumo).not.toContain('%');
+    // O campo selecionável traz exatamente esse texto, com rótulo, botão e região de status.
+    const doc = renderizarComparacao(visao, { capturasDisponiveis: new Set() });
+    expect(doc).toContain('<label for="resumo-texto">Resumo da comparação</label>');
+    expect(doc).toContain(
+      '<textarea id="resumo-texto" readonly rows="10" spellcheck="false" aria-describedby="resumo-estado">',
+    );
+    expect(doc).toContain('<button type="button" id="resumo-copiar">Copiar resumo</button>');
+    expect(doc).toContain(
+      '<p id="resumo-estado" role="status" aria-live="polite" aria-atomic="true"></p>',
+    );
+    const campo = /<textarea id="resumo-texto"[^>]*>([\s\S]*?)<\/textarea>/.exec(doc)?.[1] ?? '';
+    expect(campo).toBe(resumo);
+  });
+
+  it('defeitoD para amostraReduzidaF: zero transições e página ausente não viram aprovação', () => {
+    const visao = visaoDe(preparar(EXECUCOES.defeitoD, EXECUCOES.amostraReduzidaF));
+    const resumo = textoResumoComparacao(visao);
+    expect(resumo).toContain('Transições confirmadas: 0. Itens comparados: 4.');
+    expect(resumo).toContain(
+      'Resolvidos na verificação comparada: 0. Novos: 0. Persistentes: 0. Não comparáveis: 0. Não verificados: 4.',
+    );
+    expect(resumo).toContain('Unidades verificadas nos dois lados: 2 de 8 unidades cruzadas.');
+    expect(resumo).toContain(
+      'Páginas comuns às duas amostras: 2. Só na anterior: 3. Só na posterior: 0.',
+    );
+    expect(resumo).toContain('não são aprovações');
+    expect(resumo).not.toMatch(/aprovad|corrigid/i);
+  });
+
+  it('nenhum texto vindo do site entra no resumo, nem com a visão alterada', () => {
+    for (const par of [AB(), preparar(EXECUCOES.defeitoD, EXECUCOES.amostraReduzidaF)]) {
+      const visao = visaoDe(par);
+      const antes = textoResumoComparacao(visao);
+      const marcador = 'MARCADOR-DO-SITE-RESUMO';
+      visao.origem = `https://exemplo.invalid/${marcador}`;
+      for (const item of visao.itens) {
+        item.pageUrl = `https://exemplo.invalid/${marcador}`;
+        item.regraTitulo = marcador;
+      }
+      const resumo = textoResumoComparacao(visao);
+      expect(resumo).toBe(antes);
+      for (const proibido of [
+        marcador,
+        'exemplo.invalid',
+        '127.0.0.1',
+        'sem-lang',
+        'imagens-sem-alt',
+        'content-page-language',
+        'content-image-alternative',
+        visao.execucoes.base.runId,
+        visao.execucoes.atual.runId,
+      ]) {
+        expect(resumo).not.toContain(proibido);
+      }
+    }
+  });
+
+  it('zero unidades verificadas: o resumo declara inconclusão total', () => {
+    const base = lerRun(EXECUCOES.defeitoA);
+    const atual = zerarExecucao(lerRun(EXECUCOES.corrigidoB));
+    const resultado = compararAuditorias({
+      base: lerTexto(EXECUCOES.defeitoA),
+      atual: JSON.stringify(atual),
+    });
+    if (!resultado.ok) throw new Error('par inconclusivo recusado');
+    const visao = montarVisaoComparacao(
+      parseComparacao(JSON.parse(JSON.stringify(resultado.comparacao))),
+      { base, atual },
+      resultado.identidades,
+    );
+    const resumo = textoResumoComparacao(visao);
+    expect(resumo).toContain(
+      'Comparação inteiramente inconclusiva: nenhuma unidade foi verificada nos dois lados. Não há correções verificadas.',
+    );
+    expect(resumo).toContain('Transições confirmadas: 0.');
   });
 });

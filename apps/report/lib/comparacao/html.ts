@@ -250,6 +250,38 @@ const CONTAGENS: { status: StatusItem; rotulo: string }[] = [
   { status: 'not-verified', rotulo: 'Não verificados' },
 ];
 
+/**
+ * Resumo curto de antes e depois para copiar, montado só do modelo da visão executiva (resumo,
+ * escopo e datas das execuções). Nenhum dado da página entra: sem origem, URL, regra, ocorrência
+ * ou identificador de execução. A contagem é declarada por item comparado, para dois resultados
+ * do mesmo defeito em viewports distintos não virarem duas correções independentes, e página
+ * ausente de uma amostra aparece como contagem de escopo, nunca como aprovação.
+ */
+export function textoResumoComparacao(visao: VisaoComparacao): string {
+  const r = visao.resumo;
+  const verificadas = visao.escopo.unidadesVerificadasNosDoisLados;
+  const linhas = [
+    'Comparação entre auditorias',
+    `Execução anterior: ${visao.execucoes.base.createdAt}`,
+    `Execução posterior: ${visao.execucoes.atual.createdAt}`,
+    `Transições confirmadas: ${r.transicoesConfirmadas}. Itens comparados: ${r.itens}.`,
+    `Resolvidos na verificação comparada: ${r.resolvidos}. Novos: ${r.novos}. Persistentes: ${r.persistentes}. Não comparáveis: ${r.naoComparaveis}. Não verificados: ${r.naoVerificados}.`,
+    'A contagem é por item comparado (regra, página, estado e viewport), não por correção independente.',
+    `Unidades verificadas nos dois lados: ${verificadas} de ${visao.escopo.unidadesCruzadas} unidades cruzadas. Este é o denominador das conclusões; não há percentual de melhora porque os escopos podem diferir.`,
+    `Páginas comuns às duas amostras: ${visao.escopo.paginas.comuns}. Só na anterior: ${visao.escopo.paginas.somenteBase.length}. Só na posterior: ${visao.escopo.paginas.somenteAtual.length}.`,
+  ];
+  if (verificadas === 0) {
+    linhas.push(
+      'Comparação inteiramente inconclusiva: nenhuma unidade foi verificada nos dois lados. Não há correções verificadas.',
+    );
+  }
+  linhas.push(
+    'Esta comparação não declara conformidade WCAG (Web Content Accessibility Guidelines) e não gera nota. Itens não verificados e não comparáveis não são aprovações.',
+    'Pendências de revisão humana vêm de cada execução e aparecem no painel próprio: indícios nunca entram nas transições nem na cobertura.',
+  );
+  return `${linhas.join('\n')}\n`;
+}
+
 function renderExecutiva(visao: VisaoComparacao): string {
   const r = visao.resumo;
   const valores: Record<StatusItem, number> = {
@@ -273,6 +305,12 @@ function renderExecutiva(visao: VisaoComparacao): string {
 ${verificadas === 0 ? '<p class="aviso">Comparação inteiramente inconclusiva: nenhuma unidade foi verificada nos dois lados. Não há correções verificadas.</p>' : ''}
 <p class="nota">Esta comparação não declara conformidade WCAG (Web Content Accessibility Guidelines) e não gera nota. Itens não verificados e não comparáveis não são aprovações.</p>
 <p class="nota">Pendências de revisão humana vêm de cada execução e aparecem no painel próprio: indícios nunca entram nas transições nem na cobertura.</p>
+<h3>Resumo para copiar</h3>
+<p class="nota">Texto curto de antes e depois com os números e as ressalvas acima, sem dados das páginas. Revise antes de compartilhar. Sem JavaScript, selecione o texto no campo e copie manualmente.</p>
+<label for="resumo-texto">Resumo da comparação</label>
+<textarea id="resumo-texto" readonly rows="10" spellcheck="false" aria-describedby="resumo-estado">${esc(textoResumoComparacao(visao))}</textarea>
+<div><button type="button" id="resumo-copiar">Copiar resumo</button></div>
+<p id="resumo-estado" role="status" aria-live="polite" aria-atomic="true"></p>
 </section>`;
 }
 
