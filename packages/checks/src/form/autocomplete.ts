@@ -13,6 +13,14 @@ export const PERSONAL_PURPOSES: readonly [string, RegExp][] = [
   ['organização', /\b(empresa|organiza[cç][aã]o|organization|company)\b/],
 ];
 
+/**
+ * Documentos sem token de autocomplete no 1.3.5 (CPF, CNPJ, RG, passaporte)
+ * costumam usar type="tel" só pelo teclado numérico. Pista de documento sem
+ * pista de telefone vence o tipo, para não classificar CPF como telefone.
+ */
+const DOCUMENT_HINT = /\b(cpf|cnpj|rg|documento|passaporte|passport)\b/;
+const PHONE_HINT = /\b(telefone|celular|fone|whats(app)?|phone)\b/;
+
 export const formAutocompleteCheck: AssertionCheck = {
   readOnly: true,
   meta: {
@@ -52,11 +60,13 @@ export const formAutocompleteCheck: AssertionCheck = {
     for (const f of fields) {
       const type = (f.type ?? '').toLowerCase();
       const purpose =
-        type === 'email'
-          ? 'e-mail'
-          : type === 'tel'
-            ? 'telefone'
-            : PERSONAL_PURPOSES.find(([, re]) => re.test(f.hints))?.[0];
+        DOCUMENT_HINT.test(f.hints) && !PHONE_HINT.test(f.hints)
+          ? undefined
+          : type === 'email'
+            ? 'e-mail'
+            : type === 'tel'
+              ? 'telefone'
+              : PERSONAL_PURPOSES.find(([, re]) => re.test(f.hints))?.[0];
       if (!purpose) continue;
       const ac = (f.autocomplete ?? '').trim().toLowerCase();
       if (ac && ac !== 'off' && ac !== 'on') continue;
