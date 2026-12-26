@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, type Browser } from 'playwright';
-import { parseFindingsJson } from '@validador/core';
+import { criarPastaDeSaida, parseFindingsJson } from '@validador/core';
 import { parseDesempenho } from '@validador/desempenho';
 import { buildDesempenhoView } from './desempenho-view.ts';
 import { parseDiagnostico } from '@validador/diagnostico';
@@ -130,6 +130,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       view.diagnostico = buildDiagnosticoView(diag);
     }
   }
+  await criarPastaDeSaida(outDir);
   await mkdir(join(outDir, 'capturas'), { recursive: true });
   let pdf: string | null = null;
   let pdfTecnico: string | null = null;

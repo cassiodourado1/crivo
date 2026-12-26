@@ -1,7 +1,12 @@
 import { copyFile, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseComparacao, parseFindingsJson, type AuditRun } from '@validador/core';
+import {
+  criarPastaDeSaida,
+  parseComparacao,
+  parseFindingsJson,
+  type AuditRun,
+} from '@validador/core';
 import {
   conferirComparacaoContraInsumos,
   ErroVisaoComparacao,
@@ -157,7 +162,7 @@ export async function gerarRelatorioComparacao(
   }
 
   const saida = resolve(opcoes.saida);
-  await mkdir(saida, { recursive: true });
+  await criarPastaDeSaida(saida);
   const origens = {
     base: resolve(opcoes.base),
     atual: resolve(opcoes.atual),
