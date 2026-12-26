@@ -196,7 +196,15 @@ describe('correção com IA no comparativo: evidência parcial confirmada', () =
       }
       return recalcular(copia);
     };
-    const base = mutar(lerRun(EXECUCOES.defeitoC));
+    let base = mutar(lerRun(EXECUCOES.defeitoC));
+    for (const unidade of base.results) {
+      for (const ocorrencia of unidade.occurrences) {
+        if (ocorrencia.cause === 'image-name-review') {
+          ocorrencia.message = 'Pendência só da anterior, fora do bloco.';
+        }
+      }
+    }
+    base = recalcular(base);
     const atual = mutar(lerRun(EXECUCOES.defeitoD));
     const resultado = compararAuditorias({
       base: JSON.stringify(base),
@@ -237,9 +245,41 @@ describe('correção com IA no comparativo: evidência parcial confirmada', () =
     expect(dados.pendenciasNaoConfirmadasNaPosterior).toEqual([
       expect.objectContaining({ causa: 'image-name-review' }),
     ]);
+    expect(bloco.texto).not.toContain('Pendência só da anterior');
+    const dadosComAnterior = dados as typeof dados & {
+      ocorrenciasNaAnterior: { causa: string }[];
+      pendenciasNaoConfirmadasNaAnterior: { causa: string }[];
+    };
+    expect(dadosComAnterior.ocorrenciasNaAnterior.map((o) => o.causa)).toEqual([
+      'image-missing-name',
+    ]);
+    expect(dadosComAnterior.pendenciasNaoConfirmadasNaAnterior).toEqual([
+      expect.objectContaining({ causa: 'image-name-review' }),
+    ]);
 
     const secao = renderizarSecaoCorrecao(visao);
     expect(secao).not.toContain('Não há correção a pedir neste comparativo.');
     expect(secao).toContain('evolução indeterminada entram só pelas ocorrências confirmadas');
+
+    // Só a anterior confirmada não torna o item elegível.
+    const atualSemConfirmada = structuredClone(atual);
+    for (const unidade of atualSemConfirmada.results) {
+      for (const ocorrencia of unidade.occurrences) {
+        if (ocorrencia.cause === 'image-missing-name') ocorrencia.cause = 'image-name-review';
+      }
+    }
+    const resultado2 = compararAuditorias({
+      base: JSON.stringify(base),
+      atual: JSON.stringify(recalcular(atualSemConfirmada)),
+    });
+    if (!resultado2.ok) throw new Error('par sem confirmada recusado');
+    const visao2 = montarVisaoComparacao(
+      parseComparacao(JSON.parse(JSON.stringify(resultado2.comparacao))),
+      { base, atual: atualSemConfirmada },
+      resultado2.identidades,
+    );
+    expect(
+      itensParaCorrecao(visao2).filter((i) => i.checkId === 'content-image-alternative'),
+    ).toEqual([]);
   });
 });

@@ -226,7 +226,7 @@
       } else if (posterior !== atualId) {
         motivo = 'A execução corrigida precisa ser a posterior deste comparativo.';
       } else if (itens.length === 0) {
-        motivo = 'Selecione ao menos um item novo ou persistente.';
+        motivo = 'Selecione ao menos um item elegível para correção.';
       }
       if (motivo !== null) {
         copiar.disabled = true;
