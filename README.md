@@ -174,6 +174,19 @@ node packages/cli/dist/index.js comparar --base anterior/findings.json --atual a
 pnpm --filter @validador/report comparar --comparacao comparacao/comparison.json --base anterior/findings.json --atual atual/findings.json --saida relatorio-comparativo
 ```
 
+Para reauditar uma página depois de corrigi-la, em um comando só:
+
+```sh
+node packages/cli/dist/index.js reauditar --base anterior/findings.json --url https://exemplo.com.br/pagina --saida reauditoria
+```
+
+Ele confere que a URL, exatamente como consta na base, está nela; audita só essa URL (celular e
+desktop) e grava `reauditoria/findings.json`, `reauditoria/comparacao/comparison.json` e
+`reauditoria/relatorio-comparativo/index.html`. A base não é alterada, e a reauditoria recusa uma
+pasta que já tenha `comparacao/comparison.json`. Se a reauditoria não concluir todas as verificações,
+o relatório sai mesmo assim e declara que a execução é parcial: o que vale como correção é só o que o
+comparativo lista como resolvido. Não é conformidade com a WCAG.
+
 - **Prova, não relato.** Um item só vira **resolvido** com uma reauditoria comparável que mostra a
   ausência da falha. Hoje isso vale para regras que comprovam ausência por documento, como a de
   idioma da página. Nas demais, a falha que continua aparece como não comparável, não como

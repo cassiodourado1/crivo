@@ -1,13 +1,17 @@
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import type { Stats } from 'node:fs';
+import { lstat, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { comparar } from './comparar.js';
+import { comparar, ErroEntradaComparacao, lerArquivo } from './comparar.js';
 import { productionChecks } from '@validador/checks';
 import { createEducacaoChecks, PACKS } from '@validador/packs';
 import {
   avaliarIntegridade,
   BrowserStartupFailureError,
   BrowserUnavailableError,
+  ErroOrcamentoComparacao,
   MAX_DISCOVERED_PAGES,
   mensagemNaoAuditada,
   ROTULO_RESULTADO_PAGINA,
@@ -25,6 +29,7 @@ import {
   writeAuditOutput,
   type AuditOptions,
   type AuditRun,
+  type CheckDefinition,
   type Integridade,
   type TimingEvent,
 } from '@validador/core';
@@ -84,6 +89,7 @@ export interface CliOverrides {
 const AJUDA = `Uso:
   validador auditar <url...> [--saida <pasta>] [--paginas <n>] [--pacote educacao [--inspecionar-pdf] [--instituicao-federal]]
   validador comparar --base <findings.json> --atual <findings.json> --saida <pasta>
+  validador reauditar --base <findings.json> --url <url> --saida <pasta>
   validador migrar <findings-0.1.0.json|findings-0.2.0.json|findings-0.3.0.json> [--saida <arquivo>]
   validador desempenho <url...> [--saida <pasta>] [--execucoes <n>] [--pagespeed] [--findings <arquivo>]
   validador diagnostico <url...> [--saida <pasta>]
@@ -114,6 +120,22 @@ comparar
   Compara dois findings.json locais em ordem cronológica e grava comparison.json
   em uma pasta sem esse arquivo. Aceita os esquemas 0.4.0, 0.3.0, 0.2.0 e 0.1.0.
   Saída: 0 comparação válida, inclusive inconclusiva; 1 erro operacional; 2 erro de uso ou entrada.
+
+reauditar
+  Reaudita uma página da auditoria base e compara com ela, em um comando: audita a URL exata
+  (celular e desktop, catálogo de produção) e grava, em <pasta>, findings.json, comparacao/
+  comparison.json e relatorio-comparativo/index.html. A base é validada e a URL precisa constar
+  nela antes de qualquer auditoria; se a validação falhar, nada é gravado. A base precisa estar
+  no contrato atual (0.4.0); converta arquivos antigos com migrar. A base não é alterada.
+  Se a reauditoria não concluir todas as verificações, o relatório é gerado e declara a
+  parcialidade. A comparação confirma só os itens resolvidos que ela lista. Não é conformidade.
+
+  --base <arquivo>      findings.json da auditoria anterior (obrigatório)
+  --url <url>           URL exata, como consta na base (obrigatório; não é posicional)
+  --saida <pasta>       Pasta da reauditoria (obrigatória). Não pode ser a pasta da base. Não pode
+                        ter link simbólico nos caminhos gravados (findings.json, comparacao/,
+                        relatorio-comparativo/, capturas/), nem comparacao/comparison.json existente,
+                        nem relatorio-comparativo/ com conteúdo.
 
 migrar
   Converte um findings.json dos contratos 0.1.0, 0.2.0 ou 0.3.0 para o atual (0.4.0) sem
@@ -502,6 +524,276 @@ async function desempenho(
   }
 }
 
+const USO_REAUDITAR = 'Uso: validador reauditar --base <findings.json> --url <url> --saida <pasta>';
+
+const existe = (caminho: string) =>
+  stat(caminho).then(
+    () => true,
+    () => false,
+  );
+
+/** lstat sem seguir link simbólico. Só ENOENT é ausência; outros erros propagam. */
+async function lstatOuNull(caminho: string): Promise<Stats | null> {
+  try {
+    return await lstat(caminho);
+  } catch (erro) {
+    if ((erro as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw erro;
+  }
+}
+
+/** Mesmo arquivo por caminho ou por inode (cobre link simbólico e link físico). */
+async function mesmoArquivo(a: string, b: string): Promise<boolean> {
+  if (resolve(a) === resolve(b)) return true;
+  const [ia, ib] = await Promise.all([stat(a).catch(() => null), stat(b).catch(() => null)]);
+  return ia !== null && ib !== null && ia.dev === ib.dev && ia.ino === ib.ino;
+}
+
+/** Sobe a partir de `origem` até achar apps/report/scripts/comparar.ts (src/ nos testes, dist/ no build). */
+async function localizarGeradorComparacao(origem: string): Promise<string | null> {
+  let dir = dirname(origem);
+  for (;;) {
+    const candidato = join(dir, 'apps', 'report', 'scripts', 'comparar.ts');
+    if (await existe(candidato)) return candidato;
+    const pai = dirname(dir);
+    if (pai === dir) return null;
+    dir = pai;
+  }
+}
+
+/**
+ * Roda o gerador do relatório como processo filho e repassa a saída capturada para io. Devolve o
+ * código do filho; falha ao iniciar conta como erro (1).
+ */
+function executarGeradorRelatorio(gerador: string, args: string[], io: CliIo): Promise<number> {
+  return new Promise((resolver) => {
+    let out = '';
+    let err = '';
+    let resolvido = false;
+    const concluir = (codigo: number) => {
+      if (resolvido) return;
+      resolvido = true;
+      for (const linha of out.split('\n')) if (linha.trim()) io.out(linha);
+      for (const linha of err.split('\n')) if (linha.trim()) io.err(linha);
+      resolver(codigo);
+    };
+    const filho = spawn(process.execPath, [gerador, ...args], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    filho.stdout.setEncoding('utf8').on('data', (d: string) => (out += d));
+    filho.stderr.setEncoding('utf8').on('data', (d: string) => (err += d));
+    filho.on('error', (erro) => {
+      err += `${erro.message}\n`;
+      concluir(1);
+    });
+    filho.on('close', (codigo) => concluir(codigo ?? 1));
+  });
+}
+
+/**
+ * Confere, sem gravar nada, os caminhos de saída antes da auditoria. Usa lstat: a gravação seguiria
+ * um link simbólico e alteraria o alvo, então qualquer artefato que seja link (ou que não seja do
+ * tipo esperado) recusa. Sobrescrever findings.json regular continua permitido, como em auditar.
+ * Devolve o motivo da recusa, ou null quando a saída pode ser usada.
+ */
+async function conferirSaidaReauditar(outDir: string, basePath: string): Promise<string | null> {
+  const findings = join(outDir, 'findings.json');
+  const comparacaoDir = join(outDir, 'comparacao');
+  const comparacaoArquivo = join(comparacaoDir, 'comparison.json');
+  const relatorioDir = join(outDir, 'relatorio-comparativo');
+  const capturasDir = join(outDir, 'capturas');
+
+  const saidaInfo = await lstatOuNull(outDir);
+  if (saidaInfo && !saidaInfo.isDirectory()) {
+    return `a pasta de saída ${outDir} não é uma pasta comum (é link simbólico ou arquivo).`;
+  }
+  if (await mesmoArquivo(basePath, findings)) {
+    return `a pasta de saída contém a base (${basePath}); findings.json sobrescreveria a base. Escolha outra pasta com --saida.`;
+  }
+  const findingsInfo = await lstatOuNull(findings);
+  if (findingsInfo && !findingsInfo.isFile()) {
+    return `${findings} não é arquivo regular (é link simbólico ou outro tipo); findings.json sobrescreveria esse alvo.`;
+  }
+  const comparacaoInfo = await lstatOuNull(comparacaoDir);
+  if (comparacaoInfo) {
+    if (!comparacaoInfo.isDirectory()) {
+      return `${comparacaoDir} não é uma pasta comum (é link simbólico ou arquivo).`;
+    }
+    if ((await lstatOuNull(comparacaoArquivo)) !== null) {
+      return `${comparacaoArquivo} já existe; comparar não sobrescreve. Escolha outra pasta com --saida.`;
+    }
+  }
+  const relatorioInfo = await lstatOuNull(relatorioDir);
+  if (relatorioInfo) {
+    if (!relatorioInfo.isDirectory()) {
+      return `${relatorioDir} não é uma pasta comum (é link simbólico ou arquivo).`;
+    }
+    if ((await readdir(relatorioDir)).length > 0) {
+      return `${relatorioDir} já existe e não está vazia; o gerador do relatório sobrescreveria seus artefatos. Escolha outra pasta com --saida.`;
+    }
+  }
+  const capturasInfo = await lstatOuNull(capturasDir);
+  if (capturasInfo) {
+    if (!capturasInfo.isDirectory()) {
+      return `${capturasDir} não é uma pasta comum (é link simbólico ou arquivo).`;
+    }
+    // A auditoria grava capturas com nomes derivados da unidade: qualquer entrada existente que não
+    // seja arquivo regular, ou que seja a própria base, poderia ser sobrescrita.
+    for (const nome of await readdir(capturasDir)) {
+      const caminho = join(capturasDir, nome);
+      const info = await lstat(caminho);
+      if (!info.isFile()) {
+        return `${caminho} não é arquivo regular (é link simbólico ou outro tipo); a auditoria o sobrescreveria.`;
+      }
+      if (await mesmoArquivo(basePath, caminho)) {
+        return `${caminho} é a própria base; a auditoria o sobrescreveria.`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Reauditoria de uma página: valida a base e a URL antes de auditar; audita a URL exata; compara
+ * com a base e gera o relatório. Falha antes da auditoria não grava nada. Execução parcial segue
+ * para comparação e relatório, e o texto final declara a parcialidade.
+ */
+async function reauditar(
+  rest: readonly string[],
+  values: { base?: string | undefined; url?: string | undefined; saida?: string | undefined },
+  io: CliIo,
+  overrides: CliOverrides,
+): Promise<number> {
+  if (rest.length) {
+    io.err('Erro: reauditar não aceita URL posicional; informe a URL com --url.');
+    io.err(USO_REAUDITAR);
+    return EXIT.uso;
+  }
+  const { base, url, saida } = values;
+  if (!base || !url || !saida) {
+    io.err(USO_REAUDITAR);
+    return EXIT.uso;
+  }
+
+  const basePath = resolve(base);
+  let texto: string;
+  try {
+    // Mesma leitura validada de comparar (arquivo regular, teto de bytes, UTF-8) e antes de qualquer
+    // auditoria: base acima do teto não pode disparar auditoria e gravação antes de ser recusada.
+    texto = await lerArquivo(basePath, 'base');
+  } catch (erro) {
+    if (erro instanceof ErroEntradaComparacao || erro instanceof ErroOrcamentoComparacao) {
+      io.err(`Erro: ${erro.message} Nada foi auditado nem gravado.`);
+      return EXIT.uso;
+    }
+    throw erro;
+  }
+  let baseRun: AuditRun;
+  try {
+    baseRun = parseFindingsJson(texto);
+  } catch (error) {
+    const motivo = error instanceof Error ? error.message.split('\n')[0] : String(error);
+    io.err(
+      `Erro: --base não é um findings.json válido no contrato atual (${motivo}). Converta arquivos antigos com validador migrar.`,
+    );
+    return EXIT.uso;
+  }
+
+  const urlsBase = baseRun.sampledPages.map((p) => p.requestedUrl);
+  if (!urlsBase.includes(url)) {
+    io.err(`Erro: a URL ${url} não está na auditoria base. Nada foi auditado nem gravado.`);
+    io.err('URLs da auditoria base (use uma delas, exatamente como aparece):');
+    for (const u of urlsBase) io.err(`- ${u}`);
+    return EXIT.uso;
+  }
+
+  let recusa: string | null;
+  try {
+    recusa = await conferirSaidaReauditar(resolve(saida), basePath);
+  } catch (erro) {
+    const motivo = erro instanceof Error ? erro.message : String(erro);
+    recusa = `não foi possível verificar a pasta de saída (${motivo}).`;
+  }
+  if (recusa !== null) {
+    io.err(`Erro: ${recusa} Nada foi auditado nem gravado.`);
+    return EXIT.uso;
+  }
+  const outDir = resolve(saida);
+  const findingsAtual = join(outDir, 'findings.json');
+  const comparacaoDir = join(outDir, 'comparacao');
+  const comparacaoArquivo = join(comparacaoDir, 'comparison.json');
+  const relatorioDir = join(outDir, 'relatorio-comparativo');
+
+  const resultado: { situacao?: Integridade['situacao'] } = {};
+  const codigoAuditoria = await executarAuditoria(
+    [url],
+    { pages: 1, checks: productionChecks, outputDir: outDir, medirTempos: false },
+    io,
+    overrides,
+    resultado,
+  );
+  if (codigoAuditoria !== EXIT.ok) {
+    io.err(
+      'Reauditoria interrompida antes da comparação e do relatório: comparison.json não foi gravado.',
+    );
+    return codigoAuditoria;
+  }
+
+  const codigoComparacao = await comparar(
+    { base: basePath, atual: findingsAtual, saida: comparacaoDir },
+    io,
+    EXIT,
+  );
+  if (codigoComparacao !== EXIT.ok) {
+    io.err(
+      `Reauditoria interrompida antes do relatório. findings.json preservado em ${findingsAtual}.`,
+    );
+    return codigoComparacao;
+  }
+
+  const gerador = await localizarGeradorComparacao(fileURLToPath(import.meta.url));
+  if (!gerador) {
+    io.err(
+      `Erro: gerador do relatório comparativo (apps/report/scripts/comparar.ts) não encontrado a partir de ${fileURLToPath(import.meta.url)}. findings.json e comparison.json preservados em ${findingsAtual} e ${comparacaoArquivo}.`,
+    );
+    return EXIT.erro;
+  }
+  const codigoRelatorio = await executarGeradorRelatorio(
+    gerador,
+    [
+      '--comparacao',
+      comparacaoArquivo,
+      '--base',
+      basePath,
+      '--atual',
+      findingsAtual,
+      '--saida',
+      relatorioDir,
+    ],
+    io,
+  );
+  if (codigoRelatorio !== 0) {
+    io.err(
+      `Erro: não foi possível gerar o relatório comparativo (código ${codigoRelatorio}). findings.json e comparison.json preservados em ${findingsAtual} e ${comparacaoArquivo}.`,
+    );
+    return EXIT.erro;
+  }
+
+  io.out(`findings.json: ${findingsAtual}`);
+  io.out(`comparison.json: ${comparacaoArquivo}`);
+  io.out(`Relatório comparativo: ${join(relatorioDir, 'index.html')}`);
+  if (resultado.situacao === 'parcial') {
+    io.out(
+      'Reauditoria parcial: a comparação confirma só os itens resolvidos que ela lista. As verificações não concluídas não são aprovação. Nada aqui declara conformidade com a WCAG.',
+    );
+  } else {
+    io.out(
+      'Reauditoria concluída nesta execução: a comparação confirma só os itens que ela lista. Nada aqui declara conformidade com a WCAG.',
+    );
+  }
+  return EXIT.ok;
+}
+
 export async function runCli(
   argv: readonly string[],
   io: CliIo = defaultIo,
@@ -517,6 +809,7 @@ export async function runCli(
         saida: { type: 'string', short: 'o' },
         base: { type: 'string' },
         atual: { type: 'string' },
+        url: { type: 'string' },
         paginas: { type: 'string', short: 'p' },
         execucoes: { type: 'string' },
         pagespeed: { type: 'boolean' },
@@ -556,8 +849,29 @@ export async function runCli(
     }
     return comparar({ base, atual, saida }, io, EXIT);
   }
+  if (command === 'reauditar') {
+    const permitidas = ['base', 'url', 'saida'];
+    const indevidas = Object.keys(parsed.values).filter((k) => !permitidas.includes(k));
+    if (indevidas.length) {
+      io.err(
+        `Erro: ${indevidas.map((k) => `--${k}`).join(', ')} não se aplica(m) ao comando reauditar.`,
+      );
+      return EXIT.uso;
+    }
+    return reauditar(rest, parsed.values, io, overrides);
+  }
+  if (parsed.values.url !== undefined) {
+    io.err('Erro: --url só se aplica ao comando reauditar.');
+    return EXIT.uso;
+  }
   if (parsed.values.base !== undefined || parsed.values.atual !== undefined) {
-    io.err('Erro: --base e --atual só se aplicam ao comando comparar.');
+    const mensagens: string[] = [];
+    if (parsed.values.base !== undefined) {
+      mensagens.push('--base só se aplica aos comandos comparar e reauditar');
+    }
+    if (parsed.values.atual !== undefined)
+      mensagens.push('--atual só se aplica ao comando comparar');
+    io.err(`Erro: ${mensagens.join('; ')}.`);
     return EXIT.uso;
   }
   if (command !== 'auditar' && parsed.values['medir-tempos'] !== undefined) {
@@ -606,7 +920,7 @@ export async function runCli(
   }
   if (command !== 'auditar') {
     io.err(
-      `Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, comparar, migrar, desempenho, diagnostico.`,
+      `Erro: comando desconhecido "${command}". Comandos disponíveis: auditar, comparar, reauditar, migrar, desempenho, diagnostico.`,
     );
     return EXIT.uso;
   }
@@ -644,9 +958,39 @@ export async function runCli(
 
   const outputDir =
     parsed.values.saida ?? `auditoria-${timestamp((overrides.now ?? (() => new Date()))())}`;
+  return executarAuditoria(
+    rest,
+    {
+      pages,
+      checks: [...productionChecks, ...extraChecks],
+      outputDir,
+      medirTempos: parsed.values['medir-tempos'] === true,
+    },
+    io,
+    overrides,
+  );
+}
 
+/**
+ * Núcleo compartilhado por auditar e reauditar: executa as URLs, grava findings.json (e tempos.json
+ * com --medir-tempos), imprime o resumo e devolve o código de saída. `resultado.situacao` recebe a
+ * situação de integridade quando a execução chega a ser avaliada (reauditar a usa para não
+ * afirmar mais do que a comparação confirma). Nenhuma mensagem ou código de saída muda aqui.
+ */
+async function executarAuditoria(
+  rest: readonly string[],
+  opts: {
+    pages: number;
+    checks: readonly CheckDefinition[];
+    outputDir: string;
+    medirTempos: boolean;
+  },
+  io: CliIo,
+  overrides: CliOverrides,
+  resultado: { situacao?: Integridade['situacao'] } = {},
+): Promise<number> {
+  const { pages, checks, outputDir, medirTempos } = opts;
   // Medição opt-in (--medir-tempos): os eventos só são guardados quando a opção está ativa.
-  const medirTempos = parsed.values['medir-tempos'] === true;
   const eventosTempo: TimingEvent[] = [];
   const registrar = (ev: TimingEvent) => {
     if (medirTempos) eventosTempo.push(ev);
@@ -697,7 +1041,7 @@ export async function runCli(
     };
     const run = await runAudit({
       urls: rest,
-      checks: [...productionChecks, ...extraChecks],
+      checks,
       onTiming,
       pages,
       artifactsDir: outputDir,
@@ -710,6 +1054,7 @@ export async function runCli(
       if (arquivoTempos) io.out(`Tempos medidos gravados em ${arquivoTempos}`);
     }
     const integ = avaliarIntegridade(run);
+    resultado.situacao = integ.situacao;
     printSummary(run, file, integ, io);
     if (integ.situacao === 'nao-auditada') {
       io.err(`Erro: ${mensagemNaoAuditada(integ)}. Nada aqui é aprovação; ver ${file}.`);
