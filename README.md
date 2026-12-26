@@ -11,14 +11,15 @@ problema.
 - **Sem nota e sem selo.** O resultado é uma lista de barreiras com evidências. Uma auditoria
   automatizada parcial **não comprova** conformidade com WCAG, eMAG ou ABNT NBR 17225.
 
-> **Estado:** marcos M0 a M11 implementados (revisão de 24/12/2026).
+> **Estado:** marcos M0 a M11 implementados, com comparativo entre auditorias e reauditoria de uma
+> página (revisão de 26/12/2026).
 >
 > - 42 regras de produção: 15 conclusivas, 24 de revisão humana e 3 informativas.
 > - Contrato `findings.json` 0.4.0, axe-core 4.14.1.
-> - Suíte: 1.495 testes em 65 arquivos (24/12/2026, código do commit `ae8dd5f`). Nesta máquina (WSL2),
->   20 testes de navegador falharam: tempo limite de clique e de captura, e regras que não chegaram ao
->   estado esperado. A causa não foi investigada. Nas reexecuções, os arquivos `comparacao-*` e da CLI
->   passaram; `relatorio.test.ts` continuou falhando.
+> - Comparativo de antes e depois com denominador declarado, investigação guiada das lacunas,
+>   resumo copiável da visão executiva e reauditoria de uma página em um comando.
+> - Checks de integração contínua verdes na `main`. Homologação com leitor de tela real
+>   (NVDA/JAWS/VoiceOver) ainda pendente: a validação atual é automatizada.
 >
 > Pendências e aceites: [docs/estado.md](docs/estado.md).
 
