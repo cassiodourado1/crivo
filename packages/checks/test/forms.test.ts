@@ -209,6 +209,24 @@ describe('regras de formulário (M2, entrega 2) no fixture', () => {
       expect(g.members.map((m) => m.checkId).sort()).toEqual(['axe-wcag', 'form-accessible-name']);
   });
 
+  it('form-autocomplete não classifica CPF/CNPJ type=tel como telefone', () => {
+    for (const viewportId of ['mobile', 'desktop']) {
+      const p = run.sampledPages.find((x) =>
+        x.requestedUrl.endsWith('/m2/formularios/autocomplete-ausente.html'),
+      );
+      const r = run.results.find(
+        (x) =>
+          x.checkId === 'form-autocomplete' &&
+          x.pageId === p?.pageId &&
+          x.viewportId === viewportId,
+      );
+      const selectors = (r?.occurrences ?? []).map((o) => o.evidence.selector);
+      expect(selectors).toContain('#tel');
+      expect(selectors).not.toContain('#cpf');
+      expect(selectors).not.toContain('#cnpj');
+    }
+  });
+
   it('nenhum formulário é enviado', () => {
     expect(server.requests.filter((r) => r.method === 'POST')).toEqual([]);
   });
