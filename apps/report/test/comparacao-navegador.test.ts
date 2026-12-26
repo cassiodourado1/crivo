@@ -184,6 +184,16 @@ describe('leitura e foco no comparativo (M11.3)', () => {
     expect(await focoAtivo(pagina)).toBe('resumo-texto');
     await pagina.keyboard.press('Tab');
     expect(await focoAtivo(pagina)).toBe('resumo-copiar');
+    // As regiões de rolagem das tabelas (escopo e lacunas; pendências sem linhas neste par) entram no Tab, na ordem do documento.
+    for (const nome of [
+      'Tabela de catálogo, cobertura e unidades não verificadas por execução, com rolagem horizontal',
+      'Tabela de lacunas por execução e motivo, com rolagem horizontal',
+    ]) {
+      await pagina.keyboard.press('Tab');
+      expect(await pagina.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(
+        nome,
+      );
+    }
     await pagina.keyboard.press('Tab');
     expect(await focoAtivo(pagina)).toBe('filtro-status');
     expect(erros).toEqual([]);
@@ -628,7 +638,7 @@ describe('resumo para copiar no navegador', () => {
       expect(await semJs.getAttribute('#resumo-copiar', 'hidden')).not.toBeNull();
       expect(await semJs.locator('#resumo-copiar').isVisible()).toBe(false);
       expect(await semJs.locator('#resumo-copiar').boundingBox()).toBeNull();
-      // Tab real: salto, Enter para o main, campo do resumo e direto ao primeiro filtro.
+      // Tab real: salto, Enter para o main, campo do resumo, regiões das tabelas e primeiro filtro.
       await semJs.keyboard.press('Tab');
       await semJs.keyboard.press('Enter');
       await semJs.keyboard.press('Tab');
@@ -642,6 +652,16 @@ describe('resumo para copiar no navegador', () => {
       expect(selecao.inicio).toBe(0);
       expect(selecao.fim).toBe(selecao.tamanho);
       expect(selecao.tamanho).toBeGreaterThan(0);
+      // Sem JS o botão some; o Tab passa pelas regiões de rolagem das tabelas até o primeiro filtro.
+      for (const nome of [
+        'Tabela de catálogo, cobertura e unidades não verificadas por execução, com rolagem horizontal',
+        'Tabela de lacunas por execução e motivo, com rolagem horizontal',
+      ]) {
+        await semJs.keyboard.press('Tab');
+        expect(await semJs.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(
+          nome,
+        );
+      }
       await semJs.keyboard.press('Tab');
       expect(await focoAtivo(semJs)).toBe('filtro-status');
     } finally {
