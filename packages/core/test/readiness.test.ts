@@ -179,14 +179,21 @@ describe('política de prontidão de conteúdo', () => {
     // Troca aos 2,5 s: duas leituras estáveis (500 ms) do provisório satisfazem a política.
     // Não há detector universal; o caso fica documentado em vez de escondido.
     const rs = results('provisoria-tardia');
+    // O grupo de observação reaproveita a página da sondagem (primeira visita, conteúdo
+    // definitivo aceito pela prontidão), sem a recarga que veria o provisório.
     const shared = rs.filter((r) => r.checkId === 'content-test-h1');
     expect(shared.map((r) => r.reason)).toEqual([
-      'h1: Conteudo provisorio',
-      'h1: Conteudo provisorio',
+      'h1: Conteudo definitivo',
+      'h1: Conteudo definitivo',
     ]);
     // Contextos novos em viewport largo (primeira visita) recebem o definitivo.
     for (const r of rs.filter((x) => x.checkId === 'content-test-h1-isolated')) {
       expect(r.reason).toBe('h1: Conteudo definitivo');
+    }
+    // A recarga em viewport estreito (condições próprias) ainda exercita o limite:
+    // o provisório estável é aceito e é o que a regra vê.
+    for (const r of rs.filter((x) => x.checkId === 'content-test-h1-narrow')) {
+      expect(r.reason).toBe('h1: Conteudo provisorio');
     }
   });
 

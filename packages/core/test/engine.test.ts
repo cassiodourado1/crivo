@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -461,5 +462,93 @@ describe('isolamento após tempo esgotado e memo por unidade', () => {
       (x) => `${x.viewportId}:${String(x.evidence[0]?.measurement?.value)}`,
     );
     expect(new Set(values).size).toBe(2);
+  });
+});
+
+describe('reaproveitamento da página da sondagem e grupo de observação', () => {
+  // Servidor próprio contando requisições do documento: cada carga da página é 1.
+  const startCountingServer = async () => {
+    let documents = 0;
+    const srv = createServer((req, res) => {
+      if (req.url === '/') documents += 1;
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(
+        '<!doctype html><html lang="pt-BR"><head><title>Página de teste</title></head>' +
+          '<body><main><h1>Página de teste</h1><p>Conteúdo visível suficiente para a prontidão.</p></main></body></html>',
+      );
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const address = srv.address() as { port: number };
+    return {
+      url: `http://127.0.0.1:${address.port}/`,
+      documents: () => documents,
+      close: () => new Promise<void>((resolve) => srv.close(() => resolve())),
+    };
+  };
+  const passed = (reason: string) => ({
+    status: 'passed' as const,
+    reason,
+    evidence: [{ reproductionStep: 'Observar a página.' }],
+  });
+
+  it('sondagem + somente leitura + motor externo = uma carga por viewport, motor por último', async () => {
+    const counting = await startCountingServer();
+    const ordem: string[] = [];
+    try {
+      const motor: AssertionCheck = {
+        meta: { ...assertionMeta, id: 'teste-motor' },
+        engine: { name: 'axe-core', version: '0.0.0-teste' },
+        async run(ctx) {
+          ordem.push('motor');
+          // Marcador deixado pela regra somente de leitura prova a mesma página.
+          const marca = await ctx.page.evaluate(
+            () => (window as unknown as { __marca?: string }).__marca ?? null,
+          );
+          expect(marca).toBe('observacao');
+          return passed('motor');
+        },
+      };
+      const leitura: AssertionCheck = {
+        meta: { ...assertionMeta, id: 'teste-somente-leitura' },
+        readOnly: true,
+        async run(ctx) {
+          ordem.push('leitura');
+          await ctx.page.evaluate(() => {
+            (window as unknown as { __marca?: string }).__marca = 'observacao';
+          });
+          return passed('leitura');
+        },
+      };
+      // Motor listado primeiro de propósito: no grupo, ele roda depois da leitura.
+      const r = await runAudit({ urls: [counting.url], checks: [motor, leitura] });
+      expect(r.results.every((x) => x.status === 'passed')).toBe(true);
+      expect(ordem).toEqual(['leitura', 'motor', 'leitura', 'motor']);
+      // Sem reaproveitamento seriam 3 cargas por viewport (sondagem, motor, leitura).
+      expect(counting.documents()).toBe(2);
+    } finally {
+      await counting.close();
+    }
+  });
+
+  it('primeiro grupo com contexto dedicado não reaproveita a sondagem nos grupos seguintes', async () => {
+    const counting = await startCountingServer();
+    try {
+      const dedicado: AssertionCheck = {
+        meta: { ...assertionMeta, id: 'teste-dedicado' },
+        isolation: 'context',
+        run: () => Promise.resolve(passed('dedicado')),
+      };
+      const leitura: AssertionCheck = {
+        meta: { ...assertionMeta, id: 'teste-somente-leitura-2' },
+        readOnly: true,
+        run: () => Promise.resolve(passed('leitura')),
+      };
+      const r = await runAudit({ urls: [counting.url], checks: [dedicado, leitura] });
+      expect(r.results.every((x) => x.status === 'passed')).toBe(true);
+      // Por viewport: sondagem (descartada) + grupo dedicado + grupo de observação.
+      expect(counting.documents()).toBe(6);
+    } finally {
+      await counting.close();
+    }
   });
 });
