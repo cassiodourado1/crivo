@@ -482,8 +482,17 @@ describe('investigação guiada no HTML: casos controlados com e sem lacunas', (
     const antesBox = await ultima.boundingBox();
     if (!regiaoBox || !antesBox) throw new Error('caixa ausente');
     expect(antesBox.x + antesBox.width).toBeGreaterThan(regiaoBox.x + regiaoBox.width);
-    // Limitação: as setas não rolam nem uma página mínima neste ambiente (Playwright no Linux, WSL),
-    // então a rolagem é verificada pela própria região: ao rolar até o fim, a coluna final cabe nela.
+    // Com a região focada pelo Tab, a seta para a direita rola a tabela (não a página).
+    const rolagemAntes = await regiao.evaluate((el) => el.scrollLeft);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(
+      (antes) =>
+        document.querySelector('section.investigacao-guiada .tabela-rolagem')!.scrollLeft > antes,
+      rolagemAntes,
+      { timeout: 5000 },
+    );
+    expect(await regiao.evaluate((el) => el.scrollLeft)).toBeGreaterThan(rolagemAntes);
+    // Ao rolar até o fim, a coluna final cabe na região.
     await regiao.evaluate((el) => {
       el.scrollLeft = el.scrollWidth;
     });
