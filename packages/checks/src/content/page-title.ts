@@ -10,6 +10,23 @@ const SUGGESTION =
 
 const normalize = (t: string) => t.replace(/\s+/g, ' ').trim();
 
+const normalizeGeneric = (t: string) =>
+  normalize(t)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.:;,!?…]+$/u, '');
+
+/** Títulos placeholder de editor/navegador, quando são o título inteiro. */
+const GENERIC_TITLES = new Set([
+  'untitled',
+  'untitled document',
+  'document',
+  'new tab',
+  'sem titulo',
+  'pagina sem titulo',
+]);
+
 export const pageTitleCheck: AssertionCheck = {
   readOnly: true,
   meta: {
@@ -22,7 +39,7 @@ export const pageTitleCheck: AssertionCheck = {
       'Após o evento load, lê document.title e a presença de <title>. Depois de todas as páginas, compara os títulos da mesma execução (mesmo viewport e estado).',
       '',
       '- **failed:** sem elemento title ou título vazio/só espaços.',
-      '- **needs-review:** título idêntico (após normalizar espaços) ao de outra página da execução; pode ser intencional.',
+      '- **needs-review:** título placeholder genérico isolado ("Untitled", "Document", "Sem título"…) ou título idêntico (após normalizar espaços) ao de outra página da execução; pode ser intencional.',
       '- **passed:** título presente, não vazio e não repetido na amostra. Aprova só esta verificação: se o título descreve o tema da página é revisão manual.',
       '- **not-verified:** falha de leitura.',
     ].join('\n'),
@@ -81,6 +98,20 @@ export const pageTitleCheck: AssertionCheck = {
         occurrences: [
           {
             cause: data.exists ? 'title-empty' : 'title-missing',
+            message: reason,
+            evidence: { ...evidence, suggestion: SUGGESTION },
+          },
+        ],
+      };
+    }
+    if (GENERIC_TITLES.has(normalizeGeneric(data.title))) {
+      const reason = `O título "${shown}" é um placeholder genérico e não descreve a página.`;
+      return {
+        status: 'needs-review',
+        reason,
+        occurrences: [
+          {
+            cause: 'title-generic',
             message: reason,
             evidence: { ...evidence, suggestion: SUGGESTION },
           },
