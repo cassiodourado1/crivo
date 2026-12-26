@@ -783,6 +783,47 @@ describe('validador reauditar', () => {
     expect(out).not.toContain('Auditoria parcial');
   }, 180_000);
 
+  it('duas reauditorias simultâneas na mesma saída: uma conclui, a outra é recusada antes de auditar e a reserva é liberada', async () => {
+    const { url, base } = await criarBase('concorrente', HTML_SEM_LANG);
+    paginas.set('/reauditar/concorrente.html', HTML_COM_LANG);
+    const saida = pasta('concorrente-saida');
+    const ioA = captureIo();
+    const ioB = captureIo();
+    const [codigoA, codigoB] = await Promise.all([
+      runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioA, {
+        audit: idioma,
+      }),
+      runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], ioB, {
+        audit: idioma,
+      }),
+    ]);
+    expect([codigoA, codigoB].sort()).toEqual([EXIT.ok, EXIT.uso]);
+    const perdedora = codigoA === EXIT.uso ? ioA : ioB;
+    expect(perdedora.stderr[0]).toMatch(/já está reservada por outra reauditoria/);
+    expect(perdedora.stderr[0]).toContain('Nada foi auditado nem gravado.');
+    expect(await existe(join(saida, '.reauditar-reserva'))).toBe(false);
+    const comparacao = parseComparacao(
+      JSON.parse(await readFile(join(saida, 'comparacao', 'comparison.json'), 'utf8')),
+    );
+    expect(comparacao.resumo.resolvidos).toBe(2);
+  }, 180_000);
+
+  it('reserva esquecida na saída recusa antes de auditar, sem gravar artefato', async () => {
+    const { url, base } = await criarBase('reserva', HTML_SEM_LANG);
+    const saida = pasta('reserva-saida');
+    await mkdir(saida, { recursive: true });
+    await writeFile(join(saida, '.reauditar-reserva'), '999999\n', 'utf8');
+    const io = captureIo();
+    expect(
+      await runCli(['reauditar', '--base', base, '--url', url, '--saida', saida], io, {
+        audit: idioma,
+      }),
+    ).toBe(EXIT.uso);
+    expect(io.stderr[0]).toMatch(/já está reservada por outra reauditoria/);
+    expect(await existe(join(saida, 'findings.json'))).toBe(false);
+    expect(await readdir(saida)).toEqual(['.reauditar-reserva']);
+  }, 180_000);
+
   it('URL ausente da base: erro de uso que lista as URLs da base e não grava nada', async () => {
     const { url, base } = await criarBase('ausente', HTML_SEM_LANG);
     const saida = pasta('ausente-saida');
