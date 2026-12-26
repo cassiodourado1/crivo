@@ -706,18 +706,28 @@ async function reservarSaidaReauditar(
     } catch (erro) {
       // Sem desfazer, a reserva recém-criada bloquearia a pasta sem execução alguma detendo-a.
       await handle.close().catch(() => undefined);
-      await unlink(caminho).catch(() => undefined);
+      const removida = await unlink(caminho).then(
+        () => true,
+        () => false,
+      );
+      if (!removida) {
+        const motivo = erro instanceof Error ? erro.message : String(erro);
+        throw new Error(
+          `${motivo}; a reserva ${caminho} pode ter ficado na pasta, remova-a antes de tentar de novo`,
+          { cause: erro },
+        );
+      }
       throw erro;
     }
     return { reserva: { caminho, handle } };
   } catch (erro) {
     const eexist = erro as NodeJS.ErrnoException;
     if (eexist.code === 'EEXIST' && eexist.path === caminho) {
-      const detalhe = await readFile(caminho, 'utf8').catch(() => '');
-      const quem = detalhe.trim() ? ` (${detalhe.trim()})` : '';
+      // Não ler a entrada existente: ela pode ser link simbólico para outro arquivo, e o conteúdo
+      // do alvo não pode vazar no stderr de uma execução recusada.
       return {
         recusa:
-          `outra reauditoria já está usando a pasta de saída ${outDir}${quem}. ` +
+          `outra reauditoria já está usando a pasta de saída ${outDir}. ` +
           `Aguarde ela terminar ou escolha outra pasta com --saida. ` +
           `Se nenhuma reauditoria estiver em andamento, remova ${caminho} e tente de novo.`,
       };

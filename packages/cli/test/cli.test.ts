@@ -831,14 +831,23 @@ describe('validador reauditar', () => {
       const pA = runCli(['reauditar', '--base', base, '--url', urlA, '--saida', saida], ioA, {
         audit: { checks: [checkPortao] },
       });
-      await entrouA;
+      const aEntrou = await Promise.race([
+        entrouA.then(() => true),
+        pA.then(
+          () => false,
+          () => false,
+        ),
+      ]);
+      expect(aEntrou).toBe(true);
       const ioB = captureIo();
-      const codeB = await runCli(
-        ['reauditar', '--base', base, '--url', urlB, '--saida', saida],
-        ioB,
-        { audit: { checks: [checkPortao] } },
-      );
-      liberarA();
+      let codeB: number;
+      try {
+        codeB = await runCli(['reauditar', '--base', base, '--url', urlB, '--saida', saida], ioB, {
+          audit: { checks: [checkPortao] },
+        });
+      } finally {
+        liberarA();
+      }
       const codeA = await pA;
 
       expect(codeB).toBe(EXIT.uso);
@@ -927,7 +936,9 @@ describe('validador reauditar', () => {
     ).toBe(EXIT.uso);
     expect(io.stdout).toEqual([]);
     expect(io.stderr[0]).toMatch(/^Erro: outra reauditoria já está usando a pasta de saída /);
-    expect(io.stderr[0]).toContain('pid 999999');
+    // O conteúdo da reserva existente nunca é lido nem exposto: ela pode ser link para outro arquivo.
+    expect(io.stderr.join('\n')).not.toContain('999999');
+    expect(io.stderr[0]).toContain(join(saida, '.reauditar-reserva'));
     expect(await readFile(reserva, 'utf8')).toContain('pid 999999');
     expect(await existe(join(saida, 'findings.json'))).toBe(false);
     expect(await existe(join(saida, 'comparacao'))).toBe(false);
