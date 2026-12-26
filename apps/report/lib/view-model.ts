@@ -302,8 +302,14 @@ export interface ViewLacuna {
   status: string;
   /** Rótulo da completude da unidade. */
   completude: string;
-  /** Motivo registrado pela regra, sem truncar. */
+  /** Motivo registrado pela regra, como está no findings.json (sem redação; uso interno). */
   reason: string;
+  /**
+   * Motivo seguro para publicação: saneado pelo saneador informado em BuildOptions.redigirMotivo
+   * (URLs sem query, dados pessoais e segredos omitidos), sem truncar. É o único texto de motivo
+   * que o HTML mostra. Sem saneador informado, vale um texto que omite o motivo.
+   */
+  motivoPublico: string;
   proximoPasso: string;
 }
 
@@ -420,7 +426,16 @@ export interface BuildOptions {
   branding?: Branding;
   /** Dimensões de uma captura copiada (null se não existir ou não for PNG válido). */
   imageSize?: (path: string) => { width: number; height: number } | null;
+  /**
+   * Saneador do texto de motivo publicado (verificações não concluídas e lacunas). O relatório
+   * gerado usa o mesmo saneador das comparações (textoApresentado). Sem ele, o texto publicado é
+   * um aviso fixo: um chamador nunca publica o motivo bruto por esquecimento.
+   */
+  redigirMotivo?: (motivo: string) => string;
 }
+
+/** Texto publicado quando o chamador não informou o saneador de motivos. */
+const MOTIVO_SEM_SANEAMENTO = '[motivo omitido: saneamento não informado]';
 
 /** Próximo passo determinístico de uma lacuna. Não inventa orientação além da regra e da lacuna. */
 function proximoPassoLacuna(r: AuditRun['results'][number], meta: CheckMeta | undefined): string {
@@ -428,7 +443,9 @@ function proximoPassoLacuna(r: AuditRun['results'][number], meta: CheckMeta | un
     return 'Verificar manualmente em ambiente seguro, sem preencher nem enviar dados reais; ou manter registrado como não verificado.';
   }
   if (r.checkId === 'dynamic-moving-content') {
-    return 'Observar manualmente por janela maior, após rolagem e interação; se houver movimento por mais de 5 s, conferir se há mecanismo para pausar, parar ou ocultar.';
+    // A regra observa sem interação. Pergunta o que ela não distingue: o início sozinho, a duração
+    // e a convivência com outro conteúdo. Interação só serve para ver o que ela dispara.
+    return 'Confirmar sem interagir: se o movimento começa sozinho ao carregar a página, se dura mais de 5 s e se aparece junto de outro conteúdo; se houver controle de pausa, testar se ele funciona. Rolagem ou clique só para ver o que disparam: movimento que depende deles é outra condição e deve ser registrado à parte.';
   }
   const primeiro = meta?.manualReview[0];
   return primeiro
@@ -450,6 +467,7 @@ function lacunasDe(
   viewportLabel: Map<string, string>,
   stateLabel: Map<string, string>,
   link: (url: string) => ViewLink,
+  redigir: (motivo: string) => string,
 ): { total: number; itens: ViewLacuna[] } {
   const collator = new Intl.Collator('en', { numeric: true });
   const pendentes = run.results.filter(
@@ -486,10 +504,24 @@ function lacunasDe(
           ? ROTULO_COMPLETUDE[r.completeness]
           : 'Não se aplica (regra informativa)',
       reason: r.reason,
+      motivoPublico: redigir(r.reason),
       proximoPasso: proximoPassoLacuna(r, meta),
     };
   });
   return { total: itens.length, itens };
+}
+
+/**
+ * Motivos da integridade (por página e da execução) carregam texto de erro do navegador e de
+ * verificações não concluídas: passam pelo mesmo saneador antes de qualquer texto publicado.
+ */
+function sanearIntegridade(i: Integridade, redigir: (motivo: string) => string): Integridade {
+  const texto = (m: string | null) => (m === null ? null : redigir(m));
+  return {
+    ...i,
+    motivo: texto(i.motivo),
+    paginas: i.paginas.map((p) => ({ ...p, motivo: texto(p.motivo) })),
+  };
 }
 
 const PRIORITY_ORDER = { alta: 0, media: 1, baixa: 2 } as const;
@@ -785,10 +817,13 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
     });
   }
 
+  // Motivos de não verificadas vêm do navegador e da página: publicados só depois do saneador.
+  const redigir = options.redigirMotivo ?? (() => MOTIVO_SEM_SANEAMENTO);
   const nvReasons = new Map<string, number>();
   for (const r of run.results) {
     if (r.status !== 'not-verified') continue;
-    const key = r.reason.length > 160 ? `${r.reason.slice(0, 159)}…` : r.reason;
+    const motivo = redigir(r.reason);
+    const key = motivo.length > 160 ? `${motivo.slice(0, 159)}…` : motivo;
     nvReasons.set(key, (nvReasons.get(key) ?? 0) + 1);
   }
 
@@ -829,7 +864,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
       return 'porque a página demorou demais para carregar';
     return 'por limitações da análise automática';
   };
-  const integridade: Integridade = avaliarIntegridade(run);
+  const integridade: Integridade = sanearIntegridade(avaliarIntegridade(run), redigir);
   const execucaoPlanejada =
     units.notExecuted > 0
       ? {
@@ -944,7 +979,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
           viewport: viewportLabel.get(l.viewportId) ?? l.viewportId,
           status:
             l.status !== 'loaded'
-              ? `não carregada: ${l.error ?? 'motivo não informado'}`
+              ? `não carregada: ${redigir(l.error ?? 'motivo não informado')}`
               : l.readiness === null
                 ? 'carregada (prontidão não avaliada)'
                 : l.readiness.status === 'ready'
@@ -994,7 +1029,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         .sort((a, b) => b.units - a.units || a.reason.localeCompare(b.reason))
         .slice(0, 15),
     },
-    investigacaoGuiada: lacunasDe(run, metas, pageUrl, viewportLabel, stateLabel, link),
+    investigacaoGuiada: lacunasDe(run, metas, pageUrl, viewportLabel, stateLabel, link, redigir),
     filters: {
       criterio: [...byCriterio.keys()].sort().map((c) => ({
         value: c,

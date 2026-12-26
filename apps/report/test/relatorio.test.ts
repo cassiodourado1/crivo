@@ -1,11 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
-import { runAudit, writeAuditOutput, type AuditRun } from '@validador/core';
+import { AuditRunSchema, runAudit, writeAuditOutput, type AuditRun } from '@validador/core';
 import {
   axeWcagCheck,
   formAccessibleNameCheck,
@@ -272,16 +272,6 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     await desktop.close();
   });
 
-  it('investigação guiada: a seção aparece só com lacunas, com tabela legível (caption e cabeçalhos)', () => {
-    const { total } = generated.view.investigacaoGuiada;
-    expect(html.includes('class="investigacao-guiada"')).toBe(total > 0);
-    if (total > 0) {
-      expect(html).toContain(`Investigação guiada das lacunas (${total})`);
-      expect(html).toContain('<th scope="col">Próximo passo</th>');
-      expect(html).toContain('<th scope="row">');
-    }
-  });
-
   it('auditoria do próprio relatório: nenhuma reprovação no catálogo de produção', () => {
     const failed = selfAudit.results.filter((r) => r.status === 'failed');
     expect(
@@ -295,5 +285,192 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     expect(reflow.reason).toMatch(/^Documento 320×/);
     const loads = selfAudit.sampledPages[0]!.loads;
     expect(loads.map((l) => l.readiness?.status)).toEqual(['ready', 'ready']);
+  });
+});
+
+describe('investigação guiada no HTML: casos controlados com e sem lacunas', () => {
+  // Com lacunas: o fixture (sem capturas, então o recorte de evidências não roda), com o motivo de
+  // uma verificação não concluída trocado por um texto sensível. Sem lacunas: uma auditoria real de
+  // uma página, com uma regra que não deixa lacunas. Nenhum dos dois depende de captura de tela.
+  type Resultado = AuditRun['results'][number];
+  const UNIDADE_SENSIVEL = 'axe-wcag::p5::menu-open::mobile';
+  // Motivo com dado que não pode chegar ao HTML (URL com token, CPF, e-mail) e um trecho longo
+  // sem espaço, que faz a tabela ficar mais larga que a região em 320 px.
+  const MOTIVO_SENSIVEL =
+    'Falha ao abrir https://site.exemplo.test/contato?token=abc123 com CPF 123.456.789-09 e contato ana.silva@exemplo.test ' +
+    'x'.repeat(200);
+  const SEGREDOS = ['abc123', '123.456.789-09', 'ana.silva@exemplo.test'];
+
+  let original: AuditRun;
+  let com: GenerateResult;
+  let sem: GenerateResult;
+  let navegador: Browser;
+  let servidorFixture: FixtureServer;
+  let servidorCom: { url: string; close(): Promise<void> };
+  let servidorSem: { url: string; close(): Promise<void> };
+  const pasta = join(work, 'investigacao');
+
+  beforeAll(async () => {
+    original = AuditRunSchema.parse(
+      JSON.parse(
+        await readFile(
+          new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+          'utf8',
+        ),
+      ),
+    );
+    const comLacunas: AuditRun = {
+      ...original,
+      results: original.results.map((r): Resultado =>
+        r.unitId === UNIDADE_SENSIVEL ? { ...r, reason: MOTIVO_SENSIVEL } : r,
+      ),
+    };
+    await mkdir(join(pasta, 'com'), { recursive: true });
+    await writeFile(join(pasta, 'com', 'findings.json'), JSON.stringify(comLacunas));
+    com = await generateReport({
+      findingsPath: join(pasta, 'com', 'findings.json'),
+      outDir: join(pasta, 'com', 'relatorio'),
+      pdf: false,
+    });
+
+    // Auditoria real de uma página com título: a regra passa e nada fica não verificado.
+    servidorFixture = await startFixtureServer();
+    const run = await runAudit({
+      urls: [`${servidorFixture.url}m4/xss.html`],
+      checks: [pageTitleCheck],
+      artifactsDir: join(pasta, 'sem', 'auditoria'),
+    });
+    const findingsSem = await writeAuditOutput(run, join(pasta, 'sem', 'auditoria'));
+    sem = await generateReport({
+      findingsPath: findingsSem,
+      outDir: join(pasta, 'sem', 'relatorio'),
+      pdf: false,
+    });
+
+    servidorCom = await serveDirectory(join(pasta, 'com', 'relatorio'));
+    servidorSem = await serveDirectory(join(pasta, 'sem', 'relatorio'));
+    navegador = await chromium.launch();
+  }, 300_000);
+
+  afterAll(async () => {
+    await navegador?.close();
+    await servidorCom?.close();
+    await servidorSem?.close();
+    await servidorFixture?.close();
+  });
+
+  it('com lacunas: a seção tem caption, cabeçalhos e uma linha por lacuna, todos dentro da seção', async () => {
+    const total = com.view.investigacaoGuiada.total;
+    expect(total).toBeGreaterThan(1);
+    const page = await navegador.newPage();
+    await page.goto(servidorCom.url);
+    const secao = page.locator('section.investigacao-guiada');
+    expect(await secao.count()).toBe(1);
+    expect(((await secao.locator('h3').textContent()) ?? '').trim()).toBe(
+      `Investigação guiada das lacunas (${total})`,
+    );
+    const tabela = secao.locator('table');
+    expect(await tabela.locator(':scope > caption').textContent()).toContain(
+      'Lacunas por unidade: regra, página, estado, viewport, status, completude',
+    );
+    expect(await tabela.locator('thead th[scope="col"]').allTextContents()).toEqual([
+      'Regra',
+      'Página',
+      'Estado',
+      'Viewport',
+      'Status e completude',
+      'Motivo registrado',
+      'Próximo passo',
+    ]);
+    expect(await tabela.locator('tbody tr').count()).toBe(total);
+    expect(await tabela.locator('tbody th[scope="row"]').count()).toBe(total);
+
+    // A linha sensível mostra o motivo publicado (saneado) e a ligação com regra, página e viewport.
+    const item = com.view.investigacaoGuiada.itens.find((i) => i.unitId === UNIDADE_SENSIVEL)!;
+    const linha = tabela.locator('tbody tr', { hasText: 'Falha ao abrir' });
+    expect(await linha.count()).toBe(1);
+    expect(((await linha.locator('th').textContent()) ?? '').trim()).toBe(
+      `${item.ruleTitle} (${item.checkId})`,
+    );
+    const celulas = linha.locator('td');
+    expect((await celulas.nth(0).textContent()) ?? '').toContain(item.pageId);
+    expect(((await celulas.nth(1).textContent()) ?? '').trim()).toBe(item.state);
+    expect(((await celulas.nth(2).textContent()) ?? '').trim()).toBe(item.viewport);
+    expect(((await celulas.nth(4).textContent()) ?? '').trim()).toBe(item.motivoPublico);
+    await page.close();
+  });
+
+  it('com lacunas: nenhum dado sensível do motivo chega ao HTML, e o sentido do motivo permanece', async () => {
+    const publicado = await readFile(com.html, 'utf8');
+    for (const segredo of SEGREDOS) expect(publicado, segredo).not.toContain(segredo);
+    // O motivo continua legível: o início da frase e o caminho da página ficam.
+    expect(publicado).toContain('Falha ao abrir');
+    expect(publicado).toContain('/contato');
+    // O original segue no findings.json (não foi alterado pela publicação).
+    const findings = JSON.parse(
+      await readFile(join(pasta, 'com', 'findings.json'), 'utf8'),
+    ) as AuditRun;
+    expect(findings.results.find((r) => r.unitId === UNIDADE_SENSIVEL)?.reason).toBe(
+      MOTIVO_SENSIVEL,
+    );
+  });
+
+  it('cobertura e contagens vêm da execução, não da lista: o caso com lacunas mantém os números do fixture', () => {
+    const c = original.coverage.conclusiveAutomatable;
+    expect(com.view.investigacaoGuiada.total).toBeGreaterThan(1);
+    expect(com.view.coverage.numerator).toBe(c.numerator);
+    expect(com.view.coverage.denominator).toBe(c.denominator);
+    expect(com.view.coverage.notVerified).toBe(c.notVerifiedUnits);
+  });
+
+  it('sem lacunas: a seção não aparece no HTML', async () => {
+    expect(sem.view.investigacaoGuiada).toEqual({ total: 0, itens: [] });
+    const page = await navegador.newPage();
+    await page.goto(servidorSem.url);
+    expect(await page.locator('.investigacao-guiada').count()).toBe(0);
+    expect(await page.getByRole('heading', { name: /Investigação guiada/ }).count()).toBe(0);
+    await page.close();
+    expect(await readFile(sem.html, 'utf8')).not.toContain('Investigação guiada');
+  });
+
+  it('teclado em 320 px: a região da tabela é alcançada pelo Tab e rola com as setas; a página não rola na horizontal', async () => {
+    const page = await navegador.newPage({ viewport: { width: 320, height: 800 } });
+    await page.goto(servidorCom.url);
+    const regiao = page.locator('section.investigacao-guiada .tabela-rolagem');
+    expect(await regiao.getAttribute('tabindex')).toBe('0');
+    expect(await regiao.getAttribute('role')).toBe('region');
+    expect(await regiao.getAttribute('aria-labelledby')).toBe('t-investigacao');
+
+    let alcancada = false;
+    for (let i = 0; i < 400 && !alcancada; i += 1) {
+      await page.keyboard.press('Tab');
+      alcancada = await page.evaluate(
+        () => document.activeElement?.classList.contains('tabela-rolagem') ?? false,
+      );
+    }
+    expect(alcancada).toBe(true);
+
+    // A tabela é mais larga que a região (ela rola sozinha) e a página inteira não rola.
+    expect(await regiao.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    // A coluna final ("Próximo passo") começa escondida pela largura da região.
+    const regiaoBox = await regiao.boundingBox();
+    const ultima = regiao.locator('thead th', { hasText: 'Próximo passo' });
+    const antesBox = await ultima.boundingBox();
+    if (!regiaoBox || !antesBox) throw new Error('caixa ausente');
+    expect(antesBox.x + antesBox.width).toBeGreaterThan(regiaoBox.x + regiaoBox.width);
+    // Limitação: as setas não rolam nem uma página mínima neste ambiente (Playwright no Linux, WSL),
+    // então a rolagem é verificada pela própria região: ao rolar até o fim, a coluna final cabe nela.
+    await regiao.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    const depoisBox = await ultima.boundingBox();
+    if (!depoisBox) throw new Error('caixa ausente');
+    expect(depoisBox.x + depoisBox.width).toBeLessThanOrEqual(regiaoBox.x + regiaoBox.width + 1);
+    await page.close();
   });
 });

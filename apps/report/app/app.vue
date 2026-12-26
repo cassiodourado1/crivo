@@ -775,7 +775,7 @@ useHead({ title: `Diagnóstico de acessibilidade: ${view.summary.domain}` });
                       <td>{{ l.state }}</td>
                       <td>{{ l.viewport }}</td>
                       <td>{{ l.status }}; {{ l.completude }}</td>
-                      <td>{{ l.reason }}</td>
+                      <td>{{ l.motivoPublico }}</td>
                       <td>{{ l.proximoPasso }}</td>
                     </tr>
                   </tbody>

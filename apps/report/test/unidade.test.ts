@@ -7,6 +7,7 @@ import { AuditRunSchema, type AuditRun } from '@validador/core';
 import { postprocessHtml, REPORT_CSP, securityProblems } from '../lib/postprocess.ts';
 import { contrastRatio, pngSize, safeCapturePath, safeHref } from '../lib/safe.ts';
 import { buildReportView, resolveBranding } from '../lib/view-model.ts';
+import { textoApresentado } from '../lib/comparacao/html.ts';
 import { plainFor, verifyTitle } from '../lib/linguagem.ts';
 import { cssString } from '../lib/generate.ts';
 import { serveDirectory } from '../lib/static-server.ts';
@@ -828,7 +829,8 @@ describe('síntese do relatório alinhada à integridade (M9.1, correções)', (
   it('regressão: página só com não aplicáveis e nenhuma unidade não executada → parcial, nunca completa', async () => {
     const run = await duasPaginas('so-nao-aplicaveis');
     expect(run.summary.units.notExecuted).toBe(0);
-    const view = buildReportView(run);
+    // Textos de motivo só saem com o saneador informado (o padrão omite o motivo).
+    const view = buildReportView(run, { redigirMotivo: textoApresentado });
     expect(view.summary.situacao.codigo).toBe('parcial');
     expect(view.summary.execution.partial).toBe(true);
     expect(view.summary.execution.text).toMatch(
@@ -1013,7 +1015,7 @@ describe('investigação guiada das lacunas', () => {
     expect(item?.proximoPasso).toBe('Registrar verificação humana antes de qualquer conclusão.');
   });
 
-  it('regra de movimento de conteúdo: observar por janela maior e conferir pausa, parada ou ocultação', async () => {
+  it('regra de movimento de conteúdo: pergunta o que a regra não distingue e trata interação à parte', async () => {
     const original = await carregarFixture();
     const run = comResultado(
       original,
@@ -1023,8 +1025,100 @@ describe('investigação guiada das lacunas', () => {
     const item = buildReportView(run).investigacaoGuiada.itens.find(
       (i) => i.unitId === 'content-zoom::p2::loaded::mobile',
     );
-    expect(item?.proximoPasso).toBe(
-      'Observar manualmente por janela maior, após rolagem e interação; se houver movimento por mais de 5 s, conferir se há mecanismo para pausar, parar ou ocultar.',
+    // A regra observa sem interação: o próximo passo parte disso, sem pedir interação como base.
+    expect(item?.proximoPasso).toMatch(/^Confirmar sem interagir: /);
+    expect(item?.proximoPasso).toContain('começa sozinho ao carregar a página');
+    expect(item?.proximoPasso).toContain('dura mais de 5 s');
+    expect(item?.proximoPasso).toContain('aparece junto de outro conteúdo');
+    expect(item?.proximoPasso).toContain('controle de pausa');
+    // Interação só para ver o que ela dispara; movimento que depende dela é outra condição.
+    expect(item?.proximoPasso).toContain('Rolagem ou clique só para ver o que disparam');
+    expect(item?.proximoPasso).toContain('é outra condição e deve ser registrado à parte');
+    expect(item?.proximoPasso).not.toMatch(/após rolagem e interação/);
+  });
+
+  it('motivo publicado: sem dado sensível (URL com query, CPF, e-mail), com regra, página, estado e viewport', async () => {
+    const original = await carregarFixture();
+    const bruto =
+      'Falha ao abrir https://site.exemplo.test/contato?token=abc123 com CPF 123.456.789-09 e contato ana.silva@exemplo.test';
+    const run = comResultado(
+      original,
+      'content-zoom::p3::loaded::mobile',
+      (r) => ({ ...r, status: 'not-verified', occurrences: [], reason: bruto }) as Resultado,
     );
+    const view = buildReportView(run, { redigirMotivo: textoApresentado });
+    const item = view.investigacaoGuiada.itens.find(
+      (i) => i.unitId === 'content-zoom::p3::loaded::mobile',
+    );
+    if (!item) throw new Error('lacuna ausente');
+    // O findings.json (reason) fica como está; só o texto publicado é saneado.
+    expect(item.reason).toBe(bruto);
+    expect(item.motivoPublico).not.toMatch(/abc123|123\.456\.789-09|ana\.silva@/);
+    expect(item.motivoPublico).toContain('Falha ao abrir');
+    expect(item.motivoPublico).toContain('/contato');
+    // A ligação com a evidência continua: regra, página, estado e viewport.
+    expect(item.checkId).toBe('content-zoom');
+    expect(item.pageUrl.href).toBe(
+      run.sampledPages.find((p) => p.pageId === 'p3')?.requestedUrl ?? null,
+    );
+    expect(item.state).toBeTruthy();
+    expect(item.viewport).toMatch(/^Celular/);
+    // A mesma redação vale para a tabela de não verificadas.
+    const motivos = view.notVerified.reasons.map((r) => r.reason).join('\n');
+    expect(motivos).not.toMatch(/abc123|123\.456\.789-09|ana\.silva@/);
+    expect(motivos).toContain('Falha ao abrir');
+  });
+
+  it('sem saneador informado, o texto publicado omite o motivo: nunca o bruto', async () => {
+    const original = await carregarFixture();
+    const bruto = 'Falha ao abrir https://site.exemplo.test/contato?token=abc123';
+    const run = comResultado(
+      original,
+      'content-zoom::p3::loaded::mobile',
+      (r) => ({ ...r, status: 'not-verified', occurrences: [], reason: bruto }) as Resultado,
+    );
+    const view = buildReportView(run);
+    const item = view.investigacaoGuiada.itens.find(
+      (i) => i.unitId === 'content-zoom::p3::loaded::mobile',
+    );
+    expect(item?.motivoPublico).toBe('[motivo omitido: saneamento não informado]');
+    expect(item?.reason).toBe(bruto);
+    expect(view.notVerified.reasons.map((r) => r.reason).join('\n')).not.toContain('abc123');
+  });
+
+  it('motivos da integridade e erros de carregamento saem saneados no resumo e nas páginas', async () => {
+    const original = await carregarFixture();
+    const bruto =
+      'Falha ao abrir https://site.exemplo.test/contato?token=abc123 com CPF 123.456.789-09';
+    // Um motivo de verificação não concluída entra na situação da página (texto da integridade).
+    const run = comResultado(
+      original,
+      'axe-wcag::p5::menu-open::mobile',
+      (r) => ({ ...r, reason: bruto }) as Resultado,
+    );
+    const saneada = buildReportView(run, { redigirMotivo: textoApresentado });
+    const texto = JSON.stringify([saneada.summary, saneada.site, saneada.keyLimits]);
+    expect(texto).not.toMatch(/abc123|123\.456\.789-09/);
+    expect(texto).toContain('Falha ao abrir');
+    // Erro de carregamento do navegador (texto com URL e token) também é saneado.
+    const comErro: AuditRun = {
+      ...run,
+      sampledPages: run.sampledPages.map((p) =>
+        p.pageId === 'p5'
+          ? { ...p, loads: p.loads.map((l) => ({ ...l, status: 'error', error: bruto })) }
+          : p,
+      ),
+    } as AuditRun;
+    const carga = buildReportView(comErro, { redigirMotivo: textoApresentado }).site.pages.find(
+      (p) => p.pageId === 'p5',
+    );
+    expect(JSON.stringify(carga?.loads)).toContain('não carregada: Falha ao abrir');
+    expect(JSON.stringify(carga?.loads)).not.toContain('abc123');
+    // Sem saneador, nenhum motivo bruto aparece no resumo nem nas páginas.
+    const padrao = buildReportView(run);
+    expect(JSON.stringify([padrao.summary, padrao.site])).not.toContain('abc123');
+    expect(
+      JSON.stringify(buildReportView(comErro).site.pages.find((p) => p.pageId === 'p5')),
+    ).not.toContain('abc123');
   });
 });
