@@ -124,6 +124,7 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
       'image-decorative-in-context',
       'image-filename-name',
       'image-generic-name',
+      'image-generic-name',
     ]);
     expect(status('content-image-alternative', 'm1/imagens-ok.html')).toBe('passed/complete');
     expect(status('content-image-alternative', '')).toBe('not-applicable/complete');

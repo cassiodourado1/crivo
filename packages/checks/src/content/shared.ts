@@ -67,6 +67,41 @@ export const GENERIC_IMAGE_NAMES: readonly string[] = [
   'graphic',
 ];
 
+/** Qualificadores que não descrevem conteúdo quando seguem um nome genérico de imagem. */
+const GENERIC_IMAGE_QUALIFIERS: ReadonlySet<string> = new Set([
+  'principal',
+  'promocional',
+  'ilustrativa',
+  'ilustrativo',
+  'decorativa',
+  'decorativo',
+  'de capa',
+  'da capa',
+  'de destaque',
+  'em destaque',
+  'hero',
+  'main',
+  'promotional',
+  'illustrative',
+  'decorative',
+]);
+
+/**
+ * Nome de imagem genérico isolado ou seguido só de qualificador genérico
+ * (ex.: "Banner Principal", visto em carrossel de e-commerce). Qualquer
+ * palavra descritiva além disso preserva o nome (ex.: "Banner da campanha").
+ */
+export function isGenericImageName(name: string): boolean {
+  const normalized = normalizeName(name);
+  if (GENERIC_IMAGE_NAMES.includes(normalized)) return true;
+  const [head, ...rest] = normalized.split(' ');
+  return (
+    head !== undefined &&
+    GENERIC_IMAGE_NAMES.includes(head) &&
+    GENERIC_IMAGE_QUALIFIERS.has(rest.join(' '))
+  );
+}
+
 /** Nome que parece nome de arquivo (extensão de imagem ou padrões de câmera). */
 export function looksLikeFileName(name: string): boolean {
   return (
