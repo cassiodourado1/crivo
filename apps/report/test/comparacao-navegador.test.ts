@@ -179,6 +179,11 @@ describe('leitura e foco no comparativo (M11.3)', () => {
     expect(await pagina.evaluate(() => document.activeElement?.className)).toBe('pular');
     await pagina.keyboard.press('Enter');
     expect(await focoAtivo(pagina)).toBe('conteudo');
+    // O resumo para copiar fica na visão executiva, antes dos filtros da visão técnica.
+    await pagina.keyboard.press('Tab');
+    expect(await focoAtivo(pagina)).toBe('resumo-texto');
+    await pagina.keyboard.press('Tab');
+    expect(await focoAtivo(pagina)).toBe('resumo-copiar');
     await pagina.keyboard.press('Tab');
     expect(await focoAtivo(pagina)).toBe('filtro-status');
     expect(erros).toEqual([]);
@@ -503,5 +508,123 @@ describe('referência ausente e variantes no navegador (M11.3)', () => {
       await pv.close();
       await srvV.close();
     }
+  });
+});
+
+/**
+ * Resumo para copiar no Chromium: teclado até o botão, feedback em região viva e seleção manual
+ * quando o clipboard recusa ou não existe. O clipboard é simulado como no fluxo de correção; a
+ * verificação é de foco, seleção e texto do status, não da área de transferência real.
+ */
+describe('resumo para copiar no navegador', () => {
+  const irAoTopo = () => pagina.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+  const estadoResumo = () => pagina.textContent('#resumo-estado');
+  const selecaoResumo = () =>
+    pagina.evaluate(() => {
+      const t = document.getElementById('resumo-texto') as HTMLTextAreaElement;
+      return { inicio: t.selectionStart, fim: t.selectionEnd, tamanho: t.value.length };
+    });
+  const simularClipboard = (comportamento: 'ok' | 'recusa' | 'ausente' | 'lanca') =>
+    pagina.evaluate((modo) => {
+      const w = window as unknown as { copiadosResumo: string[] };
+      w.copiadosResumo = [];
+      if (modo === 'ausente') {
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        return;
+      }
+      const escrita = (recebido: string) => {
+        w.copiadosResumo.push(recebido);
+        if (modo === 'lanca') throw new Error('negado');
+        return modo === 'ok' ? Promise.resolve() : Promise.reject(new Error('negado'));
+      };
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: escrita },
+        configurable: true,
+      });
+    }, comportamento);
+  const copiadosResumo = () =>
+    pagina.evaluate(() => (window as unknown as { copiadosResumo: string[] }).copiadosResumo);
+  const restaurarClipboard = () =>
+    pagina.evaluate(() => {
+      delete (navigator as unknown as Record<string, unknown>).clipboard;
+    });
+
+  it('teclado: Tab do campo ao botão, Enter copia e o feedback fica na região viva', async () => {
+    await irAoTopo();
+    await simularClipboard('ok');
+    await pagina.focus('#resumo-texto');
+    await pagina.keyboard.press('Tab');
+    expect(await focoAtivo(pagina)).toBe('resumo-copiar');
+    await pagina.keyboard.press('Enter');
+    await pagina.waitForFunction(
+      () => document.getElementById('resumo-estado')?.textContent === 'Resumo copiado.',
+      undefined,
+      { polling: 50, timeout: 5_000 },
+    );
+    expect(await focoAtivo(pagina)).toBe('resumo-copiar');
+    expect(await pagina.getAttribute('#resumo-estado', 'role')).toBe('status');
+    expect(await pagina.getAttribute('#resumo-estado', 'aria-live')).toBe('polite');
+    const enviados = await copiadosResumo();
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]).toBe(await pagina.inputValue('#resumo-texto'));
+    expect(enviados[0]).toContain('Transições confirmadas: 2.');
+    expect(enviados[0]).toContain('8 de 20 unidades cruzadas');
+    expect(enviados[0]).not.toContain('127.0.0.1');
+    await restaurarClipboard();
+    expect(erros).toEqual([]);
+  });
+
+  it('cópia recusada: o foco e a seleção vão ao texto para cópia manual', async () => {
+    await irAoTopo();
+    await simularClipboard('recusa');
+    await pagina.focus('#resumo-copiar');
+    await pagina.keyboard.press('Enter');
+    await pagina.waitForFunction(
+      () =>
+        /Não foi possível copiar/.test(document.getElementById('resumo-estado')?.textContent ?? ''),
+      undefined,
+      { polling: 50, timeout: 5_000 },
+    );
+    expect(await estadoResumo()).toBe(
+      'Não foi possível copiar. O texto está selecionado para cópia manual.',
+    );
+    expect(await focoAtivo(pagina)).toBe('resumo-texto');
+    const sel = await selecaoResumo();
+    expect(sel.inicio).toBe(0);
+    expect(sel.fim).toBe(sel.tamanho);
+    expect(sel.tamanho).toBeGreaterThan(0);
+    await restaurarClipboard();
+  });
+
+  it('cópia que lança erro na hora: o foco e a seleção vão ao texto para cópia manual', async () => {
+    await irAoTopo();
+    await simularClipboard('lanca');
+    await pagina.focus('#resumo-copiar');
+    await pagina.keyboard.press('Enter');
+    expect(await estadoResumo()).toBe(
+      'Não foi possível copiar. O texto está selecionado para cópia manual.',
+    );
+    expect(await focoAtivo(pagina)).toBe('resumo-texto');
+    const sel = await selecaoResumo();
+    expect(sel.inicio).toBe(0);
+    expect(sel.fim).toBe(sel.tamanho);
+    await restaurarClipboard();
+    expect(erros).toEqual([]);
+  });
+
+  it('sem API de área de transferência: o texto é selecionado para cópia manual', async () => {
+    await irAoTopo();
+    await simularClipboard('ausente');
+    await pagina.focus('#resumo-copiar');
+    await pagina.keyboard.press('Enter');
+    expect(await estadoResumo()).toBe('O texto está selecionado para cópia manual.');
+    expect(await focoAtivo(pagina)).toBe('resumo-texto');
+    expect(await copiadosResumo()).toEqual([]);
+    const sel = await selecaoResumo();
+    expect(sel.inicio).toBe(0);
+    expect(sel.fim).toBe(sel.tamanho);
+    expect(sel.tamanho).toBeGreaterThan(0);
+    await restaurarClipboard();
+    expect(erros).toEqual([]);
   });
 });

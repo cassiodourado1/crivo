@@ -1,4 +1,4 @@
-// Evidências, filtros e correção do comparativo (M10.3, M11.3). Progressivo: sem JavaScript, a página
+// Evidências, resumo para copiar, filtros e correção do comparativo (M10.3, M11.3). Progressivo: sem JavaScript, a página
 // mostra todos os itens e os links de evidência continuam levando ao fragmento. Este script só altera
 // o atributo open dos detalhes, o atributo hidden das linhas, o foco e o texto de regiões de status.
 // Não lê nem escreve dados do site.
@@ -69,6 +69,46 @@
   window.addEventListener('hashchange', aoFragmento);
   if (document.readyState === 'complete') aoFragmento();
   else window.addEventListener('load', aoFragmento);
+
+  // Resumo para copiar da visão executiva: o texto já vem pronto no campo somente leitura. O botão
+  // só copia e anuncia o resultado; se o clipboard falhar ou não existir, o foco e a seleção vão
+  // ao texto para cópia manual. Fica antes da guarda dos filtros: o resumo existe sem a tabela.
+  var resumoCopiar = document.getElementById('resumo-copiar');
+  var resumoTexto = document.getElementById('resumo-texto');
+  var resumoEstado = document.getElementById('resumo-estado');
+  if (resumoCopiar && resumoTexto && resumoEstado) {
+    var selecionarResumo = function (mensagem) {
+      resumoTexto.focus();
+      resumoTexto.select();
+      anunciar(resumoEstado, mensagem);
+    };
+    resumoCopiar.addEventListener('click', function () {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        var escrita;
+        try {
+          escrita = navigator.clipboard.writeText(resumoTexto.value);
+        } catch {
+          selecionarResumo('Não foi possível copiar. O texto está selecionado para cópia manual.');
+          return;
+        }
+        escrita.then(
+          function () {
+            anunciar(resumoEstado, 'Resumo copiado.');
+            // Sucesso: o foco permanece no botão, a não ser que a pessoa já tenha saído dele.
+            var ativo = document.activeElement;
+            if (!ativo || ativo === document.body || ativo === resumoCopiar) resumoCopiar.focus();
+          },
+          function () {
+            selecionarResumo(
+              'Não foi possível copiar. O texto está selecionado para cópia manual.',
+            );
+          },
+        );
+      } else {
+        selecionarResumo('O texto está selecionado para cópia manual.');
+      }
+    });
+  }
 
   var tabela = document.getElementById('tabela-itens');
   var resultado = document.getElementById('filtro-resultado');
