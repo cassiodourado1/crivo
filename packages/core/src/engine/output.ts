@@ -9,35 +9,74 @@ export const FINDINGS_FILE = 'findings.json';
  * Cria a pasta de saída pedida pelo usuário sem pendurar o comando.
  *
  * O `mkdir` recursivo do Node não retorna em alguns sistemas de arquivos quando o
- * ancestral existente não é gravável (observado em /proc: nem erro, nem sucesso).
- * Conferir antes o ancestral existente transforma a trava em erro imediato e claro:
- * ele precisa ser uma pasta com permissão de escrita e travessia.
+ * ancestral existente não aceita a criação (observado em /proc: nem erro, nem
+ * sucesso). Por isso os componentes ausentes são criados um a um, sem `recursive`,
+ * depois de conferir que o ancestral existente é uma pasta com travessia e escrita.
+ * Falha vira erro imediato e claro, indicando escolher outra pasta.
  */
 export async function criarPastaDeSaida(outputDir: string): Promise<string> {
   const dir = resolve(outputDir);
+  const ausentes: string[] = [];
   let ancestral = dir;
   for (;;) {
-    const info = await stat(ancestral).catch(() => null);
-    if (info) {
-      if (!info.isDirectory()) {
+    let info;
+    try {
+      info = await stat(ancestral);
+    } catch (erro) {
+      const codigo = (erro as NodeJS.ErrnoException).code;
+      if (codigo !== 'ENOENT' && codigo !== 'ENOTDIR') {
         throw new Error(
-          `pasta de saída inválida: ${ancestral} existe e não é uma pasta. Escolha outra pasta com --saida.`,
+          `não foi possível conferir a pasta de saída em ${ancestral}: ${erro instanceof Error ? erro.message : String(erro)}`,
+          { cause: erro },
         );
       }
-      try {
-        await access(ancestral, constants.W_OK | constants.X_OK);
-      } catch {
-        throw new Error(
-          `sem permissão de escrita em ${ancestral}, ancestral da pasta de saída ${dir}. Escolha outra pasta com --saida.`,
-        );
+      const pai = dirname(ancestral);
+      if (pai === ancestral) {
+        throw new Error(`pasta de saída inválida: ${dir}. Escolha outra pasta com --saida.`, {
+          cause: erro,
+        });
       }
-      break;
+      ausentes.push(ancestral);
+      ancestral = pai;
+      continue;
     }
-    const pai = dirname(ancestral);
-    if (pai === ancestral) break;
-    ancestral = pai;
+    if (!info.isDirectory()) {
+      throw new Error(
+        `pasta de saída inválida: ${ancestral} existe e não é uma pasta. Escolha outra pasta com --saida.`,
+      );
+    }
+    break;
   }
-  await mkdir(dir, { recursive: true });
+  try {
+    await access(ancestral, constants.X_OK);
+  } catch (erro) {
+    throw new Error(
+      `sem permissão de travessia em ${ancestral}, ancestral da pasta de saída ${dir}. Escolha outra pasta com --saida.`,
+      { cause: erro },
+    );
+  }
+  try {
+    await access(ancestral, constants.W_OK);
+  } catch (erro) {
+    throw new Error(
+      `sem permissão de escrita em ${ancestral}, ancestral da pasta de saída ${dir}. Escolha outra pasta com --saida.`,
+      { cause: erro },
+    );
+  }
+  for (const componente of ausentes.reverse()) {
+    try {
+      await mkdir(componente);
+    } catch (erro) {
+      if ((erro as NodeJS.ErrnoException).code !== 'EEXIST') throw erro;
+      const info = await stat(componente).catch(() => null);
+      if (!info?.isDirectory()) {
+        throw new Error(
+          `pasta de saída inválida: ${componente} existe e não é uma pasta. Escolha outra pasta com --saida.`,
+          { cause: erro },
+        );
+      }
+    }
+  }
   return dir;
 }
 

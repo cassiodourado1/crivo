@@ -1,4 +1,4 @@
-import { copyFile, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -94,7 +94,7 @@ async function copiarCapturas(
         const origem = await origemDaCaptura(pasta, ev.captura.src);
         if (origem === null) throw new Error('captura fora da pasta da execução ou não regular');
         const destino = join(saida, 'evidencias', lado, ev.captura.src);
-        await mkdir(dirname(destino), { recursive: true });
+        await criarPastaDeSaida(dirname(destino));
         await copyFile(origem, destino);
         disponiveis.add(chave);
         copiadas += 1;

@@ -130,8 +130,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       view.diagnostico = buildDiagnosticoView(diag);
     }
   }
-  await criarPastaDeSaida(outDir);
-  await mkdir(join(outDir, 'capturas'), { recursive: true });
+  await criarPastaDeSaida(join(outDir, 'capturas'));
   let pdf: string | null = null;
   let pdfTecnico: string | null = null;
   let apresentacao: string | null = null;
@@ -207,7 +206,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
         origemStat.ino === destinoStat.ino
       )
         continue;
-      await mkdir(dirname(target), { recursive: true });
+      await criarPastaDeSaida(dirname(target));
       await copyFile(source, target);
       capturesCopied += 1;
     }
