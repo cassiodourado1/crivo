@@ -144,10 +144,18 @@ export function isGenericImageName(name: string): boolean {
 }
 
 /** Nome que parece nome de arquivo (extensão de imagem ou padrões de câmera). */
+/**
+ * Nome que parece nome de arquivo: extensão de imagem, padrões de câmera ou
+ * slug sem espaços com dois ou mais separadores (ex.: "banner_monte_seu_pc",
+ * "foto-produto-final"). Um separador só preserva nomes legítimos como
+ * "Wi-Fi" e "Coca-Cola"; nome com espaços é texto, não slug.
+ */
 export function looksLikeFileName(name: string): boolean {
+  const trimmed = name.trim();
   return (
-    /\.(jpe?g|png|gif|webp|svg|avif|bmp|tiff?)$/i.test(name.trim()) ||
-    /^(img|dsc|dscn|pxl|photo|image)[-_]?\d{3,}/i.test(name.trim())
+    /\.(jpe?g|png|gif|webp|svg|avif|bmp|tiff?)$/i.test(trimmed) ||
+    /^(img|dsc|dscn|pxl|photo|image)[-_]?\d{3,}/i.test(trimmed) ||
+    /^[a-z0-9]+(?:[-_][a-z0-9]+){2,}$/.test(trimmed)
   );
 }
 

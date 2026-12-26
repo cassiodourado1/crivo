@@ -126,6 +126,7 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     expect(causes(get('content-image-alternative', 'm1/imagens-genericas.html')).sort()).toEqual([
       'image-decorative-in-context',
       'image-filename-name',
+      'image-filename-name',
       'image-generic-name',
       'image-generic-name',
     ]);
