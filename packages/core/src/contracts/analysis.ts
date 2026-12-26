@@ -17,18 +17,43 @@ import { PageIdSchema, StateIdSchema, ViewportIdSchema, type UnitResult } from '
  * (`groupedFindings`). É um dado derivado: sempre recalculável a partir de `results` e
  * `checks`, e o contrato exige que seja exatamente o derivado.
  */
-export const ANALYSIS_VERSION = '1.0.0';
+export const ANALYSIS_VERSION = '1.1.0';
+export const ANALYSIS_VERSION_V100 = '1.0.0';
 
-export const ANALYSIS_METHOD = [
-  `Análise ${ANALYSIS_VERSION}.`,
-  'Problema = ocorrências de regras avaliativas com a mesma regra, a mesma causa, o mesmo seletor (ou sem seletor) e o mesmo trecho de HTML registrado na evidência, somadas entre páginas, estados e viewports.',
-  'Seletor igual não basta: elementos diferentes que compartilham seletor (ex.: "main > p:nth-of-type(2)" em páginas distintas) só são reunidos se o trecho de HTML da evidência também for idêntico; caso contrário viram problemas separados. Cada ocorrência de origem continua listada no problema.',
-  'Só entram ocorrências de unidades failed ou needs-review; regras informativas nunca viram problema.',
-  'Status de origem: failed se alguma ocorrência veio de unidade failed (exceto causas axe ":incomplete", que contam como needs-review); senão needs-review. Uma ocorrência dentro de unidade reprovada pode ser só um indício: consulte a regra.',
-  'Prioridade (heurística, não é nota nem severidade WCAG): alta = origem failed com severidade critical/serious em regra WCAG; média = demais origens failed, ou needs-review com severidade critical; baixa = demais needs-review. Boa prática nunca passa de média.',
-  'IDs estáveis: hash da regra, causa, seletor e trecho de HTML; o mesmo componente recebe o mesmo ID em outra execução se seletor e marcação não mudarem.',
-  'Seletores e marcação dependem da página: o mesmo componente pode ter seletor ou atributos diferentes em páginas distintas (ou HTML truncado diferente) e não ser reunido; dois elementos idênticos em seletor e marcação são tratados como o mesmo componente.',
-].join(' ');
+export function analysisMethod(version: string): string {
+  const reviewNote =
+    version === ANALYSIS_VERSION
+      ? ' Causas de revisão de keyboard-focus-visible (focus-visible-unstable, focus-visible-outside, focus-visible-caret e focus-visible-budget) contam como needs-review mesmo dentro de unidade failed: a unidade reprova por outra parada, e essas ocorrências são inconclusivas (1.1.0).'
+      : '';
+  return [
+    `Análise ${version}.`,
+    'Problema = ocorrências de regras avaliativas com a mesma regra, a mesma causa, o mesmo seletor (ou sem seletor) e o mesmo trecho de HTML registrado na evidência, somadas entre páginas, estados e viewports.',
+    'Seletor igual não basta: elementos diferentes que compartilham seletor (ex.: "main > p:nth-of-type(2)" em páginas distintas) só são reunidos se o trecho de HTML da evidência também for idêntico; caso contrário viram problemas separados. Cada ocorrência de origem continua listada no problema.',
+    'Só entram ocorrências de unidades failed ou needs-review; regras informativas nunca viram problema.',
+    `Status de origem: failed se alguma ocorrência veio de unidade failed (exceto causas axe ":incomplete", que contam como needs-review); senão needs-review.${reviewNote} Uma ocorrência dentro de unidade reprovada pode ser só um indício: consulte a regra.`,
+    'Prioridade (heurística, não é nota nem severidade WCAG): alta = origem failed com severidade critical/serious em regra WCAG; média = demais origens failed, ou needs-review com severidade critical; baixa = demais needs-review. Boa prática nunca passa de média.',
+    'IDs estáveis: hash da regra, causa, seletor e trecho de HTML; o mesmo componente recebe o mesmo ID em outra execução se seletor e marcação não mudarem.',
+    'Seletores e marcação dependem da página: o mesmo componente pode ter seletor ou atributos diferentes em páginas distintas (ou HTML truncado diferente) e não ser reunido; dois elementos idênticos em seletor e marcação são tratados como o mesmo componente.',
+  ].join(' ');
+}
+
+export const ANALYSIS_METHOD = analysisMethod(ANALYSIS_VERSION);
+
+/**
+ * Causas inconclusivas por regra (1.1.0): o método da regra as classifica como revisão
+ * humana, mas elas podem vir dentro de uma unidade `failed` por outra ocorrência
+ * conclusiva. Herdar o status da unidade promovia essas ocorrências a falha de
+ * prioridade alta. Correspondência exata por regra e causa; outras regras entram só
+ * com caso reproduzido.
+ */
+export const REVIEW_CAUSES: Readonly<Record<string, ReadonlySet<string>>> = {
+  'keyboard-focus-visible': new Set([
+    'focus-visible-unstable',
+    'focus-visible-outside',
+    'focus-visible-caret',
+    'focus-visible-budget',
+  ]),
+};
 
 const count = z.number().int().nonnegative();
 export const PrioritySchema = z.enum(['alta', 'media', 'baixa']);
@@ -94,7 +119,7 @@ export const FamilySummarySchema = z.strictObject({
 });
 
 export const AnalysisSchema = z.strictObject({
-  version: z.literal(ANALYSIS_VERSION),
+  version: z.enum([ANALYSIS_VERSION_V100, ANALYSIS_VERSION]),
   method: z.string().min(1),
   issues: z.array(IssueSchema),
   byFamily: z.array(FamilySummarySchema),
@@ -134,6 +159,15 @@ export function computeAnalysis(
   results: readonly UnitResult[],
   checks: readonly CheckMeta[],
 ): Analysis {
+  return computeAnalysisVersion(results, checks, ANALYSIS_VERSION);
+}
+
+/** Recalcula a análise numa versão específica (leitura de findings antigos). */
+export function computeAnalysisVersion(
+  results: readonly UnitResult[],
+  checks: readonly CheckMeta[],
+  version: string,
+): Analysis {
   const metas = new Map(checks.map((c) => [c.id, c]));
   type Acc = Omit<Issue, 'pages' | 'states' | 'viewports' | 'units' | 'priority'> & {
     pages: Set<string>;
@@ -150,8 +184,12 @@ export function computeAnalysis(
       const selector = o.evidence.selector ?? null;
       const html = o.evidence.htmlSnippet ?? null;
       const issueId = issueIdFor(r.checkId, o.cause, selector, html);
+      const reviewCause =
+        version === ANALYSIS_VERSION && (REVIEW_CAUSES[r.checkId]?.has(o.cause) ?? false);
       const occStatus =
-        r.status === 'failed' && !o.cause.endsWith(':incomplete') ? 'failed' : 'needs-review';
+        r.status === 'failed' && !o.cause.endsWith(':incomplete') && !reviewCause
+          ? 'failed'
+          : 'needs-review';
       let a = acc.get(issueId);
       if (!a) {
         a = {
@@ -237,8 +275,8 @@ export function computeAnalysis(
     bySourceStatus[i.sourceStatus] += 1;
   }
   return {
-    version: ANALYSIS_VERSION,
-    method: ANALYSIS_METHOD,
+    version: version as Analysis['version'],
+    method: analysisMethod(version),
     issues,
     byFamily: [...families.values()].sort((a, b) => a.family.localeCompare(b.family)),
     byPriority,
