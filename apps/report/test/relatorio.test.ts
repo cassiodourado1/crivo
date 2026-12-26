@@ -272,6 +272,16 @@ describe('relatório M4: geração, segurança e acessibilidade', () => {
     await desktop.close();
   });
 
+  it('investigação guiada: a seção aparece só com lacunas, com tabela legível (caption e cabeçalhos)', () => {
+    const { total } = generated.view.investigacaoGuiada;
+    expect(html.includes('class="investigacao-guiada"')).toBe(total > 0);
+    if (total > 0) {
+      expect(html).toContain(`Investigação guiada das lacunas (${total})`);
+      expect(html).toContain('<th scope="col">Próximo passo</th>');
+      expect(html).toContain('<th scope="row">');
+    }
+  });
+
   it('auditoria do próprio relatório: nenhuma reprovação no catálogo de produção', () => {
     const failed = selfAudit.results.filter((r) => r.status === 'failed');
     expect(

@@ -846,6 +846,10 @@ table {
   width: 100%;
   margin: 0.5rem 0 1.25rem;
 }
+/* Tabela larga em telas estreitas: rolagem horizontal da região, focável pelo teclado. */
+.tabela-rolagem {
+  overflow-x: auto;
+}
 th,
 td {
   border: 1px solid var(--borda);

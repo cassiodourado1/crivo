@@ -264,6 +264,12 @@ export interface ReportView {
   issues: ViewIssue[];
   informational: { title: string; units: number; pages: string[]; examples: string[] }[];
   notVerified: { total: number; reasons: { reason: string; units: number }[] };
+  /**
+   * Investigação guiada das lacunas: cada unidade parcial ou não verificada, ligada à regra, à
+   * página, ao estado, ao viewport e ao motivo registrado. Não é aprovação nem reprovação, e não
+   * altera cobertura, contagens nem notVerified.
+   */
+  investigacaoGuiada: { total: number; itens: ViewLacuna[] };
   filters: {
     criterio: FilterOption[];
     priority: FilterOption[];
@@ -281,6 +287,24 @@ export interface ReportView {
   legalContext: { text: string; source: ViewLink };
   technical: { label: string; value: string }[];
   disclaimers: string[];
+}
+
+/** Lacuna: unidade com completude parcial ou não verificada. Nunca é aprovação nem reprovação. */
+export interface ViewLacuna {
+  unitId: string;
+  checkId: string;
+  ruleTitle: string;
+  pageId: string;
+  pageUrl: ViewLink;
+  state: string;
+  viewport: string;
+  /** Rótulo do status da unidade (reaproveita os rótulos de origem do relatório). */
+  status: string;
+  /** Rótulo da completude da unidade. */
+  completude: string;
+  /** Motivo registrado pela regra, sem truncar. */
+  reason: string;
+  proximoPasso: string;
 }
 
 export interface FilterOption {
@@ -396,6 +420,76 @@ export interface BuildOptions {
   branding?: Branding;
   /** Dimensões de uma captura copiada (null se não existir ou não for PNG válido). */
   imageSize?: (path: string) => { width: number; height: number } | null;
+}
+
+/** Próximo passo determinístico de uma lacuna. Não inventa orientação além da regra e da lacuna. */
+function proximoPassoLacuna(r: AuditRun['results'][number], meta: CheckMeta | undefined): string {
+  if (r.status === 'not-verified' && r.kind === 'assertion' && r.completeness === 'not-executed') {
+    return 'Verificar manualmente em ambiente seguro, sem preencher nem enviar dados reais; ou manter registrado como não verificado.';
+  }
+  if (r.checkId === 'dynamic-moving-content') {
+    return 'Observar manualmente por janela maior, após rolagem e interação; se houver movimento por mais de 5 s, conferir se há mecanismo para pausar, parar ou ocultar.';
+  }
+  const primeiro = meta?.manualReview[0];
+  return primeiro
+    ? `Verificação humana, começando por: ${primeiro}`
+    : 'Registrar verificação humana antes de qualquer conclusão.';
+}
+
+const ROTULO_COMPLETUDE: Record<'complete' | 'partial' | 'not-executed', string> = {
+  complete: 'Completa',
+  partial: 'Parcial',
+  'not-executed': 'Não executada',
+};
+
+/** Lacunas (completude parcial ou não verificada), ordenadas por regra, página, estado e viewport. */
+function lacunasDe(
+  run: AuditRun,
+  metas: Map<string, CheckMeta>,
+  pageUrl: Map<string, string>,
+  viewportLabel: Map<string, string>,
+  stateLabel: Map<string, string>,
+  link: (url: string) => ViewLink,
+): { total: number; itens: ViewLacuna[] } {
+  const collator = new Intl.Collator('en', { numeric: true });
+  const pendentes = run.results.filter(
+    (r) => r.status === 'not-verified' || (r.kind === 'assertion' && r.completeness === 'partial'),
+  );
+  pendentes.sort(
+    (a, b) =>
+      collator.compare(a.checkId, b.checkId) ||
+      collator.compare(a.pageId, b.pageId) ||
+      collator.compare(a.stateId, b.stateId) ||
+      collator.compare(a.viewportId, b.viewportId) ||
+      collator.compare(a.unitId, b.unitId),
+  );
+  const itens = pendentes.map((r): ViewLacuna => {
+    const meta = metas.get(r.checkId);
+    const url = pageUrl.get(r.pageId) ?? r.pageId;
+    const status =
+      r.status === 'failed'
+        ? 'Confirmado no teste automatizado'
+        : r.status === 'needs-review'
+          ? 'Indício: precisa de revisão humana'
+          : 'Não verificado';
+    return {
+      unitId: r.unitId,
+      checkId: r.checkId,
+      ruleTitle: meta?.title ?? r.checkId,
+      pageId: r.pageId,
+      pageUrl: link(url),
+      state: stateLabel.get(r.stateId) ?? r.stateId,
+      viewport: viewportLabel.get(r.viewportId) ?? r.viewportId,
+      status,
+      completude:
+        r.kind === 'assertion'
+          ? ROTULO_COMPLETUDE[r.completeness]
+          : 'Não se aplica (regra informativa)',
+      reason: r.reason,
+      proximoPasso: proximoPassoLacuna(r, meta),
+    };
+  });
+  return { total: itens.length, itens };
 }
 
 const PRIORITY_ORDER = { alta: 0, media: 1, baixa: 2 } as const;
@@ -900,6 +994,7 @@ export function buildReportView(run: AuditRun, options: BuildOptions = {}): Repo
         .sort((a, b) => b.units - a.units || a.reason.localeCompare(b.reason))
         .slice(0, 15),
     },
+    investigacaoGuiada: lacunasDe(run, metas, pageUrl, viewportLabel, stateLabel, link),
     filters: {
       criterio: [...byCriterio.keys()].sort().map((c) => ({
         value: c,

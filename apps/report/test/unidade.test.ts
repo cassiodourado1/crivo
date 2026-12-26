@@ -3,7 +3,7 @@ import { caminhoDoUsuario } from '../lib/caminhos.ts';
 import { buildDiagnosticoView } from '../lib/diagnostico-view.ts';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { AuditRunSchema } from '@validador/core';
+import { AuditRunSchema, type AuditRun } from '@validador/core';
 import { postprocessHtml, REPORT_CSP, securityProblems } from '../lib/postprocess.ts';
 import { contrastRatio, pngSize, safeCapturePath, safeHref } from '../lib/safe.ts';
 import { buildReportView, resolveBranding } from '../lib/view-model.ts';
@@ -839,5 +839,192 @@ describe('síntese do relatório alinhada à integridade (M9.1, correções)', (
       'auditada',
       'não auditada',
     ]);
+  });
+});
+
+describe('investigação guiada das lacunas', () => {
+  type Resultado = AuditRun['results'][number];
+  const carregarFixture = async (): Promise<AuditRun> =>
+    AuditRunSchema.parse(
+      JSON.parse(
+        await readFile(
+          new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url),
+          'utf8',
+        ),
+      ),
+    );
+  // Troca o resultado de uma unidade e mantém o resto da execução.
+  const comResultado = (run: AuditRun, unitId: string, troca: (r: Resultado) => Resultado) => ({
+    ...run,
+    results: run.results.map((r) => (r.unitId === unitId ? troca(r) : r)),
+  });
+  const ehLacuna = (r: Resultado) =>
+    r.status === 'not-verified' || (r.kind === 'assertion' && r.completeness === 'partial');
+
+  it('três situações: reprovada parcial, indício parcial e não executada, cada uma com rótulos, motivo e próximo passo', async () => {
+    const original = await carregarFixture();
+    let run = comResultado(
+      original,
+      'axe-best-practice::p6::loaded::mobile',
+      (r) => ({ ...r, completeness: 'partial' }) as Resultado,
+    );
+    run = comResultado(
+      run,
+      'content-zoom::p3::loaded::mobile',
+      (r) =>
+        ({
+          ...r,
+          status: 'not-verified',
+          occurrences: [],
+          reason: 'Motivo sintético de verificação parcial não concluída.',
+        }) as Resultado,
+    );
+    const view = buildReportView(run);
+    const porId = (id: string) => {
+      const item = view.investigacaoGuiada.itens.find((i) => i.unitId === id);
+      if (!item) throw new Error(`lacuna ausente: ${id}`);
+      return item;
+    };
+
+    const reprovada = porId('axe-best-practice::p6::loaded::mobile');
+    expect(reprovada.status).toBe('Confirmado no teste automatizado');
+    expect(reprovada.completude).toBe('Parcial');
+    expect(reprovada.reason).toBe(
+      original.results.find((r) => r.unitId === 'axe-best-practice::p6::loaded::mobile')!.reason,
+    );
+
+    const indicio = porId('content-zoom::p2::loaded::mobile');
+    expect(indicio.status).toBe('Indício: precisa de revisão humana');
+    expect(indicio.completude).toBe('Parcial');
+    expect(indicio.proximoPasso).toMatch(/^Verificação humana, começando por: /);
+
+    const naoVerificada = porId('content-zoom::p3::loaded::mobile');
+    expect(naoVerificada.status).toBe('Não verificado');
+    expect(naoVerificada.completude).toBe('Parcial');
+    expect(naoVerificada.reason).toBe('Motivo sintético de verificação parcial não concluída.');
+
+    const naoExecutada = porId('axe-wcag::p5::menu-open::mobile');
+    expect(naoExecutada.status).toBe('Não verificado');
+    expect(naoExecutada.completude).toBe('Não executada');
+    expect(naoExecutada.proximoPasso).toMatch(
+      /^Verificar manualmente em ambiente seguro, sem preencher nem enviar dados reais; ou manter registrado como não verificado\.$/,
+    );
+    expect(naoExecutada.pageUrl.href).toBe('http://127.0.0.1:4173/m1/estado-quebrado.html');
+  });
+
+  it('unidade parcial e não verificada aparece uma vez e entra uma vez no total', async () => {
+    const original = await carregarFixture();
+    const run = comResultado(
+      original,
+      'content-zoom::p3::loaded::mobile',
+      (r) => ({ ...r, status: 'not-verified', occurrences: [] }) as Resultado,
+    );
+    const view = buildReportView(run);
+    expect(
+      view.investigacaoGuiada.itens.filter((i) => i.unitId === 'content-zoom::p3::loaded::mobile'),
+    ).toHaveLength(1);
+    expect(view.investigacaoGuiada.total).toBe(run.results.filter(ehLacuna).length);
+    expect(view.investigacaoGuiada.total).toBe(view.investigacaoGuiada.itens.length);
+  });
+
+  it('contagens e cobertura não mudam com a lista: vêm da execução, não da investigação', async () => {
+    const run = await carregarFixture();
+    const view = buildReportView(run);
+    const c = run.coverage.conclusiveAutomatable;
+    expect(view.coverage.numerator).toBe(c.numerator);
+    expect(view.coverage.denominator).toBe(c.denominator);
+    expect(view.coverage.notVerified).toBe(c.notVerifiedUnits);
+    expect(view.coverage.needsReview).toBe(c.needsReviewUnits);
+    expect(view.notVerified.total).toBe(
+      run.results.filter((r) => r.status === 'not-verified').length,
+    );
+    // Sem regras informativas não verificadas no fixture, os "Não verificado" da lista são o total.
+    expect(view.investigacaoGuiada.itens.filter((i) => i.status === 'Não verificado')).toHaveLength(
+      view.notVerified.total,
+    );
+    expect(view.investigacaoGuiada.total).toBe(run.results.filter(ehLacuna).length);
+    expect(view.investigacaoGuiada.itens.filter((i) => i.completude === 'Parcial')).toHaveLength(
+      run.results.filter((r) => r.kind === 'assertion' && r.completeness === 'partial').length,
+    );
+  });
+
+  it('execução sem lacunas: lista vazia e nenhuma contagem alterada', async () => {
+    const original = await carregarFixture();
+    const semLacunas = { ...original, results: original.results.filter((r) => !ehLacuna(r)) };
+    const view = buildReportView(semLacunas);
+    expect(view.investigacaoGuiada).toEqual({ total: 0, itens: [] });
+    expect(view.notVerified.total).toBe(0);
+    expect(view.coverage.notVerified).toBe(
+      original.coverage.conclusiveAutomatable.notVerifiedUnits,
+    );
+    expect(view.coverage.numerator).toBe(original.coverage.conclusiveAutomatable.numerator);
+  });
+
+  it('ordenação determinística: regra, página, estado e viewport', async () => {
+    const original = await carregarFixture();
+    const view = buildReportView(original);
+    const chaves = view.investigacaoGuiada.itens.map((i) => i.unitId);
+    const esperadas = original.results
+      .filter(ehLacuna)
+      .map((r) => ({
+        id: r.unitId,
+        checkId: r.checkId,
+        pageId: r.pageId,
+        stateId: r.stateId,
+        viewportId: r.viewportId,
+      }))
+      .sort(
+        (a, b) =>
+          a.checkId.localeCompare(b.checkId) ||
+          Number(a.pageId.slice(1)) - Number(b.pageId.slice(1)) ||
+          a.stateId.localeCompare(b.stateId) ||
+          a.viewportId.localeCompare(b.viewportId),
+      )
+      .map((r) => r.id);
+    expect(chaves).toEqual(esperadas);
+    expect(buildReportView(original).investigacaoGuiada).toEqual(view.investigacaoGuiada);
+  });
+
+  it('motivo registrado vai inteiro, sem o corte de 160 caracteres das contagens por motivo', async () => {
+    const original = await carregarFixture();
+    const longo = `Motivo longo: ${'x'.repeat(400)}`;
+    const run = comResultado(
+      original,
+      'axe-wcag::p5::menu-open::mobile',
+      (r) => ({ ...r, reason: longo }) as Resultado,
+    );
+    const item = buildReportView(run).investigacaoGuiada.itens.find(
+      (i) => i.unitId === 'axe-wcag::p5::menu-open::mobile',
+    );
+    expect(item?.reason).toBe(longo);
+  });
+
+  it('regra sem item de revisão humana: registra a verificação antes de qualquer conclusão', async () => {
+    const original = await carregarFixture();
+    const run = {
+      ...original,
+      checks: original.checks.map((c) =>
+        c.id === 'content-zoom' ? { ...c, manualReview: [] } : c,
+      ),
+    };
+    const item = buildReportView(run).investigacaoGuiada.itens.find(
+      (i) => i.unitId === 'content-zoom::p2::loaded::mobile',
+    );
+    expect(item?.proximoPasso).toBe('Registrar verificação humana antes de qualquer conclusão.');
+  });
+
+  it('regra de movimento de conteúdo: observar por janela maior e conferir pausa, parada ou ocultação', async () => {
+    const original = await carregarFixture();
+    const run = comResultado(
+      original,
+      'content-zoom::p2::loaded::mobile',
+      (r) => ({ ...r, checkId: 'dynamic-moving-content' }) as Resultado,
+    );
+    const item = buildReportView(run).investigacaoGuiada.itens.find(
+      (i) => i.unitId === 'content-zoom::p2::loaded::mobile',
+    );
+    expect(item?.proximoPasso).toBe(
+      'Observar manualmente por janela maior, após rolagem e interação; se houver movimento por mais de 5 s, conferir se há mecanismo para pausar, parar ou ocultar.',
+    );
   });
 });
