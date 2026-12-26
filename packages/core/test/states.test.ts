@@ -8,6 +8,7 @@ const sonda: AssertionCheck = {
   meta: { ...assertionMeta, id: 'teste-sonda-estado' },
   states: ['loaded', 'menu-open', 'modal-open'],
   async run(ctx) {
+    ordem.push(`${ctx.pageId}:${ctx.viewport.viewportId}:${ctx.stateId}`);
     const value = await ctx.page.evaluate(() => ({
       menu: document.querySelector('#abrir-menu')?.getAttribute('aria-expanded') ?? null,
       dialog: document.querySelector('dialog')?.hasAttribute('open') ?? null,
@@ -22,6 +23,15 @@ const sonda: AssertionCheck = {
         },
       ],
     };
+  },
+};
+const ordem: string[] = [];
+const lenta: AssertionCheck = {
+  meta: { ...assertionMeta, id: 'teste-lenta-loaded' },
+  async run(ctx) {
+    ordem.push(`${ctx.pageId}:${ctx.viewport.viewportId}:lenta`);
+    await ctx.page.waitForTimeout(2500);
+    return { status: 'passed', reason: 'ok', evidence: [{ reproductionStep: 'x' }] };
   },
 };
 const soLoaded: AssertionCheck = {
@@ -112,4 +122,39 @@ describe('estados menu-open e modal-open', () => {
       new Set(run.results.filter((r) => r.checkId === 'teste-so-loaded').map((r) => r.stateId)),
     ).toEqual(new Set(['loaded']));
   });
+});
+
+describe('orçamento por página/viewport', () => {
+  it('baseline dos dois viewports antes do interativo; adiado retoma ou fica not-verified', async () => {
+    ordem.length = 0;
+    const run2 = await runAudit({
+      urls: [`${server.url}menu.html`],
+      checks: [lenta, sonda],
+      limits: { runTimeoutMs: 8000 },
+    });
+    expect(() => parseAuditRun(run2)).not.toThrow();
+    // Cota local: 0,75 * 8000 / 2 viewports = 3000 ms. A regra lenta estoura a cota,
+    // a sonda loaded é adiada e o menu dos dois viewports roda antes da retomada.
+    expect(ordem.slice(0, 3)).toEqual([
+      'p1:mobile:lenta',
+      'p1:desktop:lenta',
+      'p1:mobile:menu-open',
+    ]);
+    expect(run2.sampledPages[0]?.loads).toHaveLength(2);
+    const states = run2.sampledPages[0]?.states ?? [];
+    expect(new Set(states.map((st) => `${st.viewportId}:${st.stateId}`)).size).toBe(states.length);
+    expect(run2.limitations.join(' ')).toMatch(/Orçamento por página\/viewport/);
+    // Ordem canônica do plano: página, viewport, estado, regra.
+    expect(run2.executionPlan.units.map((u) => u.unitId)).toEqual([
+      'teste-lenta-loaded::p1::loaded::mobile',
+      'teste-sonda-estado::p1::loaded::mobile',
+      'teste-sonda-estado::p1::menu-open::mobile',
+      'teste-lenta-loaded::p1::loaded::desktop',
+      'teste-sonda-estado::p1::loaded::desktop',
+      'teste-sonda-estado::p1::menu-open::desktop',
+    ]);
+    expect(run2.results.map((r) => r.unitId)).toEqual(
+      run2.executionPlan.units.map((u) => u.unitId),
+    );
+  }, 120_000);
 });
