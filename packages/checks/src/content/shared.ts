@@ -48,6 +48,47 @@ export const GENERIC_LINK_TEXTS: readonly string[] = [
   'details',
 ];
 
+const GENERIC_LINK_SET = new Set(GENERIC_LINK_TEXTS);
+
+/**
+ * Palavras que não descrevem destino: verbos de chamada, conectivos e
+ * substantivos vazios ("assunto", "informações", "página").
+ */
+const GENERIC_LINK_FILLER: ReadonlySet<string> = new Set(
+  (
+    'clique aqui saiba leia veja ver acesse acessar mais detalhes detalhe informacoes ' +
+    'sobre o a os as um uma isso isto assunto tema para saber conhecer agora ja neste ' +
+    'nesta pagina link conteudo read learn click here more details about this now ' +
+    'information info'
+  ).split(' '),
+);
+
+/** Núcleo genérico: sem uma destas, o nome não é chamada vazia. */
+const GENERIC_LINK_CORE: ReadonlySet<string> = new Set(
+  (
+    'clique saiba leia veja ver acesse acessar mais detalhes detalhe informacoes link ' +
+    'read learn click more details information info'
+  ).split(' '),
+);
+
+/**
+ * Nome de link genérico, isolado ou só com qualificador vazio
+ * ("Saiba mais sobre o assunto", "Ver mais detalhes", "Mais informações").
+ * Qualquer palavra descritiva preserva o nome ("Saiba mais sobre o plano").
+ */
+export function isGenericLinkName(name: string): boolean {
+  const normalized = normalizeName(name)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (GENERIC_LINK_SET.has(normalized)) return true;
+  const tokens = normalized.split(' ');
+  return (
+    tokens.length > 1 &&
+    tokens.every((token) => GENERIC_LINK_FILLER.has(token)) &&
+    tokens.some((token) => GENERIC_LINK_CORE.has(token))
+  );
+}
+
 /** Nomes genéricos de imagem quando isolados. */
 export const GENERIC_IMAGE_NAMES: readonly string[] = [
   'imagem',

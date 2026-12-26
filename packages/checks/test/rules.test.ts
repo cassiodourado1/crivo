@@ -106,7 +106,10 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
   it('content-link-purpose: sempre revisão; genéricos como ocorrência', () => {
     expect(status('content-link-purpose', '')).toBe('needs-review/complete');
     expect(get('content-link-purpose', '').occurrences).toHaveLength(0);
+    // Genérico isolado e qualificado vazio ("sobre o assunto") entram;
+    // descritivo ("sobre o plano de saúde") não.
     expect(causes(get('content-link-purpose', 'm1/links-genericos.html'))).toEqual([
+      'link-generic-name',
       'link-generic-name',
       'link-generic-name',
     ]);
