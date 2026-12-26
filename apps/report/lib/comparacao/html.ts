@@ -309,7 +309,7 @@ ${verificadas === 0 ? '<p class="aviso">Comparação inteiramente inconclusiva: 
 <p class="nota">Texto curto de antes e depois com os números e as ressalvas acima, sem dados das páginas. Revise antes de compartilhar. Sem JavaScript, selecione o texto no campo e copie manualmente.</p>
 <label for="resumo-texto">Resumo da comparação</label>
 <textarea id="resumo-texto" readonly rows="10" spellcheck="false" aria-describedby="resumo-estado">${esc(textoResumoComparacao(visao))}</textarea>
-<div><button type="button" id="resumo-copiar">Copiar resumo</button></div>
+<div><button type="button" id="resumo-copiar" hidden>Copiar resumo</button></div>
 <p id="resumo-estado" role="status" aria-live="polite" aria-atomic="true"></p>
 </section>`;
 }

@@ -551,6 +551,9 @@ describe('resumo para copiar no navegador', () => {
 
   it('teclado: Tab do campo ao botão, Enter copia e o feedback fica na região viva', async () => {
     await irAoTopo();
+    // Com JavaScript o script revela o botão (ele nasce oculto no HTML) ao registrar o clique.
+    expect(await pagina.getAttribute('#resumo-copiar', 'hidden')).toBeNull();
+    expect(await pagina.locator('#resumo-copiar').isVisible()).toBe(true);
     await simularClipboard('ok');
     await pagina.focus('#resumo-texto');
     await pagina.keyboard.press('Tab');
@@ -572,6 +575,36 @@ describe('resumo para copiar no navegador', () => {
     expect(enviados[0]).not.toContain('127.0.0.1');
     await restaurarClipboard();
     expect(erros).toEqual([]);
+  });
+
+  it('sem JavaScript: o botão fica oculto e fora do Tab, e o texto continua selecionável', async () => {
+    const contexto = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const semJs = await contexto.newPage();
+      await semJs.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+      // Visibilidade real no navegador, não só o atributo: o CSS respeita hidden.
+      expect(await semJs.getAttribute('#resumo-copiar', 'hidden')).not.toBeNull();
+      expect(await semJs.locator('#resumo-copiar').isVisible()).toBe(false);
+      expect(await semJs.locator('#resumo-copiar').boundingBox()).toBeNull();
+      // Tab real: salto, Enter para o main, campo do resumo e direto ao primeiro filtro.
+      await semJs.keyboard.press('Tab');
+      await semJs.keyboard.press('Enter');
+      await semJs.keyboard.press('Tab');
+      expect(await focoAtivo(semJs)).toBe('resumo-texto');
+      // Texto selecionável para cópia manual, inteiro.
+      await semJs.keyboard.press('Control+a');
+      const selecao = await semJs.evaluate(() => {
+        const t = document.getElementById('resumo-texto') as HTMLTextAreaElement;
+        return { inicio: t.selectionStart, fim: t.selectionEnd, tamanho: t.value.length };
+      });
+      expect(selecao.inicio).toBe(0);
+      expect(selecao.fim).toBe(selecao.tamanho);
+      expect(selecao.tamanho).toBeGreaterThan(0);
+      await semJs.keyboard.press('Tab');
+      expect(await focoAtivo(semJs)).toBe('filtro-status');
+    } finally {
+      await contexto.close();
+    }
   });
 
   it('cópia recusada: o foco e a seleção vão ao texto para cópia manual', async () => {
