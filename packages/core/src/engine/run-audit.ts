@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   chromium,
@@ -21,6 +20,7 @@ import {
   type ViewportSpec,
 } from '../contracts/findings.js';
 import { computeAnalysis } from '../contracts/analysis.js';
+import { criarPastaDeSaida } from './output.js';
 import { computeCoverage, computeSummary } from '../contracts/metrics.js';
 import {
   UnitResultSchema,
@@ -276,6 +276,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     ]);
   }
   const resolved = resolveTargets(options.urls, limits.maxPages);
+  // Pasta de capturas conferida antes do navegador: saída não gravável falha
+  // rápido e claro, em vez de travar na primeira captura.
+  if (options.artifactsDir) await criarPastaDeSaida(join(options.artifactsDir, 'capturas'));
 
   const metas: CheckMeta[] = options.checks.map((c) => CheckMetaSchema.parse(c.meta));
   const ids = metas.map((m) => m.id);
@@ -308,7 +311,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
       const name = `${unitId.replace(/[^a-z0-9-]+/gi, '_')}-${suffix}.png`;
       const dir = join(options.artifactsDir, 'capturas');
       await medir({ kind: 'capture', label: 'captura de evidência', ...ids, nested }, async () => {
-        await mkdir(dir, { recursive: true });
+        await criarPastaDeSaida(dir);
         await page.screenshot({
           path: join(dir, name),
           ...(opts.clip ? { clip: opts.clip } : {}),

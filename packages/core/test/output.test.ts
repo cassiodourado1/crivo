@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { criarPastaDeSaida } from '@validador/core';
+import { criarPastaDeSaida, runAudit } from '@validador/core';
 
 const base = mkdtempSync(join(tmpdir(), 'crivo-saida-'));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -61,6 +61,20 @@ describe('criarPastaDeSaida', () => {
         chmodSync(fechada, 0o700);
       }
     },
+  );
+
+  it.runIf(process.platform === 'linux')(
+    'auditoria com artefatos em /proc falha rápido, antes do navegador',
+    async () => {
+      await expect(
+        runAudit({
+          urls: ['http://127.0.0.1:9/'],
+          checks: [],
+          artifactsDir: '/proc/crivo-saida-teste',
+        }),
+      ).rejects.toThrow(/sem permissão de escrita/);
+    },
+    10_000,
   );
 
   // Regressão da prova de 2026-12-26: mkdir recursivo do Node não retorna em /proc.

@@ -68,8 +68,16 @@ export async function criarPastaDeSaida(outputDir: string): Promise<string> {
       await mkdir(componente);
     } catch (erro) {
       if ((erro as NodeJS.ErrnoException).code !== 'EEXIST') throw erro;
-      const info = await stat(componente).catch(() => null);
-      if (!info?.isDirectory()) {
+      let info;
+      try {
+        info = await stat(componente);
+      } catch (erroStat) {
+        throw new Error(
+          `não foi possível conferir a pasta de saída em ${componente}: ${erroStat instanceof Error ? erroStat.message : String(erroStat)}`,
+          { cause: erroStat },
+        );
+      }
+      if (!info.isDirectory()) {
         throw new Error(
           `pasta de saída inválida: ${componente} existe e não é uma pasta. Escolha outra pasta com --saida.`,
           { cause: erro },
