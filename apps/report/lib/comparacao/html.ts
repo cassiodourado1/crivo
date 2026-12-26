@@ -330,7 +330,7 @@ function renderEscopo(visao: VisaoComparacao): string {
   return `<section id="escopo" aria-labelledby="titulo-escopo">
 <h2 id="titulo-escopo">Escopo e cobertura por execução</h2>
 <p>Cada execução tem o próprio denominador. Os números abaixo não são somados entre execuções nem se misturam com as unidades cruzadas da comparação.</p>
-<div class="tabela-rolagem"><table><caption>Catálogo, cobertura e unidades não verificadas por execução</caption>
+<div class="tabela-rolagem" tabindex="0" role="region" aria-label="Tabela de catálogo, cobertura e unidades não verificadas por execução, com rolagem horizontal"><table><caption>Catálogo, cobertura e unidades não verificadas por execução</caption>
 <thead><tr><th scope="col">Medida</th><th scope="col">Execução anterior</th><th scope="col">Execução posterior</th></tr></thead>
 <tbody>
 ${linha('Verificações no catálogo', (e) => String(e.catalogo.verificacoes))}
@@ -373,7 +373,7 @@ function renderPendencias(visao: VisaoComparacao): string {
 <h2 id="titulo-pendencias">Pendências de revisão humana</h2>
 <ul>${resumo(b, 'Execução anterior')}${resumo(a, 'Execução posterior')}</ul>
 <p class="nota">Painel separado. Indício de revisão humana não é aprovação nem violação: fica fora da cobertura e das transições da comparação.</p>
-${linhas ? `<div class="tabela-rolagem"><table><caption>Pendências por regra de revisão humana</caption><thead><tr><th scope="col">Regra</th><th scope="col">Execução anterior</th><th scope="col">Execução posterior</th></tr></thead><tbody>${linhas}</tbody></table></div>` : '<p>Nenhuma pendência de revisão humana registrada nas duas execuções.</p>'}
+${linhas ? `<div class="tabela-rolagem" tabindex="0" role="region" aria-label="Tabela de pendências por regra de revisão humana, com rolagem horizontal"><table><caption>Pendências por regra de revisão humana</caption><thead><tr><th scope="col">Regra</th><th scope="col">Execução anterior</th><th scope="col">Execução posterior</th></tr></thead><tbody>${linhas}</tbody></table></div>` : '<p>Nenhuma pendência de revisão humana registrada nas duas execuções.</p>'}
 </section>`;
 }
 
@@ -387,7 +387,7 @@ function renderLacunas(visao: VisaoComparacao): string {
         `<tr><td>${esc(ROTULO_LADO[l.lado])}</td><td>${esc(textoApresentado(l.mensagem))}<br><code>${esc(l.motivo)}</code></td><td>${l.unidades}</td></tr>`,
     )
     .join('');
-  return `<section id="lacunas" aria-labelledby="titulo-lacunas"><h2 id="titulo-lacunas">Lacunas</h2><p>Uma unidade pode aparecer em mais de um motivo.</p><table><caption>Lacunas por execução e motivo</caption><thead><tr><th scope="col">Execução</th><th scope="col">Motivo</th><th scope="col">Unidades</th></tr></thead><tbody>${linhas}</tbody></table></section>`;
+  return `<section id="lacunas" aria-labelledby="titulo-lacunas"><h2 id="titulo-lacunas">Lacunas</h2><p>Uma unidade pode aparecer em mais de um motivo.</p><div class="tabela-rolagem" tabindex="0" role="region" aria-label="Tabela de lacunas por execução e motivo, com rolagem horizontal"><table><caption>Lacunas por execução e motivo</caption><thead><tr><th scope="col">Execução</th><th scope="col">Motivo</th><th scope="col">Unidades</th></tr></thead><tbody>${linhas}</tbody></table></div></section>`;
 }
 
 function renderProveniencia(visao: VisaoComparacao): string {
@@ -468,7 +468,7 @@ function renderTecnica(visao: VisaoComparacao, opcoes: OpcoesHtml): string {
 <h2 id="titulo-tecnica">Visão técnica</h2>
 <p>Itens no comparativo: ${visao.itens.length}. Totais do comparativo por status (não mudam com os filtros): resolvidos ${contagem.resolved}, novos ${contagem.new}, persistentes ${contagem.persistent}, não comparáveis ${contagem['not-comparable']}, não verificados ${contagem['not-verified']}.</p>
 ${renderFiltros(visao)}
-<div class="tabela-rolagem"><table id="tabela-itens"><caption>Itens comparados no comparativo (${visao.itens.length})</caption>
+<div class="tabela-rolagem" tabindex="0" role="region" aria-label="Tabela de itens comparados, com rolagem horizontal"><table id="tabela-itens"><caption>Itens comparados no comparativo (${visao.itens.length})</caption>
 <thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Regra</th><th scope="col">Página</th><th scope="col">Gravidade por execução</th><th scope="col">Ocorrências</th><th scope="col">Motivos</th><th scope="col">Evidências</th></tr></thead>
 <tbody>
 ${linhas}

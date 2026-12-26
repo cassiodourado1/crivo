@@ -233,4 +233,58 @@ describe('acessibilidade nos estados do comparativo (M11.3)', () => {
     );
     await expectPW(pagina.locator('#filtro-periodo')).toHaveAccessibleDescription(/.+/);
   });
+
+  it('teclado em 320 px: a região da tabela de itens é alcançada pelo Tab e rola com as setas; a página não rola na horizontal', async () => {
+    const contexto = await browser.newContext({ viewport: { width: 320, height: 800 } });
+    const page = await contexto.newPage();
+    await page.goto(`${servidor.url}index.html`, { waitUntil: 'load' });
+    const regiao = page.locator('#tecnica .tabela-rolagem');
+    expect(await regiao.getAttribute('tabindex')).toBe('0');
+    expect(await regiao.getAttribute('role')).toBe('region');
+    // Nome próprio da região: não repete o nome da seção (evita landmark-unique).
+    expect(await regiao.getAttribute('aria-labelledby')).toBeNull();
+    expect(await regiao.getAttribute('aria-label')).toBe(
+      'Tabela de itens comparados, com rolagem horizontal',
+    );
+
+    let alcancada = false;
+    for (let i = 0; i < 400 && !alcancada; i += 1) {
+      await page.keyboard.press('Tab');
+      alcancada = await page.evaluate(
+        () => document.activeElement === document.querySelector('#tecnica .tabela-rolagem'),
+      );
+    }
+    expect(alcancada).toBe(true);
+
+    // A tabela é mais larga que a região (ela rola sozinha) e a página inteira não rola.
+    expect(await regiao.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    // A coluna final ("Evidências") começa escondida pela largura da região.
+    const regiaoBox = await regiao.boundingBox();
+    const ultima = regiao.locator('thead th', { hasText: 'Evidências' });
+    const antesBox = await ultima.boundingBox();
+    if (!regiaoBox || !antesBox) throw new Error('caixa ausente');
+    expect(antesBox.x + antesBox.width).toBeGreaterThan(regiaoBox.x + regiaoBox.width);
+    // Com a região focada pelo Tab, a seta para a direita rola a tabela (não a página).
+    const rolagemAntes = await regiao.evaluate((el) => el.scrollLeft);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(
+      (antes) => document.querySelector('#tecnica .tabela-rolagem')!.scrollLeft > antes,
+      rolagemAntes,
+      { timeout: 5000 },
+    );
+    expect(await regiao.evaluate((el) => el.scrollLeft)).toBeGreaterThan(rolagemAntes);
+    // Ao rolar até o fim, a coluna final cabe na região.
+    await regiao.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    const depoisBox = await ultima.boundingBox();
+    if (!depoisBox) throw new Error('caixa ausente');
+    expect(depoisBox.x + depoisBox.width).toBeLessThanOrEqual(regiaoBox.x + regiaoBox.width + 1);
+    await contexto.close();
+  }, 120_000);
 });

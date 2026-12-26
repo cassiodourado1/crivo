@@ -116,8 +116,17 @@ td {
 thead th {
   background: #f6f8fa;
 }
+/* Tabela larga em telas estreitas: rolagem horizontal da região, focável pelo teclado. A largura
+   mínima mantém as colunas legíveis; abaixo dela a região rola, em vez de espremer o texto. */
 .tabela-rolagem {
   overflow-x: auto;
+}
+#tabela-itens {
+  min-width: 40rem;
+}
+/* Fieldset não encolhe abaixo do conteúdo sem isto; em 320 px ele estourava a página em 2 px. */
+.correcao-itens {
+  min-width: 0;
 }
 .motivos {
   margin: 0;
