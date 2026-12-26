@@ -1,9 +1,12 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
-import { AuditRunSchemaV020, parseFindingsJson } from '@validador/core';
+import { pageLanguageCheck } from '@validador/checks';
+import { AuditRunSchemaV020, parseComparacao, parseFindingsJson } from '@validador/core';
 import { parseDesempenho, profilesFor } from '@validador/desempenho';
 import { EXIT, runCli, type CliIo, type CliOverrides } from '../src/cli.js';
 
@@ -635,5 +638,310 @@ describe('validador auditar --medir-tempos (opt-in)', () => {
     const ajuda = captureIo();
     expect(await runCli(['--ajuda'], ajuda)).toBe(EXIT.ok);
     expect(ajuda.stdout.join('\n')).toContain('--medir-tempos');
+  });
+});
+
+describe('validador reauditar', () => {
+  // Servidor local cujas páginas podem mudar entre a auditoria base e a reauditoria.
+  let paginas: Map<string, string>;
+  let servidor: Server;
+  let origem: string;
+  const HTML_SEM_LANG =
+    '<!doctype html><html><head><meta charset="utf-8"><title>Teste</title></head><body><main><h1>Página de teste</h1><p>Texto.</p></main></body></html>';
+  const HTML_COM_LANG = HTML_SEM_LANG.replace('<html>', '<html lang="pt-BR">');
+  const idioma = { checks: [pageLanguageCheck] };
+
+  // Regra de teste que não conclui: deixa a execução parcial, sem alterar o idioma.
+  const naoVerificada = {
+    meta: {
+      id: 'teste-reauditar-nao-verificada',
+      kind: 'assertion',
+      title: 'Regra de teste da reauditoria',
+      description: 'Usada apenas no teste de execução parcial de reauditar.',
+      method: 'Fixo.',
+      family: 'content',
+      normative: 'wcag',
+      wcag: [{ criterion: '3.1.1', level: 'A' }],
+      nbr: [],
+      severity: 'serious',
+      confidence: 'high',
+      automationLevel: 'conclusive-capable',
+      aggregator: false,
+      references: [{ title: 'WCAG', url: 'https://www.w3.org/TR/WCAG22/' }],
+      applicability: 'Sempre.',
+      version: '1.0.0',
+      manualReview: [],
+      exceptions: [],
+    },
+    run: () =>
+      Promise.resolve({ status: 'not-verified' as const, reason: 'Teste de parcialidade.' }),
+  } as never;
+
+  const pasta = (nome: string) => join(dir, 'reauditar', nome);
+  const urlDe = (caminho: string) => `${origem}${caminho}`;
+
+  beforeAll(async () => {
+    paginas = new Map();
+    servidor = createServer((req, res) => {
+      const html = paginas.get(new URL(req.url ?? '/', 'http://localhost').pathname);
+      if (html === undefined) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end('não encontrada');
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(html);
+    });
+    await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok));
+    origem = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((ok) => servidor.close(() => ok()));
+  });
+
+  const existe = (caminho: string) =>
+    stat(caminho).then(
+      () => true,
+      () => false,
+    );
+
+  it('correção confirmada: reaudita a URL, grava findings, comparação resolvida nos 2 viewports e relatório', async () => {
+    paginas.set('/reauditar/correcao.html', HTML_SEM_LANG);
+    const base = pasta('correcao-base');
+    expect(
+      await runCli(['auditar', urlDe('/reauditar/correcao.html'), '--saida', base], captureIo(), {
+        audit: idioma,
+      }),
+    ).toBe(EXIT.ok);
+    paginas.set('/reauditar/correcao.html', HTML_COM_LANG);
+
+    const saida = pasta('correcao-nova');
+    const io = captureIo();
+    const code = await runCli(
+      [
+        'reauditar',
+        '--base',
+        join(base, 'findings.json'),
+        '--url',
+        urlDe('/reauditar/correcao.html'),
+        '--saida',
+        saida,
+      ],
+      io,
+      { audit: idioma },
+    );
+    expect(io.stderr).toEqual([]);
+    expect(code).toBe(EXIT.ok);
+    const run = parseFindingsJson(await readFile(join(saida, 'findings.json'), 'utf8'));
+    expect(run.schemaVersion).toBe('0.4.0');
+    expect(run.sampledPages.map((p) => p.requestedUrl)).toEqual([
+      urlDe('/reauditar/correcao.html'),
+    ]);
+    const comparacao = parseComparacao(
+      JSON.parse(await readFile(join(saida, 'comparacao', 'comparison.json'), 'utf8')),
+    );
+    expect(comparacao.resumo.resolvidos).toBe(2);
+    expect(comparacao.resumo.novos).toBe(0);
+    const resolvidos = comparacao.itens.filter((i) => i.status === 'resolved');
+    expect(resolvidos.map((i) => [i.checkId, i.viewportId]).sort()).toEqual([
+      ['content-page-language', 'desktop'],
+      ['content-page-language', 'mobile'],
+    ]);
+    expect(await existe(join(saida, 'relatorio-comparativo', 'index.html'))).toBe(true);
+    const out = io.stdout.join('\n');
+    expect(out).toContain('resolvidos: 2');
+    expect(out).toContain(join(saida, 'findings.json'));
+    expect(out).toContain(join(saida, 'comparacao', 'comparison.json'));
+    expect(out).toContain(join(saida, 'relatorio-comparativo', 'index.html'));
+    expect(out).toContain('Reauditoria concluída nesta execução');
+    expect(out).not.toContain('Auditoria parcial');
+  }, 180_000);
+
+  it('URL ausente da base: erro de uso que lista as URLs da base e não grava nada', async () => {
+    paginas.set('/reauditar/base.html', HTML_SEM_LANG);
+    paginas.set('/reauditar/outra.html', HTML_SEM_LANG);
+    const base = pasta('base-ausente');
+    expect(
+      await runCli(['auditar', urlDe('/reauditar/base.html'), '--saida', base], captureIo(), {
+        audit: idioma,
+      }),
+    ).toBe(EXIT.ok);
+    const saida = pasta('ausente-saida');
+    const io = captureIo();
+    const code = await runCli(
+      [
+        'reauditar',
+        '--base',
+        join(base, 'findings.json'),
+        '--url',
+        urlDe('/reauditar/outra.html'),
+        '--saida',
+        saida,
+      ],
+      io,
+      { audit: idioma },
+    );
+    expect(code).toBe(EXIT.uso);
+    expect(io.stdout).toEqual([]);
+    expect(io.stderr[0]).toBe(
+      `Erro: a URL ${urlDe('/reauditar/outra.html')} não está na auditoria base. Nada foi auditado nem gravado.`,
+    );
+    expect(io.stderr).toContain(`- ${urlDe('/reauditar/base.html')}`);
+    expect(await existe(join(saida, 'findings.json'))).toBe(false);
+    expect(await existe(join(saida, 'comparacao'))).toBe(false);
+  }, 180_000);
+
+  it('execução parcial: gera comparação e relatório, declara parcialidade e resolve só o confirmado', async () => {
+    paginas.set('/reauditar/parcial.html', HTML_SEM_LANG);
+    const checks = [pageLanguageCheck, naoVerificada];
+    const base = pasta('parcial-base');
+    expect(
+      await runCli(['auditar', urlDe('/reauditar/parcial.html'), '--saida', base], captureIo(), {
+        audit: { checks },
+      }),
+    ).toBe(EXIT.ok);
+    paginas.set('/reauditar/parcial.html', HTML_COM_LANG);
+
+    const saida = pasta('parcial-nova');
+    const io = captureIo();
+    const code = await runCli(
+      [
+        'reauditar',
+        '--base',
+        join(base, 'findings.json'),
+        '--url',
+        urlDe('/reauditar/parcial.html'),
+        '--saida',
+        saida,
+      ],
+      io,
+      { audit: { checks } },
+    );
+    const out = io.stdout.join('\n');
+    expect(code).toBe(EXIT.ok);
+    expect(out).toMatch(/^Auditoria parcial: /m);
+    expect(out).toContain('Reauditoria parcial');
+    expect(out).not.toContain('Auditoria concluída');
+    expect(out).not.toContain('Reauditoria concluída');
+    const comparacao = parseComparacao(
+      JSON.parse(await readFile(join(saida, 'comparacao', 'comparison.json'), 'utf8')),
+    );
+    expect(comparacao.resumo.resolvidos).toBe(2);
+    expect(
+      comparacao.itens
+        .filter((i) => i.status === 'resolved')
+        .every((i) => i.checkId === 'content-page-language'),
+    ).toBe(true);
+    expect(await existe(join(saida, 'relatorio-comparativo', 'index.html'))).toBe(true);
+  }, 180_000);
+
+  it('base inválida ou saída igual à base: erro de uso, base intacta e nada gravado', async () => {
+    const invalida = pasta('invalida');
+    await mkdir(invalida, { recursive: true });
+    await writeFile(join(invalida, 'findings.json'), '{"schemaVersion":"0.1.0"}', 'utf8');
+    const io = captureIo();
+    expect(
+      await runCli(
+        [
+          'reauditar',
+          '--base',
+          join(invalida, 'findings.json'),
+          '--url',
+          urlDe('/reauditar/base.html'),
+          '--saida',
+          pasta('invalida-saida'),
+        ],
+        io,
+        { audit: idioma },
+      ),
+    ).toBe(EXIT.uso);
+    expect(io.stderr[0]).toMatch(/^Erro: --base não é um findings.json válido/);
+    expect(await existe(pasta('invalida-saida'))).toBe(false);
+
+    // Saída igual à base: findings.json sobrescreveria a própria base.
+    const base = pasta('base-ausente');
+    const antes = await readFile(join(base, 'findings.json'), 'utf8');
+    const io2 = captureIo();
+    expect(
+      await runCli(
+        [
+          'reauditar',
+          '--base',
+          join(base, 'findings.json'),
+          '--url',
+          urlDe('/reauditar/base.html'),
+          '--saida',
+          base,
+        ],
+        io2,
+        { audit: idioma },
+      ),
+    ).toBe(EXIT.uso);
+    expect(io2.stderr[0]).toMatch(/^Erro: a pasta de saída contém a base/);
+    expect(await readFile(join(base, 'findings.json'), 'utf8')).toBe(antes);
+  }, 180_000);
+
+  it('comparação já existente na saída: erro de uso sem auditar', async () => {
+    const saida = pasta('ja-comparada');
+    await mkdir(join(saida, 'comparacao'), { recursive: true });
+    await writeFile(join(saida, 'comparacao', 'comparison.json'), '{}', 'utf8');
+    const io = captureIo();
+    expect(
+      await runCli(
+        [
+          'reauditar',
+          '--base',
+          join(pasta('base-ausente'), 'findings.json'),
+          '--url',
+          urlDe('/reauditar/base.html'),
+          '--saida',
+          saida,
+        ],
+        io,
+        { audit: idioma },
+      ),
+    ).toBe(EXIT.uso);
+    expect(io.stderr[0]).toMatch(/já existe; comparar não sobrescreve/);
+    expect(await existe(join(saida, 'findings.json'))).toBe(false);
+  });
+
+  it('opções indevidas, URL posicional e ajuda: erro de uso ou ajuda com o comando', async () => {
+    const base = join(pasta('base-ausente'), 'findings.json');
+    const url = urlDe('/reauditar/base.html');
+    const uso = async (args: string[]) => {
+      const io = captureIo();
+      expect(await runCli(args, io)).toBe(EXIT.uso);
+      return io;
+    };
+    expect((await uso(['reauditar', '--base', base, '--saida', dir])).stderr[0]).toMatch(
+      /^Uso: validador reauditar/,
+    );
+    expect((await uso(['reauditar', url, '--base', base, '--saida', dir])).stderr[0]).toMatch(
+      /não aceita URL posicional/,
+    );
+    expect(
+      (await uso(['reauditar', '--base', base, '--url', url, '--saida', dir, '--atual', base]))
+        .stderr[0],
+    ).toBe('Erro: --atual não se aplica(m) ao comando reauditar.');
+    expect(
+      (await uso(['reauditar', '--base', base, '--url', url, '--saida', dir, '--paginas', '2']))
+        .stderr[0],
+    ).toBe('Erro: --paginas não se aplica(m) ao comando reauditar.');
+    expect(
+      (await uso(['reauditar', '--base', base, '--url', url, '--saida', dir, '--medir-tempos']))
+        .stderr[0],
+    ).toBe('Erro: --medir-tempos não se aplica(m) ao comando reauditar.');
+    expect((await uso(['auditar', url, '--url', url])).stderr[0]).toBe(
+      'Erro: --url só se aplica ao comando reauditar.',
+    );
+    const ajuda = captureIo();
+    expect(await runCli(['--ajuda'], ajuda)).toBe(EXIT.ok);
+    expect(ajuda.stdout.join('\n')).toContain(
+      'validador reauditar --base <findings.json> --url <url> --saida <pasta>',
+    );
+    const desconhecido = captureIo();
+    expect(await runCli(['varrer', url], desconhecido)).toBe(EXIT.uso);
+    expect(desconhecido.stderr[0]).toContain('reauditar');
   });
 });
