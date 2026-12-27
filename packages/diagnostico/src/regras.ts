@@ -239,7 +239,8 @@ const DEFS: Def[] = [
     id: 'seo-robots',
     modulo: 'seo',
     titulo: 'robots.txt',
-    metodo: 'Disallow: / para User-agent: * é reprovado; ausência é observação.',
+    metodo:
+      'Bloqueio total para User-agent: * (grupos somados, comentários ignorados, Allow que cobre tudo libera) é reprovado; ausência é observação.',
     somenteBrasil: false,
     referencias: [
       ref(
@@ -1061,9 +1062,34 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
   // ---------- SEO (site)
   const robots = site.robots;
   if (robots.status === 200 && robots.texto !== null) {
-    const grupos = robots.texto.split(/\n(?=\s*user-agent:)/i);
-    const todos = grupos.find((g) => /user-agent:\s*\*\s*$/im.test(g));
-    if (todos && /^\s*disallow:\s*\/\s*$/im.test(todos))
+    // Grupos repetidos de User-agent: * se somam, linhas de User-agent
+    // seguidas formam um grupo só e # abre comentário. Allow que cobre
+    // tudo com padrão pelo menos tão longo quanto o Disallow libera.
+    let agentes: string[] = [];
+    let viuRegra = false;
+    let bloqueio = 0;
+    let liberacao = 0;
+    const cobreTudo = (p: string) => /^\/(?:\*+\$?)?$/.test(p);
+    for (const bruta of robots.texto.split(/\r?\n/)) {
+      const linha = (bruta.split('#')[0] ?? '').trim();
+      const m = linha.match(/^([a-z-]+)\s*:\s*(.*)$/i);
+      if (!m) continue;
+      const campo = (m[1] ?? '').toLowerCase();
+      const valor = (m[2] ?? '').trim();
+      if (campo === 'user-agent') {
+        if (viuRegra) {
+          agentes = [];
+          viuRegra = false;
+        }
+        agentes.push(valor.toLowerCase());
+      } else if (campo === 'allow' || campo === 'disallow') {
+        viuRegra = true;
+        if (!agentes.includes('*') || !cobreTudo(valor)) continue;
+        if (campo === 'disallow') bloqueio = Math.max(bloqueio, valor.length);
+        else liberacao = Math.max(liberacao, valor.length);
+      }
+    }
+    if (bloqueio > 0 && liberacao < bloqueio)
       res(
         'seo-robots',
         null,

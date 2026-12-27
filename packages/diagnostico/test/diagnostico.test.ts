@@ -281,6 +281,25 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
       ).status,
     ).toBe('reprovado');
     expect(um(site({}), 'seo-robots').status).toBe('aprovado');
+    const robots = (texto: string) =>
+      um(site({ robots: { status: 200, texto, location: null } }), 'seo-robots').status;
+    // Bloqueio total fora da forma exata continua bloqueio
+    expect(robots('User-agent: *\nDisallow: /cart\nUser-agent: *\nDisallow: /\n')).toBe(
+      'reprovado',
+    );
+    expect(robots('User-agent: * # todos\nDisallow: /\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: / # tudo\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /*\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /*$\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nUser-agent: Googlebot\nDisallow: /\n')).toBe('reprovado');
+    // Allow que cobre tudo libera; bloqueio de outro robô não conta
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /*\n')).toBe('aprovado');
+    expect(robots('User-agent: Googlebot\nDisallow: /\nUser-agent: *\nDisallow: /cart\n')).toBe(
+      'aprovado',
+    );
+    expect(robots('User-agent: *\n# Disallow: /\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow:\n')).toBe('aprovado');
     const urls = Array.from(
       { length: 25 },
       (_, i) =>
