@@ -22,6 +22,14 @@
         <a href="/formulario.html">Formulário</a>
       </p>
       <button type="button">Ação</button>
+      <div id="editor-vazio" contenteditable style="cursor: pointer">Editor</div>
+      <div id="editor-caixa-alta" contenteditable="TRUE" style="cursor: pointer">Editor</div>
+      <div id="editor-texto" contenteditable="plaintext-only" style="cursor: pointer">Editor</div>
     </main>
+    <script>
+      for (const id of ['editor-vazio', 'editor-caixa-alta', 'editor-texto']) {
+        document.getElementById(id).addEventListener('click', () => {});
+      }
+    </script>
   </body>
 </html>

@@ -73,8 +73,9 @@ export function describeElementInPage(this: Element | undefined, arg?: Element):
   const ariaHidden = el.closest('[aria-hidden="true" i]') !== null;
   const tabindex = el.getAttribute('tabindex');
   const nativeFocusable =
-    el.matches('a[href], button, input, select, textarea, summary, [contenteditable="true"]') &&
-    !(el as HTMLButtonElement).disabled;
+    el.matches(
+      'a[href], button, input, select, textarea, summary, [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]',
+    ) && !(el as HTMLButtonElement).disabled;
   const focusable = tabindex !== null ? Number(tabindex) >= 0 : nativeFocusable;
   const block = el.closest('p, li, td, th, dd, figcaption, h1, h2, h3, h4, h5, h6, div') ?? el;
   return {
