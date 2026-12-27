@@ -609,6 +609,15 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                   for (const rest of units.slice(i)) notExecuted(rest, lateAfterFailedRecreate);
                   break;
                 }
+                // Recriação malsucedida também pode consumir a cota local
+                // com saldo do prazo global: adiar esta unidade e as
+                // restantes para a retomada (fase 3, sem cota), em vez de
+                // marcar esta not-verified pela falha e só adiar as
+                // seguintes quando a cota fosse conferida de novo.
+                if (quotaExceeded()) {
+                  deferred.push(group.slice(i));
+                  break;
+                }
                 notExecuted(unit, again.reason);
                 continue;
               }

@@ -729,4 +729,85 @@ describe('reaproveitamento da página da sondagem e grupo de observação', () =
       await new Promise<void>((resolve) => srv.close(() => resolve()));
     }
   }, 60_000);
+
+  it('cota conferida após recriação malsucedida: falha consome a cota e as restantes são retomadas', async () => {
+    // A primeira regra estoura o tempo da regra e a página é fechada; a
+    // recriação para a seguinte demora 11 s e falha com HTTP 500. A cota
+    // local do par é 9 s (75% da fatia justa do prazo de 24 s entre os
+    // dois viewports), então a falha consome a cota com saldo do prazo
+    // global: esta unidade e a terceira são adiadas para a retomada
+    // (fase 3), onde o servidor já responde, e passam. Sem conferir a
+    // cota nesse caminho, a seguinte ficaria not-verified pela falha e
+    // só a terceira seria retomada. A falha é armada uma vez só (primeiro
+    // viewport); no segundo, a recriação sucede e as regras passam já na
+    // fase 1.
+    let falharProxima = false;
+    let armou = false;
+    const srv = createServer((req, res) => {
+      if (req.url === '/' && falharProxima) {
+        falharProxima = false;
+        setTimeout(() => {
+          res.writeHead(500, { 'content-type': 'text/html; charset=utf-8' });
+          res.end('<!doctype html><html lang="pt-BR"><body>erro</body></html>');
+        }, 11_000);
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(
+        '<!doctype html><html lang="pt-BR"><head><title>Página de teste</title></head>' +
+          '<body><main><h1>Página de teste</h1><p>Conteúdo visível suficiente para a prontidão.</p></main></body></html>',
+      );
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const address = srv.address() as { port: number };
+    const ordem: string[] = [];
+    const lenta: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-lenta-cota-recriacao-falha' },
+      readOnly: true,
+      run() {
+        ordem.push('lenta');
+        if (!armou) {
+          armou = true;
+          falharProxima = true;
+        }
+        return new Promise(() => undefined);
+      },
+    };
+    const seguinte: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-seguinte-cota-recriacao-falha' },
+      readOnly: true,
+      run() {
+        ordem.push('seguinte');
+        return Promise.resolve(passed('seguinte'));
+      },
+    };
+    const terceira: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-terceira-cota-recriacao-falha' },
+      readOnly: true,
+      run() {
+        ordem.push('terceira');
+        return Promise.resolve(passed('terceira'));
+      },
+    };
+    try {
+      const r = await runAudit({
+        urls: [`http://127.0.0.1:${address.port}/`],
+        checks: [lenta, seguinte, terceira],
+        limits: { runTimeoutMs: 24_000, checkTimeoutMs: 500 },
+      });
+      // Fase 1 nos dois viewports, depois a retomada do par adiado.
+      expect(ordem).toEqual(['lenta', 'lenta', 'seguinte', 'terceira', 'seguinte', 'terceira']);
+      const porRegra = (id: string) => r.results.filter((x) => x.checkId === id);
+      for (const id of [
+        'teste-seguinte-cota-recriacao-falha',
+        'teste-terceira-cota-recriacao-falha',
+      ]) {
+        expect(porRegra(id)).toHaveLength(2);
+        for (const x of porRegra(id)) expect(x.status).toBe('passed');
+      }
+      expect(r.limitations.some((l) => l.includes('cota local'))).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }, 90_000);
 });

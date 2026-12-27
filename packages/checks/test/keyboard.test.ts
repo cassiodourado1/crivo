@@ -152,6 +152,9 @@ const CASES: [string, string, string, string[]][] = [
   // Escape inoperante: a saída é "Não salvar. Fechar janela", em que a
   // negação é da frase anterior, separada por ponto final.
   ['keyboard-modal', 'modal-fechar-frase-ponto.html', 'passed', []],
+  // Idem com exclamação e interrogação separando as frases.
+  ['keyboard-modal', 'modal-fechar-frase-exclamacao.html', 'passed', []],
+  ['keyboard-modal', 'modal-fechar-frase-interrogacao.html', 'passed', []],
   [
     'keyboard-modal',
     'modal-armadilha.html',
@@ -202,6 +205,11 @@ describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
       // Ponto final separa frases: a negação anterior não esconde o fechar.
       'Não salvar. Fechar janela',
       'Do not save. Close window',
+      // Exclamação e interrogação também separam frases.
+      'Não salvar! Fechar janela',
+      'Não salvar? Fechar janela',
+      'Do not save! Close window',
+      'Do not save? Close window',
       '×',
       'x',
     ])
@@ -220,6 +228,11 @@ describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
       // Ponto final não apaga a negação da própria frase do termo.
       'Não salvar. Não fechar',
       'Não fechar. Salvar',
+      // Idem com exclamação e interrogação.
+      'Não salvar! Não fechar',
+      'Não salvar? Não fechar',
+      'Não fechar! Salvar',
+      'Não fechar? Salvar',
     ])
       expect(CLOSE_NAME.test(nome), nome).toBe(false);
   });
