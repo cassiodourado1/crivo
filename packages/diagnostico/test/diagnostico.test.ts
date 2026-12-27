@@ -393,6 +393,12 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     // Exceção menos específica que o bloqueio não libera nada: continua total.
     expect(robots('User-agent: *\nDisallow: /*$\nAllow: /a\n')).toBe('reprovado');
     expect(robots('User-agent: *\nDisallow: /*$\nAllow: /ab\n')).toBe('aprovado');
+    // RFC 9309: /é e /%C3%A9 são o mesmo caminho (UTF-8 percent-encoded);
+    // o bloqueio mais específico cobre a exceção, que não sobrevive.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /é\nDisallow: /%C3%A9*\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /%c3%a9\nDisallow: /é*\n')).toBe('reprovado');
+    // Caractere diferente continua exceção viva: /é não é /%C3%A8 (è).
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /é\nDisallow: /%C3%A8*\n')).toBe('aprovado');
     expect(robots('User-agent: Googlebot\nDisallow: /\nUser-agent: *\nDisallow: /cart\n')).toBe(
       'aprovado',
     );

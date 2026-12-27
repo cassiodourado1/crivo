@@ -1084,6 +1084,23 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
     let viuRegra = false;
     const regrasRobots: { campo: 'allow' | 'disallow'; valor: string }[] = [];
     const cobreTudo = (p: string) => /^\/(?:\*+\$?)?$/.test(p);
+    // RFC 9309: caminho não ASCII vai percent-encoded em UTF-8, então
+    // Allow: /é e Disallow: /%C3%A9* são o mesmo caminho. Normalizar
+    // antes de comparar (especificidade, prefixo e prova): não ASCII
+    // vira percent-encoding UTF-8 e o hex existente sobe para caixa
+    // alta. Não decodificar: %2A/%24 são literais, não curinga/âncora.
+    const normalizarValorRobots = (valor: string): string =>
+      [...valor]
+        .map((c) => {
+          if ((c.codePointAt(0) ?? 0) <= 0x7f) return c;
+          try {
+            return encodeURIComponent(c);
+          } catch {
+            return c;
+          }
+        })
+        .join('')
+        .replace(/%[0-9a-fA-F]{2}/g, (seq) => seq.toUpperCase());
     // CR exclusivo também separa linhas (arquivo gerado só com \r); CRLF
     // continua sendo um separador só, não dois.
     for (const bruta of robots.texto.split(/\r\n?|\n/)) {
@@ -1101,7 +1118,7 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
       } else if (campo === 'allow' || campo === 'disallow') {
         viuRegra = true;
         if (!agentes.includes('*') || !valor.startsWith('/')) continue;
-        regrasRobots.push({ campo, valor });
+        regrasRobots.push({ campo, valor: normalizarValorRobots(valor) });
       }
     }
     const bloqueios = [
