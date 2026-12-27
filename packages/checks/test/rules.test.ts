@@ -20,6 +20,7 @@ const PAGES = [
   'm1/titulo-ausente.html',
   'm1/titulo-vazio.html',
   'm1/titulo-generico.html',
+  'm1/titulo-nome-simbolo.html',
   'm1/titulo-repetido-a.html',
   'm1/titulo-repetido-b.html',
   'm1/links-sem-nome.html',
@@ -94,6 +95,12 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     expect(causes(get('content-page-title', 'm1/titulo-vazio.html'))).toEqual(['title-empty']);
     expect(status('content-page-title', 'm1/titulo-generico.html')).toBe('needs-review/partial');
     expect(causes(get('content-page-title', 'm1/titulo-generico.html'))).toEqual(['title-generic']);
+    expect(status('content-page-title', 'm1/titulo-nome-simbolo.html')).toBe(
+      'needs-review/partial',
+    );
+    expect(causes(get('content-page-title', 'm1/titulo-nome-simbolo.html'))).toEqual([
+      'title-symbol-only',
+    ]);
     expect(status('content-page-title', 'm1/titulo-repetido-a.html')).toBe('needs-review/partial');
     expect(causes(get('content-page-title', 'm1/titulo-repetido-b.html'))).toEqual([
       'title-duplicate',
