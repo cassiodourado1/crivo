@@ -157,7 +157,7 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
     expect(leituras).toHaveLength(2);
     const segundos = leituras.map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
     expect(segundos[0]).toBeLessThanOrEqual(300);
-    expect(segundos[1]).toBeLessThan(segundos[0]);
+    expect(segundos[1]!).toBeLessThan(segundos[0]!);
     const amb = find(temporal, 'dynamic-time-limits', 'tempo-ambiguo.html')!;
     expect(amb.occurrences.map((o) => o.cause)).toEqual(['meta-refresh-over-20h']);
     expect(parseRefreshDelay('0; url=/x')).toBe(0);
