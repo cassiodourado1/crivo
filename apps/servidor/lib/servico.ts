@@ -26,11 +26,14 @@ const MODULOS_DIAGNOSTICO: Modulo[] = [
 const dayAgo = (now: Date) => new Date(now.getTime() - 86_400_000).toISOString();
 
 function mensagemDeUrlRecusada(reason: string): string {
+  if (reason === 'Endereço recusado: DNS temporariamente indisponível.') {
+    return 'Não foi possível consultar o DNS desse domínio agora: pode ser uma falha temporária do serviço de DNS. Aguarde alguns instantes e tente novamente; se persistir, confira se o endereço público está correto.';
+  }
   if (
     reason === 'Endereço recusado: DNS não resolvido.' ||
     reason === 'Endereço recusado: DNS sem endereços.'
   ) {
-    return 'Não foi possível localizar esse domínio no DNS. Confira se o endereço público está correto e tente novamente. Endereços locais, como localhost, não podem ser analisados; informe um site acessível pela internet, por exemplo https://www.exemplo.com.br.';
+    return 'Não foi possível localizar esse domínio no DNS. Confira se o endereço público está correto e tente novamente, por exemplo https://www.exemplo.com.br.';
   }
   if (/^Endereço recusado: porta \d+ não permitida\.$/.test(reason)) {
     return 'Este endereço usa uma porta que não é aceita na análise pública. Informe a página no endereço padrão do site, por exemplo https://www.exemplo.com.br.';
@@ -39,7 +42,7 @@ function mensagemDeUrlRecusada(reason: string): string {
     reason.startsWith('Endereço recusado: host interno') ||
     reason.startsWith('Endereço recusado: endereço não público')
   ) {
-    return 'Este endereço aponta para uma rede local ou privada e foi bloqueado por segurança. Informe o endereço público de um site acessível pela internet, por exemplo https://www.exemplo.com.br.';
+    return 'Este endereço resolve para um IP não público (rede local, privada ou faixa reservada, como a usada por alguns proxies e VPNs) e foi bloqueado por segurança. Informe o endereço público de um site acessível pela internet, por exemplo https://www.exemplo.com.br.';
   }
   return reason;
 }

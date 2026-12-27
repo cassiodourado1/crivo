@@ -92,12 +92,23 @@ export function CampoCsrf(props: { sessao: Session }): VNodeChild {
   return h('input', { type: 'hidden', name: 'csrf', value: props.sessao.csrf });
 }
 
-export function Mensagem(props: { tipo: 'ok' | 'erro'; children: Filhos }): VNodeChild {
+export function Mensagem(props: {
+  tipo: 'ok' | 'erro';
+  children: Filhos;
+  /**
+   * Erro de envio numa página longa: o banner vira alvo de foco e rolagem ao carregar,
+   * para a pessoa continuar na seção do formulário em vez de voltar ao topo da página.
+   */
+  foco?: boolean;
+}): VNodeChild {
   return h(
     'p',
     {
       class: props.tipo === 'ok' ? t.MSG_OK : t.MSG_ERRO,
       role: props.tipo === 'ok' ? 'status' : 'alert',
+      ...(props.foco
+        ? { id: 'erro-analise', tabindex: '-1', autofocus: true, 'data-erro-servidor': '' }
+        : {}),
     },
     filhos(props.children),
   );

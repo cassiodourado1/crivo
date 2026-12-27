@@ -21,7 +21,11 @@ let server: ReturnType<typeof createApp>;
 const policy: NetworkPolicy = {
   ...DEFAULT_POLICY,
   resolve: async (h) => {
-    if (h === 'falha-dns.site.exemplo') throw new Error('ENOTFOUND');
+    if (h === 'falha-dns.site.exemplo')
+      throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' });
+    if (h === 'instavel.site.exemplo')
+      throw Object.assign(new Error('EAI_AGAIN'), { code: 'EAI_AGAIN' });
+    if (h === 'reservado.site.exemplo') return ['198.18.178.44'];
     return h.endsWith('site.exemplo') ? ['93.184.216.34'] : [];
   },
 };
@@ -130,6 +134,9 @@ describe('sessão anônima', () => {
     expect(js).toContain('E-mail e domínio ainda não estão disponíveis');
     expect(js).toContain('jornada de compra');
     expect(js).toContain('páginas de órgãos públicos federais');
+    // Erro devolvido pelo servidor: o script leva foco e rolagem ao banner do formulário,
+    // em vez de deixar a pessoa no topo da landing como se nada tivesse acontecido.
+    expect(js).toContain('data-erro-servidor');
   });
 
   it('serve a imagem editorial do hero pela mesma origem', async () => {
@@ -188,8 +195,33 @@ describe('sessão anônima', () => {
     const local = await pedirAnalise(localVisitante, 'http://localhost/');
     const localHtml = await local.text();
     expect(local.status).toBe(400);
-    expect(localHtml).toContain('aponta para uma rede local ou privada');
+    expect(localHtml).toContain('IP não público');
     expect(localHtml).toContain('foi bloqueado por segurança');
+    // O banner de erro é o alvo de foco/rolagem ao recarregar a landing com erro:
+    // sem isso a página abre no topo e parece que o envio não fez nada.
+    expect(localHtml).toContain('id="erro-analise"');
+    expect(localHtml).toContain('data-erro-servidor');
+    expect(localHtml).toMatch(/id="erro-analise"[^>]*tabindex="-1"/);
+    expect(localHtml).toMatch(/id="erro-analise"[^>]*autofocus/);
+
+    // Falha temporária do resolvedor não é domínio inexistente: a mensagem diz para
+    // tentar de novo, sem acusar o endereço informado.
+    const instavelVisitante = await novoVisitante();
+    const instavel = await pedirAnalise(instavelVisitante, 'http://instavel.site.exemplo/');
+    const instavelHtml = await instavel.text();
+    expect(instavel.status).toBe(400);
+    expect(instavelHtml).toContain('falha temporária');
+    expect(instavelHtml).not.toContain('Não foi possível localizar esse domínio');
+
+    // IP reservado (ex.: 198.18.0.0/15, faixa de fake-IP de proxy/VPN) não é erro de DNS:
+    // a mensagem nomeia o IP não público, sem dizer que o domínio não foi localizado.
+    const reservadoVisitante = await novoVisitante();
+    const reservado = await pedirAnalise(reservadoVisitante, 'http://reservado.site.exemplo/');
+    const reservadoHtml = await reservado.text();
+    expect(reservado.status).toBe(400);
+    expect(reservadoHtml).toContain('IP não público');
+    expect(reservadoHtml).toContain('faixa reservada');
+    expect(reservadoHtml).not.toContain('Não foi possível localizar esse domínio');
     expect(db.prepare('SELECT COUNT(*) AS n FROM auditorias').get()).toEqual(countBefore);
   });
 

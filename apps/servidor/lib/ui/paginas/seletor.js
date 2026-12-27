@@ -196,6 +196,16 @@
     });
     atualizarResumo();
     exibirEtapa(0, false);
+    // Erro devolvido pelo servidor (ex.: DNS): sem isto a página recarregada abre no
+    // topo da landing e parece que o envio não fez nada. Foco e rolagem vão ao banner,
+    // na seção do formulário, sem animação.
+    const erroServidor = doc.querySelector('[data-erro-servidor]');
+    if (erroServidor) {
+      erroServidor.focus({ preventScroll: true });
+      // 'instant' ignora o scroll-behavior: smooth da landing: é continuação do envio,
+      // não uma navegação por âncora.
+      erroServidor.scrollIntoView({ behavior: 'instant', block: 'center' });
+    }
   };
 
   if (globalThis.document.readyState === 'loading')

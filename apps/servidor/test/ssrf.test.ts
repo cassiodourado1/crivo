@@ -195,6 +195,55 @@ describe('proxy de saída', () => {
   }, 60_000);
 });
 
+describe('falhas de DNS na validação', () => {
+  const erroDns = (code: string) => Object.assign(new Error(code), { code });
+
+  it('falha temporária do resolvedor é tentada de novo e não recusa domínio válido', async () => {
+    let chamadas = 0;
+    const policy: NetworkPolicy = {
+      ...DEFAULT_POLICY,
+      resolve: async () => {
+        chamadas += 1;
+        if (chamadas === 1) throw erroDns('EAI_AGAIN');
+        return ['93.184.216.34'];
+      },
+    };
+    const r = await validateTargetUrl('http://dinamico.exemplo/', policy);
+    expect(r.ok).toBe(true);
+    expect(chamadas).toBe(2);
+  });
+
+  it('falha temporária persistente é nomeada como temporária, não como domínio inexistente', async () => {
+    let chamadas = 0;
+    const policy: NetworkPolicy = {
+      ...DEFAULT_POLICY,
+      resolve: async () => {
+        chamadas += 1;
+        throw erroDns('ESERVFAIL');
+      },
+    };
+    const r = await validateTargetUrl('http://dinamico.exemplo/', policy);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/DNS temporariamente indisponível/);
+    expect(chamadas).toBe(2);
+  });
+
+  it('domínio inexistente não é tentado de novo e continua sendo DNS não resolvido', async () => {
+    let chamadas = 0;
+    const policy: NetworkPolicy = {
+      ...DEFAULT_POLICY,
+      resolve: async () => {
+        chamadas += 1;
+        throw erroDns('ENOTFOUND');
+      },
+    };
+    const r = await validateTargetUrl('http://inexistente.exemplo/', policy);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/DNS não resolvido/);
+    expect(chamadas).toBe(1);
+  });
+});
+
 describe('resolveAllowed com a política padrão', () => {
   it('nomes de loopback e metadados de nuvem são recusados mesmo sem DNS', async () => {
     for (const h of ['localhost', 'algo.localhost', 'impressora.local']) {
