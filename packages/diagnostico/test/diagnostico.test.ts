@@ -413,6 +413,21 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     expect(robots('User-agent: *\nDisallow: /\nAllow: /a$\nDisallow: /a%24\n')).toBe('aprovado');
     // Codificação dupla não decodifica duas vezes: %2561 é o literal %61.
     expect(robots('User-agent: *\nDisallow: /\nAllow: /a\nDisallow: /%2561*\n')).toBe('aprovado');
+    // U+00A0 no fim do caminho é caractere do caminho (/\u00A0 vira
+    // /%C2%A0), não espaço de aparo: a exceção é mais específica que o
+    // bloqueio total /* e sobrevive, na forma literal e na codificada.
+    // Com trim()/\s, o literal virava Allow: / e o /* vencia.
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: /\u00A0\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: /%C2%A0\n')).toBe('aprovado');
+    // As duas formas são o mesmo caminho também para cobertura.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /\u00A0\nDisallow: /%C2%A0*\n')).toBe(
+      'reprovado',
+    );
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /%C2%A0\nDisallow: /\u00A0*\n')).toBe(
+      'reprovado',
+    );
+    // Espaço ASCII e tabulação continuam aparados ao redor do valor.
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: \t/\u00A0 \t\n')).toBe('aprovado');
     expect(robots('User-agent: Googlebot\nDisallow: /\nUser-agent: *\nDisallow: /cart\n')).toBe(
       'aprovado',
     );

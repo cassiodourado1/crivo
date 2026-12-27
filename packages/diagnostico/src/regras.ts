@@ -1109,13 +1109,20 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
           return /^[A-Za-z0-9._~-]$/.test(caractere) ? caractere : seq.toUpperCase();
         });
     // CR exclusivo também separa linhas (arquivo gerado só com \r); CRLF
-    // continua sendo um separador só, não dois.
+    // continua sendo um separador só, não dois. O aparo é só de espaço
+    // ASCII e tabulação (o WS da RFC 9309): trim() e \s do JavaScript
+    // também apagam U+00A0 e outros espaços Unicode, que aqui são
+    // caractere do caminho. Allow: /\u00A0 é o caminho /%C2%A0 (a
+    // normalização acima percent-encoda o não ASCII), não o caminho /;
+    // apagá-lo transformava a exceção em Allow: / e o bloqueio total
+    // /* vencia indevidamente.
+    const apararAscii = (texto: string): string => texto.replace(/^[ \t]+|[ \t]+$/g, '');
     for (const bruta of robots.texto.split(/\r\n?|\n/)) {
-      const linha = (bruta.split('#')[0] ?? '').trim();
-      const m = linha.match(/^([a-z-]+)\s*:\s*(.*)$/i);
+      const linha = apararAscii(bruta.split('#')[0] ?? '');
+      const m = linha.match(/^([a-z-]+)[ \t]*:[ \t]*(.*)$/i);
       if (!m) continue;
       const campo = (m[1] ?? '').toLowerCase();
-      const valor = (m[2] ?? '').trim();
+      const valor = apararAscii(m[2] ?? '');
       if (campo === 'user-agent') {
         if (viuRegra) {
           agentes = [];
