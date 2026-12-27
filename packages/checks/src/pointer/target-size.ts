@@ -41,7 +41,7 @@ export const targetSizeCheck: AssertionCheck = {
               r.height > 0 &&
               s.visibility === 'visible' &&
               s.display !== 'none' &&
-              !e.closest('[aria-hidden=true]') &&
+              !e.closest('[aria-hidden="true" i]') &&
               !e.matches(':disabled,[aria-disabled=true]')
             );
           })
