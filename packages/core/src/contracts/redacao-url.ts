@@ -200,14 +200,23 @@ function redigirParametrosSensiveis(text: string): string {
     const valor = casamento[0].slice(prefixo);
     // Quebra de linha logo depois do `=` fora de aspas encerra o valor sem
     // aspas: o que vem na linha seguinte dentro da tag, ou com forma de
-    // atributo num fragmento, é o atributo seguinte, não o segredo, e fica
-    // preservado. Dentro de aspas a quebra é texto do valor e a redação
+    // atributo num fragmento de atributo, é o atributo seguinte, não o
+    // segredo, e fica preservado. A forma de atributo sozinha não basta:
+    // fora de HTML ela é o próprio valor do token, e URL avulsa
+    // (`https://exemplo.test/?token=<quebra>SEGREDO=`) redige. Fragmento
+    // de atributo é `nome=valor` colado no parâmetro, com fronteira antes
+    // do nome (início ou espaço): `href=/?token=<quebra>title="Ajuda"`
+    // preserva o title, mas `?next=href=/?token=` é texto da query, não
+    // atributo. Dentro de aspas a quebra é texto do valor e a redação
     // continua; depois da quebra, aspas abrem valor e também redigem.
     const quebraInicial = /^(?:\r\n|\r|\n)+/.exec(valor);
     if (quebraInicial && contextos[inicio] === null) {
       const fimDaQuebra = inicio + prefixo + quebraInicial[0].length;
       const depoisDaQuebra = text.slice(fimDaQuebra);
-      if (emTag[inicio] || /^[_A-Za-z][\w:-]*\s*=/.test(depoisDaQuebra)) {
+      const fragmentoDeAtributo = /(?:^|\s)[_A-Za-z][\w:-]*\s*=\s*[^\s"'<>]*$/.test(
+        text.slice(0, inicio),
+      );
+      if (emTag[inicio] || (fragmentoDeAtributo && /^[_A-Za-z][\w:-]*\s*=/.test(depoisDaQuebra))) {
         // Preserva só até a quebra e retoma a busca no atributo seguinte:
         // um parâmetro sensível dentro do valor dele continua redigido.
         saida += text.slice(ultimo, fimDaQuebra);

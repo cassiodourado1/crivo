@@ -284,6 +284,14 @@ describe('redação de URL: // na query não é autoridade', () => {
     expect(redactUrlSecrets('<a href="/?token=\ntitle=SEGREDO">x</a>')).toBe(
       '<a href="/?token=[redigido]">x</a>',
     );
+    // Fora de HTML, forma de atributo depois da quebra é o valor do
+    // token: URL avulsa redige, SEGREDO= não é atributo seguinte.
+    expect(redactUrlSecrets('https://exemplo.test/?token=\nSEGREDO=')).toBe(
+      'https://exemplo.test/?token=[redigido]',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=\ntitle="Ajuda"')).toBe(
+      'https://exemplo.test/?token=[redigido]"',
+    );
   });
 
   it('atributo de verdade protocol-relative continua redigido', () => {
