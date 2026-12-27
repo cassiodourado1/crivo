@@ -51,7 +51,9 @@ function fieldDetailsInPage(node: Element) {
     nameSource: source,
     type: el.getAttribute('type'),
     autocomplete: el.getAttribute('autocomplete'),
-    required: el.hasAttribute('required') || el.getAttribute('aria-required') === 'true',
+    required:
+      el.hasAttribute('required') ||
+      (el.getAttribute('aria-required') ?? '').trim().toLowerCase() === 'true',
     labelText: labels.map(text).join(' ').slice(0, 200),
     pseudoMarker: pseudo.slice(0, 40),
     hints: [
@@ -63,7 +65,14 @@ function fieldDetailsInPage(node: Element) {
     ]
       .filter(Boolean)
       .join(' ')
+      // Pistas compostas (nome_completo, nomeCompleto) viram palavras
+      // separadas para as regex de finalidade com fronteira de palavra casarem.
+      .replace(/([a-zà-ÿ0-9])([A-ZÀ-Þ])/g, '$1 $2')
+      .replace(/_+/g, ' ')
       .toLowerCase()
+      // eMail/e_mail viraram "e mail" na separação acima; rejunta para a
+      // regex de e-mail (e-?mail como palavra) continuar casando.
+      .replace(/\be mail\b/g, 'email')
       .slice(0, 300),
   };
 }

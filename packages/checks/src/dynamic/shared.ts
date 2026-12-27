@@ -157,7 +157,8 @@ export function snapshotInPage(): {
       text: (el as HTMLElement).innerText?.slice(0, 200) ?? '',
       hiddenChildren: Array.from(el.children)
         .map((c) =>
-          c.getAttribute('aria-hidden') === 'true' || getComputedStyle(c).display === 'none'
+          c.getAttribute('aria-hidden')?.toLowerCase() === 'true' ||
+          getComputedStyle(c).display === 'none'
             ? '1'
             : '0',
         )
@@ -242,7 +243,19 @@ export function inventoryInPage(pauseSource: string): {
       durationMs: duration,
       totalMs: total,
       small: rect.width <= 64 && rect.height <= 64,
-      busy: target.closest('[aria-busy="true"], [role="progressbar"], [role="status"]') !== null,
+      busy: (() => {
+        // aria-busy ativo: valor presente, não vazio e diferente de "false" sem distinção
+        // de caixa, como o Chromium expõe ("TRUE", "yes" contam).
+        for (let el: Element | null = target; el !== null; el = el.parentElement) {
+          const busy = el.getAttribute('aria-busy');
+          if (busy !== null && busy !== '' && busy.toLowerCase() !== 'false') return true;
+          // Token de role não distingue caixa nem espaços ao redor:
+          // role="PROGRESSBAR"/"STATUS" também é indicador de carregamento.
+          const role = (el.getAttribute('role') ?? '').trim().toLowerCase();
+          if (role === 'progressbar' || role === 'status') return true;
+        }
+        return false;
+      })(),
     });
   }
   const marquees = Array.from(document.querySelectorAll('marquee'))
@@ -258,8 +271,11 @@ export function inventoryInPage(pauseSource: string): {
       paused: v.paused,
     }));
   const pauseControls: { selector: string; label: string; scope: string[] }[] = [];
+  // Token de role não distingue caixa (role="BUTTON" é button na árvore de
+  // acessibilidade); sem o modificador `i`, controle de pausa em caixa alta
+  // escapa e o movimento ganha indício falso de sem pausa.
   for (const el of Array.from(
-    document.querySelectorAll('button, [role="button"], a[href], input[type="button"]'),
+    document.querySelectorAll('button, [role="button" i], a[href], input[type="button"]'),
   ).slice(0, 500)) {
     const label = [
       el.textContent ?? '',

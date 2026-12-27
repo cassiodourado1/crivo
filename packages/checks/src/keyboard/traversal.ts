@@ -23,8 +23,9 @@ const INTERACTIVE_ROLES = [
   'spinbutton',
   'searchbox',
 ];
+// Tokens de role não distinguem caixa: role="TOOLBAR" é toolbar no Chromium.
 const COMPOSITE =
-  '[role="menu"], [role="menubar"], [role="listbox"], [role="tablist"], [role="toolbar"], [role="grid"], [role="treegrid"], [role="tree"], [role="radiogroup"], [aria-activedescendant]';
+  '[role="menu" i], [role="menubar" i], [role="listbox" i], [role="tablist" i], [role="toolbar" i], [role="grid" i], [role="treegrid" i], [role="tree" i], [role="radiogroup" i], [aria-activedescendant]';
 const EXIT_KEYS = ['Shift+Tab', 'Escape', 'ArrowDown', 'ArrowRight'] as const;
 
 export const traversalCheck: AssertionCheck = {
@@ -123,10 +124,14 @@ export const traversalCheck: AssertionCheck = {
         const composite = await ctx.page
           .locator(info.selector)
           .first()
-          .evaluate(
-            (el, sel) => el.closest(sel) !== null || el.closest('[aria-disabled="true"]') !== null,
-            COMPOSITE,
-          )
+          .evaluate((el, sel) => {
+            if (el.closest(sel) !== null) return true;
+            for (let n: Element | null = el; n; n = n.parentElement) {
+              const v = (n.getAttribute('aria-disabled') ?? '').trim().toLowerCase();
+              if (v !== '' && v !== 'false') return true;
+            }
+            return false;
+          }, COMPOSITE)
           .catch(() => true);
         if (composite) continue;
         occurrences.push({
@@ -203,7 +208,7 @@ async function clickCandidates(page: Page): Promise<Candidate[]> {
         for (const el of document.body ? document.body.querySelectorAll('*') : []) {
           if (out.length >= 60) break;
           if (getComputedStyle(el).cursor !== 'pointer') continue;
-          if (el.closest('a[href], button, input, select, textarea, summary, label, [tabindex], [contenteditable="true"]')) continue;
+          if (el.closest('a[href], button, input, select, textarea, summary, label, [tabindex], [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]')) continue;
           if (el.querySelector('a[href], button, input, select, textarea, [tabindex]')) continue;
           const r = el.getBoundingClientRect();
           if (r.width === 0 || r.height === 0) continue;

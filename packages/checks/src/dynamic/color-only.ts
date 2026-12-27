@@ -73,7 +73,7 @@ export function colorCandidatesInPage(stateSource: string): {
       if (el.closest('a, button, label') || !visible(el)) continue;
       const text = el.textContent?.trim() ?? '';
       if (text.length === 0 || text === block.textContent?.trim()) continue;
-      if (el.querySelector('img, svg, [role="img"]') || pseudo(el)) continue;
+      if (el.querySelector('img, svg, [role="img" i], [role="image" i]') || pseudo(el)) continue;
       const parent = el.parentElement ?? block;
       const ps = parent === block ? bs : getComputedStyle(parent);
       const s = getComputedStyle(el);
@@ -100,11 +100,7 @@ export function colorCandidatesInPage(stateSource: string): {
     }
   }
   // Estados (erro/sucesso/aviso) indicados por classe ou aria-invalid, sem texto associado.
-  for (const el of Array.from(document.querySelectorAll('[class], [aria-invalid="true"]')).slice(
-    0,
-    2000,
-  )) {
-    if (candidates.length >= 50) break;
+  const hasState = (el: Element): boolean => {
     const cls = typeof el.className === 'string' ? el.className : '';
     // Classe negada ("sem-erro", "no-warning") declara ausência do estado,
     // não o estado: remove essas ocorrências antes de testar.
@@ -112,8 +108,21 @@ export function colorCandidatesInPage(stateSource: string): {
       /(^|[-_\s])(nao|não|sem|no|not|non)[-_](erro|error|invalid|invalido|sucesso|success|valid|valido|aviso|warning|danger|perigo)(?=[-_\s]|$)/gi,
       ' ',
     );
-    const invalid = el.getAttribute('aria-invalid') === 'true';
-    if ((!STATE.test(clsState) && !invalid) || !visible(el)) continue;
+    // Como o Chromium expõe na árvore: aria-invalid presente, não vazio e
+    // diferente de "false" (sem distinção de caixa) é estado inválido,
+    // incluindo "grammar"/"spelling".
+    const ariaInvalid = el.getAttribute('aria-invalid');
+    const invalid =
+      ariaInvalid !== null && ariaInvalid !== '' && ariaInvalid.toLowerCase() !== 'false';
+    return STATE.test(clsState) || invalid;
+  };
+  // Sem estado (ex.: aria-invalid="false") é filtrado antes do limite:
+  // 2000 elementos inativos antes do ativo não podem escondê-lo.
+  for (const el of Array.from(document.querySelectorAll('[class], [aria-invalid]'))
+    .filter(hasState)
+    .slice(0, 2000)) {
+    if (candidates.length >= 50) break;
+    if (!visible(el)) continue;
     const field = el.matches('input, select, textarea');
     let hasText: boolean;
     if (field) {
@@ -125,7 +134,7 @@ export function colorCandidatesInPage(stateSource: string): {
     } else {
       hasText =
         (el.textContent?.trim() ?? '') !== '' ||
-        el.querySelector('img, svg, [role="img"]') !== null ||
+        el.querySelector('img, svg, [role="img" i], [role="image" i]') !== null ||
         pseudo(el);
     }
     if (hasText) continue;
@@ -158,7 +167,7 @@ export const colorOnlyCheck: AssertionCheck = {
       'No estado loaded, sem interação, compara estilos computados no documento principal:',
       '',
       '- Trechos inline (span, b, i, em, strong, mark, font, small) dentro de p, li, td, dd e figcaption cuja cor difere do pai e cujo peso, estilo, família, tamanho, caixa, sublinhado, fundo e borda são iguais, sem ícone nem conteúdo ::before/::after. Trechos dentro de links ficam com o axe (link-in-text-block), sem duplicar.',
-      `- Elementos com classe de estado (${STATE_CLASS.source}) ou aria-invalid="true" sem texto associado: campos sem texto em aria-describedby/aria-errormessage; demais elementos sem texto, ícone nem ::before/::after.`,
+      `- Elementos com classe de estado (${STATE_CLASS.source}) ou aria-invalid ativo (presente, não vazio e diferente de "false", incluindo "grammar"/"spelling") sem texto associado: campos sem texto em aria-describedby/aria-errormessage; demais elementos sem texto, ícone nem ::before/::after.`,
       '- **needs-review:** candidatos encontrados (no máximo 50). **not-verified:** nenhum candidato; o método não cobre gráficos, legendas, mapas nem imagens.',
       DYNAMIC_NOTE,
     ].join('\n'),

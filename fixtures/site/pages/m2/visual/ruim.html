@@ -39,7 +39,9 @@
         overflow: hidden;
       }
       #pequeno1,
-      #pequeno2 {
+      #pequeno2,
+      #pequeno3,
+      #pequeno4 {
         width: 10px;
         height: 10px;
         min-width: 0;
@@ -75,6 +77,8 @@
       <p id="corte">Texto que cabe antes mas será cortado ao aumentar as linhas.</p>
       <div>
         <button id="pequeno1" type="button">A</button><button id="pequeno2" type="button">B</button>
+        <div id="pequeno3" role="BUTTON" tabindex="0">C</div>
+        <div id="pequeno4" role="LINK" tabindex="0">D</div>
       </div>
       <label for="fraco">Nome</label><input id="fraco" />
       <div draggable="true" id="arrastavel">Mover item</div>

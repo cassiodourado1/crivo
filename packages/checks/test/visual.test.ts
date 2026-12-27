@@ -90,6 +90,7 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     const html = r.occurrences.map((o) => o.evidence.htmlSnippet ?? '').join(' ');
     expect(html).toContain('sem-quebra');
     expect(html).not.toContain('sr-only');
+    expect(html).not.toContain('grade-caixa-alta');
     for (const [file, cls] of [
       ['oculto-parcial.html', 'parcial'],
       ['clip-estatico.html', 'estatico'],
@@ -163,6 +164,14 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
   it.each(cases)('%s em %s → %s', (id, file, status, viewport) => {
     expect(result(id, file, viewport)?.status, result(id, file, viewport)?.reason).toBe(status);
   });
+  it('aria-disabled em caixa alta exclui alvo pequeno e campo sem contraste', () => {
+    for (const id of ['pointer-target-size', 'layout-nontext-contrast']) {
+      const html = result(id, 'bom.html')!
+        .occurrences.map((o) => o.evidence.htmlSnippet ?? '')
+        .join(' ');
+      expect(html, id).not.toContain('desativado');
+    }
+  });
   it('aplica espaçamento de texto em página com style-src sem unsafe-inline', () => {
     const r = result('layout-text-spacing', 'csp-estilo.html')!;
     expect(r.status, r.reason).toBe('passed');
@@ -195,10 +204,21 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
       'needs-review',
     );
   });
+  it('role interativo em caixa alta entra em alvo e contraste como o Chromium expoe', () => {
+    const target = result('pointer-target-size', 'ruim.html')!;
+    const html = target.occurrences.map((o) => o.evidence.htmlSnippet ?? '').join(' ');
+    expect(html).toContain('role="BUTTON"');
+    expect(html).toContain('role="LINK"');
+    expect(result('layout-nontext-contrast', 'ruim.html')?.reason).toMatch(/4 controle/);
+  });
   it('cursor de arrastar herdado: um candidato pelo carrossel, não um por item', () => {
     const r = result('pointer-drag-alternative', 'arraste-herdado.html')!;
     expect(r.status).toBe('needs-review');
-    expect(r.occurrences.map((o) => o.evidence.selector)).toEqual(['#carrossel']);
+    expect(r.occurrences.map((o) => o.evidence.selector)).toEqual([
+      '#carrossel',
+      '#arrastavel-caixa-alta',
+      '#slider-caixa-alta',
+    ]);
   });
   it('evidência registra 320×256 e distingue aproximação de zoom', () => {
     expect(result('layout-reflow', 'ruim.html')?.occurrences[0]?.evidence.reproduction).toContain(

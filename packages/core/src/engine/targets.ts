@@ -15,6 +15,15 @@ export interface ResolvedTargets {
 }
 
 /**
+ * Forma segura de citar uma URL recusada na mensagem de erro: só esquema e
+ * host. Nunca ecoa a URL bruta, que pode trazer usuário, senha, token na
+ * query ou no caminho para log e relatório.
+ */
+function shownUrl(url: URL): string {
+  return url.host ? `${url.protocol}//${url.host}` : url.protocol;
+}
+
+/**
  * Valida as URLs informadas pelo usuário:
  * - somente http e https;
  * - sem credenciais embutidas (usuário/senha);
@@ -28,22 +37,25 @@ export function resolveTargets(rawUrls: readonly string[], maxPages: number): Re
   if (rawUrls.length === 0) problems.push('Informe ao menos uma URL.');
 
   const parsed: URL[] = [];
-  for (const raw of rawUrls) {
+  for (const [index, raw] of rawUrls.entries()) {
     let url: URL;
     try {
       url = new URL(raw);
     } catch {
-      problems.push(`"${raw}" não é uma URL válida.`);
+      // Sem ecoar o texto bruto: pode conter credencial digitada errado.
+      problems.push(`A URL nº ${index + 1} não é uma URL válida.`);
       continue;
     }
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       problems.push(
-        `"${raw}" usa o esquema "${url.protocol.replace(/:$/, '')}"; apenas http e https são aceitos.`,
+        `"${shownUrl(url)}" usa o esquema "${url.protocol.replace(/:$/, '')}"; apenas http e https são aceitos.`,
       );
       continue;
     }
     if (url.username || url.password) {
-      problems.push(`"${raw}" contém credenciais; URLs com usuário ou senha não são aceitas.`);
+      problems.push(
+        `"${shownUrl(url)}" contém credenciais; URLs com usuário ou senha não são aceitas.`,
+      );
       continue;
     }
     url.hash = '';

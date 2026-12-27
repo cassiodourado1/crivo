@@ -14,7 +14,9 @@ import {
   statusMessagesCheck,
   timeLimitsCheck,
 } from '@validador/checks';
-import { PAUSE_CONTROL } from '../src/dynamic/shared.js';
+import { chromium } from 'playwright';
+import { colorCandidatesInPage, STATE_CLASS } from '../src/dynamic/color-only.js';
+import { inventoryInPage, PAUSE_CONTROL } from '../src/dynamic/shared.js';
 
 let server: FixtureServer;
 let temporal: AuditRun;
@@ -161,8 +163,14 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
 
   it('status: separa mudança dentro e fora de região viva; envio bloqueado vira not-verified', () => {
     const bom = find(other, 'dynamic-status-messages', 'status-bom.html')!;
+    // Único par em caixa alta (SEARCHBOX/STATUS): sem o seletor insensível
+    // à caixa o campo não é digitado (not-verified, sem ocorrência) ou a
+    // mudança cai fora de região viva.
     expect(bom.occurrences.map((o) => o.cause)).toEqual(['status-change-in-live-region']);
     expect(bom.occurrences[0]!.evidence.measurement?.value).toBe('3 resultados encontrados');
+    expect(bom.occurrences[0]!.evidence.selector).toBe('#contagem');
+    expect(bom.occurrences[0]!.evidence.htmlSnippet).toContain('role="STATUS"');
+    expect(bom.occurrences[0]!.message).toContain('#q');
     const ruim = find(other, 'dynamic-status-messages', 'status-ruim.html')!;
     expect(ruim.occurrences.map((o) => o.cause)).toEqual(['status-change-outside-live-region']);
     const amb = find(other, 'dynamic-status-messages', 'status-ambiguo.html')!;
@@ -234,5 +242,45 @@ describe('PAUSE_CONTROL (controle de pausa)', () => {
       'Stop-beta',
     ])
       expect(PAUSE_CONTROL.test(rotulo), rotulo).toBe(false);
+  });
+});
+
+describe('limites e caixa alta nas regras dinâmicas', () => {
+  it('aria-invalid=false não consome o limite de 2000 antes do ativo', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      const inativos = Array.from({ length: 2100 }, () => '<input aria-invalid="false" />').join(
+        '',
+      );
+      await page.setContent(
+        `<main><h1>Formulário</h1>${inativos}<input id="alvo" aria-invalid="true" /></main>`,
+      );
+      const { candidates } = await page.evaluate(colorCandidatesInPage, STATE_CLASS.source);
+      expect(candidates.map((c) => c.selector)).toContain('#alvo');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  it('animação em role=PROGRESSBAR/STATUS em caixa alta conta como carregamento', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      await page.setContent(`<style>
+        @keyframes girar { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .girando { width: 24px; height: 24px; animation: girar 1s linear infinite; }
+      </style>
+      <main><h1>Portal</h1>
+        <div id="progresso" role="PROGRESSBAR" class="girando"></div>
+        <div id="estado" role="STATUS" class="girando"></div>
+      </main>`);
+      const { animations } = await page.evaluate(inventoryInPage, PAUSE_CONTROL.source);
+      const porSeletor = new Map(animations.map((a) => [a.selector, a.busy]));
+      expect(porSeletor.get('#progresso')).toBe(true);
+      expect(porSeletor.get('#estado')).toBe(true);
+    } finally {
+      await browser.close();
+    }
   });
 });

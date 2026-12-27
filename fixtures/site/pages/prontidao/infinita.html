@@ -6,9 +6,11 @@
   </head>
   <body>
     <!-- O carregamento nunca termina: as unidades devem ficar not-verified. -->
-    <main aria-busy="true">
+    <main aria-busy="TRUE">
       <h1>Portal</h1>
-      <div role="progressbar" aria-label="Carregando"></div>
+      <!-- role em caixa alta é válido (token ARIA) e precisa contar como indicador;
+           a altura faz o indicador dominar a página (área >= 25% do viewport). -->
+      <div role="PROGRESSBAR" aria-label="Carregando" style="height: 40vh"></div>
       <p>Preparando o portal…</p>
     </main>
   </body>

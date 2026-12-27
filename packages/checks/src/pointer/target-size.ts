@@ -30,19 +30,23 @@ export const targetSizeCheck: AssertionCheck = {
   ),
   async run(ctx) {
     const rows = await ctx.page
-      .locator('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link]')
+      .locator(
+        'a[href],button,input:not([type=hidden]),select,textarea,[role="button" i],[role="link" i]',
+      )
       .evaluateAll((els) =>
         els
           .filter((e) => {
             const s = getComputedStyle(e),
-              r = e.getBoundingClientRect();
+              r = e.getBoundingClientRect(),
+              ariaDisabled = (e.getAttribute('aria-disabled') ?? '').trim().toLowerCase();
             return (
               r.width > 0 &&
               r.height > 0 &&
               s.visibility === 'visible' &&
               s.display !== 'none' &&
-              !e.closest('[aria-hidden=true]') &&
-              !e.matches(':disabled,[aria-disabled=true]')
+              !e.closest('[aria-hidden="true" i]') &&
+              !e.matches(':disabled') &&
+              !(ariaDisabled !== '' && ariaDisabled !== 'false')
             );
           })
           .slice(0, 301)

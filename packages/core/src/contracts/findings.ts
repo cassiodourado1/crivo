@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import { redactUrlSecrets } from './redacao-url.js';
 import { CheckIdSchema, CheckMetaSchema } from './check-meta.js';
 import { AnalysisSchema, computeAnalysisVersion } from './analysis.js';
 import { computeCoverage, computeSummary, CoverageSchema, SummarySchema } from './metrics.js';
@@ -438,6 +439,33 @@ export function parseFindingsJson(text: string): AuditRun {
   return parseAuditRun(JSON.parse(text) as unknown);
 }
 
+/**
+ * Serializa para o findings.json redigindo segredo embutido nas URLs de
+ * alvo e de página (target.requestedUrls, sampledPages[].requestedUrl e
+ * loads[].finalUrl), como já sai redigido na evidência: o arquivo pode ser
+ * compartilhado e a URL auditada pode carregar token ou credencial. A
+ * redação é só na saída; o objeto em memória fica intacto, para
+ * comparação e reauditoria na mesma execução usarem a URL original.
+ */
 export function serializeAuditRun(run: AuditRun): string {
-  return `${JSON.stringify(parseAuditRun(run), null, 2)}\n`;
+  const parsed = parseAuditRun(run);
+  const redigido: AuditRun = {
+    ...parsed,
+    target: {
+      ...parsed.target,
+      requestedUrls: parsed.target.requestedUrls.map((url) =>
+        redactUrlSecrets(url, { urlInteira: true }),
+      ),
+    },
+    sampledPages: parsed.sampledPages.map((pagina) => ({
+      ...pagina,
+      requestedUrl: redactUrlSecrets(pagina.requestedUrl, { urlInteira: true }),
+      loads: pagina.loads.map((load) => ({
+        ...load,
+        finalUrl:
+          load.finalUrl === null ? null : redactUrlSecrets(load.finalUrl, { urlInteira: true }),
+      })),
+    })),
+  };
+  return `${JSON.stringify(redigido, null, 2)}\n`;
 }

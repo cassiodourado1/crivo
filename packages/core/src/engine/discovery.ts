@@ -96,7 +96,7 @@ async function fetchText(
 export async function readMenuLinks(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const roots = Array.from(
-      document.querySelectorAll('nav, [role="navigation"], header, [role="banner"]'),
+      document.querySelectorAll('nav, [role="navigation" i], header, [role="banner" i]'),
     );
     const hrefs: string[] = [];
     for (const root of roots) {

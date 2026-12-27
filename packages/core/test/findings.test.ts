@@ -197,6 +197,72 @@ describe('serialização e schemaVersion', () => {
     }
   });
 
+  it('serialização redige token com espaço nos campos de URL inteira', () => {
+    // requestedUrls/requestedUrl/finalUrl são o campo inteiro: o espaço
+    // depois do token é parte do valor e o sufixo não pode sobrar no
+    // findings.json compartilhado; o parâmetro seguinte fica.
+    const run = validRun();
+    run.target.requestedUrls = ['https://exemplo.com.br/?token=abc def&lang=pt'];
+    run.sampledPages[0]!.requestedUrl = 'https://exemplo.com.br/?token= SEGREDO&lang=pt';
+    run.sampledPages[0]!.loads = [
+      {
+        viewportId: 'desktop',
+        status: 'loaded',
+        finalUrl: 'https://exemplo.com.br/?token=abc def&lang=pt',
+        httpStatus: 200,
+        contentType: 'text/html',
+        error: null,
+        readiness: null,
+      },
+    ];
+    const texto = serializeAuditRun(run);
+    expect(texto).not.toContain('def');
+    expect(texto).not.toContain('SEGREDO');
+    const gravado = parseFindingsJson(texto);
+    expect(gravado.target.requestedUrls[0]).toBe(
+      'https://exemplo.com.br/?token=[redigido]&lang=pt',
+    );
+    expect(gravado.sampledPages[0]?.requestedUrl).toBe(
+      'https://exemplo.com.br/?token=[redigido]&lang=pt',
+    );
+    expect(gravado.sampledPages[0]?.loads[0]?.finalUrl).toBe(
+      'https://exemplo.com.br/?token=[redigido]&lang=pt',
+    );
+  });
+
+  it('serialização redige token com NBSP nos campos de URL inteira, preservando lang', () => {
+    // NBSP (U+00A0) logo depois do = não é separador de atributo nem de
+    // palavra: faz parte do valor da URL (percent-encodado pelo
+    // navegador), então o segredo depois dele não pode sobrar no
+    // findings.json; o parâmetro seguinte fica.
+    const run = validRun();
+    run.target.requestedUrls = ['https://exemplo.com.br/?token=\u00a0SEGREDO&lang=pt'];
+    run.sampledPages[0]!.requestedUrl = 'https://exemplo.com.br/?token=\u00a0SEGREDO&lang=pt';
+    run.sampledPages[0]!.loads = [
+      {
+        viewportId: 'desktop',
+        status: 'loaded',
+        finalUrl: 'https://exemplo.com.br/?token=\u00a0SEGREDO&lang=pt',
+        httpStatus: 200,
+        contentType: 'text/html',
+        error: null,
+        readiness: null,
+      },
+    ];
+    const texto = serializeAuditRun(run);
+    expect(texto).not.toContain('SEGREDO');
+    const gravado = parseFindingsJson(texto);
+    expect(gravado.target.requestedUrls[0]).toBe(
+      'https://exemplo.com.br/?token=[redigido]&lang=pt',
+    );
+    expect(gravado.sampledPages[0]?.requestedUrl).toBe(
+      'https://exemplo.com.br/?token=[redigido]&lang=pt',
+    );
+    expect(gravado.sampledPages[0]?.loads[0]?.finalUrl).toBe(
+      'https://exemplo.com.br/?token=[redigido]&lang=pt',
+    );
+  });
+
   it('rejeita JSON malformado', () => {
     expect(() => parseFindingsJson('{"schemaVersion":')).toThrow();
   });

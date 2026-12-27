@@ -200,7 +200,9 @@ export function inspectVisualPage() {
         clipper = selector(parent);
       }
     }
-    const exceptional = !!el.closest('table,pre,code,svg,canvas,[role="grid"],[role="toolbar"]');
+    const exceptional = !!el.closest(
+      'table,pre,code,svg,canvas,[role="grid" i],[role="toolbar" i]',
+    );
     return {
       selector: selector(el),
       html: el.outerHTML.slice(0, 300),

@@ -70,8 +70,10 @@ export const formErrorsCheck: AssertionCheck = {
         };
       });
       const live = Array.from(
+        // role/aria-live são tokens ARIA sem distinção de caixa: sem o `i`,
+        // role="ALERT" escapa e aria-live="OFF" conta como região viva.
         document.querySelectorAll(
-          '[role="alert"], [role="status"], [aria-live]:not([aria-live="off"])',
+          '[role="alert" i], [role="status" i], [aria-live]:not([aria-live="off" i])',
         ),
       )
         .map(text)
@@ -81,7 +83,7 @@ export const formErrorsCheck: AssertionCheck = {
     const occurrences: OccurrenceInput[] = (data.fields as InvalidField[]).map((f) => ({
       cause: f.associatedText ? 'form-error-associated' : 'form-error-native-only',
       message: f.associatedText
-        ? `Campo inválido com texto de erro associado ("${f.associatedText.slice(0, 80)}")${f.ariaInvalid === 'true' ? ' e aria-invalid' : ''}.`
+        ? `Campo inválido com texto de erro associado ("${f.associatedText.slice(0, 80)}")${f.ariaInvalid !== null && f.ariaInvalid !== '' && f.ariaInvalid.toLowerCase() !== 'false' ? ' e aria-invalid' : ''}.`
         : `Campo inválido sem texto de erro associado; há a mensagem nativa ("${f.nativeMessage.slice(0, 80)}"). Isso não é falha por si só.`,
       evidence: {
         selector: f.selector,

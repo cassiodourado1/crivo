@@ -102,17 +102,35 @@ export function readinessSampleInPage(args: {
     area(el) >= 0.25 ||
     el === document.documentElement ||
     el === body ||
-    el.matches('main, [role="main"]') ||
-    el.querySelector('main, [role="main"]') !== null;
+    el.matches('main, [role="main" i]') ||
+    el.querySelector('main, [role="main" i]') !== null;
   const signals: string[] = [];
   const tag = (el: Element) => `${el.localName}${el.id ? `#${el.id}` : ''}`.slice(0, 60);
-  for (const el of Array.from(document.querySelectorAll('[aria-busy="true"]')).slice(0, 50)) {
+  // aria-busy ativo é qualquer valor presente, não vazio e diferente de "false" sem
+  // distinção de caixa, como o Chromium expõe na árvore de acessibilidade ("TRUE", "yes").
+  // Inativos (false/vazio) são filtrados antes do limite: 50 aria-busy="false"
+  // antes do ativo não podem escondê-lo da leitura.
+  const ocupados = Array.from(document.querySelectorAll('[aria-busy]'))
+    .filter((el) => {
+      const busy = el.getAttribute('aria-busy');
+      return busy !== null && busy !== '' && busy.toLowerCase() !== 'false';
+    })
+    .slice(0, 50);
+  for (const el of ocupados) {
     if (visible(el) && dominant(el)) signals.push(`aria-busy em ${tag(el)}`);
   }
-  for (const el of Array.from(document.querySelectorAll('[role="progressbar"], progress')).slice(
-    0,
-    50,
-  )) {
+  // Token de role não distingue caixa nem espaços ao redor: role="PROGRESSBAR" e
+  // role=" progressbar " são progressbar na árvore de acessibilidade do Chromium.
+  // A busca por trecho só pré-filtra; a igualdade após trim/minúsculas evita
+  // progressbarx e lista de fallback contarem como indicador.
+  const progressos = Array.from(document.querySelectorAll('[role*="progressbar" i], progress'))
+    .filter(
+      (el) =>
+        el.localName === 'progress' ||
+        (el.getAttribute('role') ?? '').trim().toLowerCase() === 'progressbar',
+    )
+    .slice(0, 50);
+  for (const el of progressos) {
     if (visible(el) && dominant(el)) signals.push(`indicador de progresso ${tag(el)}`);
   }
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
@@ -130,7 +148,7 @@ export function readinessSampleInPage(args: {
   // main oculto (display: none, hidden, visibility) não é sinal: só o principal exibido conta.
   // Um main/[role=main] vazio só é sinal se nenhum outro main exibido tem conteúdo (embeds de
   // terceiros, como formulários de newsletter, às vezes usam role="main" e ficam vazios).
-  const mains = Array.from(document.querySelectorAll('main, [role="main"]'))
+  const mains = Array.from(document.querySelectorAll('main, [role="main" i]'))
     .slice(0, 5)
     .filter((m) => visible(m));
   const vazio = (m: Element) =>

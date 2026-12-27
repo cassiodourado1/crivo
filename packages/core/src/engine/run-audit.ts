@@ -36,6 +36,8 @@ import {
   AssertionOutcomeSchema,
   checkStates,
   InformationalOutcomeSchema,
+  redactSensitiveHtml,
+  redactUrlSecrets,
   truncateText,
   type AggregateEntry,
   type AssertionCheck,
@@ -232,7 +234,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 function errorMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   // Mensagens do Playwright podem trazer logs longos; mantém a primeira linha.
-  return truncateText(raw.split('\n')[0] ?? raw, 300).text;
+  // A mensagem pode ecoar a URL navegada (falha de navegação vai para
+  // loads[].error e para o motivo das unidades): redige segredo de URL
+  // antes de truncar, senão o corte pode deixar um prefixo do segredo sem
+  // o restante que o padrão de redação reconhece.
+  return truncateText(redactUrlSecrets(raw.split('\n')[0] ?? raw), 300).text;
 }
 
 function isHtmlContentType(contentType: string | null): boolean {
@@ -811,8 +817,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           if (ready.status === 'not-ready') {
             const reason = readinessReason(ready);
             const evidence: Evidence = {
-              requestedUrl: target.url,
-              finalUrl: probe.page.url(),
+              // A evidência é copiada para findings/relatório: segredo na
+              // URL pedida ou final sai redigido, como no HTML da evidência.
+              requestedUrl: redactUrlSecrets(target.url, { urlInteira: true }),
+              finalUrl: redactUrlSecrets(probe.page.url(), { urlInteira: true }),
               viewportId: viewport.viewportId,
               stateId: 'loaded',
               measurement: {
@@ -1458,20 +1466,31 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
     ctx.stateId === 'loaded'
       ? 'aguardar o evento load e não interagir.'
       : `aguardar o evento load e levar a página ao estado ${ctx.stateId} (ver sampledPages.states).`;
+  // requestedUrl/finalUrl/reproduction são gravados nos findings: segredo
+  // embutido na URL (token na query, credencial no userinfo) sai redigido,
+  // como já acontecia com o HTML e a medição da evidência.
+  const finalUrl = redactUrlSecrets(ctx.finalUrl, { urlInteira: true });
   const evidence: Evidence = {
-    requestedUrl: ctx.requestedUrl,
-    finalUrl: ctx.finalUrl,
+    requestedUrl: redactUrlSecrets(ctx.requestedUrl, { urlInteira: true }),
+    finalUrl,
     viewportId: v.viewportId,
     stateId: ctx.stateId,
-    reproduction: `Abrir ${ctx.finalUrl} no Chromium com ${ctx.conditions ? ctx.conditions.description : `viewport ${v.width}×${v.height}${v.isMobile ? ' (modo móvel com toque)' : ''}`}, ${stateStep} ${input.reproductionStep}`,
+    reproduction: redactUrlSecrets(
+      `Abrir ${finalUrl} no Chromium com ${ctx.conditions ? ctx.conditions.description : `viewport ${v.width}×${v.height}${v.isMobile ? ' (modo móvel com toque)' : ''}`}, ${stateStep} ${input.reproductionStep}`,
+    ),
   };
   if (input.selector) evidence.selector = input.selector;
   if (input.html !== undefined) {
-    const { text, truncated } = truncateText(input.html);
+    const { text, truncated } = truncateText(redactUrlSecrets(redactSensitiveHtml(input.html)));
     evidence.htmlSnippet = text;
     evidence.htmlTruncated = truncated;
   }
-  if (input.measurement) evidence.measurement = input.measurement;
+  if (input.measurement) {
+    evidence.measurement =
+      typeof input.measurement.value === 'string'
+        ? { ...input.measurement, value: redactUrlSecrets(input.measurement.value) }
+        : input.measurement;
+  }
   if (input.threshold) evidence.threshold = input.threshold;
   if (input.suggestion) evidence.suggestion = input.suggestion;
   if (input.ruleRef) evidence.ruleRef = input.ruleRef;

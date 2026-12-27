@@ -77,6 +77,12 @@ const CASES: [string, string, string, string[]][] = [
   ['form-accessible-name', 'sem-senha.html', 'not-applicable', []],
   ['form-autocomplete', 'nome-ok.html', 'needs-review', []],
   ['form-autocomplete', 'autocomplete-ausente.html', 'needs-review', ['form-autocomplete-missing']],
+  [
+    'form-autocomplete',
+    'autocomplete-pistas-compostas.html',
+    'needs-review',
+    ['form-autocomplete-missing'],
+  ],
   ['form-autocomplete', 'sem-senha.html', 'not-applicable', []],
   ['form-errors', 'erros-nativo.html', 'needs-review', ['form-error-native-only']],
   ['form-errors', 'erros-associados.html', 'needs-review', ['form-error-associated']],
@@ -207,6 +213,47 @@ describe('regras de formulário (M2, entrega 2) no fixture', () => {
     expect(groups.map((g) => g.selector).sort()).toEqual(['#sem-nome', '#sem-nome-select']);
     for (const g of groups)
       expect(g.members.map((m) => m.checkId).sort()).toEqual(['axe-wcag', 'form-accessible-name']);
+  });
+
+  it('form-autocomplete não classifica CPF/CNPJ type=tel como telefone', () => {
+    for (const viewportId of ['mobile', 'desktop']) {
+      const p = run.sampledPages.find((x) =>
+        x.requestedUrl.endsWith('/m2/formularios/autocomplete-ausente.html'),
+      );
+      const r = run.results.find(
+        (x) =>
+          x.checkId === 'form-autocomplete' &&
+          x.pageId === p?.pageId &&
+          x.viewportId === viewportId,
+      );
+      const selectors = (r?.occurrences ?? []).map((o) => o.evidence.selector);
+      expect(selectors).toContain('#tel');
+      expect(selectors).not.toContain('#cpf');
+      expect(selectors).not.toContain('#cnpj');
+      // A exceção de documento é só para type=tel (teclado numérico):
+      // type=email name=email_documento continua candidato a e-mail.
+      expect(selectors).toContain('#email-documento');
+    }
+  });
+
+  it('form-autocomplete: pistas compostas casam isoladas (camelCase, snake_case e eMail)', () => {
+    for (const viewportId of ['mobile', 'desktop']) {
+      const p = run.sampledPages.find((x) =>
+        x.requestedUrl.endsWith('/m2/formularios/autocomplete-pistas-compostas.html'),
+      );
+      const r = run.results.find(
+        (x) =>
+          x.checkId === 'form-autocomplete' &&
+          x.pageId === p?.pageId &&
+          x.viewportId === viewportId,
+      );
+      const selectors = (r?.occurrences ?? []).map((o) => o.evidence.selector);
+      // nomeCompleto (camelCase no id), nome_completo (snake_case no name),
+      // emailUsuario, email_usuario e eMail: cada um sozinho precisa casar.
+      expect(selectors).toEqual(
+        expect.arrayContaining(['#nomeCompleto', '#pista2', '#emailUsuario', '#pista4', '#eMail']),
+      );
+    }
   });
 
   it('nenhum formulário é enviado', () => {

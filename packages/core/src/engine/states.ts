@@ -62,12 +62,18 @@ export async function detectTriggers(
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 80);
-    const isDialog = (el: Element) =>
-      el.localName === 'dialog' ||
-      ['dialog', 'alertdialog'].includes(el.getAttribute('role') ?? '') ||
-      el.getAttribute('aria-modal') === 'true';
+    // role e aria-modal são tokens ARIA sem distinção de caixa; o Chromium
+    // expõe modal para qualquer aria-modal presente, não vazio e != "false".
+    const isDialog = (el: Element) => {
+      const ariaModal = el.getAttribute('aria-modal');
+      return (
+        el.localName === 'dialog' ||
+        ['dialog', 'alertdialog'].includes((el.getAttribute('role') ?? '').toLowerCase()) ||
+        (ariaModal !== null && ariaModal !== '' && ariaModal.toLowerCase() !== 'false')
+      );
+    };
 
-    const candidates = Array.from(document.querySelectorAll('button, [role="button"]')).filter(
+    const candidates = Array.from(document.querySelectorAll('button, [role="button" i]')).filter(
       (el) => visible(el) && safe(el),
     );
     const out: Partial<
@@ -80,19 +86,22 @@ export async function detectTriggers(
       const targets = controlled(el);
       if (
         !out['modal-open'] &&
-        (el.getAttribute('aria-haspopup') === 'dialog' || targets.some(isDialog))
+        ((el.getAttribute('aria-haspopup') ?? '').toLowerCase() === 'dialog' ||
+          targets.some(isDialog))
       ) {
         out['modal-open'] = { selector: pathOf(el), label: label(el) };
         continue;
       }
-      if (!out['menu-open'] && el.getAttribute('aria-expanded') === 'false') {
+      if (!out['menu-open'] && el.getAttribute('aria-expanded')?.toLowerCase() === 'false') {
         const controlsNav = targets.some(
           (t) =>
             t.localName === 'nav' ||
-            ['navigation', 'menu', 'menubar'].includes(t.getAttribute('role') ?? '') ||
+            ['navigation', 'menu', 'menubar'].includes(
+              (t.getAttribute('role') ?? '').toLowerCase(),
+            ) ||
             t.querySelectorAll('a[href]').length >= 2,
         );
-        if (controlsNav || el.closest('header, nav, [role="navigation"], [role="banner"]')) {
+        if (controlsNav || el.closest('header, nav, [role="navigation" i], [role="banner" i]')) {
           out['menu-open'] = { selector: pathOf(el), label: label(el) };
         }
       }
@@ -159,7 +168,36 @@ export async function enterState(
       throw error;
     }
   }
-  await target.click({ timeout: 5_000, noWaitAfter: true });
+  // Página em contexto descartável pode nascer em segundo plano, sem quadros
+  // de animação: o clique do Playwright espera estabilidade (2 rAF) e estoura
+  // o prazo mesmo com o gatilho visível. Trazer para a frente retoma os quadros;
+  // se ainda assim estourar, o clique forçado só entra com o gatilho visível,
+  // habilitado (sem disabled nem aria-disabled nele ou num ancestral) e
+  // recebendo o ponto central (hit-test), nunca coberto.
+  await page.bringToFront().catch(() => undefined);
+  try {
+    await target.click({ timeout: 5_000, noWaitAfter: true });
+  } catch (error) {
+    const acionavel = await target
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        if (r.width === 0 || r.height === 0 || s.visibility === 'hidden' || s.display === 'none')
+          return false;
+        if ((el as HTMLButtonElement).disabled) return false;
+        // aria-disabled (valor não vazio e != "false", como nas regras) nele
+        // ou num ancestral: forçar o clique acionaria controle desativado.
+        for (let n: Element | null = el; n; n = n.parentElement) {
+          const v = (n.getAttribute('aria-disabled') ?? '').trim().toLowerCase();
+          if (v !== '' && v !== 'false') return false;
+        }
+        const noPonto = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return noPonto !== null && (noPonto === el || el.contains(noPonto));
+      })
+      .catch(() => false);
+    if (!acionavel) throw error;
+    await target.click({ timeout: 5_000, noWaitAfter: true, force: true });
+  }
   await page.waitForTimeout(300);
   const navigated = blockedNavigation();
   if (navigated) return navigated;
@@ -167,7 +205,8 @@ export async function enterState(
     const visible = (e: Element) =>
       e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
     if (which === 'menu-open') {
-      if (el.getAttribute('aria-expanded') === 'true') return true;
+      const expanded = el.getAttribute('aria-expanded');
+      if (expanded !== null && expanded !== '' && expanded.toLowerCase() !== 'false') return true;
       return (el.getAttribute('aria-controls') ?? '').split(/\s+/).some((id) => {
         const t = id ? document.getElementById(id) : null;
         return t !== null && visible(t);
@@ -175,7 +214,7 @@ export async function enterState(
     }
     return Array.from(
       document.querySelectorAll(
-        'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]',
+        'dialog[open], [role="dialog" i], [role="alertdialog" i], [aria-modal]:not([aria-modal=""]):not([aria-modal="false" i])',
       ),
     ).some(visible);
   }, state);

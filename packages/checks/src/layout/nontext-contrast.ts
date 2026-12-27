@@ -25,16 +25,18 @@ export const nontextContrastCheck: AssertionCheck = {
   ),
   async run(ctx) {
     const rows = await ctx.page
-      .locator('input:not([type=hidden]),select,textarea,button,[role=button]')
+      .locator('input:not([type=hidden]),select,textarea,button,[role="button" i]')
       .evaluateAll((els) =>
         els
           .filter((e) => {
-            const r = e.getBoundingClientRect();
+            const r = e.getBoundingClientRect(),
+              ariaDisabled = (e.getAttribute('aria-disabled') ?? '').trim().toLowerCase();
             return (
               r.width > 0 &&
               r.height > 0 &&
               getComputedStyle(e).visibility === 'visible' &&
-              !e.matches(':disabled,[aria-disabled=true]')
+              !e.matches(':disabled') &&
+              !(ariaDisabled !== '' && ariaDisabled !== 'false')
             );
           })
           .slice(0, 101)
@@ -63,7 +65,7 @@ export const nontextContrastCheck: AssertionCheck = {
                 s.opacity === '1' &&
                 ps.opacity === '1' &&
                 s.transform === 'none' &&
-                !e.matches('button,[role=button]'),
+                !e.matches('button,[role="button" i]'),
               appearance: s.appearance,
             };
           }),
