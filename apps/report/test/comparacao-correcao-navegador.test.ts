@@ -119,7 +119,7 @@ describe('Preparar correção com IA no navegador', () => {
     await definir('input[name="correcao-item"][value="c3"]', false);
     await definir(`input[name="par-referencia"][value="${visao.execucoes.base.runId}"]`, true);
     await definir(`input[name="par-corrigida"][value="${visao.execucoes.atual.runId}"]`, true);
-    expect(await estado()).toBe('Selecione ao menos um item novo ou persistente.');
+    expect(await estado()).toBe('Selecione ao menos um item elegível para correção.');
     expect(await copiarHabilitado()).toBe(false);
   });
 
@@ -135,6 +135,28 @@ describe('Preparar correção com IA no navegador', () => {
     if (!esperado.ok) return;
     expect(await texto()).toBe(esperado.texto);
     expect(await estado()).toBe('Instruções prontas com 1 item(ns) do par escolhido.');
+  });
+
+  it('item indeterminado com ocorrência confirmada: selecionável e texto igual ao de montarInstrucoes', async () => {
+    const indeterminado = visao.itens.find(
+      (i) =>
+        i.status === 'not-comparable' &&
+        i.atual?.ocorrencias.some((o) => o.classificacao === 'confirmada'),
+    );
+    if (!indeterminado) throw new Error('fixture sem item indeterminado confirmado');
+    await definir('input[name="correcao-item"][value="c3"]', false);
+    await definir(`input[name="correcao-item"][value="${indeterminado.id}"]`, true);
+    expect(await copiarHabilitado()).toBe(true);
+    const esperado = montarInstrucoes(
+      visao,
+      { anterior: visao.execucoes.base.runId, posterior: visao.execucoes.atual.runId },
+      [indeterminado.id],
+    );
+    expect(esperado.ok).toBe(true);
+    if (!esperado.ok) return;
+    expect(await texto()).toBe(esperado.texto);
+    expect(await texto()).toContain('evolução deste item é indeterminada');
+    await definir(`input[name="correcao-item"][value="${indeterminado.id}"]`, false);
   });
 
   it('teclado: o item pode ser marcado com a barra de espaço', async () => {
