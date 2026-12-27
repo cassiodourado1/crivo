@@ -34,7 +34,8 @@ export const linkPurposeCheck: AssertionCheck = {
       },
     ],
     applicability: 'Páginas com ao menos um link exposto, no estado loaded.',
-    version: '1.0.0',
+    // 1.1.0: nome genérico com qualificador vazio entra em revisão.
+    version: '1.1.0',
     exceptions: [
       '2.4.4 aceita o propósito determinado pelo contexto programático (frase, parágrafo, item de lista, célula, cabeçalho associado).',
       'Links sem nome são tratados por content-link-accessible-name.',

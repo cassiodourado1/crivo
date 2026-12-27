@@ -18,20 +18,20 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `axe-wcag` | Regras axe-core WCAG A/AA | assertion | conclusive-capable | wcag | 21 critérios (ver seção) | 1.0.0 |
 | `brasil-libras-presence` | Recurso de Libras | informational | — | best-practice | — | 1.0.0 |
 | `brasil-overlay-detection` | Overlay de acessibilidade | informational | — | best-practice | — | 1.0.0 |
-| `content-heading-structure` | Cabeçalhos e hierarquia (revisão) | assertion | human-review-required | wcag | 1.3.1 (A), 2.4.6 (AA) | 1.0.0 |
-| `content-image-alternative` | Alternativa textual de imagens | assertion | conclusive-capable | wcag | 1.1.1 (A) | 1.0.0 |
-| `content-landmarks` | Regiões (landmarks) e seus nomes (revisão) | assertion | human-review-required | wcag | 1.3.1 (A), 2.4.1 (A) | 1.0.0 |
-| `content-link-accessible-name` | Links com nome acessível | assertion | conclusive-capable | wcag | 2.4.4 (A), 4.1.2 (A) | 1.0.0 |
-| `content-link-purpose` | Propósito de links (revisão) | assertion | human-review-required | wcag | 2.4.4 (A), 4.1.2 (A) | 1.0.0 |
+| `content-heading-structure` | Cabeçalhos e hierarquia (revisão) | assertion | human-review-required | wcag | 1.3.1 (A), 2.4.6 (AA) | 1.1.0 |
+| `content-image-alternative` | Alternativa textual de imagens | assertion | conclusive-capable | wcag | 1.1.1 (A) | 1.1.0 |
+| `content-landmarks` | Regiões (landmarks) e seus nomes (revisão) | assertion | human-review-required | wcag | 1.3.1 (A), 2.4.1 (A) | 1.1.0 |
+| `content-link-accessible-name` | Links com nome acessível | assertion | conclusive-capable | wcag | 2.4.4 (A), 4.1.2 (A) | 1.1.0 |
+| `content-link-purpose` | Propósito de links (revisão) | assertion | human-review-required | wcag | 2.4.4 (A), 4.1.2 (A) | 1.1.0 |
 | `content-new-window` | Links que abrem nova janela sem aviso | informational | — | best-practice | — | 1.0.0 |
 | `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | wcag | 3.1.1 (A) | 1.2.0 |
-| `content-page-title` | Título da página presente | assertion | conclusive-capable | wcag | 2.4.2 (A) | 1.0.0 |
+| `content-page-title` | Título da página presente | assertion | conclusive-capable | wcag | 2.4.2 (A) | 1.1.0 |
 | `content-zoom` | Ampliação e redimensionamento de texto (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.0.0 |
 | `dynamic-color-only` | Informação transmitida só por cor (revisão) | assertion | human-review-required | wcag | 1.4.1 (A) | 1.0.0 |
 | `dynamic-moving-content` | Movimento automático sem pausa (revisão) | assertion | human-review-required | wcag | 2.2.2 (A) | 1.0.0 |
 | `dynamic-status-messages` | Mensagens de status após digitação (revisão) | assertion | human-review-required | wcag | 4.1.3 (AA) | 1.0.0 |
 | `dynamic-time-limits` | Limite de tempo sem controle (revisão) | assertion | human-review-required | wcag | 2.2.1 (A) | 1.0.0 |
-| `form-accessible-name` | Campo de formulário com nome acessível | assertion | conclusive-capable | wcag | 3.3.2 (A), 4.1.2 (A) | 1.0.0 |
+| `form-accessible-name` | Campo de formulário com nome acessível | assertion | conclusive-capable | wcag | 3.3.2 (A), 4.1.2 (A) | 1.1.0 |
 | `form-autocomplete` | Finalidade de campos de dados pessoais (revisão) | assertion | human-review-required | wcag | 1.3.5 (AA) | 1.0.0 |
 | `form-captcha` | Desafios e CAPTCHA (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
 | `form-errors` | Identificação e anúncio de erros de formulário (revisão) | assertion | human-review-required | wcag | 3.3.1 (A), 3.3.3 (AA), 4.1.3 (AA) | 1.0.0 |
@@ -224,14 +224,14 @@ Extrai o esboço de cabeçalhos calculado pelo navegador e aponta indícios (sem
 - **Família:** content
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** 5.3.1, 5.3.2, 5.3.3, 5.3.5
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
 
 Árvore de acessibilidade do Chromium no estado loaded: nós com papel heading e o nível efetivo (h1–h6 e role="heading" com aria-level).
 
-- **needs-review:** sempre, com o esboço (até 60 cabeçalhos) como evidência e cada indício como ocorrência: nenhum cabeçalho; nenhum nível 1; mais de um nível 1; salto de nível ao descer (ex.: 2 → 4); cabeçalho sem nome.
+- **needs-review:** sempre, com o esboço (até 60 cabeçalhos) como evidência e cada indício como ocorrência: nenhum cabeçalho; nenhum nível 1; mais de um nível 1; salto de nível ao descer (ex.: 2 → 4); cabeçalho sem nome; cabeçalho placeholder genérico isolado ("Título", "Lorem ipsum"…); cabeçalho com nome só de símbolos.
 - Não infere not-applicable por ausência de texto ou de cabeçalhos. **not-verified:** falha de leitura. Nunca passed nem failed.
 
 ### Aplicabilidade
@@ -264,7 +264,7 @@ Verifica, pelo papel efetivo e pelo nome calculado pelo navegador, se imagens ex
 - **Família:** content
 - **Confiança:** Alta
 - **ABNT NBR 17225 (itens relacionados):** 5.2.1, 5.2.2, 5.2.3
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -274,7 +274,7 @@ Para cada img, input type="image" e [role="img"] (exceto svg e canvas) no estado
 1. Não renderizada ou com aria-hidden no caminho → excluída (não exposta).
 2. Exposta como imagem, nome calculado vazio e sem alt, aria-label ou aria-labelledby → **failed**.
 3. Nome não vazio, não genérico e que não parece nome de arquivo → aprovada.
-4. Nome genérico (imagem, foto, fotografia, figura, banner, logo, logotipo, ícone, icone, image, img, picture, photo, icon, graphic), nome de arquivo ou mais de 125 caracteres → **needs-review**.
+4. Nome genérico (imagem, foto, fotografia, figura, banner, logo, logotipo, ícone, icone, image, img, picture, photo, icon, graphic, isolado ou seguido só de qualificador genérico como "principal" ou "promocional"), nome só com símbolos, nome de arquivo (inclusive slug com separadores) ou mais de 125 caracteres → **needs-review**.
 5. Decorativa (alt="" ou papel none/presentation) fora da árvore, sem foco e sem nome → aprovada.
 6. Decorativa com foco, dentro de link ou com nome → **needs-review**.
 7. Falha de leitura → **not-verified**.
@@ -314,14 +314,14 @@ Mapeia as regiões expostas pelo navegador e aponta indícios (sem main, navega�
 - **Família:** content
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** 5.4.1, 5.4.2, 5.4.4, 5.4.5
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
 
 Árvore de acessibilidade do Chromium no estado loaded: nós com papéis de região (main, navigation, banner, contentinfo, complementary, region, search, form).
 
-- **needs-review:** sempre, com o mapa de regiões (papel e nome) como evidência e cada indício como ocorrência: nenhum main; mais de uma navigation e alguma sem nome; duas regiões com o mesmo papel e o mesmo nome (inclusive vazio).
+- **needs-review:** sempre, com o mapa de regiões (papel e nome) como evidência e cada indício como ocorrência: nenhum main; mais de uma navigation e alguma sem nome; região com nome só de símbolos/pontuação; duas regiões com o mesmo papel e o mesmo nome (inclusive vazio).
 - Não infere not-applicable (nem para páginas só com mídia). **not-verified:** falha de leitura. Nunca passed nem failed.
 
 ### Aplicabilidade
@@ -354,7 +354,7 @@ Verifica se cada link exposto às tecnologias assistivas tem nome acessível nã
 - **Família:** content
 - **Confiança:** Alta
 - **ABNT NBR 17225 (itens relacionados):** 5.7.4, 5.13.10
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -362,7 +362,8 @@ Verifica se cada link exposto às tecnologias assistivas tem nome acessível nã
 Lê a árvore de acessibilidade calculada pelo Chromium (CDP Accessibility.getFullAXTree) no estado loaded: nós com papel link não ignorados, com o nome calculado pelo próprio navegador.
 
 - **failed:** algum link exposto com nome calculado vazio.
-- **passed:** todos os links expostos têm nome não vazio (o propósito não é avaliado).
+- **needs-review:** nome só com símbolos/pontuação, sem letra nem número (ex.: ">>>"); pode não anunciar o destino.
+- **passed:** todos os links expostos têm nome com letra ou número (o propósito não é avaliado).
 - **not-applicable:** nenhum link exposto (links com aria-hidden ou fora da árvore não contam).
 - **not-verified:** falha de leitura.
 
@@ -396,12 +397,12 @@ Lista links com nome acessível genérico ("clique aqui", "saiba mais"…) para 
 - **Família:** content
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** 5.7.3, 5.7.4
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
 
-Árvore de acessibilidade do Chromium no estado loaded: links expostos com nome não vazio cujo nome normalizado (minúsculas, sem pontuação final) está na lista de textos genéricos.
+Árvore de acessibilidade do Chromium no estado loaded: links expostos com nome não vazio cujo nome normalizado (minúsculas, sem acentos nem pontuação final) está na lista de textos genéricos ou é formado só por chamada e qualificador vazio ("saiba mais sobre o assunto", "ver mais detalhes", "mais informações"). Qualquer palavra descritiva preserva o nome.
 
 - Lista: clique aqui, clique, saiba mais, leia mais, aqui, mais, detalhes, veja mais, ver mais, acesse, link, click here, read more, learn more, more, here, details.
 - **needs-review:** sempre que houver links (com cada link genérico como ocorrência e o texto do bloco vizinho como contexto). Sem genéricos, continua needs-review: a adequação do propósito depende de julgamento humano.
@@ -527,7 +528,7 @@ Verifica se a página tem título (elemento title) não vazio, que tecnologias a
 - **Família:** content
 - **Confiança:** Alta
 - **ABNT NBR 17225 (itens relacionados):** 5.13.1
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -535,7 +536,7 @@ Verifica se a página tem título (elemento title) não vazio, que tecnologias a
 Após o evento load, lê document.title e a presença de <title>. Depois de todas as páginas, compara os títulos da mesma execução (mesmo viewport e estado).
 
 - **failed:** sem elemento title ou título vazio/só espaços.
-- **needs-review:** título idêntico (após normalizar espaços) ao de outra página da execução; pode ser intencional.
+- **needs-review:** título placeholder genérico isolado ("Untitled", "Document", "Sem título"…), título só de símbolos/pontuação, sem letra nem número, que não identifica a página, ou título idêntico (após normalizar espaços) ao de outra página da execução (pode ser intencional). Título genérico ou só de símbolos repetido acumula as duas causas.
 - **passed:** título presente, não vazio e não repetido na amostra. Aprova só esta verificação: se o título descreve o tema da página é revisão manual.
 - **not-verified:** falha de leitura.
 
@@ -665,7 +666,7 @@ No estado loaded, sem interação, observa a página por uma janela fixa de 6 s 
 
 - Carrosséis: elementos com aria-roledescription carousel/carrossel ou classes carousel, carrossel, slider, swiper, slick, ticker, marquee, e seus filhos diretos; há movimento quando transform, rolagem, texto visível ou filhos ocultos mudam sozinhos entre a leitura inicial e as leituras no meio e no fim da janela (conteúdo cíclico que volta ao estado inicial no fim ainda é detectado pela leitura do meio, salvo se o ciclo coincidir também com ela).
 - Animações (document.getAnimations(), CSS e Web Animations) em execução ao fim da janela, infinitas ou com duração total maior que 5 s; elementos <marquee>; <video> com autoplay e loop em reprodução.
-- Controle de pausa: botão ou link cujo texto, aria-label ou title corresponda a paus|parar|interromper|pause|stop, dentro do elemento ou sob um dos três ancestrais mais próximos do controle.
+- Controle de pausa: botão ou link cujo texto, aria-label ou title corresponda a (?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})\b(?:paus\w*|par(?:ar|e|ando|ado|ada)(?![a-zà-öø-ÿ0-9_])|interromp\w*|stop(?:s|ping|ped)?(?![a-z])), dentro do elemento ou sob um dos três ancestrais mais próximos do controle.
 - **needs-review:** algum movimento observado, com ou sem controle (o controle precisa ser conferido). **not-verified:** nada observado na janela (movimento que começa depois, por canvas, por requestAnimationFrame sem mudança nos candidatos, ou em iframes não é detectado).
 Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.
 
@@ -791,7 +792,7 @@ Verifica, pelo nome calculado pelo navegador, se cada campo exposto tem nome ace
 - **Família:** form
 - **Confiança:** Alta
 - **ABNT NBR 17225 (itens relacionados):** 5.9.1, 5.13.10
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método
@@ -799,7 +800,7 @@ Verifica, pelo nome calculado pelo navegador, se cada campo exposto tem nome ace
 Árvore de acessibilidade do Chromium no estado loaded: campos com papel textbox, searchbox, combobox, listbox, checkbox, radio, spinbutton, slider ou switch; origem do nome lida no DOM (aria-labelledby, aria-label, label associado, placeholder, title).
 
 - **failed:** campo exposto com nome calculado vazio (4.1.2).
-- **needs-review:** nome vindo só de placeholder ou title (3.3.2: pode não ser rótulo nem instrução suficientes).
+- **needs-review:** nome vindo só de placeholder ou title (3.3.2: pode não ser rótulo nem instrução suficientes), ou nome só de símbolos/pontuação, sem letra nem número. Os dois indícios podem coexistir no mesmo campo (ex.: placeholder="*") e são registrados juntos, contando o campo uma vez.
 - **passed:** todos os campos com nome de rótulo, aria-label ou aria-labelledby; a adequação do texto é revisão manual.
 - **not-applicable:** nenhum campo exposto (campos ocultos ou type="hidden" não são expostos).
 
@@ -875,7 +876,7 @@ Procura sinais genéricos de CAPTCHA para revisão humana do 3.3.8. Não tenta r
 
 ### Método
 
-No estado loaded: "captcha" em title, name, id, classe, src, aria-label ou alt de iframes, imagens, campos e contêineres, e textos como "não sou um robô". Sem listas de fornecedores.
+No estado loaded: "captcha" em title, name, id, classe, src, aria-label ou alt de iframes, imagens, campos e contêineres, e textos como "não sou um robô". Menção negada ("sem captcha", "não usa captcha", "captcha desativado") não conta como sinal, mas a negação vale só para aquela menção: outra menção positiva no mesmo texto conta. Sem listas de fornecedores.
 
 - **needs-review:** sinal encontrado (as alternativas exigem julgamento).
 - **not-applicable:** a página não tem formulário, campo nem iframe (nenhum mecanismo onde um desafio pudesse estar no estado carregado).
@@ -994,7 +995,7 @@ Compara indicadores visuais de obrigatoriedade com os atributos required/aria-re
 
 Campos expostos (estado loaded): texto do rótulo, conteúdo de ::before/::after do rótulo e atributos required/aria-required.
 
-- **needs-review:** sempre que houver campos; ocorrências quando o indicador está só em pseudo-elemento (fora do nome acessível) sem atributo, quando o rótulo indica obrigatoriedade sem atributo, ou quando o atributo existe sem indicação no rótulo.
+- **needs-review:** sempre que houver campos; ocorrências quando o indicador está só em pseudo-elemento (fora do nome acessível) sem atributo, quando o rótulo indica obrigatoriedade sem atributo, quando o atributo existe sem indicação no rótulo, ou quando o rótulo nega a obrigatoriedade ("não obrigatório") mas o atributo existe. Negação explícita sem atributo não é indicador.
 - **not-applicable:** nenhum campo. Indicação apenas por cor não é detectada. Nunca passed nem failed.
 
 ### Aplicabilidade

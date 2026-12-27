@@ -48,7 +48,8 @@ export const landmarksCheck: AssertionCheck = {
       },
     ],
     applicability: 'Toda página HTML carregada, no estado loaded.',
-    version: '1.0.0',
+    // 1.1.0: região com nome só de símbolos entra em revisão.
+    version: '1.1.0',
     exceptions: [
       'A WCAG não exige landmarks: 2.4.1 pode ser atendido por cabeçalhos ou link de salto, e 1.3.1 por outras estruturas.',
     ],

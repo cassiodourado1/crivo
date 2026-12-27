@@ -5,6 +5,8 @@ export const formAccessibleNameCheck: AssertionCheck = {
   readOnly: true,
   meta: {
     ...FORM_BASE,
+    // 1.1.0: campo com nome só de símbolos entra em revisão, sem suprimir a origem do nome.
+    version: '1.1.0',
     id: 'form-accessible-name',
     title: 'Campo de formulário com nome acessível',
     description:
@@ -13,7 +15,7 @@ export const formAccessibleNameCheck: AssertionCheck = {
       'Árvore de acessibilidade do Chromium no estado loaded: campos com papel textbox, searchbox, combobox, listbox, checkbox, radio, spinbutton, slider ou switch; origem do nome lida no DOM (aria-labelledby, aria-label, label associado, placeholder, title).',
       '',
       '- **failed:** campo exposto com nome calculado vazio (4.1.2).',
-      '- **needs-review:** nome vindo só de placeholder ou title (3.3.2: pode não ser rótulo nem instrução suficientes), ou nome só de símbolos/pontuação, sem letra nem número.',
+      '- **needs-review:** nome vindo só de placeholder ou title (3.3.2: pode não ser rótulo nem instrução suficientes), ou nome só de símbolos/pontuação, sem letra nem número. Os dois indícios podem coexistir no mesmo campo (ex.: placeholder="*") e são registrados juntos, contando o campo uma vez.',
       '- **passed:** todos os campos com nome de rótulo, aria-label ou aria-labelledby; a adequação do texto é revisão manual.',
       '- **not-applicable:** nenhum campo exposto (campos ocultos ou type="hidden" não são expostos).',
     ].join('\n'),
@@ -41,6 +43,7 @@ export const formAccessibleNameCheck: AssertionCheck = {
       };
     const occurrences: OccurrenceInput[] = [];
     let missing = 0;
+    let reviewFields = 0;
     for (const f of fields) {
       const ev = {
         selector: f.selector,
@@ -58,28 +61,38 @@ export const formAccessibleNameCheck: AssertionCheck = {
             suggestion: 'Associe um <label> ao campo ou use aria-label/aria-labelledby.',
           },
         });
-      } else if (!/[\p{L}\p{N}]/u.test(f.name)) {
-        occurrences.push({
-          cause: 'form-symbol-only-name',
-          message: `O nome do campo é só símbolos ("${f.name.slice(0, 60)}"), sem letra nem número.`,
-          evidence: {
-            ...ev,
-            suggestion: 'Dê ao campo um rótulo em texto que diga o que preencher.',
-          },
-        });
-      } else if (f.nameSource === 'placeholder' || f.nameSource === 'title') {
-        occurrences.push({
-          cause: `form-name-${f.nameSource}-only`,
-          message: `O nome do campo vem só de ${f.nameSource} ("${f.name.slice(0, 60)}").`,
-          evidence: ev,
-        });
+      } else {
+        // Indícios independentes: nome só de símbolos vindo só de placeholder
+        // ou title (ex.: placeholder="*") gera as duas ocorrências, mas o
+        // campo conta uma vez no resumo.
+        let review = false;
+        if (!/[\p{L}\p{N}]/u.test(f.name)) {
+          review = true;
+          occurrences.push({
+            cause: 'form-symbol-only-name',
+            message: `O nome do campo é só símbolos ("${f.name.slice(0, 60)}"), sem letra nem número.`,
+            evidence: {
+              ...ev,
+              suggestion: 'Dê ao campo um rótulo em texto que diga o que preencher.',
+            },
+          });
+        }
+        if (f.nameSource === 'placeholder' || f.nameSource === 'title') {
+          review = true;
+          occurrences.push({
+            cause: `form-name-${f.nameSource}-only`,
+            message: `O nome do campo vem só de ${f.nameSource} ("${f.name.slice(0, 60)}").`,
+            evidence: ev,
+          });
+        }
+        if (review) reviewFields += 1;
       }
     }
-    const summary = `${fields.length} campo(s): ${missing} sem nome, ${occurrences.length - missing} para revisão de nome.`;
+    const summary = `${fields.length} campo(s): ${missing} sem nome, ${reviewFields} para revisão de nome.`;
     if (missing > 0)
       return {
         status: 'failed',
-        completeness: occurrences.length > missing ? 'partial' : 'complete',
+        completeness: reviewFields > 0 ? 'partial' : 'complete',
         reason: summary,
         occurrences,
       };

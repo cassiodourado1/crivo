@@ -2,9 +2,16 @@ import type { AssertionCheck } from '@validador/core';
 import { FORM_BASE, UNDERSTANDING } from './fields.js';
 
 export const CAPTCHA_SIGNAL = /captcha|n[aã]o sou um rob[oô]|i'?m not a robot/i;
-/** Menção negada ("sem captcha", "não usa captcha") não é sinal de desafio. */
-export const CAPTCHA_NEGATED =
-  /(?:\bsem\b|\bno\b|\bwithout\b|\bnenhum\w*\b|n[aã]o\s+(?:usa|utiliza|h[aá]|existe|possui))[\s_-]*captcha\b|captcha[\s_-]*(?:desativad\w*|disabled|removid\w*|off\b|n[aã]o\s+(?:[eé]\s+)?(?:usad\w*|utilizad\w*|necess[aá]ri\w*))/i;
+/**
+ * Menção negada ("sem captcha", "não usa captcha", "captcha desativado") não
+ * é sinal de desafio. A negação vale para a ocorrência que ela acompanha,
+ * não para o texto inteiro: "Sem CAPTCHA no cadastro. Resolva o CAPTCHA
+ * para entrar." mantém o sinal da segunda menção.
+ */
+export const CAPTCHA_NEGATED_BEFORE =
+  /(?:\bsem\b(?:\s+(?:uso\s+de|nenhum\w*))?|\bno\b|\bwithout\b|\bnenhum\w*\b|n[aã]o\s+(?:usa|utiliza|h[aá]|existe|possui|requer|exige|pede))(?:\s+(?:o|a|um|uma|the))?[\s_-]*$/i;
+export const CAPTCHA_NEGATED_AFTER =
+  /^[\s_:-]*(?:desativad\w*|disabled|removid\w*|off\b|n[aã]o\s+(?:[eé]\s+)?(?:usad\w*|utilizad\w*|necess[aá]ri\w*|exigid\w*))/i;
 const CAPTCHA_ROBOT = /n[aã]o sou um rob[oô]|i'?m not a robot/i;
 
 export const formCaptchaCheck: AssertionCheck = {
@@ -16,7 +23,7 @@ export const formCaptchaCheck: AssertionCheck = {
     description:
       'Procura sinais genéricos de CAPTCHA para revisão humana do 3.3.8. Não tenta resolver desafios.',
     method: [
-      'No estado loaded: "captcha" em title, name, id, classe, src, aria-label ou alt de iframes, imagens, campos e contêineres, e textos como "não sou um robô". Menção negada ("sem captcha", "não usa captcha", "captcha desativado") não conta como sinal. Sem listas de fornecedores.',
+      'No estado loaded: "captcha" em title, name, id, classe, src, aria-label ou alt de iframes, imagens, campos e contêineres, e textos como "não sou um robô". Menção negada ("sem captcha", "não usa captcha", "captcha desativado") não conta como sinal, mas a negação vale só para aquela menção: outra menção positiva no mesmo texto conta. Sem listas de fornecedores.',
       '',
       '- **needs-review:** sinal encontrado (as alternativas exigem julgamento).',
       '- **not-applicable:** a página não tem formulário, campo nem iframe (nenhum mecanismo onde um desafio pudesse estar no estado carregado).',
@@ -36,11 +43,25 @@ export const formCaptchaCheck: AssertionCheck = {
   async run(ctx) {
     const data = await ctx.page.evaluate(
       (patterns) => {
-        const re = new RegExp(patterns.signal, 'i');
-        const negated = new RegExp(patterns.negated, 'i');
+        const negatedBefore = new RegExp(patterns.negatedBefore, 'i');
+        const negatedAfter = new RegExp(patterns.negatedAfter, 'i');
         const robot = new RegExp(patterns.robot, 'i');
-        const isSignal = (value: string) =>
-          robot.test(value) || (re.test(value) && !negated.test(value));
+        // Cada menção a "captcha" é julgada no seu trecho: negada só se a
+        // negação a acompanha na mesma oração (antes) ou logo depois dela.
+        const isSignal = (value: string) => {
+          if (robot.test(value)) return true;
+          for (const match of value.matchAll(/captcha/gi)) {
+            const before = value.slice(0, match.index);
+            const clause = before.slice(
+              Math.max(
+                ...['.', ';', ',', '!', '?', '\n'].map((sep) => before.lastIndexOf(sep) + 1),
+              ),
+            );
+            const after = value.slice(match.index + match[0].length);
+            if (!negatedBefore.test(clause) && !negatedAfter.test(after)) return true;
+          }
+          return false;
+        };
         const attrs = ['title', 'name', 'id', 'class', 'src', 'aria-label', 'alt'];
         const hits: { selector: string; startTag: string; signal: string }[] = [];
         for (const e of Array.from(
@@ -66,8 +87,8 @@ export const formCaptchaCheck: AssertionCheck = {
         };
       },
       {
-        signal: CAPTCHA_SIGNAL.source,
-        negated: CAPTCHA_NEGATED.source,
+        negatedBefore: CAPTCHA_NEGATED_BEFORE.source,
+        negatedAfter: CAPTCHA_NEGATED_AFTER.source,
         robot: CAPTCHA_ROBOT.source,
       },
     );

@@ -556,6 +556,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
         try {
           for (const [i, check] of group.entries()) {
             const unit = units[i] as PlanUnit;
+            // Prazo conferido antes de cada unidade, não só na entrada do
+            // grupo: no grupo de observação, a leitura pode consumir o saldo
+            // e o motor externo (axe, por último) não começa após o
+            // vencimento. As restantes ficam not-verified com o motivo.
+            const lateUnit = deadlineReason();
+            if (lateUnit) {
+              pendingAfterCut = true;
+              for (const rest of units.slice(i)) notExecuted(rest, lateUnit);
+              break;
+            }
             if (!page) {
               // A regra anterior do grupo estourou o tempo: página nova para a seguinte.
               const again = await preparePage(
@@ -899,12 +909,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     }
     if (deferredAny) {
       limitations.push(
-        `Orçamento por página/viewport: o baseline (loaded) de cada par roda primeiro até uma cota local de ${(quotaMs / 1000).toFixed(quotaMs < 10_000 ? 1 : 0)} s (75% da fatia justa do prazo da execução); os estados interativos rodam em seguida e os grupos loaded adiados são retomados com o saldo. Grupo já admitido pode passar da cota e do prazo; nenhum grupo novo começa depois do prazo.`,
+        `Orçamento por página/viewport: o baseline (loaded) de cada par roda primeiro até uma cota local de ${(quotaMs / 1000).toFixed(quotaMs < 10_000 ? 1 : 0)} s (75% da fatia justa do prazo da execução); os estados interativos rodam em seguida e os grupos loaded adiados são retomados com o saldo. Unidade já admitida pode passar da cota e do prazo; nenhuma unidade nova começa depois do prazo.`,
       );
     }
     if (pendingAfterCut) {
       limitations.push(
-        'O prazo da execução esgotou com trabalho pendente: unidades não iniciadas ficaram not-verified com o motivo, sem admissão de grupos novos depois do corte.',
+        'O prazo da execução esgotou com trabalho pendente: unidades não iniciadas ficaram not-verified com o motivo, sem admissão de unidades novas depois do corte.',
       );
     }
   } finally {

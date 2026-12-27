@@ -551,4 +551,54 @@ describe('reaproveitamento da página da sondagem e grupo de observação', () =
       await counting.close();
     }
   });
+
+  it('prazo conferido antes de cada unidade: leitura consome o saldo e o motor não começa', async () => {
+    // Margens largas contra carga da máquina: o grupo entra com folga no
+    // prazo de 8 s (inicialização + sondagem), a leitura espera 9 s e vence
+    // o prazo dentro do grupo; as unidades restantes do grupo, o motor
+    // externo (axe) incluído, não podem começar depois do vencimento.
+    const ordem: string[] = [];
+    const motor: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-motor-prazo' },
+      engine: { name: 'axe-core', version: '0.0.0-teste' },
+      run() {
+        ordem.push('motor');
+        return Promise.resolve(passed('motor'));
+      },
+    };
+    const leitura: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-leitura-prazo' },
+      readOnly: true,
+      async run(ctx) {
+        ordem.push('leitura');
+        await ctx.page.waitForTimeout(9_000);
+        return passed('leitura');
+      },
+    };
+    const outra: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-outra-prazo' },
+      readOnly: true,
+      run() {
+        ordem.push('outra');
+        return Promise.resolve(passed('outra'));
+      },
+    };
+    const r = await runAudit({
+      urls: [server.url],
+      checks: [motor, leitura, outra],
+      limits: { runTimeoutMs: 8_000 },
+    });
+    expect(ordem).toEqual(['leitura']);
+    const porRegra = (id: string) => r.results.filter((x) => x.checkId === id);
+    expect(
+      porRegra('teste-leitura-prazo')
+        .map((x) => x.status)
+        .sort(),
+    ).toEqual(['not-verified', 'passed']);
+    for (const id of ['teste-outra-prazo', 'teste-motor-prazo']) {
+      expect(porRegra(id)).toHaveLength(2);
+      for (const x of porRegra(id))
+        expect(x).toMatchObject({ status: 'not-verified', completeness: 'not-executed' });
+    }
+  }, 60_000);
 });

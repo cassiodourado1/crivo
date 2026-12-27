@@ -44,7 +44,8 @@ export const linkAccessibleNameCheck: AssertionCheck = {
     ],
     applicability:
       'Páginas com ao menos um link exposto à árvore de acessibilidade, no estado loaded.',
-    version: '1.0.0',
+    // 1.1.0: link com nome só de símbolos entra em revisão.
+    version: '1.1.0',
     exceptions: [
       'Links com aria-hidden ou fora da árvore de acessibilidade não são avaliados.',
       'Somente o documento principal; links em iframes ficam fora.',

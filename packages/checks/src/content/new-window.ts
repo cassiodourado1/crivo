@@ -68,7 +68,9 @@ export const newWindowCheck: InformationalCheck = {
         const node = byBackend.get(backendId);
         if (!node || node.ignored) continue;
         inspected += 1;
-        if (hasNewWindowWarning(`${node.name} ${node.description}`)) continue;
+        // Nome e descrição separados: negação no nome não invalida aviso na
+        // descrição (concatenar misturaria as orações dos dois textos).
+        if (hasNewWindowWarning(node.name) || hasNewWindowWarning(node.description)) continue;
         occurrences.push({
           cause: 'new-window-without-warning',
           message: `Link abre nova janela sem aviso reconhecido no nome acessível ("${shortText(node.name, 80)}").`,

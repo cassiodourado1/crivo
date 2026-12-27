@@ -67,6 +67,13 @@ const CASES: [string, string, string, string[]][] = [
     ['form-missing-name', 'form-name-placeholder-only'],
   ],
   ['form-accessible-name', 'nome-simbolo.html', 'needs-review', ['form-symbol-only-name']],
+  // Símbolo vindo só de placeholder/title: os dois indícios coexistem.
+  [
+    'form-accessible-name',
+    'nome-simbolo-origem.html',
+    'needs-review',
+    ['form-name-placeholder-only', 'form-name-title-only', 'form-symbol-only-name'],
+  ],
   ['form-accessible-name', 'sem-senha.html', 'not-applicable', []],
   ['form-autocomplete', 'nome-ok.html', 'needs-review', []],
   ['form-autocomplete', 'autocomplete-ausente.html', 'needs-review', ['form-autocomplete-missing']],
@@ -93,6 +100,8 @@ const CASES: [string, string, string, string[]][] = [
   ['form-captcha', 'captcha.html', 'needs-review', ['form-captcha-signal']],
   ['form-captcha', 'sem-captcha-com-form.html', 'not-verified', []],
   ['form-captcha', 'captcha-negado.html', 'not-verified', []],
+  // Negação numa menção não invalida a menção positiva seguinte no mesmo texto.
+  ['form-captcha', 'captcha-negado-e-positivo.html', 'needs-review', ['form-captcha-signal']],
   ['form-captcha', 'sem-senha.html', 'not-applicable', []],
 ];
 
@@ -148,6 +157,27 @@ describe('regras de formulário (M2, entrega 2) no fixture', () => {
         expect(html).toContain('data-copia="visivel"');
         expect(html).not.toContain('data-copia="oculta"');
       }
+    }
+  });
+
+  it('nome só de símbolo de placeholder/title: duas ocorrências por campo, campo contado uma vez', () => {
+    const p = run.sampledPages.find((x) =>
+      x.requestedUrl.endsWith('/m2/formularios/nome-simbolo-origem.html'),
+    );
+    for (const viewportId of ['mobile', 'desktop']) {
+      const r = run.results.find(
+        (x) =>
+          x.checkId === 'form-accessible-name' &&
+          x.pageId === p?.pageId &&
+          x.viewportId === viewportId,
+      );
+      expect(r?.occurrences.map((o) => o.cause).sort()).toEqual([
+        'form-name-placeholder-only',
+        'form-name-title-only',
+        'form-symbol-only-name',
+        'form-symbol-only-name',
+      ]);
+      expect(r?.reason).toContain('2 campo(s): 0 sem nome, 2 para revisão de nome.');
     }
   });
 

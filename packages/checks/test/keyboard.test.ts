@@ -12,6 +12,7 @@ import {
   skipLinkCheck,
   traversalCheck,
 } from '@validador/checks';
+import { CLOSE_NAME } from '../src/keyboard/modal.js';
 
 const DIR = fileURLToPath(new URL('../../../fixtures/site/pages/m2/teclado/', import.meta.url));
 const PAGES = readdirSync(DIR)
@@ -143,6 +144,8 @@ const CASES: [string, string, string, string[]][] = [
   ['keyboard-modal', 'modal-teclado-ok.html', 'passed', []],
   // "Não fechar" antes do Fechar real não pode ser o controle escolhido
   ['keyboard-modal', 'modal-fechar-negado.html', 'passed', []],
+  // "Salvar e fechar" é o controle de fechar, depois do "Não fechar".
+  ['keyboard-modal', 'modal-fechar-composto.html', 'passed', []],
   [
     'keyboard-modal',
     'modal-armadilha.html',
@@ -175,5 +178,24 @@ describe('regras de teclado e foco (M2, entrega 1) no fixture', () => {
     for (const r of run.results.filter((x) => x.checkId === 'keyboard-focus-order')) {
       expect(['needs-review', 'not-applicable', 'not-verified']).toContain(r.status);
     }
+  });
+});
+
+describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
+  it('reconhece o termo em qualquer posição do nome', () => {
+    for (const nome of [
+      'Fechar',
+      'Fechar janela',
+      'Salvar e fechar',
+      'Clique para fechar',
+      '×',
+      'x',
+    ])
+      expect(CLOSE_NAME.test(nome), nome).toBe(true);
+  });
+
+  it('negação antes do termo não é controle de fechar', () => {
+    for (const nome of ['Não fechar', 'Do not close'])
+      expect(CLOSE_NAME.test(nome), nome).toBe(false);
   });
 });

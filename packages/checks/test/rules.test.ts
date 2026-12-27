@@ -20,7 +20,9 @@ const PAGES = [
   'm1/titulo-ausente.html',
   'm1/titulo-vazio.html',
   'm1/titulo-generico.html',
+  'm1/titulo-generico-b.html',
   'm1/titulo-nome-simbolo.html',
+  'm1/titulo-nome-simbolo-b.html',
   'm1/titulo-repetido-a.html',
   'm1/titulo-repetido-b.html',
   'm1/links-sem-nome.html',
@@ -94,13 +96,27 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     expect(causes(get('content-page-title', 'm1/titulo-ausente.html'))).toEqual(['title-missing']);
     expect(status('content-page-title', 'm1/titulo-ausente.html')).toBe('failed/complete');
     expect(causes(get('content-page-title', 'm1/titulo-vazio.html'))).toEqual(['title-empty']);
+    // Título genérico ou só de símbolo repetido acumula as duas causas:
+    // a agregação não pode apagar title-generic/title-symbol-only.
     expect(status('content-page-title', 'm1/titulo-generico.html')).toBe('needs-review/partial');
-    expect(causes(get('content-page-title', 'm1/titulo-generico.html'))).toEqual(['title-generic']);
+    expect(causes(get('content-page-title', 'm1/titulo-generico.html'))).toEqual([
+      'title-generic',
+      'title-duplicate',
+    ]);
+    expect(causes(get('content-page-title', 'm1/titulo-generico-b.html'))).toEqual([
+      'title-generic',
+      'title-duplicate',
+    ]);
     expect(status('content-page-title', 'm1/titulo-nome-simbolo.html')).toBe(
       'needs-review/partial',
     );
     expect(causes(get('content-page-title', 'm1/titulo-nome-simbolo.html'))).toEqual([
       'title-symbol-only',
+      'title-duplicate',
+    ]);
+    expect(causes(get('content-page-title', 'm1/titulo-nome-simbolo-b.html'))).toEqual([
+      'title-symbol-only',
+      'title-duplicate',
     ]);
     expect(status('content-page-title', 'm1/titulo-repetido-a.html')).toBe('needs-review/partial');
     expect(causes(get('content-page-title', 'm1/titulo-repetido-b.html'))).toEqual([
@@ -211,6 +227,7 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     });
     expect(get('content-new-window', 'm1/nova-janela-com-aviso.html').status).toBe('not-observed');
     // Aviso negado não é aviso: só o link negado entra, o positivo fica fora.
+    // Negação no nome não invalida aviso na descrição (terceiro link).
     const negado = get('content-new-window', 'm1/nova-janela-aviso-negado.html');
     expect(negado.status).toBe('observed');
     expect(negado.occurrences).toHaveLength(1);
