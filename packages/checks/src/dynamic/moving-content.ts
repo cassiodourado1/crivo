@@ -32,6 +32,7 @@ export const movingContentCheck: AssertionCheck = {
   readOnly: true,
   meta: dynamicMeta({
     id: 'dynamic-moving-content',
+    version: '1.1.0',
     title: 'Movimento automático sem pausa (revisão)',
     description:
       'Observa, sem interação, carrosséis, animações longas ou infinitas, marquee e vídeos em autoplay com loop durante uma janela fixa, e registra se há controle de pausa próximo, para revisão humana.',

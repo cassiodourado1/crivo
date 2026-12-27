@@ -9,14 +9,22 @@ export const NEW_WINDOW_WARNINGS =
 const NEGATION =
   /\b(não|nao|sem|nunca|jamais|not|never|no longer|doesn'?t|does not|don'?t|do not|isn'?t|is not)\b(?!\s+(só|so|apenas|only)\b)/i;
 
+/** Conjunção adversativa abre oração nova mesmo sem vírgula antes dela. */
+const ADVERSATIVE = /\b(mas|porém|porem|contudo|entretanto|todavia|but|however)\b/gi;
+
 /** Aviso válido: padrão presente sem negação na oração que o antecede. */
 export function hasNewWindowWarning(text: string): boolean {
   const global = new RegExp(NEW_WINDOW_WARNINGS.source, 'gi');
   for (const match of text.matchAll(global)) {
     const before = text.slice(0, match.index);
-    const clause = before.slice(
-      Math.max(...['.', ';', ',', '(', '—', '-'].map((s) => before.lastIndexOf(s) + 1)),
+    // "Não abre em nova janela por padrão mas abre em nova aba": a negação
+    // da primeira oração não invalida o aviso positivo depois do "mas".
+    let clauseStart = Math.max(
+      ...['.', ';', ',', '(', '—', '-'].map((s) => before.lastIndexOf(s) + 1),
     );
+    for (const adversative of before.matchAll(ADVERSATIVE))
+      clauseStart = Math.max(clauseStart, adversative.index + adversative[0].length);
+    const clause = before.slice(clauseStart);
     if (!NEGATION.test(clause)) return true;
   }
   return false;
@@ -49,7 +57,7 @@ export const newWindowCheck: InformationalCheck = {
       },
     ],
     applicability: 'Páginas com links target="_blank", no estado loaded.',
-    version: '1.0.0',
+    version: '1.1.0',
     exceptions: ['observed não é violação WCAG; é informação descritiva.'],
     manualReview: [
       'Avisos em outros idiomas ou com outras palavras não são reconhecidos e exigem interpretação humana.',

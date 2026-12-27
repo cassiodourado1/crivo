@@ -588,6 +588,15 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               }
               page = again.page;
               finalUrl = again.finalUrl;
+              // Recriar a página pode consumir o saldo do prazo: conferir de
+              // novo antes de executar, senão a próxima unidade começa depois
+              // do vencimento. As pendentes ficam not-verified com o motivo.
+              const lateAfterRecreate = deadlineReason();
+              if (lateAfterRecreate) {
+                pendingAfterCut = true;
+                for (const rest of units.slice(i)) notExecuted(rest, lateAfterRecreate);
+                break;
+              }
             }
             const ctx: CheckContext = {
               page,

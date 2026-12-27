@@ -150,6 +150,7 @@ export const colorOnlyCheck: AssertionCheck = {
   readOnly: true,
   meta: dynamicMeta({
     id: 'dynamic-color-only',
+    version: '1.1.0',
     title: 'Informação transmitida só por cor (revisão)',
     description:
       'Registra trechos de texto que diferem do texto vizinho apenas pela cor e indicadores de estado (erro, sucesso, aviso) sem texto nem ícone, para revisão humana.',

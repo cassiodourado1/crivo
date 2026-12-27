@@ -8,13 +8,13 @@ export const MOVEMENT_LIMIT_MS = 5_000;
 export const TWENTY_HOURS_S = 20 * 60 * 60;
 
 /**
- * Controle de pausa: termo como palavra, não trecho de outra ("Preparar",
- * "Parecer técnico", "Paredes" e "nonstop" não são controle; "Pare" e
- * "interrompa" são), e sem negação na mesma oração ("sem pausa" não é
- * controle).
+ * Controle de pausa: termo como palavra inteira, não trecho de outra
+ * ("Preparar", "Parecer técnico", "Paredes", "Pausadamente", "Stop2" e
+ * "nonstop" não são controle; "Pare" e "interrompa" são), e sem negação na
+ * mesma oração ("sem pausa" não é controle).
  */
 export const PAUSE_CONTROL =
-  /(?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})\b(?:paus\w*|par(?:ar|e|ando|ado|ada)(?![a-zà-öø-ÿ0-9_])|interromp\w*|stop(?:s|ping|ped)?(?![a-z]))/i;
+  /(?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})\b(?:paus(?:a|as|ar|e|es|ed|ing|ando|ado|ada|ou|am)?|par(?:ar|e|ando|ado|ada)|interromp(?:er|a|e|endo|ido|ida|eu)?|stop(?:s|ping|ped)?)(?![a-zà-öø-ÿ0-9_])/i;
 
 export const DYNAMIC_NOTE =
   'Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.';
@@ -32,7 +32,8 @@ export function dynamicMeta(
     | 'applicability'
     | 'exceptions'
     | 'manualReview'
-  >,
+  > &
+    Partial<Pick<AssertionCheckMeta, 'version'>>,
 ): AssertionCheckMeta {
   return {
     ...fields,
@@ -43,7 +44,7 @@ export function dynamicMeta(
     confidence: 'low',
     automationLevel: 'human-review-required',
     aggregator: false,
-    version: '1.0.0',
+    version: fields.version ?? '1.0.0',
   };
 }
 

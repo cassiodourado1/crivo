@@ -204,12 +204,28 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
 
 describe('PAUSE_CONTROL (controle de pausa)', () => {
   it('termo como palavra inteira é controle', () => {
-    for (const rotulo of ['Pare', 'Pare o vídeo', 'Parar', 'Pausar destaques', 'Interromper'])
+    for (const rotulo of [
+      'Pare',
+      'Pare o vídeo',
+      'Parar',
+      'Pausar destaques',
+      'Interromper',
+      'Stop',
+      'Pause',
+    ])
       expect(PAUSE_CONTROL.test(rotulo), rotulo).toBe(true);
   });
 
   it('trecho de outra palavra não é controle', () => {
-    for (const rotulo of ['Parecer técnico', 'Paredes', 'Preparar', 'nonstop', 'sem pausa'])
+    for (const rotulo of [
+      'Parecer técnico',
+      'Paredes',
+      'Preparar',
+      'nonstop',
+      'sem pausa',
+      'Pausadamente',
+      'Stop2',
+    ])
       expect(PAUSE_CONTROL.test(rotulo), rotulo).toBe(false);
   });
 });

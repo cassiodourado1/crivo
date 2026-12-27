@@ -227,7 +227,8 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     });
     expect(get('content-new-window', 'm1/nova-janela-com-aviso.html').status).toBe('not-observed');
     // Aviso negado não é aviso: só o link negado entra, o positivo fica fora.
-    // Negação no nome não invalida aviso na descrição (terceiro link).
+    // Negação no nome não invalida aviso na descrição (terceiro link), nem a
+    // negação da primeira oração invalida o aviso após "mas" sem vírgula (quarto).
     const negado = get('content-new-window', 'm1/nova-janela-aviso-negado.html');
     expect(negado.status).toBe('observed');
     expect(negado.occurrences).toHaveLength(1);

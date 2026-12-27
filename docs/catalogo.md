@@ -23,25 +23,25 @@ no método foi aprovada; não significa atendimento integral do critério WCAG c
 | `content-landmarks` | Regiões (landmarks) e seus nomes (revisão) | assertion | human-review-required | wcag | 1.3.1 (A), 2.4.1 (A) | 1.1.0 |
 | `content-link-accessible-name` | Links com nome acessível | assertion | conclusive-capable | wcag | 2.4.4 (A), 4.1.2 (A) | 1.1.0 |
 | `content-link-purpose` | Propósito de links (revisão) | assertion | human-review-required | wcag | 2.4.4 (A), 4.1.2 (A) | 1.1.0 |
-| `content-new-window` | Links que abrem nova janela sem aviso | informational | — | best-practice | — | 1.0.0 |
+| `content-new-window` | Links que abrem nova janela sem aviso | informational | — | best-practice | — | 1.1.0 |
 | `content-page-language` | Idioma primário da página declarado | assertion | conclusive-capable | wcag | 3.1.1 (A) | 1.2.0 |
 | `content-page-title` | Título da página presente | assertion | conclusive-capable | wcag | 2.4.2 (A) | 1.1.0 |
 | `content-zoom` | Ampliação e redimensionamento de texto (revisão) | assertion | human-review-required | wcag | 1.4.4 (AA) | 1.0.0 |
-| `dynamic-color-only` | Informação transmitida só por cor (revisão) | assertion | human-review-required | wcag | 1.4.1 (A) | 1.0.0 |
-| `dynamic-moving-content` | Movimento automático sem pausa (revisão) | assertion | human-review-required | wcag | 2.2.2 (A) | 1.0.0 |
+| `dynamic-color-only` | Informação transmitida só por cor (revisão) | assertion | human-review-required | wcag | 1.4.1 (A) | 1.1.0 |
+| `dynamic-moving-content` | Movimento automático sem pausa (revisão) | assertion | human-review-required | wcag | 2.2.2 (A) | 1.1.0 |
 | `dynamic-status-messages` | Mensagens de status após digitação (revisão) | assertion | human-review-required | wcag | 4.1.3 (AA) | 1.0.0 |
 | `dynamic-time-limits` | Limite de tempo sem controle (revisão) | assertion | human-review-required | wcag | 2.2.1 (A) | 1.0.0 |
 | `form-accessible-name` | Campo de formulário com nome acessível | assertion | conclusive-capable | wcag | 3.3.2 (A), 4.1.2 (A) | 1.1.0 |
 | `form-autocomplete` | Finalidade de campos de dados pessoais (revisão) | assertion | human-review-required | wcag | 1.3.5 (AA) | 1.0.0 |
-| `form-captcha` | Desafios e CAPTCHA (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
+| `form-captcha` | Desafios e CAPTCHA (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.1.0 |
 | `form-errors` | Identificação e anúncio de erros de formulário (revisão) | assertion | human-review-required | wcag | 3.3.1 (A), 3.3.3 (AA), 4.1.3 (AA) | 1.0.0 |
 | `form-paste-password` | Autenticação e campos de senha (revisão) | assertion | human-review-required | wcag | 3.3.8 (AA) | 1.0.0 |
-| `form-required` | Obrigatoriedade de campos (revisão) | assertion | human-review-required | wcag | 3.3.2 (A), 1.4.1 (A) | 1.0.0 |
+| `form-required` | Obrigatoriedade de campos (revisão) | assertion | human-review-required | wcag | 3.3.2 (A), 1.4.1 (A) | 1.1.0 |
 | `keyboard-focus-not-obscured` | Foco não encoberto por conteúdo fixo | assertion | conclusive-capable | wcag | 2.4.11 (AA) | 1.0.1 |
 | `keyboard-focus-order` | Ordem de foco (revisão) | assertion | human-review-required | wcag | 2.4.3 (A) | 1.0.1 |
 | `keyboard-focus-visible` | Indicador de foco visível | assertion | conclusive-capable | wcag | 2.4.7 (AA) | 1.1.0 |
 | `keyboard-menu` | Menu operável por teclado | assertion | conclusive-capable | wcag | 2.1.1 (A) | 1.0.1 |
-| `keyboard-modal` | Diálogo operável por teclado | assertion | conclusive-capable | wcag | 2.1.2 (A), 2.4.3 (A), 4.1.2 (A) | 1.0.1 |
+| `keyboard-modal` | Diálogo operável por teclado | assertion | conclusive-capable | wcag | 2.1.2 (A), 2.4.3 (A), 4.1.2 (A) | 1.1.0 |
 | `keyboard-skip-link` | Link para pular blocos funciona por teclado | assertion | conclusive-capable | wcag | 2.4.1 (A) | 1.0.1 |
 | `keyboard-traversal` | Navegação por Tab e indícios de armadilha | assertion | conclusive-capable | wcag | 2.1.1 (A), 2.1.2 (A) | 1.0.1 |
 | `layout-forced-colors` | Cores forçadas (revisão) | assertion | human-review-required | best-practice | — | 1.0.0 |
@@ -436,7 +436,7 @@ Informa links com target="_blank" sem aviso reconhecido no nome ou na descriçã
 - **Família:** content
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** nenhum item (ver docs/mapeamento-nbr.md)
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** observed, not-observed, not-verified
 
 ### Método
@@ -614,7 +614,7 @@ Registra trechos de texto que diferem do texto vizinho apenas pela cor e indicad
 - **Família:** dynamic
 - **Confiança:** Baixa
 - **ABNT NBR 17225 (itens relacionados):** 5.11.1
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
@@ -657,7 +657,7 @@ Observa, sem interação, carrosséis, animações longas ou infinitas, marquee 
 - **Família:** dynamic
 - **Confiança:** Baixa
 - **ABNT NBR 17225 (itens relacionados):** 5.15.1
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
@@ -666,7 +666,7 @@ No estado loaded, sem interação, observa a página por uma janela fixa de 6 s 
 
 - Carrosséis: elementos com aria-roledescription carousel/carrossel ou classes carousel, carrossel, slider, swiper, slick, ticker, marquee, e seus filhos diretos; há movimento quando transform, rolagem, texto visível ou filhos ocultos mudam sozinhos entre a leitura inicial e as leituras no meio e no fim da janela (conteúdo cíclico que volta ao estado inicial no fim ainda é detectado pela leitura do meio, salvo se o ciclo coincidir também com ela).
 - Animações (document.getAnimations(), CSS e Web Animations) em execução ao fim da janela, infinitas ou com duração total maior que 5 s; elementos <marquee>; <video> com autoplay e loop em reprodução.
-- Controle de pausa: botão ou link cujo texto, aria-label ou title corresponda a (?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})\b(?:paus\w*|par(?:ar|e|ando|ado|ada)(?![a-zà-öø-ÿ0-9_])|interromp\w*|stop(?:s|ping|ped)?(?![a-z])), dentro do elemento ou sob um dos três ancestrais mais próximos do controle.
+- Controle de pausa: botão ou link cujo texto, aria-label ou title corresponda a (?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})\b(?:paus(?:a|as|ar|e|es|ed|ing|ando|ado|ada|ou|am)?|par(?:ar|e|ando|ado|ada)|interromp(?:er|a|e|endo|ido|ida|eu)?|stop(?:s|ping|ped)?)(?![a-zà-öø-ÿ0-9_]), dentro do elemento ou sob um dos três ancestrais mais próximos do controle.
 - **needs-review:** algum movimento observado, com ou sem controle (o controle precisa ser conferido). **not-verified:** nada observado na janela (movimento que começa depois, por canvas, por requestAnimationFrame sem mudança nos candidatos, ou em iframes não é detectado).
 Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.
 
@@ -871,7 +871,7 @@ Procura sinais genéricos de CAPTCHA para revisão humana do 3.3.8. Não tenta r
 - **Família:** form
 - **Confiança:** Baixa
 - **ABNT NBR 17225 (itens relacionados):** 5.9.18
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
@@ -988,7 +988,7 @@ Compara indicadores visuais de obrigatoriedade com os atributos required/aria-re
 - **Família:** form
 - **Confiança:** Baixa
 - **ABNT NBR 17225 (itens relacionados):** 5.9.7
-- **Versão da regra:** 1.0.0
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** needs-review, not-applicable, not-verified (nunca passed nem failed)
 
 ### Método
@@ -1189,7 +1189,7 @@ Abre por teclado o diálogo detectado no M1 (gatilho de modal-open) e verifica n
 - **Família:** keyboard
 - **Confiança:** Média
 - **ABNT NBR 17225 (itens relacionados):** 5.1.4, 5.1.6
-- **Versão da regra:** 1.0.1
+- **Versão da regra:** 1.1.0
 - **Status aceitos pelo contrato:** passed, failed, needs-review, not-verified, not-applicable
 
 ### Método

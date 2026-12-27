@@ -54,6 +54,7 @@ export const keyboardModalCheck: AssertionCheck = {
   meta: {
     ...KEYBOARD_BASE,
     id: 'keyboard-modal',
+    version: '1.1.0',
     title: 'Diálogo operável por teclado',
     description:
       'Abre por teclado o diálogo detectado no M1 (gatilho de modal-open) e verifica nome, entrada do foco, contenção, saída por teclado e retorno do foco.',

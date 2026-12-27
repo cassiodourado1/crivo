@@ -19,6 +19,7 @@ export const formCaptchaCheck: AssertionCheck = {
   meta: {
     ...FORM_BASE,
     id: 'form-captcha',
+    version: '1.1.0',
     title: 'Desafios e CAPTCHA (revisão)',
     description:
       'Procura sinais genéricos de CAPTCHA para revisão humana do 3.3.8. Não tenta resolver desafios.',

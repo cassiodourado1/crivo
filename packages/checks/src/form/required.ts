@@ -11,6 +11,7 @@ export const formRequiredCheck: AssertionCheck = {
   meta: {
     ...FORM_BASE,
     id: 'form-required',
+    version: '1.1.0',
     title: 'Obrigatoriedade de campos (revisão)',
     description:
       'Compara indicadores visuais de obrigatoriedade com os atributos required/aria-required, para revisão humana.',

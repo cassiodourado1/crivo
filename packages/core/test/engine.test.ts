@@ -601,4 +601,59 @@ describe('reaproveitamento da página da sondagem e grupo de observação', () =
         expect(x).toMatchObject({ status: 'not-verified', completeness: 'not-executed' });
     }
   }, 60_000);
+
+  it('prazo revalidado após recriar a página: recriação consome o saldo e a próxima não começa', async () => {
+    // A primeira regra estoura o tempo da regra e a página é fechada; a
+    // recriação da página para a seguinte demora 10 s e vence o prazo de
+    // 8 s da execução. Sem revalidar após preparePage, a seguinte começaria
+    // depois do vencimento.
+    let atrasarProxima = false;
+    const srv = createServer((req, res) => {
+      const responder = () => {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        res.end(
+          '<!doctype html><html lang="pt-BR"><head><title>Página de teste</title></head>' +
+            '<body><main><h1>Página de teste</h1><p>Conteúdo visível suficiente para a prontidão.</p></main></body></html>',
+        );
+      };
+      if (req.url === '/' && atrasarProxima) {
+        atrasarProxima = false;
+        setTimeout(responder, 10_000);
+      } else responder();
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const address = srv.address() as { port: number };
+    const ordem: string[] = [];
+    const lenta: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-lenta-recriacao' },
+      readOnly: true,
+      run() {
+        ordem.push('lenta');
+        atrasarProxima = true;
+        return new Promise(() => undefined);
+      },
+    };
+    const seguinte: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-seguinte-recriacao' },
+      readOnly: true,
+      run() {
+        ordem.push('seguinte');
+        return Promise.resolve(passed('seguinte'));
+      },
+    };
+    try {
+      const r = await runAudit({
+        urls: [`http://127.0.0.1:${address.port}/`],
+        checks: [lenta, seguinte],
+        limits: { runTimeoutMs: 8_000, checkTimeoutMs: 500 },
+      });
+      expect(ordem).toEqual(['lenta']);
+      const porRegra = (id: string) => r.results.filter((x) => x.checkId === id);
+      expect(porRegra('teste-seguinte-recriacao')).toHaveLength(2);
+      for (const x of porRegra('teste-seguinte-recriacao'))
+        expect(x).toMatchObject({ status: 'not-verified', completeness: 'not-executed' });
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }, 60_000);
 });
