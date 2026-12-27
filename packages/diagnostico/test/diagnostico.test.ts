@@ -399,6 +399,20 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     expect(robots('User-agent: *\nDisallow: /\nAllow: /%c3%a9\nDisallow: /é*\n')).toBe('reprovado');
     // Caractere diferente continua exceção viva: /é não é /%C3%A8 (è).
     expect(robots('User-agent: *\nDisallow: /\nAllow: /é\nDisallow: /%C3%A8*\n')).toBe('aprovado');
+    // Percent de ASCII não reservado é o próprio caractere, nos dois
+    // sentidos: %61 é "a" tanto no bloqueio quanto na exceção.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a\nDisallow: /%61*\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /%61\nDisallow: /a*\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a~b\nDisallow: /a%7eb*\n')).toBe(
+      'reprovado',
+    );
+    // Reservado não decodifica: %2A continua literal, não vira curinga
+    // (decodificado, /a*/b cobriria a exceção /a/b), e %24 continua
+    // literal, não vira âncora (decodificado, /a$ cobriria /a).
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a/b\nDisallow: /a%2A/b\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a$\nDisallow: /a%24\n')).toBe('aprovado');
+    // Codificação dupla não decodifica duas vezes: %2561 é o literal %61.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a\nDisallow: /%2561*\n')).toBe('aprovado');
     expect(robots('User-agent: Googlebot\nDisallow: /\nUser-agent: *\nDisallow: /cart\n')).toBe(
       'aprovado',
     );

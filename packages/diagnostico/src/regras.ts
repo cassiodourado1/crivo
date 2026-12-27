@@ -1088,7 +1088,11 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
     // Allow: /é e Disallow: /%C3%A9* são o mesmo caminho. Normalizar
     // antes de comparar (especificidade, prefixo e prova): não ASCII
     // vira percent-encoding UTF-8 e o hex existente sobe para caixa
-    // alta. Não decodificar: %2A/%24 são literais, não curinga/âncora.
+    // alta. Percent de ASCII não reservado (RFC 3986: A-Z a-z 0-9 - . _ ~)
+    // é o próprio caractere nos dois sentidos: Allow: /a e
+    // Disallow: /%61* (e o inverso) são o mesmo caminho, então %61
+    // normaliza para "a". Reservado não decodifica: %2A/%24 continuam
+    // literais percent-encoded, não viram curinga/âncora.
     const normalizarValorRobots = (valor: string): string =>
       [...valor]
         .map((c) => {
@@ -1100,7 +1104,10 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
           }
         })
         .join('')
-        .replace(/%[0-9a-fA-F]{2}/g, (seq) => seq.toUpperCase());
+        .replace(/%[0-9a-fA-F]{2}/g, (seq) => {
+          const caractere = String.fromCharCode(Number.parseInt(seq.slice(1), 16));
+          return /^[A-Za-z0-9._~-]$/.test(caractere) ? caractere : seq.toUpperCase();
+        });
     // CR exclusivo também separa linhas (arquivo gerado só com \r); CRLF
     // continua sendo um separador só, não dois.
     for (const bruta of robots.texto.split(/\r\n?|\n/)) {
