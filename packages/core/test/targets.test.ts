@@ -42,6 +42,20 @@ describe('validação das URLs de entrada', () => {
     expect(problems([])[0]).toBe('Informe ao menos uma URL.');
   });
 
+  it('não ecoa credencial nem token na mensagem de erro', () => {
+    const casos = [
+      'https://usuario:segredo@exemplo.com.br/x?token=segredo2',
+      'ftp://usuario:segredo@exemplo.com.br/x',
+      'https://usuario:segredo@exemplo .com.br/x',
+    ];
+    for (const url of casos) {
+      const mensagem = problems([url]).join(' ');
+      expect(mensagem).not.toContain('segredo');
+      expect(mensagem).not.toContain('usuario');
+    }
+    expect(problems([casos[0] as string])[0]).toContain('exemplo.com.br');
+  });
+
   it('descarta fragmento e unifica URLs repetidas', () => {
     const t = resolveTargets(
       ['https://exemplo.com.br/a#topo', 'https://exemplo.com.br/a', 'https://exemplo.com.br/a#x'],
