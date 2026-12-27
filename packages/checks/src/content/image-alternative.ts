@@ -91,15 +91,13 @@ function classify(
       why: 'marcada como decorativa, mas tem nome calculado',
     };
   }
+  if (!/[\p{L}\p{N}]/u.test(name))
+    return {
+      kind: 'review',
+      cause: 'image-symbol-only-name',
+      why: `nome só com símbolos "${shortText(name, 60)}", sem letra nem número`,
+    };
   if (isGenericImageName(name))
-    if (!/[\p{L}\p{N}]/u.test(name))
-      return {
-        kind: 'review',
-        cause: 'image-symbol-only-name',
-        why: `nome só com símbolos "${shortText(name, 60)}", sem letra nem número`,
-      };
-  const normalized = normalizeName(name);
-  if (GENERIC.has(normalized))
     return {
       kind: 'review',
       cause: 'image-generic-name',
