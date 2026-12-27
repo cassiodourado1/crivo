@@ -18,7 +18,8 @@
       <h1>Movimento com pausa</h1>
       <section class="destaques">
         <div class="carousel"><div class="item">Destaque 1</div></div>
-        <button type="button">Pausar destaques</button>
+        <!-- role em caixa alta é válido (token ARIA) e precisa contar como controle de pausa -->
+        <div role="BUTTON" tabindex="0">Pausar destaques</div>
       </section>
       <div aria-busy="TRUE">
         <span
