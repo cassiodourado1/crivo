@@ -4,6 +4,19 @@ import { INTERACTION_NOTE, KEYBOARD_BASE, UNDERSTANDING } from './shared.js';
 
 const FIRST_STOPS = 3;
 
+/**
+ * Fragmento com percent-encoding malformado (ex.: "#100%") faz decodeURIComponent
+ * lançar URIError. O navegador resolve o alvo pelo texto literal nesses casos,
+ * então a regra usa o fragmento como está em vez de quebrar a unidade.
+ */
+const decodeFragment = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
 export const skipLinkCheck: AssertionCheck = {
   interaction: true,
   meta: {
@@ -47,7 +60,7 @@ export const skipLinkCheck: AssertionCheck = {
           link = {
             selector: stop.selector,
             startTag: stop.startTag,
-            hash: decodeURIComponent(url.hash.slice(1)),
+            hash: decodeFragment(url.hash.slice(1)),
           };
           break;
         }
