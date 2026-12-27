@@ -58,11 +58,15 @@ const SENSITIVE_PARAM_RE = new RegExp(
   // de linha entre o `=` e as aspas/valor também não escondem: o navegador
   // remove tab/CR/LF da URL, então `token=<tab>SEGREDO=` e
   // `token=<newline>"abc>SEGREDO"` têm o segredo como valor do parâmetro,
-  // e o valor pode começar com `<`/`>` (`href="/?token=>SEGREDO"`): dentro
+  // Espaço logo depois do `=` também entra no casamento, mas só é valor
+  // dentro de aspas, onde faz parte da URL: fora de aspas ele encerra o
+  // valor e o atributo/texto seguinte fica preservado pela guarda em
+  // redigirParametrosSensiveis. E o valor pode começar com `<`/`>`
+  // (`href="/?token=>SEGREDO"`): dentro
   // de aspas isso é texto do valor e redigirParametrosSensiveis estende até
   // o fechamento; fora de aspas, `<`/`>` inicial é fronteira de tag/texto e
   // o casamento é preservado lá, sem redação.
-  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[\\t\\r\\n]*['"]*(?:[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
+  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[ \\t\\r\\n\\f]*['"]*(?:[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
   'gi',
 );
 
@@ -177,8 +181,9 @@ function contextosDoTexto(text: string): { aspas: (number | null)[]; emTag: bool
  * Parâmetro sensível com o valor estendido pelo contexto de aspas: dentro
  * de atributo com aspas, `<` e `>` são texto do valor, então
  * `href="/?token=abc>SEGREDO"` redige o valor inteiro até as aspas de
- * fechamento (parando em `&`, `#` ou espaço, que separam o restante da
- * query). Fora de aspas, `>` fecha a tag e o que segue é conteúdo, não
+ * fechamento (parando em `&` ou `#`, que separam o restante da query;
+ * espaço dentro das aspas é texto do valor, não separador). Fora de
+ * aspas, `>` fecha a tag e o que segue é conteúdo, não
  * sufixo do token (`href=/?token=abc>texto` preserva o texto).
  */
 function redigirParametrosSensiveis(text: string): string {
@@ -200,18 +205,22 @@ function redigirParametrosSensiveis(text: string): string {
       (casamento[2] as string).length +
       (casamento[3] as string).length;
     const valor = casamento[0].slice(prefixo);
-    // Tabulação/quebra logo depois do `=` fora de aspas encerra o valor sem
-    // aspas: o que vem depois dela dentro da tag, ou com forma de
-    // atributo num fragmento de atributo, é o atributo seguinte, não o
-    // segredo, e fica preservado. A forma de atributo sozinha não basta:
+    // Branco (tabulação/quebra/espaço) logo depois do `=` fora de aspas
+    // encerra o valor sem aspas: o que vem depois dele dentro da tag, ou
+    // com forma de atributo num fragmento de atributo, é o atributo
+    // seguinte, não o segredo, e fica preservado. A forma de atributo
+    // sozinha não basta:
     // fora de HTML ela é o próprio valor do token, e URL avulsa
     // (`https://exemplo.test/?token=<quebra>SEGREDO=`) redige. Fragmento
     // de atributo é `nome=valor` colado no parâmetro, com fronteira antes
     // do nome (início ou espaço): `href=/?token=<quebra>title="Ajuda"`
     // preserva o title, mas `?next=href=/?token=` é texto da query, não
-    // atributo. Dentro de aspas tab/quebra são texto do valor e a redação
-    // continua; depois delas, aspas abrem valor e também redigem.
-    const separadorInicial = /^[\t\r\n]+/.exec(valor);
+    // atributo. Espaço fora de aspas encerra sempre, inclusive em URL
+    // avulsa: diferente de tab/quebra, ele não é removido da URL, então
+    // o texto seguinte não é sufixo do token. Dentro de aspas
+    // tab/quebra/espaço são texto do valor e a redação continua; depois
+    // deles, aspas abrem valor e também redigem.
+    const separadorInicial = /^[ \t\r\n\f]+/.exec(valor);
     if (separadorInicial && contextos[inicio] === null) {
       const fimDoSeparador = inicio + prefixo + separadorInicial[0].length;
       const depoisDoSeparador = text.slice(fimDoSeparador);
@@ -219,6 +228,7 @@ function redigirParametrosSensiveis(text: string): string {
         text.slice(0, inicio),
       );
       if (
+        /[ \f]/.test(separadorInicial[0]) ||
         emTag[inicio] ||
         (fragmentoDeAtributo && /^[_A-Za-z][\w:-]*\s*=/.test(depoisDoSeparador))
       ) {
@@ -241,17 +251,19 @@ function redigirParametrosSensiveis(text: string): string {
     }
     if (limite !== null) {
       // Dentro das aspas, tab e quebra de linha são removidos da URL pelo
-      // navegador: o sufixo depois deles continua sendo o valor, inclusive
-      // depois de `>`. A travessia só acontece se houver valor depois da
-      // quebra; antes de `&`, `#` ou espaço, a quebra e o restante da
-      // query ficam preservados.
+      // navegador e o espaço é percent-encodado nela: o sufixo depois de
+      // qualquer branco continua sendo o valor, inclusive depois de `>`
+      // (`href="/?token=abc def&lang=pt"` redige `abc def` inteiro e
+      // preserva o `lang=pt`). A travessia só acontece se houver valor
+      // depois do branco; antes de `&`, `#` ou do fechamento, o branco e
+      // o restante da query ficam preservados.
       while (fim < limite) {
         const c = text[fim] as string;
-        if (/[&#\s]/.test(c)) {
-          if (!/[\t\r\n]/.test(c)) break;
+        if (c === '&' || c === '#') break;
+        if (/\s/.test(c)) {
           let proximo = fim;
-          while (proximo < limite && /[\t\r\n]/.test(text[proximo] as string)) proximo += 1;
-          if (proximo >= limite || /[&#\s]/.test(text[proximo] as string)) break;
+          while (proximo < limite && /\s/.test(text[proximo] as string)) proximo += 1;
+          if (proximo >= limite || text[proximo] === '&' || text[proximo] === '#') break;
           fim = proximo;
           continue;
         }
