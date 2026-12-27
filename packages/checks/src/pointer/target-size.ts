@@ -35,7 +35,8 @@ export const targetSizeCheck: AssertionCheck = {
         els
           .filter((e) => {
             const s = getComputedStyle(e),
-              r = e.getBoundingClientRect();
+              r = e.getBoundingClientRect(),
+              ariaDisabled = (e.getAttribute('aria-disabled') ?? '').trim().toLowerCase();
             return (
               r.width > 0 &&
               r.height > 0 &&
@@ -43,6 +44,9 @@ export const targetSizeCheck: AssertionCheck = {
               s.display !== 'none' &&
               !e.closest('[aria-hidden="true" i]') &&
               !e.matches(':disabled,[aria-disabled=true]')
+              !e.closest('[aria-hidden=true]') &&
+              !e.matches(':disabled') &&
+              !(ariaDisabled !== '' && ariaDisabled !== 'false')
             );
           })
           .slice(0, 301)

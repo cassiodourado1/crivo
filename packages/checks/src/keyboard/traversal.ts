@@ -123,10 +123,14 @@ export const traversalCheck: AssertionCheck = {
         const composite = await ctx.page
           .locator(info.selector)
           .first()
-          .evaluate(
-            (el, sel) => el.closest(sel) !== null || el.closest('[aria-disabled="true"]') !== null,
-            COMPOSITE,
-          )
+          .evaluate((el, sel) => {
+            if (el.closest(sel) !== null) return true;
+            for (let n: Element | null = el; n; n = n.parentElement) {
+              const v = (n.getAttribute('aria-disabled') ?? '').trim().toLowerCase();
+              if (v !== '' && v !== 'false') return true;
+            }
+            return false;
+          }, COMPOSITE)
           .catch(() => true);
         if (composite) continue;
         occurrences.push({
