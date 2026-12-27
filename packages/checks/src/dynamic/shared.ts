@@ -7,7 +7,9 @@ export const MOVEMENT_LIMIT_MS = 5_000;
 /** 20 horas, exceção do critério 2.2.1. */
 export const TWENTY_HOURS_S = 20 * 60 * 60;
 
-export const PAUSE_CONTROL = /paus|parar|interromper|pause|stop/i;
+/** Termo de pausa sem negação na mesma oração ("sem pausa" não é controle). */
+export const PAUSE_CONTROL =
+  /(?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})(?:paus|parar|interromper|pause|stop)/i;
 
 export const DYNAMIC_NOTE =
   'Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.';
