@@ -73,7 +73,7 @@ export async function detectTriggers(
       );
     };
 
-    const candidates = Array.from(document.querySelectorAll('button, [role="button"]')).filter(
+    const candidates = Array.from(document.querySelectorAll('button, [role="button" i]')).filter(
       (el) => visible(el) && safe(el),
     );
     const out: Partial<

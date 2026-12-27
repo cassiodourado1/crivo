@@ -23,13 +23,17 @@
       <dialog id="aviso" aria-labelledby="t">
         <h2 id="t">Aviso</h2>
         <p>Conteúdo do aviso.</p>
-        <button type="button" id="fechar">Fechar</button>
+        <div role="BUTTON" tabindex="0" id="fechar">Fechar</div>
       </dialog>
     </main>
     <script>
       const d = document.getElementById('aviso');
       document.getElementById('abrir').addEventListener('click', () => d.showModal());
-      document.getElementById('fechar').addEventListener('click', () => d.close());
+      const fechar = document.getElementById('fechar');
+      fechar.addEventListener('click', () => d.close());
+      fechar.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') d.close();
+      });
     </script>
   </body>
 </html>
