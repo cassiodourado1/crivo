@@ -86,7 +86,8 @@ export async function detectTriggers(
       const targets = controlled(el);
       if (
         !out['modal-open'] &&
-        (el.getAttribute('aria-haspopup') === 'dialog' || targets.some(isDialog))
+        ((el.getAttribute('aria-haspopup') ?? '').toLowerCase() === 'dialog' ||
+          targets.some(isDialog))
       ) {
         out['modal-open'] = { selector: pathOf(el), label: label(el) };
         continue;
