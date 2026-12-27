@@ -70,6 +70,12 @@ const CASES: [string, string, string, string[]][] = [
   ['form-accessible-name', 'sem-senha.html', 'not-applicable', []],
   ['form-autocomplete', 'nome-ok.html', 'needs-review', []],
   ['form-autocomplete', 'autocomplete-ausente.html', 'needs-review', ['form-autocomplete-missing']],
+  [
+    'form-autocomplete',
+    'autocomplete-pistas-compostas.html',
+    'needs-review',
+    ['form-autocomplete-missing'],
+  ],
   ['form-autocomplete', 'sem-senha.html', 'not-applicable', []],
   ['form-errors', 'erros-nativo.html', 'needs-review', ['form-error-native-only']],
   ['form-errors', 'erros-associados.html', 'needs-review', ['form-error-associated']],
