@@ -8,7 +8,10 @@ import {
 import { activeStop, pageIntact, TAB_BUDGET, tabTo } from './focus.js';
 import { INTERACTION_NOTE, KEYBOARD_BASE, UNDERSTANDING } from './shared.js';
 
-const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+// role e aria-modal são tokens ARIA sem distinção de caixa; o Chromium expõe
+// modal para qualquer aria-modal presente, não vazio e diferente de "false".
+const DIALOG =
+  'dialog[open], [role="dialog" i], [role="alertdialog" i], [aria-modal]:not([aria-modal=""]):not([aria-modal="false" i])';
 // Controle de fechar: termo em qualquer posição do nome ("Salvar e fechar",
 // "Clique para fechar", "Fechar janela"). A negação invalida só o termo
 // correspondente, na mesma oração: "Não fechar" não é controle de fechar,
@@ -41,12 +44,17 @@ async function openDialog(
   }
   try {
     const info = await el.evaluate(describeElementInPage);
-    const extra = await el.evaluate((d) => ({
-      modal: d.matches(':modal') || d.getAttribute('aria-modal') === 'true',
-      focusables: d.querySelectorAll(
-        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      ).length,
-    }));
+    const extra = await el.evaluate((d) => {
+      const ariaModal = d.getAttribute('aria-modal');
+      return {
+        modal:
+          d.matches(':modal') ||
+          (ariaModal !== null && ariaModal !== '' && ariaModal.toLowerCase() !== 'false'),
+        focusables: d.querySelectorAll(
+          'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ).length,
+      };
+    });
     return { selector: info.selector, ...extra };
   } finally {
     await handle.dispose();

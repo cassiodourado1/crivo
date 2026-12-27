@@ -62,10 +62,16 @@ export async function detectTriggers(
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 80);
-    const isDialog = (el: Element) =>
-      el.localName === 'dialog' ||
-      ['dialog', 'alertdialog'].includes(el.getAttribute('role') ?? '') ||
-      el.getAttribute('aria-modal') === 'true';
+    // role e aria-modal são tokens ARIA sem distinção de caixa; o Chromium
+    // expõe modal para qualquer aria-modal presente, não vazio e != "false".
+    const isDialog = (el: Element) => {
+      const ariaModal = el.getAttribute('aria-modal');
+      return (
+        el.localName === 'dialog' ||
+        ['dialog', 'alertdialog'].includes((el.getAttribute('role') ?? '').toLowerCase()) ||
+        (ariaModal !== null && ariaModal !== '' && ariaModal.toLowerCase() !== 'false')
+      );
+    };
 
     const candidates = Array.from(document.querySelectorAll('button, [role="button"]')).filter(
       (el) => visible(el) && safe(el),
@@ -176,7 +182,7 @@ export async function enterState(
     }
     return Array.from(
       document.querySelectorAll(
-        'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]',
+        'dialog[open], [role="dialog" i], [role="alertdialog" i], [aria-modal]:not([aria-modal=""]):not([aria-modal="false" i])',
       ),
     ).some(visible);
   }, state);
