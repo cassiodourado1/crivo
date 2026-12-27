@@ -188,6 +188,8 @@ describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
       'Fechar janela',
       'Salvar e fechar',
       'Clique para fechar',
+      // Negação só invalida o termo correspondente: "fechar" não está negado.
+      'Fechar sem cancelar',
       '×',
       'x',
     ])

@@ -483,11 +483,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     const memo = pair.memoByState.get(stateId) as Map<string, Promise<unknown>>;
     const interactive = stateId !== 'loaded';
     const deferred: CheckDefinition[][] = [];
+    const quotaExceeded = () => quotaStart !== null && performance.now() - quotaStart >= quotaMs;
     for (const [groupIndex, group] of groupList.entries()) {
       const units = group.map((c) =>
         ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
       );
-      if (quotaStart !== null && performance.now() - quotaStart >= quotaMs) {
+      if (quotaExceeded()) {
         deferred.push(group);
         continue;
       }
@@ -561,6 +562,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
         try {
           for (const [i, check] of group.entries()) {
             const unit = units[i] as PlanUnit;
+            // Cota local conferida antes de admitir cada unidade, não só na
+            // entrada do grupo: no grupo unificado de observação, a leitura
+            // pode consumir a cota do par e o motor externo (axe, por
+            // último) não é admitido na fase 1. As restantes são adiadas
+            // como grupo, preservadas para a retomada com o saldo (fase 3),
+            // em vez de rodarem fora da cota ou virarem not-verified.
+            if (quotaExceeded()) {
+              deferred.push(group.slice(i));
+              break;
+            }
             // Prazo conferido antes de cada unidade, não só na entrada do
             // grupo: no grupo de observação, a leitura pode consumir o saldo
             // e o motor externo (axe, por último) não começa após o
@@ -603,6 +614,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               }
               page = again.page;
               finalUrl = again.finalUrl;
+              // Recriar a página pode consumir a cota local: conferir de novo
+              // antes de admitir a unidade, adiando as restantes para a
+              // retomada em vez de executá-las fora da cota.
+              if (quotaExceeded()) {
+                deferred.push(group.slice(i));
+                break;
+              }
               // Recriar a página pode consumir o saldo do prazo: conferir de
               // novo antes de executar, senão a próxima unidade começa depois
               // do vencimento. As pendentes ficam not-verified com o motivo.

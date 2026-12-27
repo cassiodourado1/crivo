@@ -40,6 +40,33 @@ const lenta: AssertionCheck = {
     });
   },
 };
+// Grupo unificado de observação: leitura somente-leitura e motor externo
+// (axe) compartilham a página, com o motor por último.
+const leituraUnificada: AssertionCheck = {
+  meta: { ...assertionMeta, id: 'teste-leitura-unificada' },
+  readOnly: true,
+  run(ctx) {
+    ordem.push(`${ctx.pageId}:${ctx.viewport.viewportId}:leitura`);
+    relogioFalso += avancoLenta;
+    return Promise.resolve({
+      status: 'passed',
+      reason: 'ok',
+      evidence: [{ reproductionStep: 'x' }],
+    });
+  },
+};
+const axeUnificado: AssertionCheck = {
+  meta: { ...assertionMeta, id: 'teste-axe-unificado' },
+  engine: { name: 'axe-core', version: 'teste' },
+  run(ctx) {
+    ordem.push(`${ctx.pageId}:${ctx.viewport.viewportId}:axe`);
+    return Promise.resolve({
+      status: 'passed',
+      reason: 'ok',
+      evidence: [{ reproductionStep: 'x' }],
+    });
+  },
+};
 const soLoaded: AssertionCheck = {
   meta: { ...assertionMeta, id: 'teste-so-loaded' },
   run: () =>
@@ -202,6 +229,36 @@ describe('orçamento por página/viewport', () => {
         expect(result?.reason).toMatch(/Orçamento de tempo da execução/);
       }
       expect(rotulos).not.toContain('contexto da retomada');
+    } finally {
+      spy.mockRestore();
+    }
+  }, 120_000);
+
+  it('cota local vence antes do prazo global: axe do grupo unificado é adiado e retomado', async () => {
+    ordem.length = 0;
+    relogioFalso = 0;
+    avancoLenta = 4000;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => relogioFalso);
+    try {
+      const run4 = await runAudit({
+        urls: [`${server.url}menu.html`],
+        checks: [axeUnificado, leituraUnificada],
+        limits: { runTimeoutMs: 10_000 },
+      });
+      expect(() => parseAuditRun(run4)).not.toThrow();
+      // Cota local: 0,75 * 10000 / 2 viewports = 3750 ms. A leitura do grupo
+      // unificado avança o relógio 4000 ms em cada viewport: a cota vence
+      // antes do prazo global (10000 ms) e o axe, último do grupo, não é
+      // admitido na fase 1; fica adiado e retoma na fase 3 com o saldo,
+      // depois do baseline dos dois viewports.
+      expect(ordem).toEqual([
+        'p1:mobile:leitura',
+        'p1:desktop:leitura',
+        'p1:mobile:axe',
+        'p1:desktop:axe',
+      ]);
+      expect(run4.executionPlan.units.every((u) => u.executed)).toBe(true);
+      expect(run4.limitations.join(' ')).toMatch(/Orçamento por página\/viewport/);
     } finally {
       spy.mockRestore();
     }
