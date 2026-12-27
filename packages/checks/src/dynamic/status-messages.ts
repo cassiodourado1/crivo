@@ -14,8 +14,11 @@ const SETTLE_MS = 1_000;
 export const SEARCH_FIELDS =
   'input[type="search"], input[role="searchbox"], input[role="combobox"], textarea[role="searchbox"], textarea[role="combobox"], input:not([type])[role="combobox"]';
 
+// Valores de role e aria-live são tokens ARIA sem distinção de caixa (role="ALERT"
+// é alert na árvore de acessibilidade); o seletor precisa do modificador `i`, senão
+// região viva em caixa alta escapa e aria-live="OFF" conta como viva.
 const LIVE =
-  '[role="status"], [role="alert"], [role="log"], [role="progressbar"], [role="marquee"], [role="timer"], output, [aria-live]:not([aria-live="off"])';
+  '[role="status" i], [role="alert" i], [role="log" i], [role="progressbar" i], [role="marquee" i], [role="timer" i], output, [aria-live]:not([aria-live="off" i])';
 
 interface Change {
   selector: string;
