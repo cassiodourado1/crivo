@@ -156,6 +156,12 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
     expect(parseRefreshDelay('0; url=/x')).toBe(0);
     expect(parseRefreshDelay(' 30 ;url=/')).toBe(30);
     expect(parseRefreshDelay('abc')).toBeNull();
+    // Fração sem zero inicial atualiza no Chromium; letra colada ao número, não.
+    expect(parseRefreshDelay('.5; url=/x')).toBe(0.5);
+    expect(parseRefreshDelay(' .05 ;url=/x')).toBe(0.05);
+    expect(parseRefreshDelay('5seconds; url=/x')).toBeNull();
+    expect(parseRefreshDelay('5e1; url=/x')).toBeNull();
+    expect(parseRefreshDelay('.; url=/x')).toBeNull();
   });
 
   it('status: separa mudança dentro e fora de região viva; envio bloqueado vira not-verified', () => {
