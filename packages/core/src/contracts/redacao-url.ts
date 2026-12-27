@@ -48,12 +48,14 @@ function encodedParamPattern(name: string): string {
 const SENSITIVE_PARAM_RE = new RegExp(
   // Separador da query como aparece no HTML (`&amp;`) ou percent-encoded
   // (`%26`, `%3F`), e o `=` também pode vir percent-encoded (`%3D`). O valor
-  // atravessa apóstrofo/aspas internos, inclusive repetidos
+  // pode começar com apóstrofo/aspas (`token=''SEGREDO`) e atravessa
+  // apóstrofo/aspas internos, inclusive repetidos
   // (`abc''segredo`), seguidos de mais valor: dentro de atributo com
   // aspas duplas, o apóstrofo faz parte do valor
   // (`href="/?token=abc'SEGREDO&lang=pt"`), e parar nele vazaria o sufixo.
-  // Aspas seguidas de delimitador são o fechamento e ficam de fora.
-  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*`,
+  // Aspas seguidas de delimitador são o fechamento e ficam de fora: sem
+  // valor depois das aspas iniciais não há casamento.
+  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)['"]*[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*`,
   'gi',
 );
 
@@ -74,9 +76,12 @@ const SCHEME_USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>
 // também só abre autoridade com fronteira antes dela, ou em `url(//host)`
 // e `](//host)`: o `(` dentro do valor da query
 // (`https://exemplo.test/?next=(//abc@def)`) não abre autoridade e o
-// userinfo fora dela fica preservado.
+// userinfo fora dela fica preservado. Já o `>` que fecha uma tag é
+// fronteira: em texto HTML (`<p>(//usuario:senha@host/x)</p>`) o que
+// segue é conteúdo da página, não valor de query, e o userinfo é
+// credencial exposta.
 const PROTOCOL_RELATIVE_USERINFO_RE =
-  /((?:(?:^|[\s"'])(?:(?:href|src|action|formaction|poster|cite)\s*=\s*)?|(?:^|[\s"'<])[[({<]|(?:^|[\s"':;])url\(|\]\())(\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gim;
+  /((?:(?:^|[\s"'>])(?:(?:href|src|action|formaction|poster|cite)\s*=\s*)?|(?:^|[\s"'<>])[[({<]|(?:^|[\s"':;])url\(|\]\())(\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gim;
 
 /**
  * Redige segredos embutidos em URL em texto que sai da execução

@@ -121,6 +121,21 @@ describe('redação de URL: // na query não é autoridade', () => {
     expect(tres).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
   });
 
+  it('token iniciado por apóstrofos: valor inteiro é redigido', () => {
+    const out = redactUrlSecrets('<a href="/?token=\'\'SEGREDO&lang=pt">x</a>');
+    expect(out).not.toContain('SEGREDO');
+    expect(out).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+    const um = redactUrlSecrets('<a href="/?token=\'SEGREDO&lang=pt">x</a>');
+    expect(um).not.toContain('SEGREDO');
+    expect(um).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+  });
+
+  it('userinfo em texto HTML depois de tag é redigido', () => {
+    expect(redactUrlSecrets('<p>(//usuario:senha@exemplo.test/x)</p>')).toBe(
+      '<p>(//[redigido]@exemplo.test/x)</p>',
+    );
+  });
+
   it('userinfo fora da autoridade depois de ( na query é preservado', () => {
     const html = '<a href="https://exemplo.test/?next=(//abc@def)">x</a>';
     expect(redactUrlSecrets(html)).toBe(html);
