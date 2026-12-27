@@ -92,6 +92,14 @@ function classify(
     };
   }
   if (isGenericImageName(name))
+  if (!/[\p{L}\p{N}]/u.test(name))
+    return {
+      kind: 'review',
+      cause: 'image-symbol-only-name',
+      why: `nome só com símbolos "${shortText(name, 60)}", sem letra nem número`,
+    };
+  const normalized = normalizeName(name);
+  if (GENERIC.has(normalized))
     return {
       kind: 'review',
       cause: 'image-generic-name',
@@ -128,6 +136,7 @@ export const imageAlternativeCheck: AssertionCheck = {
       '2. Exposta como imagem, nome calculado vazio e sem alt, aria-label ou aria-labelledby → **failed**.',
       '3. Nome não vazio, não genérico e que não parece nome de arquivo → aprovada.',
       `4. Nome genérico (${GENERIC_IMAGE_NAMES.join(', ')}, isolado ou seguido só de qualificador genérico como "principal" ou "promocional"), nome de arquivo ou mais de ${IMAGE_NAME_MAX} caracteres → **needs-review**.`,
+      `4. Nome genérico (${GENERIC_IMAGE_NAMES.join(', ')}), nome só com símbolos, nome de arquivo ou mais de ${IMAGE_NAME_MAX} caracteres → **needs-review**.`,
       '5. Decorativa (alt="" ou papel none/presentation) fora da árvore, sem foco e sem nome → aprovada.',
       '6. Decorativa com foco, dentro de link ou com nome → **needs-review**.',
       '7. Falha de leitura → **not-verified**.',
