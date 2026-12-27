@@ -82,32 +82,110 @@ const SCHEME_USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>
 // credencial exposta. Mas `>` dentro de atributo com aspas não fecha tag
 // nenhuma: em `<a href="/?next=>(//abc@def)">` ele é texto do valor da
 // query, não fronteira, e o `abc` fica preservado. A guarda abaixo
-// confere, para o `>` usado como fronteira, se ele está dentro de aspas
-// abertas depois do `<` da tag; aspas já fechadas antes dele
+// confere, pelo parser de contexto de aspas, se o `>` usado como
+// fronteira está dentro de um valor entre aspas: `<` dentro de aspas não
+// abre tag (`<p title="a<b">(//usuario:senha@host/x)</p>` continua
+// credencial exposta depois do fechamento) e `>` dentro de aspas não a
+// fecha (`<a href="/?next=a<b>(//abc@def)">` continua query preservada);
+// aspas já fechadas antes dele
 // (`<div title="x>y">(//usuario:senha@host)</div>`) não escondem nada.
 const PROTOCOL_RELATIVE_USERINFO_RE =
   /((?:(?:^|[\s"'>])(?:(?:href|src|action|formaction|poster|cite)\s*=\s*)?|(?:^|[\s"'<>])[[({<]|(?:^|[\s"':;])url\(|\]\())(\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gim;
 
 /**
- * O `>` na posição dada está dentro de atributo com aspas da tag aberta
- * antes dele? Percorre da abertura da tag até o `>` acompanhando aspas
- * simples/duplas: se alguma continua aberta, o `>` é texto do valor do
- * atributo, não o fechamento da tag. Sem `<` antes, não há tag nem
- * atributo, e o `>` continua fronteira.
+ * Contexto de aspas de cada posição do texto: para quem está dentro de um
+ * valor entre aspas, o índice das aspas de fechamento (ou o fim do texto,
+ * se elas nunca fecham); fora, null. É um parser de verdade, não busca do
+ * último `<`: `<` e `>` dentro de atributo com aspas são texto do valor
+ * (`title="a<b"`, `href="/?next=a<b>(//abc@def)"`), e as aspas só abrem
+ * valor de atributo depois de `=` dentro de uma tag (`<a href="...">`) ou
+ * num fragmento de atributo fora de tag (`href='...'`). Aspas duplas em
+ * texto corrido também delimitam valor (`"/conta?token=..."`); apóstrofo
+ * em texto corrido não, para "don't" não abrir contexto nenhum.
+ * Comentário HTML é pulado: tag dentro dele não abre atributo.
  */
-function maiorDentroDeAtributoComAspas(text: string, posicao: number): boolean {
-  const abertura = text.lastIndexOf('<', posicao);
-  if (abertura === -1) return false;
-  let aspas: string | null = null;
-  for (let i = abertura + 1; i < posicao; i += 1) {
-    const c = text[i];
-    if (aspas !== null) {
-      if (c === aspas) aspas = null;
-    } else if (c === '"' || c === "'") {
+function contextosDeAspas(text: string): (number | null)[] {
+  const contextos: (number | null)[] = Array.from({ length: text.length }, () => null);
+  let estado: 'texto' | 'tag' | 'aspas' | 'comentario' = 'texto';
+  let retorno: 'texto' | 'tag' = 'texto';
+  let aspas = '';
+  let abertura = -1;
+  const fecharAspas = (fim: number) => {
+    for (let i = abertura + 1; i < fim; i += 1) contextos[i] = fim;
+  };
+  const anteriorNaoEspaco = (posicao: number): string => {
+    for (let i = posicao - 1; i >= 0; i -= 1) {
+      const c = text[i] as string;
+      if (c !== ' ' && c !== '\t') return c;
+    }
+    return '';
+  };
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i] as string;
+    if (estado === 'aspas') {
+      if (c === aspas) {
+        fecharAspas(i);
+        estado = retorno;
+      }
+      continue;
+    }
+    if (estado === 'comentario') {
+      if (text.startsWith('-->', i)) {
+        estado = 'texto';
+        i += 2;
+      }
+      continue;
+    }
+    if (estado === 'tag') {
+      if (c === '>') estado = 'texto';
+      else if ((c === '"' || c === "'") && anteriorNaoEspaco(i) === '=') {
+        estado = 'aspas';
+        retorno = 'tag';
+        aspas = c;
+        abertura = i;
+      }
+      continue;
+    }
+    if (text.startsWith('<!--', i)) {
+      estado = 'comentario';
+      i += 3;
+    } else if (c === '<' && /[A-Za-z/!?]/.test(text[i + 1] ?? '')) {
+      estado = 'tag';
+    } else if (c === '"' || (c === "'" && anteriorNaoEspaco(i) === '=')) {
+      estado = 'aspas';
+      retorno = 'texto';
       aspas = c;
+      abertura = i;
     }
   }
-  return aspas !== null;
+  if (estado === 'aspas') fecharAspas(text.length);
+  return contextos;
+}
+
+/**
+ * Parâmetro sensível com o valor estendido pelo contexto de aspas: dentro
+ * de atributo com aspas, `<` e `>` são texto do valor, então
+ * `href="/?token=abc>SEGREDO"` redige o valor inteiro até as aspas de
+ * fechamento (parando em `&`, `#` ou espaço, que separam o restante da
+ * query). Fora de aspas, `>` fecha a tag e o que segue é conteúdo, não
+ * sufixo do token (`href=/?token=abc>texto` preserva o texto).
+ */
+function redigirParametrosSensiveis(text: string): string {
+  const contextos = contextosDeAspas(text);
+  SENSITIVE_PARAM_RE.lastIndex = 0;
+  let saida = '';
+  let ultimo = 0;
+  for (const casamento of text.matchAll(SENSITIVE_PARAM_RE)) {
+    const inicio = casamento.index;
+    let fim = inicio + casamento[0].length;
+    const limite = contextos[inicio] ?? contextos[fim - 1] ?? null;
+    if (limite !== null) {
+      while (fim < limite && !/[&#\s]/.test(text[fim] as string)) fim += 1;
+    }
+    saida += `${text.slice(ultimo, inicio)}${casamento[1]}${casamento[2]}${casamento[3]}[redigido]`;
+    ultimo = fim;
+  }
+  return saida + text.slice(ultimo);
 }
 
 /**
@@ -125,23 +203,19 @@ function maiorDentroDeAtributoComAspas(text: string, posicao: number): boolean {
  * sobrava exposto.
  */
 export function redactUrlSecrets(text: string): string {
-  return text
-    .replace(SENSITIVE_PARAM_RE, '$1$2$3[redigido]')
-    .replace(SCHEME_USERINFO_RE, '$1[redigido]@')
-    .replace(
-      PROTOCOL_RELATIVE_USERINFO_RE,
-      (
-        casamento: string,
-        prefixo: string,
-        barras: string,
-        deslocamento: number,
-        inteiro: string,
-      ) => {
-        const maior = prefixo.indexOf('>');
-        if (maior !== -1 && maiorDentroDeAtributoComAspas(inteiro, deslocamento + maior)) {
-          return casamento;
-        }
-        return `${prefixo}${barras}[redigido]@`;
-      },
-    );
+  const semParametros = redigirParametrosSensiveis(text).replace(
+    SCHEME_USERINFO_RE,
+    '$1[redigido]@',
+  );
+  const contextos = contextosDeAspas(semParametros);
+  return semParametros.replace(
+    PROTOCOL_RELATIVE_USERINFO_RE,
+    (casamento: string, prefixo: string, barras: string, deslocamento: number) => {
+      const maior = prefixo.indexOf('>');
+      if (maior !== -1 && contextos[deslocamento + maior] !== null) {
+        return casamento;
+      }
+      return `${prefixo}${barras}[redigido]@`;
+    },
+  );
 }
