@@ -23,8 +23,9 @@ const INTERACTIVE_ROLES = [
   'spinbutton',
   'searchbox',
 ];
+// Tokens de role não distinguem caixa: role="TOOLBAR" é toolbar no Chromium.
 const COMPOSITE =
-  '[role="menu"], [role="menubar"], [role="listbox"], [role="tablist"], [role="toolbar"], [role="grid"], [role="treegrid"], [role="tree"], [role="radiogroup"], [aria-activedescendant]';
+  '[role="menu" i], [role="menubar" i], [role="listbox" i], [role="tablist" i], [role="toolbar" i], [role="grid" i], [role="treegrid" i], [role="tree" i], [role="radiogroup" i], [aria-activedescendant]';
 const EXIT_KEYS = ['Shift+Tab', 'Escape', 'ArrowDown', 'ArrowRight'] as const;
 
 export const traversalCheck: AssertionCheck = {
