@@ -243,7 +243,17 @@ export function inventoryInPage(pauseSource: string): {
       durationMs: duration,
       totalMs: total,
       small: rect.width <= 64 && rect.height <= 64,
-      busy: target.closest('[aria-busy="true"], [role="progressbar"], [role="status"]') !== null,
+      busy: (() => {
+        // aria-busy ativo: valor presente, não vazio e diferente de "false" sem distinção
+        // de caixa, como o Chromium expõe ("TRUE", "yes" contam).
+        for (let el: Element | null = target; el !== null; el = el.parentElement) {
+          const busy = el.getAttribute('aria-busy');
+          if (busy !== null && busy !== '' && busy.toLowerCase() !== 'false') return true;
+          const role = el.getAttribute('role');
+          if (role === 'progressbar' || role === 'status') return true;
+        }
+        return false;
+      })(),
     });
   }
   const marquees = Array.from(document.querySelectorAll('marquee'))
