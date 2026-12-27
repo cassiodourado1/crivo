@@ -241,6 +241,12 @@ interface AttrSpan {
   /** Intervalo do valor (com aspas, se houver) dentro da tag. */
   start: number;
   end: number;
+  /**
+   * Lido dentro do intervalo de um `value` sem aspas (depois de espaço
+   * unicode): é texto desse valor, não atributo da tag. Só conta para
+   * detecção quando não há atributo real de mesmo nome.
+   */
+  interno: boolean;
 }
 
 /** Branco ASCII do HTML: espaço, tabulação, LF, FF e CR. */
@@ -248,9 +254,9 @@ const BRANCO_ASCII_RE = /[ \t\r\n\f]/;
 
 function parseAttrs(tag: string): AttrSpan[] {
   const attrs: AttrSpan[] = [];
-  // Fim do intervalo já lido de um `value` sem aspas: um `value=` ou um
-  // atributo sem `=` dentro dele é texto do valor, não um segundo
-  // atributo com intervalo próprio.
+  // Fim do intervalo já lido de um `value` sem aspas: um atributo dentro
+  // dele é texto do valor, não um segundo atributo com intervalo
+  // próprio, e não tem precedência sobre o atributo real seguinte.
   let fimDoValueSemAspas = -1;
   let i = '<input'.length;
   while (i < tag.length) {
@@ -262,6 +268,7 @@ function parseAttrs(tag: string): AttrSpan[] {
     const nameStart = i;
     while (i < tag.length && !/[\s=/>]/.test(tag[i] as string)) i += 1;
     const name = tag.slice(nameStart, i).toLowerCase();
+    const interno = nameStart < fimDoValueSemAspas;
     while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
     if (tag[i] !== '=') {
       // Atributo sem `=` tem valor vazio. Dentro do intervalo já lido de
@@ -269,8 +276,8 @@ function parseAttrs(tag: string): AttrSpan[] {
       // um intervalo vazio no atributo seguinte (`value=abc<U+202F>value
       // title=Ajuda` inseria `[redigido]` colado no title) e um `type`
       // vazio ali mascarava o `type=password` seguinte.
-      if (name && nameStart >= fimDoValueSemAspas) {
-        attrs.push({ name, value: '', start: i, end: i });
+      if (name && !interno) {
+        attrs.push({ name, value: '', start: i, end: i, interno });
       }
       continue;
     }
@@ -291,8 +298,8 @@ function parseAttrs(tag: string): AttrSpan[] {
       while (i < tag.length && tag[i] !== q) i += 1;
       const value = tag.slice(start + 1, i);
       i = Math.min(i + 1, tag.length);
-      if (name !== 'value' || nameStart >= fimDoValueSemAspas) {
-        attrs.push({ name, value, start, end: i });
+      if (name !== 'value' || !interno) {
+        attrs.push({ name, value, start, end: i, interno });
       }
     } else if (name === 'value') {
       // O `value` sem aspas é um único intervalo desde a leitura da tag:
@@ -303,19 +310,22 @@ function parseAttrs(tag: string): AttrSpan[] {
       // fica preservado. A leitura ampla continua a partir do primeiro
       // espaço unicode só para detectar `type`/`autocomplete` dentro do
       // intervalo; um `value=` interno não vira segundo intervalo, que
-      // sobreposto ao primeiro corrompia a substituição.
+      // sobreposto ao primeiro corrompia a substituição, e um atributo
+      // interno com `=` (`type=text`, `autocomplete=off`) não mascara o
+      // real seguinte: sem atributo real de mesmo nome ele ainda conta
+      // para detecção, com real quem vale é o real.
       let end = start;
       while (end < tag.length && tag[end] !== '>' && !BRANCO_ASCII_RE.test(tag[end] as string)) {
         end += 1;
       }
-      if (nameStart >= fimDoValueSemAspas) {
-        attrs.push({ name, value: tag.slice(start, end), start, end });
+      if (!interno) {
+        attrs.push({ name, value: tag.slice(start, end), start, end, interno });
         fimDoValueSemAspas = Math.max(fimDoValueSemAspas, end);
       }
       while (i < tag.length && !/[\s>]/.test(tag[i] as string)) i += 1;
     } else {
       while (i < tag.length && !/[\s>]/.test(tag[i] as string)) i += 1;
-      attrs.push({ name, value: tag.slice(start, i), start, end: i });
+      attrs.push({ name, value: tag.slice(start, i), start, end: i, interno });
     }
   }
   return attrs;
@@ -323,8 +333,15 @@ function parseAttrs(tag: string): AttrSpan[] {
 
 function redactInputTag(tag: string): string {
   const attrs = parseAttrs(tag);
-  // Como no HTML, a primeira ocorrência de cada atributo é a que vale.
-  const first = (name: string) => (attrs.find((a) => a.name === name)?.value ?? '').toLowerCase();
+  // Como no HTML, a primeira ocorrência real de cada atributo é a que
+  // vale. Atributo interno ao `value` sem aspas é texto do valor: só
+  // conta quando não há real de mesmo nome, para um `type=text` ou
+  // `autocomplete=off` internos não mascararem o `type=password` ou o
+  // `autocomplete=current-password` reais seguintes e exporem o valor.
+  const first = (name: string) =>
+    (
+      attrs.find((a) => a.name === name && !a.interno) ?? attrs.find((a) => a.name === name)
+    )?.value.toLowerCase() ?? '';
   const sensitive =
     first('type') === 'password' ||
     first('type') === 'hidden' ||
