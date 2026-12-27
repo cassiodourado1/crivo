@@ -9,7 +9,9 @@ import { activeStop, pageIntact, TAB_BUDGET, tabTo } from './focus.js';
 import { INTERACTION_NOTE, KEYBOARD_BASE, UNDERSTANDING } from './shared.js';
 
 const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
-const CLOSE_NAME = /fechar|close|cancelar|cancel|sair|^×$|^x$/i;
+// "Não fechar" não é controle de fechar: negação antes do termo invalida o nome.
+const CLOSE_NAME =
+  /^(?!.*\b(?:não|nao|sem|nunca|jamais|not|no|never|don't|do not)\b[^,;]*\b(?:fechar|close|cancelar|cancel|sair)\b)(?:fechar|close|cancelar|cancel|sair|^×$|^x$)/i;
 
 async function openDialog(
   page: Page,

@@ -141,6 +141,8 @@ const CASES: [string, string, string, string[]][] = [
   ['keyboard-menu', 'traversal-ok.html', 'not-applicable', []],
   // keyboard-modal: nunca failed
   ['keyboard-modal', 'modal-teclado-ok.html', 'passed', []],
+  // "Não fechar" antes do Fechar real não pode ser o controle escolhido
+  ['keyboard-modal', 'modal-fechar-negado.html', 'passed', []],
   [
     'keyboard-modal',
     'modal-armadilha.html',
