@@ -122,6 +122,11 @@ const CASES: [string, string, string, string[]][] = [
   ['keyboard-skip-link', 'salto-fragmento-misto.html', 'passed', []],
   // Fragmento literal primeiro: id="a%20b%" é o alvo de href="#a%20b%".
   ['keyboard-skip-link', 'salto-fragmento-literal.html', 'passed', []],
+  // name em input não é alvo: href="#a%20b" vai para o id decodificado
+  // id="a b" do main, não para o input name="a%20b" depois dele.
+  ['keyboard-skip-link', 'salto-fragmento-name-input.html', 'passed', []],
+  // Âncora legada <a name> continua alvo, mesmo com input de mesmo name.
+  ['keyboard-skip-link', 'salto-ancora-name.html', 'passed', []],
   ['keyboard-skip-link', 'salto-quebrado-com-main.html', 'needs-review', ['skip-link-broken']],
   ['keyboard-skip-link', 'salto-quebrado-sem-mecanismo.html', 'failed', ['skip-link-broken']],
   ['keyboard-skip-link', 'salto-js.html', 'needs-review', ['skip-link-broken']],

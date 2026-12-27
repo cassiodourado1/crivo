@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Link de salto — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Âncora legada <a name="conteudo"> continua sendo alvo do
+         fragmento, mesmo com um input de mesmo name antes dela. -->
+    <a href="#conteudo">Pular para o conteúdo</a>
+    <nav aria-label="Principal"><a href="/">Início</a> <a href="/conteudo.html">Conteúdo</a></nav>
+    <main>
+      <h1>Link de salto</h1>
+      <p><input name="conteudo" aria-label="Campo com name igual ao da âncora" /></p>
+      <a name="conteudo"></a>
+      <p><button type="button">Primeiro botão do conteúdo</button></p>
+    </main>
+  </body>
+</html>

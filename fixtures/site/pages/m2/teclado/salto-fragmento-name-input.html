@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Link de salto — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- name só é alvo de fragmento em <a>: o input name="a%20b" não é o
+         alvo de href="#a%20b"; o navegador vai para o id decodificado
+         id="a b" do main, e o Tab continua no botão dentro dele. -->
+    <a href="#a%20b">Pular para o conteúdo</a>
+    <nav aria-label="Principal"><a href="/">Início</a> <a href="/conteudo.html">Conteúdo</a></nav>
+    <main id="a b" tabindex="-1">
+      <h1>Link de salto</h1>
+      <p><button type="button">Primeiro botão do conteúdo</button></p>
+    </main>
+    <p><input name="a%20b" aria-label="Campo com name igual ao fragmento literal" /></p>
+  </body>
+</html>

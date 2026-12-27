@@ -91,11 +91,15 @@ export const skipLinkCheck: AssertionCheck = {
         ],
       };
     }
-    // Literal primeiro, decodificado como segunda tentativa.
+    // Literal primeiro, decodificado como segunda tentativa. `name` só é
+    // alvo de fragmento em âncora <a>: um input name="a%20b" não pode
+    // vencer o id decodificado id="a b" do main, que é para onde o
+    // navegador vai ao ativar href="#a%20b".
     const targetId = await page.evaluate(
       ([raw, decoded]) => {
         const existe = (id: string) =>
-          document.getElementById(id) !== null || document.getElementsByName(id).length > 0;
+          document.getElementById(id) !== null ||
+          Array.from(document.getElementsByName(id)).some((el) => el.tagName === 'A');
         if (existe(raw)) return raw;
         if (decoded !== raw && existe(decoded)) return decoded;
         return null;
@@ -115,7 +119,12 @@ export const skipLinkCheck: AssertionCheck = {
       const next = await activeStop(page);
       after = next.selector;
       continuity = await page.evaluate((id) => {
-        const target = document.getElementById(id) ?? document.getElementsByName(id)[0] ?? null;
+        // Mesma restrição da busca do alvo: `name` só conta em <a>, senão
+        // a continuidade seria medida a partir de um input homônimo.
+        const target =
+          document.getElementById(id) ??
+          Array.from(document.getElementsByName(id)).find((el) => el.tagName === 'A') ??
+          null;
         let el: Element | null = document.activeElement;
         while (
           el &&
