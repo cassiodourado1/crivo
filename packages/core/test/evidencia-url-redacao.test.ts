@@ -141,6 +141,25 @@ describe('redação de URL: // na query não é autoridade', () => {
     expect(redactUrlSecrets(html)).toBe(html);
   });
 
+  it('> dentro de atributo com aspas não é fronteira de autoridade', () => {
+    // O > é texto do valor da query: abc não é userinfo e fica preservado.
+    const html = '<a href="/?next=>(//abc@def)">x</a>';
+    expect(redactUrlSecrets(html)).toBe(html);
+    const simples = "<a href='/?next=>(//abc@def)'>x</a>";
+    expect(redactUrlSecrets(simples)).toBe(simples);
+    const direto = '<a href="/?next=>//abc@def">x</a>';
+    expect(redactUrlSecrets(direto)).toBe(direto);
+  });
+
+  it('> que fecha tag continua fronteira, mesmo com aspas fechadas antes', () => {
+    expect(redactUrlSecrets('<p>(//usuario:senha@exemplo.test/x)</p>')).toBe(
+      '<p>(//[redigido]@exemplo.test/x)</p>',
+    );
+    expect(redactUrlSecrets('<div title="x>y">(//usuario:senha@exemplo.test/x)</div>')).toBe(
+      '<div title="x>y">(//[redigido]@exemplo.test/x)</div>',
+    );
+  });
+
   it('atributo de verdade protocol-relative continua redigido', () => {
     expect(redactUrlSecrets('<a href=//usuario:senha@exemplo.test/x>x</a>')).toBe(
       '<a href=//[redigido]@exemplo.test/x>x</a>',

@@ -79,9 +79,36 @@ const SCHEME_USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>
 // userinfo fora dela fica preservado. Já o `>` que fecha uma tag é
 // fronteira: em texto HTML (`<p>(//usuario:senha@host/x)</p>`) o que
 // segue é conteúdo da página, não valor de query, e o userinfo é
-// credencial exposta.
+// credencial exposta. Mas `>` dentro de atributo com aspas não fecha tag
+// nenhuma: em `<a href="/?next=>(//abc@def)">` ele é texto do valor da
+// query, não fronteira, e o `abc` fica preservado. A guarda abaixo
+// confere, para o `>` usado como fronteira, se ele está dentro de aspas
+// abertas depois do `<` da tag; aspas já fechadas antes dele
+// (`<div title="x>y">(//usuario:senha@host)</div>`) não escondem nada.
 const PROTOCOL_RELATIVE_USERINFO_RE =
   /((?:(?:^|[\s"'>])(?:(?:href|src|action|formaction|poster|cite)\s*=\s*)?|(?:^|[\s"'<>])[[({<]|(?:^|[\s"':;])url\(|\]\())(\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gim;
+
+/**
+ * O `>` na posição dada está dentro de atributo com aspas da tag aberta
+ * antes dele? Percorre da abertura da tag até o `>` acompanhando aspas
+ * simples/duplas: se alguma continua aberta, o `>` é texto do valor do
+ * atributo, não o fechamento da tag. Sem `<` antes, não há tag nem
+ * atributo, e o `>` continua fronteira.
+ */
+function maiorDentroDeAtributoComAspas(text: string, posicao: number): boolean {
+  const abertura = text.lastIndexOf('<', posicao);
+  if (abertura === -1) return false;
+  let aspas: string | null = null;
+  for (let i = abertura + 1; i < posicao; i += 1) {
+    const c = text[i];
+    if (aspas !== null) {
+      if (c === aspas) aspas = null;
+    } else if (c === '"' || c === "'") {
+      aspas = c;
+    }
+  }
+  return aspas !== null;
+}
 
 /**
  * Redige segredos embutidos em URL em texto que sai da execução
@@ -101,5 +128,20 @@ export function redactUrlSecrets(text: string): string {
   return text
     .replace(SENSITIVE_PARAM_RE, '$1$2$3[redigido]')
     .replace(SCHEME_USERINFO_RE, '$1[redigido]@')
-    .replace(PROTOCOL_RELATIVE_USERINFO_RE, '$1$2[redigido]@');
+    .replace(
+      PROTOCOL_RELATIVE_USERINFO_RE,
+      (
+        casamento: string,
+        prefixo: string,
+        barras: string,
+        deslocamento: number,
+        inteiro: string,
+      ) => {
+        const maior = prefixo.indexOf('>');
+        if (maior !== -1 && maiorDentroDeAtributoComAspas(inteiro, deslocamento + maior)) {
+          return casamento;
+        }
+        return `${prefixo}${barras}[redigido]@`;
+      },
+    );
 }
