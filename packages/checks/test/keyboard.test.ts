@@ -149,6 +149,9 @@ const CASES: [string, string, string, string[]][] = [
   // Escape inoperante: a saída é "Clique no botão para fechar", em que
   // "no" é a contração em+o, não a negação inglesa.
   ['keyboard-modal', 'modal-fechar-no-botao.html', 'passed', []],
+  // Escape inoperante: a saída é "Não salvar. Fechar janela", em que a
+  // negação é da frase anterior, separada por ponto final.
+  ['keyboard-modal', 'modal-fechar-frase-ponto.html', 'passed', []],
   [
     'keyboard-modal',
     'modal-armadilha.html',
@@ -196,6 +199,9 @@ describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
       'Clique no X para fechar',
       // Negação só invalida o termo correspondente: "fechar" não está negado.
       'Fechar sem cancelar',
+      // Ponto final separa frases: a negação anterior não esconde o fechar.
+      'Não salvar. Fechar janela',
+      'Do not save. Close window',
       '×',
       'x',
     ])
@@ -211,6 +217,9 @@ describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
       // Locução inglesa: o termo negado vem depois de need/way + to.
       'No need to close',
       'No way to close',
+      // Ponto final não apaga a negação da própria frase do termo.
+      'Não salvar. Não fechar',
+      'Não fechar. Salvar',
     ])
       expect(CLOSE_NAME.test(nome), nome).toBe(false);
   });
