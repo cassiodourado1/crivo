@@ -12,6 +12,11 @@ const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal
 // "Não fechar" não é controle de fechar: negação antes do termo invalida o nome.
 const CLOSE_NAME =
   /^(?!.*\b(?:não|nao|sem|nunca|jamais|not|no|never|don't|do not)\b[^,;]*\b(?:fechar|close|cancelar|cancel|sair)\b)(?:fechar|close|cancelar|cancel|sair|^×$|^x$)/i;
+// role e aria-modal são tokens ARIA sem distinção de caixa; o Chromium expõe
+// modal para qualquer aria-modal presente, não vazio e diferente de "false".
+const DIALOG =
+  'dialog[open], [role="dialog" i], [role="alertdialog" i], [aria-modal]:not([aria-modal=""]):not([aria-modal="false" i])';
+const CLOSE_NAME = /fechar|close|cancelar|cancel|sair|^×$|^x$/i;
 
 async function openDialog(
   page: Page,
@@ -28,12 +33,17 @@ async function openDialog(
   }
   try {
     const info = await el.evaluate(describeElementInPage);
-    const extra = await el.evaluate((d) => ({
-      modal: d.matches(':modal') || d.getAttribute('aria-modal') === 'true',
-      focusables: d.querySelectorAll(
-        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      ).length,
-    }));
+    const extra = await el.evaluate((d) => {
+      const ariaModal = d.getAttribute('aria-modal');
+      return {
+        modal:
+          d.matches(':modal') ||
+          (ariaModal !== null && ariaModal !== '' && ariaModal.toLowerCase() !== 'false'),
+        focusables: d.querySelectorAll(
+          'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ).length,
+      };
+    });
     return { selector: info.selector, ...extra };
   } finally {
     await handle.dispose();
