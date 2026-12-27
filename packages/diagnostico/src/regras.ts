@@ -1122,7 +1122,20 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
     // Allow: /<U+2028> literal perdia a exceção que a forma codificada
     // mantinha. Depois da separação por CR/LF acima, a captura lê o
     // valor inteiro com [\s\S]*.
-    const apararAscii = (texto: string): string => texto.replace(/^[ \t]+|[ \t]+$/g, '');
+    // Aparo por índices, não por regex: em `/^[ \t]+|[ \t]+$/g`, uma
+    // sequência longa de espaços internos seguida de caractere faz o
+    // motor tentar `[ \t]+$` em cada posição da sequência e retroceder
+    // um a um, custo quadrático antes de qualquer teto de trabalho do
+    // robots (linha `Allow: /a<100 mil espaços>b` travava a avaliação).
+    // Andar das pontas para dentro é linear e apara só espaço/tabulação:
+    // U+00A0 na ponta continua caractere do caminho, como acima.
+    const apararAscii = (texto: string): string => {
+      let inicio = 0;
+      let fim = texto.length;
+      while (inicio < fim && (texto[inicio] === ' ' || texto[inicio] === '\t')) inicio += 1;
+      while (fim > inicio && (texto[fim - 1] === ' ' || texto[fim - 1] === '\t')) fim -= 1;
+      return texto.slice(inicio, fim);
+    };
     for (const bruta of robots.texto.split(/\r\n?|\n/)) {
       const linha = apararAscii(bruta.split('#')[0] ?? '');
       const m = linha.match(/^([a-z-]+)[ \t]*:[ \t]*([\s\S]*)$/i);

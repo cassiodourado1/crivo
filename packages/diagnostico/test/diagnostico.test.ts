@@ -341,6 +341,35 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     expect(robots(`User-agent: *\nDisallow: /\n${pares}\n`)).toBe('revisar');
   }, 5_000);
 
+  it('robots: sequência longa de espaços internos não trava o aparo', () => {
+    const robots = (texto: string) =>
+      um(site({ robots: { status: 200, texto, location: null } }), 'seo-robots').status;
+    // Espaços internos seguidos de caractere: com aparo por regex
+    // (`/^[ \t]+|[ \t]+$/g`) o custo era quadrático na sequência e
+    // estourava este timeout curto, antes do teto de trabalho da
+    // comparação. A exceção com o caminho longo sobrevive ao bloqueio
+    // total, e tabulação misturada na sequência idem.
+    const espacos = ' '.repeat(100_000);
+    expect(robots(`User-agent: *\nDisallow: /\nAllow: /a${espacos}b\n`)).toBe('aprovado');
+    expect(robots(`User-agent: *\nDisallow: /\nAllow: /a${' \t'.repeat(50_000)}b\n`)).toBe(
+      'aprovado',
+    );
+    // Correção: espaço interno é caractere do caminho, na quantidade
+    // exata. Bloqueio com os mesmos dois espaços cobre a exceção;
+    // bloqueio com dois espaços não casa caminho de um espaço só.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a  b\nDisallow: /a  b*\n')).toBe(
+      'reprovado',
+    );
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a b\nDisallow: /a  b*\n')).toBe('aprovado');
+    // U+00A0 na ponta do valor não é aparado junto do espaço ASCII e da
+    // tabulação seguintes: continua caminho /%C2%A0, exceção mais
+    // específica que o bloqueio total /*.
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: /\u00A0 \t\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /\u00A0 \t\nDisallow: /%C2%A0*\n')).toBe(
+      'reprovado',
+    );
+  }, 5_000);
+
   it('https, certificado, robots e sitemap', () => {
     expect(um(site({}), 'seg-https-redirecionamento').status).toBe('aprovado');
     expect(
