@@ -111,4 +111,34 @@ describe('redação de URL: // na query não é autoridade', () => {
       '<a href=//[redigido]@exemplo.test/x>x</a>',
     );
   });
+
+  it('token com dois apóstrofos internos: sufixo não vaza', () => {
+    const out = redactUrlSecrets('<a href="/?token=abc\'\'SEGREDO&lang=pt">x</a>');
+    expect(out).not.toContain('SEGREDO');
+    expect(out).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+    const tres = redactUrlSecrets("<a href=\"/?token=abc'''SEGREDO&lang=pt\">x</a>");
+    expect(tres).not.toContain('SEGREDO');
+    expect(tres).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+  });
+
+  it('userinfo fora da autoridade depois de ( na query é preservado', () => {
+    const html = '<a href="https://exemplo.test/?next=(//abc@def)">x</a>';
+    expect(redactUrlSecrets(html)).toBe(html);
+  });
+
+  it('atributo de verdade protocol-relative continua redigido', () => {
+    expect(redactUrlSecrets('<a href=//usuario:senha@exemplo.test/x>x</a>')).toBe(
+      '<a href=//[redigido]@exemplo.test/x>x</a>',
+    );
+    expect(redactUrlSecrets('<img src="//usuario:senha@exemplo.test/x">')).toBe(
+      '<img src="//[redigido]@exemplo.test/x">',
+    );
+    // Abertura de verdade, com fronteira antes dela, também é autoridade.
+    expect(redactUrlSecrets('url(//usuario:senha@exemplo.test/x)')).toBe(
+      'url(//[redigido]@exemplo.test/x)',
+    );
+    expect(redactUrlSecrets('(//usuario:senha@exemplo.test/x)')).toBe(
+      '(//[redigido]@exemplo.test/x)',
+    );
+  });
 });

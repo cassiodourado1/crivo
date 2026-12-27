@@ -48,11 +48,12 @@ function encodedParamPattern(name: string): string {
 const SENSITIVE_PARAM_RE = new RegExp(
   // Separador da query como aparece no HTML (`&amp;`) ou percent-encoded
   // (`%26`, `%3F`), e o `=` também pode vir percent-encoded (`%3D`). O valor
-  // atravessa apóstrofo/aspas internos seguidos de mais valor: dentro de
-  // atributo com aspas duplas, o apóstrofo faz parte do valor
+  // atravessa apóstrofo/aspas internos, inclusive repetidos
+  // (`abc''segredo`), seguidos de mais valor: dentro de atributo com
+  // aspas duplas, o apóstrofo faz parte do valor
   // (`href="/?token=abc'SEGREDO&lang=pt"`), e parar nele vazaria o sufixo.
   // Aspas seguidas de delimitador são o fechamento e ficam de fora.
-  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[^&#\\s"'<>]+(?:['"][^&#\\s"'<>]+)*`,
+  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*`,
   'gi',
 );
 
@@ -65,13 +66,17 @@ const SENSITIVE_PARAM_RE = new RegExp(
  * cruza `/`, `?` nem `#`, que a encerram.
  */
 const SCHEME_USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gi;
-// O atributo só conta como abertura de autoridade com delimitador antes do
-// nome (início, espaço, aspas, abertura): `href=` dentro do valor de um
-// parâmetro (`?next=href=//abc@def`) é texto da query, não atributo, e a
-// query fica preservada. Atributo de verdade (`<a href=//usuario:senha@host>`)
-// tem espaço antes do nome e continua redigido.
+// O atributo só conta como abertura de autoridade com fronteira antes do
+// nome (início, espaço, aspas): `href=` dentro do valor de um parâmetro
+// (`?next=href=//abc@def`) é texto da query, não atributo, e a query fica
+// preservada. Atributo de verdade (`<a href=//usuario:senha@host>`) tem
+// espaço antes do nome e continua redigido. Abertura (`(`, `[`, `{`, `<`)
+// também só abre autoridade com fronteira antes dela, ou em `url(//host)`
+// e `](//host)`: o `(` dentro do valor da query
+// (`https://exemplo.test/?next=(//abc@def)`) não abre autoridade e o
+// userinfo fora dela fica preservado.
 const PROTOCOL_RELATIVE_USERINFO_RE =
-  /((?:^|[\s"'<>()[\]{}])(?:(?:href|src|action|formaction|poster|cite)\s*=\s*)?)(\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gim;
+  /((?:(?:^|[\s"'])(?:(?:href|src|action|formaction|poster|cite)\s*=\s*)?|(?:^|[\s"'<])[[({<]|(?:^|[\s"':;])url\(|\]\())(\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gim;
 
 /**
  * Redige segredos embutidos em URL em texto que sai da execução
