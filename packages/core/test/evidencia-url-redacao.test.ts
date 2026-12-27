@@ -61,3 +61,37 @@ describe('redação de URL: &amp; e parâmetro percent-encoded', () => {
     );
   });
 });
+
+describe('redação de URL: // na query não é autoridade', () => {
+  it('parâmetro sensível depois de next=// sai inteiro, sem expor o trecho após o @', () => {
+    const out = redactUrlSecrets(
+      '<a href="https://exemplo.test/callback?next=//abc&token=valor@segredo-query">x</a>',
+    );
+    expect(out).not.toContain('segredo-query');
+    expect(out).not.toContain('valor');
+    expect(out).toContain('next=//abc');
+    expect(out).toContain('token=[redigido]');
+  });
+
+  it('preserva // na query sem segredo', () => {
+    const html = '<a href="/busca?next=//abc@def">x</a>';
+    expect(redactUrlSecrets(html)).toBe(html);
+  });
+
+  it('credencial em URL com esquema aninhada na query continua redigida', () => {
+    const out = redactUrlSecrets(
+      '<a href="/callback?next=https://user:pass@exemplo.test/conta">x</a>',
+    );
+    expect(out).not.toContain('user:pass');
+    expect(out).toContain('next=https://[redigido]@exemplo.test/conta');
+  });
+
+  it('protocol-relative no início da URL continua redigida', () => {
+    expect(redactUrlSecrets('<a href="//user:pass@exemplo.test/x">x</a>')).toBe(
+      '<a href="//[redigido]@exemplo.test/x">x</a>',
+    );
+    expect(redactUrlSecrets('<a href=//user:pass@exemplo.test/x>x</a>')).toBe(
+      '<a href=//[redigido]@exemplo.test/x>x</a>',
+    );
+  });
+});

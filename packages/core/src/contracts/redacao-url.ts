@@ -53,16 +53,34 @@ const SENSITIVE_PARAM_RE = new RegExp(
 );
 
 /**
+ * Credencial no userinfo só na autoridade da URL: logo após `esquema://`
+ * ou em URL protocol-relative (`//host`) no início da URL, depois de
+ * aspas, espaço, abertura ou atributo (`href=//host`), como ela aparece
+ * em HTML e JSON. Um `//` dentro da query (`?next=//abc&token=...`) não
+ * abre autoridade. O userinfo vai até o último `@` da autoridade e não
+ * cruza `/`, `?` nem `#`, que a encerram.
+ */
+const SCHEME_USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gi;
+const PROTOCOL_RELATIVE_USERINFO_RE =
+  /(^|[\s"'<>()[\]{}]|(?:href|src|action|formaction|poster|cite)\s*=\s*)(\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gim;
+
+/**
  * Redige segredos embutidos em URL em texto que sai da execução
  * (evidência e findings.json serializado): credencial no
  * userinfo (`https://usuario:senha@host`) e valor de parâmetro sensível na
- * query (`?token=[redigido]`, inclusive após `&amp;` e com o nome do
- * parâmetro percent-encoded). A evidência copia a tag da página para
- * findings e relatório, que podem ser compartilhados; o resto do texto fica
- * intacto.
+ * query, inclusive após `&amp;` e com o nome do parâmetro
+ * percent-encoded. A evidência copia a tag da página para findings e
+ * relatório, que podem ser compartilhados; o resto do texto fica intacto.
+ *
+ * O parâmetro sensível é redigido primeiro: se o userinfo viesse antes,
+ * um `//` na query seguido de parâmetro sensível com `@` no valor
+ * (`?next=//abc&token=valor@segredo`) era lido como autoridade, o
+ * separador `&token=` era consumido e o trecho do segredo depois do `@`
+ * sobrava exposto.
  */
 export function redactUrlSecrets(text: string): string {
   return text
-    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/|\/\/)[^/@\s"'<>]+@/gi, '$1[redigido]@')
-    .replace(SENSITIVE_PARAM_RE, '$1$2$3[redigido]');
+    .replace(SENSITIVE_PARAM_RE, '$1$2$3[redigido]')
+    .replace(SCHEME_USERINFO_RE, '$1[redigido]@')
+    .replace(PROTOCOL_RELATIVE_USERINFO_RE, '$1$2[redigido]@');
 }

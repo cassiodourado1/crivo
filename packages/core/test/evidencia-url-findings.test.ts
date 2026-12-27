@@ -35,7 +35,7 @@ let run: AuditRun;
 beforeAll(async () => {
   server = await startFixtureServer();
   run = await runAudit({
-    urls: [`${server.url}conteudo.html?token=segredo-sintetico-123&lang=pt`],
+    urls: [`${server.url}conteudo.html?next=//abc&token=valor@segredo-sintetico-123&lang=pt`],
     checks: [sonda],
   });
 }, 120_000);
@@ -70,7 +70,11 @@ describe('findings: segredo na URL auditada sai redigido da evidência', () => {
     const texto = serializeAuditRun(run);
     expect(texto).not.toContain('segredo-sintetico-123');
     const gravado = parseFindingsJson(texto);
+    expect(texto).not.toContain('valor@');
     expect(gravado.target.requestedUrls[0]).toContain('token=[redigido]');
+    // O // dentro da query não é autoridade: o parâmetro next fica
+    // intacto e o separador do parâmetro sensível não é consumido.
+    expect(gravado.target.requestedUrls[0]).toContain('next=//abc');
     expect(gravado.sampledPages.length).toBeGreaterThan(0);
     for (const pagina of gravado.sampledPages) {
       expect(pagina.requestedUrl).toContain('token=[redigido]');
