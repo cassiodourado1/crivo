@@ -16,7 +16,7 @@ import {
 } from '../contracts/result.js';
 import type { ViewportSpec } from '../contracts/findings.js';
 
-export { redactUrlSecrets } from '../contracts/redacao-url.js';
+export { redactUrlSecrets, type RedactUrlSecretsOptions } from '../contracts/redacao-url.js';
 
 /** Contexto entregue a uma regra para uma unidade de execução. */
 export interface CheckContext {

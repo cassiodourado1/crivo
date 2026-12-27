@@ -453,14 +453,17 @@ export function serializeAuditRun(run: AuditRun): string {
     ...parsed,
     target: {
       ...parsed.target,
-      requestedUrls: parsed.target.requestedUrls.map(redactUrlSecrets),
+      requestedUrls: parsed.target.requestedUrls.map((url) =>
+        redactUrlSecrets(url, { urlInteira: true }),
+      ),
     },
     sampledPages: parsed.sampledPages.map((pagina) => ({
       ...pagina,
-      requestedUrl: redactUrlSecrets(pagina.requestedUrl),
+      requestedUrl: redactUrlSecrets(pagina.requestedUrl, { urlInteira: true }),
       loads: pagina.loads.map((load) => ({
         ...load,
-        finalUrl: load.finalUrl === null ? null : redactUrlSecrets(load.finalUrl),
+        finalUrl:
+          load.finalUrl === null ? null : redactUrlSecrets(load.finalUrl, { urlInteira: true }),
       })),
     })),
   };

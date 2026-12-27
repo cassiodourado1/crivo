@@ -819,8 +819,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             const evidence: Evidence = {
               // A evidência é copiada para findings/relatório: segredo na
               // URL pedida ou final sai redigido, como no HTML da evidência.
-              requestedUrl: redactUrlSecrets(target.url),
-              finalUrl: redactUrlSecrets(probe.page.url()),
+              requestedUrl: redactUrlSecrets(target.url, { urlInteira: true }),
+              finalUrl: redactUrlSecrets(probe.page.url(), { urlInteira: true }),
               viewportId: viewport.viewportId,
               stateId: 'loaded',
               measurement: {
@@ -1469,9 +1469,9 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   // requestedUrl/finalUrl/reproduction são gravados nos findings: segredo
   // embutido na URL (token na query, credencial no userinfo) sai redigido,
   // como já acontecia com o HTML e a medição da evidência.
-  const finalUrl = redactUrlSecrets(ctx.finalUrl);
+  const finalUrl = redactUrlSecrets(ctx.finalUrl, { urlInteira: true });
   const evidence: Evidence = {
-    requestedUrl: redactUrlSecrets(ctx.requestedUrl),
+    requestedUrl: redactUrlSecrets(ctx.requestedUrl, { urlInteira: true }),
     finalUrl,
     viewportId: v.viewportId,
     stateId: ctx.stateId,

@@ -59,8 +59,9 @@ const SENSITIVE_PARAM_RE = new RegExp(
   // remove tab/CR/LF da URL, então `token=<tab>SEGREDO=` e
   // `token=<newline>"abc>SEGREDO"` têm o segredo como valor do parâmetro,
   // Espaço logo depois do `=` também entra no casamento, mas só é valor
-  // dentro de aspas, onde faz parte da URL: fora de aspas ele encerra o
-  // valor e o atributo/texto seguinte fica preservado pela guarda em
+  // dentro de aspas ou em campo de URL inteira, onde faz parte da URL:
+  // em texto livre e em atributo sem aspas ele encerra o valor e o
+  // atributo/texto seguinte fica preservado pela guarda em
   // redigirParametrosSensiveis. E o valor pode começar com `<`/`>`
   // (`href="/?token=>SEGREDO"`): dentro
   // de aspas isso é texto do valor e redigirParametrosSensiveis estende até
@@ -177,6 +178,33 @@ function contextosDoTexto(text: string): { aspas: (number | null)[]; emTag: bool
   return { aspas: contextos, emTag };
 }
 
+/** Como o texto passado a redactUrlSecrets deve ser lido. */
+export interface RedactUrlSecretsOptions {
+  /**
+   * O texto inteiro é o valor de um campo de URL (requestedUrl, finalUrl,
+   * requestedUrls dos findings): espaço interno é parte do valor do
+   * parâmetro (o navegador o percent-encoda na URL), então
+   * `?token=abc def&lang=pt` redige `abc def` inteiro e `?token= SEGREDO`
+   * redige o SEGREDO, preservando só o parâmetro seguinte. Em texto livre
+   * e em atributo sem aspas o espaço encerra o valor, e o atributo/texto
+   * seguinte (`title="Ajuda"`) fica preservado. Sem a opção, uma string
+   * que já é só uma URL é lida assim mesmo; `false` força a leitura de
+   * texto livre, e `true` cobre campo de URL sem a forma detectável
+   * (relativo sem barra inicial, por exemplo).
+   */
+  urlInteira?: boolean;
+}
+
+/**
+ * A string inteira é uma URL avulsa (esquema://, protocol-relative, caminho
+ * absoluto/relativo ou só a query), não texto livre com uma URL no meio:
+ * nela, o espaço depois do valor não separa palavra seguinte nenhuma, é
+ * parte do valor como dentro das aspas de um href.
+ */
+function ehUrlInteira(text: string): boolean {
+  return /^\s*(?:[a-z][a-z0-9+.-]*:\/\/|\/\/|\/|\.\.?\/|\?)/i.test(text);
+}
+
 /**
  * Parâmetro sensível com o valor estendido pelo contexto de aspas: dentro
  * de atributo com aspas, `<` e `>` são texto do valor, então
@@ -186,7 +214,7 @@ function contextosDoTexto(text: string): { aspas: (number | null)[]; emTag: bool
  * aspas, `>` fecha a tag e o que segue é conteúdo, não
  * sufixo do token (`href=/?token=abc>texto` preserva o texto).
  */
-function redigirParametrosSensiveis(text: string): string {
+function redigirParametrosSensiveis(text: string, urlInteira: boolean): string {
   const { aspas: contextos, emTag } = contextosDoTexto(text);
   SENSITIVE_PARAM_RE.lastIndex = 0;
   let saida = '';
@@ -195,7 +223,10 @@ function redigirParametrosSensiveis(text: string): string {
   while ((casamento = SENSITIVE_PARAM_RE.exec(text)) !== null) {
     const inicio = casamento.index;
     let fim = inicio + casamento[0].length;
-    const limite = contextos[inicio] ?? contextos[fim - 1] ?? null;
+    // Em campo de URL inteira o limite é o fim da string, como o
+    // fechamento das aspas num href: espaço, `<` e `>` internos são
+    // texto do valor e a extensão abaixo atravessa todos até `&`/`#`.
+    const limite = urlInteira ? text.length : (contextos[inicio] ?? contextos[fim - 1] ?? null);
     // Valor começando com `<`/`>` só é segredo dentro de aspas, antes do
     // fechamento: fora de aspas é fronteira de tag/texto
     // (`href=/?token=>texto` preserva o texto) e depois do fechamento é
@@ -215,13 +246,15 @@ function redigirParametrosSensiveis(text: string): string {
     // de atributo é `nome=valor` colado no parâmetro, com fronteira antes
     // do nome (início ou espaço): `href=/?token=<quebra>title="Ajuda"`
     // preserva o title, mas `?next=href=/?token=` é texto da query, não
-    // atributo. Espaço fora de aspas encerra sempre, inclusive em URL
-    // avulsa: diferente de tab/quebra, ele não é removido da URL, então
-    // o texto seguinte não é sufixo do token. Dentro de aspas
+    // atributo. Espaço fora de aspas encerra o valor em texto livre e em
+    // atributo sem aspas: diferente de tab/quebra, ele não é removido da
+    // URL, então o texto seguinte não é sufixo do token. Em campo de URL
+    // inteira ele é percent-encodado nela e o que segue continua sendo o
+    // valor (`?token= SEGREDO` redige o SEGREDO inteiro). Dentro de aspas
     // tab/quebra/espaço são texto do valor e a redação continua; depois
     // deles, aspas abrem valor e também redigem.
     const separadorInicial = /^[ \t\r\n\f]+/.exec(valor);
-    if (separadorInicial && contextos[inicio] === null) {
+    if (separadorInicial && !urlInteira && contextos[inicio] === null) {
       const fimDoSeparador = inicio + prefixo + separadorInicial[0].length;
       const depoisDoSeparador = text.slice(fimDoSeparador);
       const fragmentoDeAtributo = /(?:^|\s)[_A-Za-z][\w:-]*\s*=\s*[^\s"'<>]*$/.test(
@@ -260,6 +293,25 @@ function redigirParametrosSensiveis(text: string): string {
       while (fim < limite) {
         const c = text[fim] as string;
         if (c === '&' || c === '#') break;
+        if (urlInteira && (c === '"' || c === "'")) {
+          // Sem aspas ao redor do campo, aspas seguidas de mais valor são
+          // texto do valor (`token=abc"SEGREDO` redige tudo); aspas antes
+          // do fim, de `&` ou de `#` são o delimitador que já cercava o
+          // valor (`token=\ntitle="Ajuda"` mantém a aspa final) e ficam.
+          let depoisDasAspas = fim + 1;
+          while (depoisDasAspas < limite && /\s/.test(text[depoisDasAspas] as string)) {
+            depoisDasAspas += 1;
+          }
+          if (
+            depoisDasAspas >= limite ||
+            text[depoisDasAspas] === '&' ||
+            text[depoisDasAspas] === '#'
+          ) {
+            break;
+          }
+          fim += 1;
+          continue;
+        }
         if (/\s/.test(c)) {
           let proximo = fim;
           while (proximo < limite && /\s/.test(text[proximo] as string)) proximo += 1;
@@ -321,11 +373,27 @@ function redigirParametrosSensiveis(text: string): string {
  * separador `&token=` era consumido e o trecho do segredo depois do `@`
  * sobrava exposto.
  */
-export function redactUrlSecrets(text: string): string {
-  const semParametros = redigirParametrosSensiveis(text).replace(
+export function redactUrlSecrets(text: string, options?: RedactUrlSecretsOptions): string {
+  // Quem chama com .map(redactUrlSecrets) passaria o índice no lugar das
+  // opções: só objeto conta, o resto cai na detecção de URL avulsa.
+  const urlInteira =
+    (typeof options === 'object' && options !== null ? options.urlInteira : undefined) ??
+    ehUrlInteira(text);
+  let semParametros = redigirParametrosSensiveis(text, urlInteira).replace(
     SCHEME_USERINFO_RE,
     '$1[redigido]@',
   );
+  if (urlInteira) {
+    // Em campo de URL inteira a autoridade é o trecho até o primeiro
+    // `/`, `?` ou `#`, e espaço dentro dela também é parte da credencial
+    // (`https://usuario:senha com espaco@host/`): o padrão geral para no
+    // espaço e deixaria a senha exposta. Em texto livre o espaço encerra
+    // a URL como escrita e nada muda.
+    semParametros = semParametros.replace(
+      /^(\s*(?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#]*@(?=[^/?#\s])/i,
+      '$1[redigido]@',
+    );
+  }
   const { aspas: contextos } = contextosDoTexto(semParametros);
   return semParametros.replace(
     PROTOCOL_RELATIVE_USERINFO_RE,

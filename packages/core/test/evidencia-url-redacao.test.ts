@@ -398,8 +398,9 @@ describe('redação de URL: // na query não é autoridade', () => {
     expect(redactUrlSecrets('<a href="/?token=abc def" title="Ajuda">x</a>')).toBe(
       '<a href="/?token=[redigido]" title="Ajuda">x</a>',
     );
-    // Fora das aspas, o espaço encerra o valor: o title seguinte e o
-    // texto depois de uma URL avulsa ficam preservados.
+    // Fora das aspas, em atributo sem aspas e em texto livre, o espaço
+    // encerra o valor: o title seguinte e a palavra depois da URL ficam
+    // preservados. URL avulsa/campo inteiro é o caso seguinte.
     expect(redactUrlSecrets('<a href=/?token=abc title="Ajuda">x</a>')).toBe(
       '<a href=/?token=[redigido] title="Ajuda">x</a>',
     );
@@ -407,12 +408,76 @@ describe('redação de URL: // na query não é autoridade', () => {
       '<a href=/?token= title="Ajuda">x</a>',
     );
     expect(redactUrlSecrets('href=/?token= title="Ajuda"')).toBe('href=/?token= title="Ajuda"');
-    expect(redactUrlSecrets('https://exemplo.test/?token=abc def&lang=pt')).toBe(
-      'https://exemplo.test/?token=[redigido] def&lang=pt',
+    expect(redactUrlSecrets('Veja https://exemplo.test/?token=abc def&lang=pt no relatório')).toBe(
+      'Veja https://exemplo.test/?token=[redigido] def&lang=pt no relatório',
     );
+    const livre = 'Veja https://exemplo.test/?token= SEGREDO no relatório';
+    expect(redactUrlSecrets(livre)).toBe(livre);
+  });
+
+  it('espaço em URL avulsa/campo inteiro é parte do valor e não vaza o sufixo', () => {
+    // Campo de URL dos findings (requestedUrl/finalUrl/requestedUrls): o
+    // espaço interno é percent-encodado na URL, então o trecho depois
+    // dele continua sendo o token; só o parâmetro seguinte fica.
+    const out = redactUrlSecrets('https://exemplo.test/?token=abc def&lang=pt');
+    expect(out).not.toContain('def');
+    expect(out).toBe('https://exemplo.test/?token=[redigido]&lang=pt');
     expect(redactUrlSecrets('https://exemplo.test/?token= SEGREDO')).toBe(
-      'https://exemplo.test/?token= SEGREDO',
+      'https://exemplo.test/?token=[redigido]',
     );
+    expect(redactUrlSecrets('https://exemplo.test/?token= SEGREDO&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc def ghi&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc def#secao')).toBe(
+      'https://exemplo.test/?token=[redigido]#secao',
+    );
+    // Espaço antes do próximo parâmetro não consome o restante.
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc &lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido] &lang=pt',
+    );
+    // Forma de atributo depois do espaço é sufixo do valor no campo
+    // inteiro, não atributo seguinte: redige junto, como dentro das aspas.
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc title=SEGREDO&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    // Relativa e protocol-relative avulsas também são a string inteira.
+    expect(redactUrlSecrets('/busca?token=abc def&lang=pt')).toBe(
+      '/busca?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('//exemplo.test/?token=abc def&lang=pt')).toBe(
+      '//exemplo.test/?token=[redigido]&lang=pt',
+    );
+    // O modo explícito distingue o campo da leitura de texto livre:
+    // true cobre relativo sem barra inicial, false preserva o sufixo.
+    expect(redactUrlSecrets('busca?token=abc def&lang=pt', { urlInteira: true })).toBe(
+      'busca?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('busca?token= SEGREDO', { urlInteira: true })).toBe(
+      'busca?token=[redigido]',
+    );
+    expect(
+      redactUrlSecrets('https://exemplo.test/?token=abc def&lang=pt', { urlInteira: false }),
+    ).toBe('https://exemplo.test/?token=[redigido] def&lang=pt');
+    // `<`/`>` e aspas internas também são texto do valor no campo inteiro.
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc>SEGREDO&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=>SEGREDO&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc"SEGREDO&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    // Credencial com espaço na autoridade do campo inteiro sai inteira;
+    // em texto livre o espaço encerra a URL como escrita e fica.
+    expect(redactUrlSecrets('https://usuario:senha com espaco@exemplo.test/conta')).toBe(
+      'https://[redigido]@exemplo.test/conta',
+    );
+    const livre = 'Veja https://usuario:senha com espaco@exemplo.test/conta no relatório';
+    expect(redactUrlSecrets(livre)).toBe(livre);
   });
 
   it('atributo de verdade protocol-relative continua redigido', () => {

@@ -16,13 +16,14 @@
   <body>
     <main>
       <h1>Busca com região viva</h1>
+      <!-- Único par, em caixa alta: role é token ARIA sem distinção de
+           caixa, então SEARCHBOX precisa contar como campo de busca e
+           STATUS como região viva. Com um par só, a digitação exercita os
+           dois; IDs duplicados ligavam o listener no primeiro campo e o
+           SEARCHBOX nunca era digitado. -->
       <label for="q">Buscar</label>
-      <input id="q" type="search" />
-      <!-- role em caixa alta é válido (token ARIA) e precisa contar como região viva -->
-      <p id="contagem" role="STATUS"></p>
-      <!-- role em caixa alta é válido (token ARIA) e precisa contar como busca -->
       <input id="q" role="SEARCHBOX" />
-      <p id="contagem" role="status"></p>
+      <p id="contagem" role="STATUS"></p>
       <script>
         document.getElementById('q').addEventListener('input', (e) => {
           document.getElementById('contagem').textContent = e.target.value
