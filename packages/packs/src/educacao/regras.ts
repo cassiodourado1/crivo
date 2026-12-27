@@ -871,9 +871,13 @@ const tabelaCabecalhos: AssertionCheck = {
         const startTag = `<${node.localName}${Array.from(node.attributes, (a) => ` ${a.name}="${a.value}"`).join('')}>`;
         return { selector: parts.join(' > '), startTag };
       };
+      // Tokens de role não distinguem caixa nem espaços ao redor: role="PRESENTATION" e
+      // role=" columnheader " aparecem como presentation/columnheader na árvore de
+      // acessibilidade do Chromium.
+      const roleToken = (e: Element) => (e.getAttribute('role') ?? '').trim().toLowerCase();
       return Array.from(document.querySelectorAll('table'))
         .filter((t) => {
-          const role = t.getAttribute('role');
+          const role = roleToken(t);
           return t.getClientRects().length > 0 && role !== 'presentation' && role !== 'none';
         })
         .slice(0, 50)
@@ -890,7 +894,10 @@ const tabelaCabecalhos: AssertionCheck = {
             nested: t.querySelector('table') !== null,
             controls: t.querySelector('input, select, textarea, button') !== null,
             headers:
-              t.querySelector('th, td[scope], [role=columnheader], [role=rowheader]') !== null,
+              t.querySelector('th, td[scope]') !== null ||
+              Array.from(t.querySelectorAll('[role]')).some((e) =>
+                ['columnheader', 'rowheader'].includes(roleToken(e)),
+              ),
             caption: !!(
               t.caption?.textContent?.trim() ||
               t.getAttribute('aria-label') ||
