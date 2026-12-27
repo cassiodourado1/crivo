@@ -63,6 +63,10 @@ function fieldDetailsInPage(node: Element) {
     ]
       .filter(Boolean)
       .join(' ')
+      // Pistas compostas (nome_completo, nomeCompleto) viram palavras
+      // separadas para as regex de finalidade com fronteira de palavra casarem.
+      .replace(/([a-zà-ÿ0-9])([A-ZÀ-Þ])/g, '$1 $2')
+      .replace(/_+/g, ' ')
       .toLowerCase()
       .slice(0, 300),
   };
