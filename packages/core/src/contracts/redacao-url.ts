@@ -109,8 +109,11 @@ const PROTOCOL_RELATIVE_USERINFO_RE =
  * em texto corrido não, para "don't" não abrir contexto nenhum.
  * Comentário HTML é pulado: tag dentro dele não abre atributo.
  */
-function contextosDeAspas(text: string): (number | null)[] {
+function contextosDoTexto(text: string): { aspas: (number | null)[]; emTag: boolean[] } {
   const contextos: (number | null)[] = Array.from({ length: text.length }, () => null);
+  // Posição dentro de uma tag, fora ou dentro de aspas de atributo: é o que
+  // distingue atributo seguinte de valor depois de quebra de linha.
+  const emTag: boolean[] = Array.from({ length: text.length }, () => false);
   let estado: 'texto' | 'tag' | 'aspas' | 'comentario' = 'texto';
   let retorno: 'texto' | 'tag' = 'texto';
   let aspas = '';
@@ -127,6 +130,7 @@ function contextosDeAspas(text: string): (number | null)[] {
   };
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i] as string;
+    if (estado === 'tag' || (estado === 'aspas' && retorno === 'tag')) emTag[i] = true;
     if (estado === 'aspas') {
       if (c === aspas) {
         fecharAspas(i);
@@ -164,7 +168,7 @@ function contextosDeAspas(text: string): (number | null)[] {
     }
   }
   if (estado === 'aspas') fecharAspas(text.length);
-  return contextos;
+  return { aspas: contextos, emTag };
 }
 
 /**
@@ -176,11 +180,12 @@ function contextosDeAspas(text: string): (number | null)[] {
  * sufixo do token (`href=/?token=abc>texto` preserva o texto).
  */
 function redigirParametrosSensiveis(text: string): string {
-  const contextos = contextosDeAspas(text);
+  const { aspas: contextos, emTag } = contextosDoTexto(text);
   SENSITIVE_PARAM_RE.lastIndex = 0;
   let saida = '';
   let ultimo = 0;
-  for (const casamento of text.matchAll(SENSITIVE_PARAM_RE)) {
+  let casamento: RegExpExecArray | null;
+  while ((casamento = SENSITIVE_PARAM_RE.exec(text)) !== null) {
     const inicio = casamento.index;
     let fim = inicio + casamento[0].length;
     const limite = contextos[inicio] ?? contextos[fim - 1] ?? null;
@@ -193,6 +198,24 @@ function redigirParametrosSensiveis(text: string): string {
       (casamento[2] as string).length +
       (casamento[3] as string).length;
     const valor = casamento[0].slice(prefixo);
+    // Quebra de linha logo depois do `=` fora de aspas encerra o valor sem
+    // aspas: o que vem na linha seguinte dentro da tag, ou com forma de
+    // atributo num fragmento, é o atributo seguinte, não o segredo, e fica
+    // preservado. Dentro de aspas a quebra é texto do valor e a redação
+    // continua; depois da quebra, aspas abrem valor e também redigem.
+    const quebraInicial = /^(?:\r\n|\r|\n)+/.exec(valor);
+    if (quebraInicial && contextos[inicio] === null) {
+      const fimDaQuebra = inicio + prefixo + quebraInicial[0].length;
+      const depoisDaQuebra = text.slice(fimDaQuebra);
+      if (emTag[inicio] || /^[_A-Za-z][\w:-]*\s*=/.test(depoisDaQuebra)) {
+        // Preserva só até a quebra e retoma a busca no atributo seguinte:
+        // um parâmetro sensível dentro do valor dele continua redigido.
+        saida += text.slice(ultimo, fimDaQuebra);
+        ultimo = fimDaQuebra;
+        SENSITIVE_PARAM_RE.lastIndex = fimDaQuebra;
+        continue;
+      }
+    }
     const menorMaior = valor.search(/[<>]/);
     if (menorMaior !== -1) {
       const posicao = inicio + prefixo + menorMaior;
@@ -203,10 +226,27 @@ function redigirParametrosSensiveis(text: string): string {
       }
     }
     if (limite !== null) {
-      while (fim < limite && !/[&#\s]/.test(text[fim] as string)) fim += 1;
+      // Dentro das aspas, tab e quebra de linha são removidos da URL pelo
+      // navegador: o sufixo depois deles continua sendo o valor, inclusive
+      // depois de `>`. A travessia só acontece se houver valor depois da
+      // quebra; antes de `&`, `#` ou espaço, a quebra e o restante da
+      // query ficam preservados.
+      while (fim < limite) {
+        const c = text[fim] as string;
+        if (/[&#\s]/.test(c)) {
+          if (!/[\t\r\n]/.test(c)) break;
+          let proximo = fim;
+          while (proximo < limite && /[\t\r\n]/.test(text[proximo] as string)) proximo += 1;
+          if (proximo >= limite || /[&#\s]/.test(text[proximo] as string)) break;
+          fim = proximo;
+          continue;
+        }
+        fim += 1;
+      }
     }
     saida += `${text.slice(ultimo, inicio)}${casamento[1]}${casamento[2]}${casamento[3]}[redigido]`;
     ultimo = fim;
+    if (fim > SENSITIVE_PARAM_RE.lastIndex) SENSITIVE_PARAM_RE.lastIndex = fim;
   }
   return saida + text.slice(ultimo);
 }
@@ -230,7 +270,7 @@ export function redactUrlSecrets(text: string): string {
     SCHEME_USERINFO_RE,
     '$1[redigido]@',
   );
-  const contextos = contextosDeAspas(semParametros);
+  const { aspas: contextos } = contextosDoTexto(semParametros);
   return semParametros.replace(
     PROTOCOL_RELATIVE_USERINFO_RE,
     (casamento: string, prefixo: string, barras: string, deslocamento: number) => {
