@@ -219,4 +219,19 @@ export function redactSensitiveHtml(html: string): string {
     if (!sensitive) return tag;
     return tag.replace(/(\bvalue\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/i, '$1"[redigido]"');
   });
+/** Parâmetros de query que costumam carregar segredo (token, assinatura, chave). */
+const SENSITIVE_QUERY_PARAMS =
+  'token|access_token|refresh_token|id_token|api[_-]?key|password|passwd|secret|client_secret|auth|authorization|signature|sig|x-amz-signature|x-goog-signature|session[_-]?id|key';
+
+/**
+ * Redige segredos embutidos em URL no texto da evidência: credencial no
+ * userinfo (`https://usuario:senha@host`) e valor de parâmetro sensível na
+ * query (`?token=...`, assinatura de URL assinada). A evidência copia a tag
+ * da página para findings e relatório, que podem ser compartilhados; o resto
+ * do texto fica intacto.
+ */
+export function redactUrlSecrets(text: string): string {
+  return text
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/|\/\/)[^/@\s"'<>]+@/gi, '$1[redigido]@')
+    .replace(new RegExp(`([?&](?:${SENSITIVE_QUERY_PARAMS})=)[^&#\\s"'<>]+`, 'gi'), '$1[redigido]');
 }
