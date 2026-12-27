@@ -169,8 +169,14 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
     expect(parseRefreshDelay('5.5; url=/x')).toBe(5.5);
     expect(parseRefreshDelay('5.5seconds; url=/x')).toBeNull();
     expect(parseRefreshDelay('.5seconds; url=/x')).toBeNull();
-    expect(parseRefreshDelay('5.5.5; url=/x')).toBeNull();
     expect(parseRefreshDelay('.; url=/x')).toBeNull();
+    // Pontos/dígitos seguintes são consumidos (algoritmo de refresh do
+    // HTML): "1..5" navega no Chromium com atraso de 1 s, e o mesmo
+    // vale para fração repetida. Letra depois do sufixo continua
+    // barrando, como em "5seconds".
+    expect(parseRefreshDelay('1..5; url=/destino')).toBe(1);
+    expect(parseRefreshDelay('5.5.5; url=/x')).toBe(5.5);
+    expect(parseRefreshDelay('1..5seconds; url=/x')).toBeNull();
   });
 
   it('status: separa mudança dentro e fora de região viva; envio bloqueado vira not-verified', () => {

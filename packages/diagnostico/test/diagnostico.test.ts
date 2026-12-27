@@ -347,20 +347,29 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     // Espaços internos seguidos de caractere: com aparo por regex
     // (`/^[ \t]+|[ \t]+$/g`) o custo era quadrático na sequência e
     // estourava este timeout curto, antes do teto de trabalho da
-    // comparação. A exceção com o caminho longo sobrevive ao bloqueio
-    // total, e tabulação misturada na sequência idem.
+    // comparação. O caminho longo com espaços é inválido (RFC 9309),
+    // então não vira exceção e o bloqueio total reprova, sem travar;
+    // tabulação misturada na sequência idem.
     const espacos = ' '.repeat(100_000);
-    expect(robots(`User-agent: *\nDisallow: /\nAllow: /a${espacos}b\n`)).toBe('aprovado');
+    expect(robots(`User-agent: *\nDisallow: /\nAllow: /a${espacos}b\n`)).toBe('reprovado');
     expect(robots(`User-agent: *\nDisallow: /\nAllow: /a${' \t'.repeat(50_000)}b\n`)).toBe(
-      'aprovado',
+      'reprovado',
     );
-    // Correção: espaço interno é caractere do caminho, na quantidade
-    // exata. Bloqueio com os mesmos dois espaços cobre a exceção;
-    // bloqueio com dois espaços não casa caminho de um espaço só.
+    // Correção (RFC 9309): espaço/tabulação internos não são path-char,
+    // são o WS da gramática, então `Allow: /a b` e `Allow: /a\tb` são
+    // regras inválidas e não contam como exceção ao bloqueio total.
+    // A forma codificada é caminho válido e a exceção sobrevive.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a b\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a\tb\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a%20b\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a%09b\n')).toBe('aprovado');
+    // Bloqueio com caminho inválido também não é regra: não cobre a
+    // exceção codificada válida.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a%20b\nDisallow: /a b*\n')).toBe('aprovado');
     expect(robots('User-agent: *\nDisallow: /\nAllow: /a  b\nDisallow: /a  b*\n')).toBe(
       'reprovado',
     );
-    expect(robots('User-agent: *\nDisallow: /\nAllow: /a b\nDisallow: /a  b*\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a b\nDisallow: /a  b*\n')).toBe('reprovado');
     // U+00A0 na ponta do valor não é aparado junto do espaço ASCII e da
     // tabulação seguintes: continua caminho /%C2%A0, exceção mais
     // específica que o bloqueio total /*.

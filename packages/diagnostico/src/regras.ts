@@ -1157,6 +1157,18 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
       } else if (campo === 'allow' || campo === 'disallow') {
         viuRegra = true;
         if (!agentes.includes('*') || !valor.startsWith('/')) continue;
+        // RFC 9309: espaço e tabulação são o WS da gramática, não
+        // path-char, então caminho com espaço/tabulação internos
+        // (`Allow: /a b`, `Allow: /a\tb`) é inválido e a regra não
+        // conta: sem validar antes, a exceção inválida sobrevivia à
+        // prova e aprovava um bloqueio total (`Disallow: /`). A forma
+        // codificada é caminho válido e continua exceção
+        // (`Allow: /a%20b`, `Allow: /a%09b`). O aparo acima já tirou
+        // espaço/tabulação das pontas, então o que resta é interno.
+        // Vale para os dois campos: bloqueio com caminho inválido
+        // também não é regra. Não ASCII literal continua aceito e
+        // normalizado para percent-encoding, como acima.
+        if (valor.includes(' ') || valor.includes('\t')) continue;
         regrasRobots.push({ campo, valor: normalizarValorRobots(valor) });
       }
     }

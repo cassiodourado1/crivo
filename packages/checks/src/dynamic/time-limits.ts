@@ -13,13 +13,18 @@ const W = OBSERVATION_WINDOW_MS / 1000;
 
 /**
  * Interpreta o atraso de `<meta http-equiv="refresh" content="N; url=...">` (segundos).
- * Fração sem zero inicial (".5") atualiza no Chromium e conta. O token tem de
- * ser inteiro: depois do número só vale fim, espaço, ";" ou ",". Letra colada
- * ("5seconds", "5e1", "5.5seconds") não atualiza e não é atraso; sem essa
- * exigência a regex retrocedia e lia "5.5seconds" como 5.
+ * Fração sem zero inicial (".5") atualiza no Chromium e conta. Depois do
+ * número só vale fim, espaço, ";" ou ",": letra colada ("5seconds", "5e1",
+ * "5.5seconds") não atualiza e não é atraso; sem essa exigência a regex
+ * retrocedia e lia "5.5seconds" como 5.
+ *
+ * Pontos e dígitos seguintes ao número são consumidos, como no algoritmo
+ * de refresh do HTML: "1..5; url=/destino" navega no Chromium com atraso
+ * de 1 s, não é conteúdo sem atraso. Sem consumir o sufixo, o segundo
+ * ponto barrava o casamento e o atraso sumia (null).
  */
 export function parseRefreshDelay(content: string): number | null {
-  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)(?=$|[\s;,])/.exec(content);
+  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)[.\d]*(?=$|[\s;,])/.exec(content);
   return m ? Number(m[1]) : null;
 }
 
