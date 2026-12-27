@@ -1469,8 +1469,7 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   };
   if (input.selector) evidence.selector = input.selector;
   if (input.html !== undefined) {
-    const { text, truncated } = truncateText(redactSensitiveHtml(input.html));
-    const { text, truncated } = truncateText(redactUrlSecrets(input.html));
+    const { text, truncated } = truncateText(redactUrlSecrets(redactSensitiveHtml(input.html)));
     evidence.htmlSnippet = text;
     evidence.htmlTruncated = truncated;
   }

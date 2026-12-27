@@ -219,6 +219,8 @@ export function redactSensitiveHtml(html: string): string {
     if (!sensitive) return tag;
     return tag.replace(/(\bvalue\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/i, '$1"[redigido]"');
   });
+}
+
 /** Parâmetros de query que costumam carregar segredo (token, assinatura, chave). */
 const SENSITIVE_QUERY_PARAMS =
   'token|access_token|refresh_token|id_token|api[_-]?key|password|passwd|secret|client_secret|auth|authorization|signature|sig|x-amz-signature|x-goog-signature|session[_-]?id|key';
