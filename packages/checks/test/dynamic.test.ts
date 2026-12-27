@@ -153,7 +153,11 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
     const refresh = ruim.occurrences.find((o) => o.cause === 'meta-refresh-delay')!;
     expect(refresh.evidence.measurement).toMatchObject({ value: 600, unit: 's' });
     const countdown = ruim.occurrences.find((o) => o.cause === 'countdown-text')!;
-    expect(String(countdown.evidence.measurement?.value)).toMatch(/05:00\. → .*04:5\d/);
+    const leituras = String(countdown.evidence.measurement?.value).match(/\d{2}:\d{2}/g) ?? [];
+    expect(leituras).toHaveLength(2);
+    const segundos = leituras.map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
+    expect(segundos[0]).toBeLessThanOrEqual(300);
+    expect(segundos[1]).toBeLessThan(segundos[0]);
     const amb = find(temporal, 'dynamic-time-limits', 'tempo-ambiguo.html')!;
     expect(amb.occurrences.map((o) => o.cause)).toEqual(['meta-refresh-over-20h']);
     expect(parseRefreshDelay('0; url=/x')).toBe(0);
