@@ -203,7 +203,15 @@ describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
   });
 
   it('negação antes do termo não é controle de fechar', () => {
-    for (const nome of ['Não fechar', 'No fechar', 'No close', 'Do not close'])
+    for (const nome of [
+      'Não fechar',
+      'No fechar',
+      'No close',
+      'Do not close',
+      // Locução inglesa: o termo negado vem depois de need/way + to.
+      'No need to close',
+      'No way to close',
+    ])
       expect(CLOSE_NAME.test(nome), nome).toBe(false);
   });
 });

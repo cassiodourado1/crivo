@@ -14,12 +14,14 @@ const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal
 // correspondente, na mesma oração: "Não fechar" não é controle de fechar,
 // mas em "Fechar sem cancelar" o "fechar" não está negado e conta. Por isso
 // o padrão procura um termo cuja oração (desde o início ou do último ,/;)
-// não tenha negação antes dele. O "no" inglês só nega colado no termo
-// ("No fechar", "No close"); em "Clique no botão para fechar" e "Clique
-// no X para fechar" ele é a contração portuguesa em+o, seguida do objeto
-// clicado, e não pode esconder o controle de fechar.
+// não tenha negação antes dele. O "no" inglês nega colado no termo
+// ("No fechar", "No close") e nas locuções "No need to close" / "No way
+// to close", em que o termo vem depois de need/way + to; já em "Clique
+// no botão para fechar" e "Clique no X para fechar" ele é a contração
+// portuguesa em+o, seguida do objeto clicado, e não pode esconder o
+// controle de fechar.
 export const CLOSE_NAME =
-  /(?:^|[,;])(?:(?!\b(?:não|nao|sem|nunca|jamais|not|never|don't|do not|no\s+(?:fechar|close|cancelar|cancel|sair))\b)[^,;])*\b(?:fechar|close|cancelar|cancel|sair)\b|^×$|^x$/i;
+  /(?:^|[,;])(?:(?!\b(?:não|nao|sem|nunca|jamais|not|never|don't|do not|no\s+(?:(?:need|way)\s+to\s+)?(?:fechar|close|cancelar|cancel|sair))\b)[^,;])*\b(?:fechar|close|cancelar|cancel|sair)\b|^×$|^x$/i;
 
 async function openDialog(
   page: Page,
