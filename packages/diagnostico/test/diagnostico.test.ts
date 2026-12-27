@@ -4,6 +4,7 @@ import { startFixtureServer, type FixtureServer } from '@validador/fixture-site'
 import {
   avaliar,
   detectarContexto,
+  eventosGa4,
   renderCatalogoDiagnostico,
   coletarDns,
   lerContainerGtm,
@@ -368,5 +369,14 @@ describe('contexto brasileiro', () => {
       'https://www.exemplo.me',
     );
     expect(fora.pais).toBe('outro');
+  });
+});
+
+describe('eventos GA4', () => {
+  it('nome de evento com percent-encoding malformado não derruba a leitura', () => {
+    const req = (en: string) =>
+      ({ url: `https://www.google-analytics.com/g/collect?tid=G-ABC123&en=${en}` }) as never;
+    const ga4 = eventosGa4([req('100%'), req('page_view'), req('compra%20concluida')]);
+    expect(ga4.get('G-ABC123')).toEqual(['100%', 'page_view', 'compra concluida']);
   });
 });
