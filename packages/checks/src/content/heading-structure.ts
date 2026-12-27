@@ -117,8 +117,7 @@ export const headingStructureCheck: AssertionCheck = {
             `Cabeçalho com nome placeholder genérico "${shortText(h.name, 60)}"; verifique se descreve a seção.`,
             h.backendId,
           );
-        }
-        else if (!/[\p{L}\p{N}]/u.test(h.name))
+        } else if (!/[\p{L}\p{N}]/u.test(h.name))
           add(
             'heading-symbol-only-name',
             `Cabeçalho com nome só de símbolos ("${shortText(h.name, 60)}"), sem descrever a seção.`,
