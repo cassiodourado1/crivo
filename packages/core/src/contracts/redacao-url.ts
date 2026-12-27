@@ -68,12 +68,19 @@ const SENSITIVE_PARAM_RE = new RegExp(
   // inteiro escapava e o segredo depois do NBSP saía exposto na URL
   // avulsa/findings (`token=<NBSP>SEGREDO&lang=pt`); diferente do espaço,
   // ele faz parte do valor em qualquer contexto e a guarda não o trata
-  // como separador. E o valor pode começar com `<`/`>`
+  // como separador. NBSP interno também é junção do valor, como as aspas
+  // internas: sem ele na junção, `href=/?token=abc<NBSP>SEGREDO&lang=pt`
+  // sem aspas parava no NBSP (a extensão por contexto só cobre URL
+  // inteira e valor entre aspas) e o SEGREDO saía exposto. A junção só
+  // atravessa com valor depois dela: NBSP antes de `&`/`#`, de espaço de
+  // verdade ou do fechamento fica preservado, e o atributo seguinte
+  // (`title="Ajuda"`, separado por espaço) não é consumido. E o valor
+  // pode começar com `<`/`>`
   // (`href="/?token=>SEGREDO"`): dentro
   // de aspas isso é texto do valor e redigirParametrosSensiveis estende até
   // o fechamento; fora de aspas, `<`/`>` inicial é fronteira de tag/texto e
   // o casamento é preservado lá, sem redação.
-  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[ \\t\\r\\n\\f\\u00a0]*['"]*(?:[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
+  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[ \\t\\r\\n\\f\\u00a0]*['"]*(?:[^&#\\s"'<>]+(?:['"\\u00a0]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
   'gi',
 );
 
@@ -341,7 +348,7 @@ function redigirParametrosSensiveis(text: string, urlInteira: boolean): string {
       let fragmentoDeAtributo: boolean | null = null;
       const separadorRe = /[\t\r\n]+/y;
       const atributoRe = /[_A-Za-z][\w:-]*\s*=/y;
-      const segmentoRe = /['"]*(?:[^&#\s"'<>]+(?:['"]+[^&#\s"'<>]+)*)/y;
+      const segmentoRe = /['"]*(?:[^&#\s"'<>]+(?:['"\u00a0]+[^&#\s"'<>]+)*)/y;
       while (fim < text.length) {
         separadorRe.lastIndex = fim;
         const separador = separadorRe.exec(text);

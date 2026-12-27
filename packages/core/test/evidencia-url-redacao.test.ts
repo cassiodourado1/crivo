@@ -511,6 +511,22 @@ describe('redação de URL: // na query não é autoridade', () => {
     expect(redactUrlSecrets('<a href="/?token=abc\u00a0SEGREDO&lang=pt">x</a>')).toBe(
       '<a href="/?token=[redigido]&lang=pt">x</a>',
     );
+    // Sem aspas, o NBSP interno também não encerra o href: redige o
+    // valor inteiro, preservando o lang e o title seguinte, separado
+    // por espaço de verdade; idem sem lang e no fragmento de atributo.
+    expect(redactUrlSecrets('<a href=/?token=abc\u00a0SEGREDO&lang=pt title="Ajuda">x</a>')).toBe(
+      '<a href=/?token=[redigido]&lang=pt title="Ajuda">x</a>',
+    );
+    expect(redactUrlSecrets('<a href=/?token=abc\u00a0SEGREDO title="Ajuda">x</a>')).toBe(
+      '<a href=/?token=[redigido] title="Ajuda">x</a>',
+    );
+    expect(redactUrlSecrets('href=/?token=abc\u00a0SEGREDO\u00a0OUTRO&lang=pt title="Ajuda"')).toBe(
+      'href=/?token=[redigido]&lang=pt title="Ajuda"',
+    );
+    // NBSP interno sem valor depois dele não consome lang nem title.
+    expect(redactUrlSecrets('<a href=/?token=abc\u00a0&lang=pt title="Ajuda">x</a>')).toBe(
+      '<a href=/?token=[redigido]\u00a0&lang=pt title="Ajuda">x</a>',
+    );
     // NBSP sem valor depois dele não consome o parâmetro seguinte.
     expect(redactUrlSecrets('https://exemplo.test/?token=\u00a0&lang=pt')).toBe(
       'https://exemplo.test/?token=\u00a0&lang=pt',
