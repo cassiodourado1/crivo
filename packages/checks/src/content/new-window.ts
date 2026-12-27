@@ -5,6 +5,23 @@ import { shortText, withAccessibility } from './shared.js';
 export const NEW_WINDOW_WARNINGS =
   /(nova|outra) (aba|janela|guia|página)|abre em (nova|outra)|new (tab|window)|opens? in (a )?new|external link|link externo/i;
 
+/** Negação na mesma oração antes do padrão: "não abre em nova janela" não é aviso. */
+const NEGATION =
+  /\b(não|nao|sem|nunca|jamais|not|never|no longer|doesn'?t|does not|don'?t|do not|isn'?t|is not)\b(?!\s+(só|so|apenas|only)\b)/i;
+
+/** Aviso válido: padrão presente sem negação na oração que o antecede. */
+export function hasNewWindowWarning(text: string): boolean {
+  const global = new RegExp(NEW_WINDOW_WARNINGS.source, 'gi');
+  for (const match of text.matchAll(global)) {
+    const before = text.slice(0, match.index);
+    const clause = before.slice(
+      Math.max(...['.', ';', ',', '(', '—', '-'].map((s) => before.lastIndexOf(s) + 1)),
+    );
+    if (!NEGATION.test(clause)) return true;
+  }
+  return false;
+}
+
 export const newWindowCheck: InformationalCheck = {
   readOnly: true,
   meta: {
@@ -51,7 +68,7 @@ export const newWindowCheck: InformationalCheck = {
         const node = byBackend.get(backendId);
         if (!node || node.ignored) continue;
         inspected += 1;
-        if (NEW_WINDOW_WARNINGS.test(`${node.name} ${node.description}`)) continue;
+        if (hasNewWindowWarning(`${node.name} ${node.description}`)) continue;
         occurrences.push({
           cause: 'new-window-without-warning',
           message: `Link abre nova janela sem aviso reconhecido no nome acessível ("${shortText(node.name, 80)}").`,

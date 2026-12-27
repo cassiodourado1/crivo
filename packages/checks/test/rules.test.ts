@@ -39,6 +39,7 @@ const PAGES = [
   'm1/video-com-legenda.html',
   'm1/nova-janela.html',
   'm1/nova-janela-com-aviso.html',
+  'm1/nova-janela-aviso-negado.html',
 ];
 
 let server: FixtureServer;
@@ -209,6 +210,10 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
       status: 'observed',
     });
     expect(get('content-new-window', 'm1/nova-janela-com-aviso.html').status).toBe('not-observed');
+    // Aviso negado não é aviso: só o link negado entra, o positivo fica fora.
+    const negado = get('content-new-window', 'm1/nova-janela-aviso-negado.html');
+    expect(negado.status).toBe('observed');
+    expect(negado.occurrences).toHaveLength(1);
   });
 
   it('regras de revisão humana nunca aprovam nem reprovam', () => {
