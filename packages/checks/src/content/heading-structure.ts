@@ -32,6 +32,7 @@ export const headingStructureCheck: AssertionCheck = {
       'Árvore de acessibilidade do Chromium no estado loaded: nós com papel heading e o nível efetivo (h1–h6 e role="heading" com aria-level).',
       '',
       '- **needs-review:** sempre, com o esboço (até 60 cabeçalhos) como evidência e cada indício como ocorrência: nenhum cabeçalho; nenhum nível 1; mais de um nível 1; salto de nível ao descer (ex.: 2 → 4); cabeçalho sem nome; cabeçalho placeholder genérico isolado ("Título", "Lorem ipsum"…).',
+      '- **needs-review:** sempre, com o esboço (até 60 cabeçalhos) como evidência e cada indício como ocorrência: nenhum cabeçalho; nenhum nível 1; mais de um nível 1; salto de nível ao descer (ex.: 2 → 4); cabeçalho sem nome; cabeçalho com nome só de símbolos.',
       '- Não infere not-applicable por ausência de texto ou de cabeçalhos. **not-verified:** falha de leitura. Nunca passed nem failed.',
     ].join('\n'),
     family: 'content',
@@ -117,6 +118,12 @@ export const headingStructureCheck: AssertionCheck = {
             h.backendId,
           );
         }
+        else if (!/[\p{L}\p{N}]/u.test(h.name))
+          add(
+            'heading-symbol-only-name',
+            `Cabeçalho com nome só de símbolos ("${shortText(h.name, 60)}"), sem descrever a seção.`,
+            h.backendId,
+          );
         if (level > 0) previous = level;
       }
       return {
