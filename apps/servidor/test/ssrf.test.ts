@@ -252,3 +252,21 @@ describe('resolveAllowed com a política padrão', () => {
     }
   });
 });
+
+describe('redirect do destino autorizado para outra porta', () => {
+  const policy = {
+    ...DEFAULT_POLICY,
+    resolve: async () => ['93.184.216.34'],
+    authorizedHosts: new Set(['cine.example.com']),
+  };
+  it('mesmo host autorizado em outra porta é aceito', async () => {
+    expect((await resolveAllowed('cine.example.com', 8888, policy)).ok).toBe(true);
+  });
+  it('outro host em outra porta continua barrado', async () => {
+    expect((await resolveAllowed('outro.example.com', 8888, policy)).ok).toBe(false);
+  });
+  it('host autorizado com IP privado continua barrado', async () => {
+    const priv = { ...policy, resolve: async () => ['192.168.0.10'] };
+    expect((await resolveAllowed('cine.example.com', 8888, priv)).ok).toBe(false);
+  });
+});

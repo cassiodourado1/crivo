@@ -113,6 +113,12 @@ export interface NetworkPolicy {
   resolve: Resolver;
   /** Classificador de endereço (padrão: isBlockedIp). Substituível só em testes locais. */
   isBlocked?: (ip: string, port: number) => boolean;
+  /**
+   * Hosts já autorizados nesta sessão (buscados em 80/443 a pedido do usuário).
+   * Só para eles outra porta é aceita, para seguir redirect/meta refresh do
+   * próprio destino; IP público continua obrigatório. Nunca libera porta global.
+   */
+  authorizedHosts?: Set<string>;
 }
 
 export const DEFAULT_POLICY: NetworkPolicy = {
@@ -134,7 +140,9 @@ export async function resolveAllowed(
     .replace(/^\[|\]$/g, '')
     .replace(/\.$/, '')
     .toLowerCase();
-  if (!policy.ports.includes(port)) return { ok: false, reason: `porta ${port} não permitida` };
+  const authorizedRedirect = policy.authorizedHosts?.has(h) ?? false;
+  if (!policy.ports.includes(port) && !authorizedRedirect)
+    return { ok: false, reason: `porta ${port} não permitida` };
   if (!h) return { ok: false, reason: 'host vazio' };
   if (!policy.allowPrivate && BLOCKED_HOSTNAMES.test(h))
     return { ok: false, reason: `host interno (${h})` };

@@ -1274,7 +1274,12 @@ async function guardContext(
   await context.route('**/*', async (route) => {
     const request = route.request();
     const method = request.method();
-    if (method !== 'GET' && method !== 'HEAD') return route.abort('blockedbyclient');
+    // POST de navegação do quadro principal para o próprio destino autorizado
+    // (ex.: IntraWeb que se posta para a mesma URL) não é envio de formulário
+    // do auditor: é o site chegando ao conteúdo. Outros POSTs seguem barrados.
+    const isPostNavigation = method === 'POST' && request.isNavigationRequest();
+    if (method !== 'GET' && method !== 'HEAD' && !isPostNavigation)
+      return route.abort('blockedbyclient');
     let mainFrameNavigation: boolean;
     try {
       // Navegação do quadro principal: o quadro não tem pai.
@@ -1285,11 +1290,18 @@ async function guardContext(
       // navegação de quadro principal, para não deixar passar a abertura de pop-ups.
       mainFrameNavigation = request.isNavigationRequest();
     }
-    if (
-      mainFrameNavigation &&
-      (NAVIGATION_LOCKED.has(context) || new URL(request.url()).origin !== origin)
-    ) {
-      return route.abort('blockedbyclient');
+    if (mainFrameNavigation) {
+      const target = new URL(request.url());
+      const base = new URL(origin);
+      // Exceção restrita: redirect/meta refresh do destino autorizado para o
+      // mesmo host em outra porta (ex.: site que só responde em :8888). Host
+      // diferente continua barrado; a trava de interação não muda.
+      const sameHostOtherPort =
+        target.hostname === base.hostname &&
+        (target.protocol === 'http:' || target.protocol === 'https:');
+      if (NAVIGATION_LOCKED.has(context) || (target.origin !== origin && !sameHostOtherPort)) {
+        return route.abort('blockedbyclient');
+      }
     }
     if (cache && method === 'GET' && CACHEABLE_TYPES.has(request.resourceType())) {
       const url = request.url();
@@ -1364,6 +1376,17 @@ async function loadPage(
     await page
       .waitForLoadState('load', { timeout: Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs) })
       .catch(() => undefined);
+    // Meta refresh (ex.: destino que só responde em outra porta): o goto retorna
+    // na página inicial vazia e a prontidão amostaria a transição. Aguarda a
+    // navegação do refresh assentar antes de declarar a página carregada.
+    for (let i = 0; i < 20; i += 1) {
+      const refreshing = await page
+        .evaluate(() => !!document.querySelector('meta[http-equiv="refresh" i]'))
+        .catch(() => false);
+      if (!refreshing) break;
+      await page.waitForLoadState('load', { timeout: 2_000 }).catch(() => undefined);
+      await page.waitForTimeout(250).catch(() => undefined);
+    }
   } catch (error) {
     return fail(`erro de navegação: ${errorMessage(error)}`);
   }
@@ -1374,8 +1397,16 @@ async function loadPage(
     response?.headers()['content-type'] ?? (await page.evaluate(() => document.contentType));
   const meta = { finalUrl, httpStatus, contentType };
 
-  if (new URL(finalUrl).origin !== origin) {
-    return fail(`a página foi redirecionada para outra origem (${new URL(finalUrl).origin})`, meta);
+  if (/^(chrome-error|about:neterror|edge-error):/.test(finalUrl)) {
+    return fail(
+      'a navegação foi bloqueada e o navegador caiu numa página de erro; o conteúdo do destino não foi alcançado',
+      meta,
+    );
+  }
+  const finalParsed = new URL(finalUrl);
+  const baseParsed = new URL(origin);
+  if (finalParsed.origin !== origin && finalParsed.hostname !== baseParsed.hostname) {
+    return fail(`a página foi redirecionada para outra origem (${finalParsed.origin})`, meta);
   }
   if (httpStatus !== null && httpStatus >= 400) {
     return fail(`a página respondeu com HTTP ${httpStatus}`, meta);

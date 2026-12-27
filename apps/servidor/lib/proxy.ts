@@ -31,6 +31,7 @@ function deny(socket: Socket, status = '403 Forbidden'): void {
 }
 
 export async function startEgressProxy(policy: NetworkPolicy): Promise<EgressProxy> {
+  policy.authorizedHosts ??= new Set<string>();
   const stats = { allowed: 0, blocked: 0 };
   const server: Server = createServer((req, res) => {
     // HTTP em forma absoluta (http://host/caminho). Só GET e HEAD.
@@ -55,6 +56,8 @@ export async function startEgressProxy(policy: NetworkPolicy): Promise<EgressPro
         return;
       }
       stats.allowed += 1;
+      if (policy.ports.includes(port))
+        policy.authorizedHosts?.add(target.hostname.toLowerCase().replace(/\.$/, ''));
       const headers: Record<string, string | string[]> = {};
       for (const [k, v] of Object.entries(req.headers)) {
         if (v !== undefined && !HOP_BY_HOP.includes(k.toLowerCase())) headers[k] = v;
@@ -106,6 +109,8 @@ export async function startEgressProxy(policy: NetworkPolicy): Promise<EgressPro
         return;
       }
       stats.allowed += 1;
+      if (policy.ports.includes(port))
+        policy.authorizedHosts?.add(m[1].toLowerCase().replace(/\.$/, ''));
       const upstream = connect({ host: allowed.address, port, timeout: TIMEOUT_MS }, () => {
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
         if (head.length) upstream.write(head);
