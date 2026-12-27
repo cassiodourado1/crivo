@@ -810,4 +810,71 @@ describe('reaproveitamento da página da sondagem e grupo de observação', () =
       await new Promise<void>((resolve) => srv.close(() => resolve()));
     }
   }, 90_000);
+  it('cota conferida após preparo inicial malsucedido: grupo posterior é retomado', async () => {
+    // Sondagem ok e grupo de observação reaproveita a página; o grupo
+    // posterior, com contexto dedicado, demora 11 s no preparo inicial e
+    // falha com HTTP 500 uma única vez. A cota local do par é 9 s (75% da
+    // fatia justa do prazo de 24 s entre os dois viewports), então a falha
+    // consome a cota com saldo do prazo global: o grupo inteiro é adiado
+    // para a retomada (fase 3), onde o servidor já responde, e passa. Sem
+    // conferir a cota nesse caminho, o grupo ficaria not-verified fora da
+    // fase 3. No segundo viewport o preparo sucede já na fase 1.
+    let documentos = 0;
+    const srv = createServer((req, res) => {
+      if (req.url === '/') {
+        documentos += 1;
+        // 1ª carga: sondagem do primeiro viewport. 2ª: preparo inicial do
+        // grupo dedicado desse viewport, que falha depois de consumir a cota.
+        if (documentos === 2) {
+          setTimeout(() => {
+            res.writeHead(500, { 'content-type': 'text/html; charset=utf-8' });
+            res.end('<!doctype html><html lang="pt-BR"><body>erro</body></html>');
+          }, 11_000);
+          return;
+        }
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(
+        '<!doctype html><html lang="pt-BR"><head><title>Página de teste</title></head>' +
+          '<body><main><h1>Página de teste</h1><p>Conteúdo visível suficiente para a prontidão.</p></main></body></html>',
+      );
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const address = srv.address() as { port: number };
+    const ordem: string[] = [];
+    const leitura: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-leitura-cota-preparo-falha' },
+      readOnly: true,
+      run() {
+        ordem.push('leitura');
+        return Promise.resolve(passed('leitura'));
+      },
+    };
+    const dedicado: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-dedicado-cota-preparo-falha' },
+      isolation: 'context',
+      run() {
+        ordem.push('dedicado');
+        return Promise.resolve(passed('dedicado'));
+      },
+    };
+    try {
+      const r = await runAudit({
+        urls: [`http://127.0.0.1:${address.port}/`],
+        checks: [leitura, dedicado],
+        limits: { runTimeoutMs: 24_000 },
+      });
+      // Fase 1 nos dois viewports (dedicado só roda no segundo), depois a
+      // retomada do grupo adiado do primeiro viewport.
+      expect(ordem).toEqual(['leitura', 'leitura', 'dedicado', 'dedicado']);
+      const porRegra = (id: string) => r.results.filter((x) => x.checkId === id);
+      for (const id of ['teste-leitura-cota-preparo-falha', 'teste-dedicado-cota-preparo-falha']) {
+        expect(porRegra(id)).toHaveLength(2);
+        for (const x of porRegra(id)) expect(x.status).toBe('passed');
+      }
+      expect(r.limitations.some((l) => l.includes('cota local'))).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }, 90_000);
 });

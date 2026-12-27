@@ -548,11 +548,27 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             );
         if (!prepared.page) {
           // preparePage pode consumir o saldo do prazo e falhar já depois do
-          // vencimento: revalidar o prazo nesse caminho, para as pendentes
-          // ficarem not-verified com o motivo do prazo, não o da falha.
+          // vencimento: revalidar o prazo primeiro nesse caminho, para as
+          // pendentes ficarem not-verified com o motivo do prazo, não o da
+          // falha.
           const lateAfterPrepare = deadlineReason();
-          if (lateAfterPrepare) pendingAfterCut = true;
-          units.forEach((u) => notExecuted(u, lateAfterPrepare ?? prepared.reason));
+          if (lateAfterPrepare) {
+            pendingAfterCut = true;
+            units.forEach((u) => notExecuted(u, lateAfterPrepare));
+            if (prepared.stateFailure) pair.unreachableByState.set(stateId, prepared.reason);
+            continue;
+          }
+          // Preparo inicial malsucedido também pode consumir a cota local
+          // com saldo do prazo global (ex.: grupo posterior com contexto
+          // dedicado falha depois da sondagem ok): adiar o grupo inteiro
+          // para a retomada (fase 3, sem cota), como na recriação
+          // malsucedida, em vez de marcá-lo not-verified fora da fase 3.
+          // Não registrar unreachableByState aqui: isso barraria a retomada.
+          if (quotaExceeded()) {
+            deferred.push(group);
+            continue;
+          }
+          units.forEach((u) => notExecuted(u, prepared.reason));
           if (prepared.stateFailure) pair.unreachableByState.set(stateId, prepared.reason);
           continue;
         }
