@@ -14,10 +14,12 @@ export const TWENTY_HOURS_S = 20 * 60 * 60;
  * mesma oração ("sem pausa" não é controle). Os limites são Unicode dos
  * dois lados: letra acentuada ou de outro alfabeto colada ao termo também
  * faz dele trecho de outra palavra ("PréPausar" e "Pausarβ" não são
- * controle), o que o \b ASCII e a faixa latina não barravam.
+ * controle), o que o \b ASCII e a faixa latina não barravam. À direita,
+ * hífen seguido de letra também compõe outra palavra ("Pausar-beta" não
+ * é controle); hífen solto ou seguido de espaço continua limite.
  */
 export const PAUSE_CONTROL =
-  /(?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})(?<![\p{L}\p{N}\p{M}_])(?:paus(?:a|as|ar|e|es|ed|ing|ando|ado|ada|ou|am)?|par(?:ar|e|ando|ado|ada)|interromp(?:er|a|e|endo|ido|ida|eu)?|stop(?:s|ping|ped)?)(?![\p{L}\p{N}\p{M}_])/iu;
+  /(?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})(?<![\p{L}\p{N}\p{M}_])(?:paus(?:a|as|ar|e|es|ed|ing|ando|ado|ada|ou|am)?|par(?:ar|e|ando|ado|ada)|interromp(?:er|a|e|endo|ido|ida|eu)?|stop(?:s|ping|ped)?)(?![\p{L}\p{N}\p{M}_]|-\p{L})/iu;
 
 export const DYNAMIC_NOTE =
   'Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.';

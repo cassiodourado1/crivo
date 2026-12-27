@@ -212,6 +212,7 @@ describe('PAUSE_CONTROL (controle de pausa)', () => {
       'Interromper',
       'Stop',
       'Pause',
+      'Pausar - destaques',
     ])
       expect(PAUSE_CONTROL.test(rotulo), rotulo).toBe(true);
   });
@@ -227,6 +228,10 @@ describe('PAUSE_CONTROL (controle de pausa)', () => {
       'Stop2',
       'PréPausar',
       'Pausarβ',
+      // Composto com hífen: o termo é trecho de outra palavra, não o
+      // rótulo do controle.
+      'Pausar-beta',
+      'Stop-beta',
     ])
       expect(PAUSE_CONTROL.test(rotulo), rotulo).toBe(false);
   });
