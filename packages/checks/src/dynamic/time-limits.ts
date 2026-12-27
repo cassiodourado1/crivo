@@ -11,9 +11,13 @@ import {
 
 const W = OBSERVATION_WINDOW_MS / 1000;
 
-/** Interpreta o atraso de `<meta http-equiv="refresh" content="N; url=...">` (segundos). */
+/**
+ * Interpreta o atraso de `<meta http-equiv="refresh" content="N; url=...">` (segundos).
+ * Fração sem zero inicial (".5") atualiza no Chromium e conta; letra colada ao
+ * número ("5seconds", "5e1") não atualiza e não é atraso.
+ */
 export function parseRefreshDelay(content: string): number | null {
-  const m = /^\s*(\d+(?:\.\d+)?)/.exec(content);
+  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)(?![0-9a-zA-Z])/.exec(content);
   return m ? Number(m[1]) : null;
 }
 
