@@ -10,6 +10,23 @@ const SUGGESTION =
 
 const normalize = (t: string) => t.replace(/\s+/g, ' ').trim();
 
+const normalizeGeneric = (t: string) =>
+  normalize(t)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.:;,!?…]+$/u, '');
+
+/** Títulos placeholder de editor/navegador, quando são o título inteiro. */
+const GENERIC_TITLES = new Set([
+  'untitled',
+  'untitled document',
+  'document',
+  'new tab',
+  'sem titulo',
+  'pagina sem titulo',
+]);
+
 export const pageTitleCheck: AssertionCheck = {
   readOnly: true,
   meta: {
@@ -22,7 +39,7 @@ export const pageTitleCheck: AssertionCheck = {
       'Após o evento load, lê document.title e a presença de <title>. Depois de todas as páginas, compara os títulos da mesma execução (mesmo viewport e estado).',
       '',
       '- **failed:** sem elemento title ou título vazio/só espaços.',
-      '- **needs-review:** título idêntico (após normalizar espaços) ao de outra página da execução; pode ser intencional.',
+      '- **needs-review:** título placeholder genérico isolado ("Untitled", "Document", "Sem título"…), título só de símbolos/pontuação, sem letra nem número, que não identifica a página, ou título idêntico (após normalizar espaços) ao de outra página da execução (pode ser intencional). Título genérico ou só de símbolos repetido acumula as duas causas.',
       '- **passed:** título presente, não vazio e não repetido na amostra. Aprova só esta verificação: se o título descreve o tema da página é revisão manual.',
       '- **not-verified:** falha de leitura.',
     ].join('\n'),
@@ -45,7 +62,8 @@ export const pageTitleCheck: AssertionCheck = {
       },
     ],
     applicability: 'Toda página HTML carregada, no estado loaded.',
-    version: '1.0.0',
+    // 1.1.0: título placeholder genérico ou só de símbolos entra em revisão, inclusive repetido.
+    version: '1.1.0',
     exceptions: [
       'Título repetido entre páginas pode ser intencional (ex.: páginas de um mesmo aplicativo).',
     ],
@@ -87,6 +105,35 @@ export const pageTitleCheck: AssertionCheck = {
         ],
       };
     }
+    if (GENERIC_TITLES.has(normalizeGeneric(data.title))) {
+      const reason = `O título "${shown}" é um placeholder genérico e não descreve a página.`;
+      return {
+        status: 'needs-review',
+        reason,
+        occurrences: [
+          {
+            cause: 'title-generic',
+            message: reason,
+            evidence: { ...evidence, suggestion: SUGGESTION },
+          },
+        ],
+      };
+    }
+    if (!/[\p{L}\p{N}]/u.test(data.title)) {
+      const reason =
+        'O título é só de símbolos ou pontuação, sem letra nem número: não identifica o tema nem a finalidade da página.';
+      return {
+        status: 'needs-review',
+        reason,
+        occurrences: [
+          {
+            cause: 'title-symbol-only',
+            message: reason,
+            evidence: { ...evidence, suggestion: SUGGESTION },
+          },
+        ],
+      };
+    }
     return {
       status: 'passed',
       reason:
@@ -99,9 +146,13 @@ export const pageTitleCheck: AssertionCheck = {
     const groups = new Map<string, typeof entries>();
     for (const entry of entries) {
       const r = entry.result;
-      if (r.status !== 'passed') continue;
-      const title = r.evidence[0]?.measurement?.value;
-      if (typeof title !== 'string') continue;
+      // Título genérico ou só de símbolos já é needs-review, mas continua
+      // comparável: repetido entre páginas, acumula title-duplicate sem
+      // perder a causa original. Título ausente/vazio (failed) não entra.
+      if (r.status !== 'passed' && r.status !== 'needs-review') continue;
+      const title =
+        r.evidence[0]?.measurement?.value ?? r.occurrences[0]?.evidence.measurement?.value;
+      if (typeof title !== 'string' || normalize(title) === '') continue;
       const key = JSON.stringify([r.viewportId, r.stateId, normalize(title)]);
       groups.set(key, [...(groups.get(key) ?? []), entry]);
     }
@@ -113,17 +164,30 @@ export const pageTitleCheck: AssertionCheck = {
         const others = group
           .filter((e) => e.result.pageId !== entry.result.pageId)
           .map((e) => e.requestedUrl);
-        const first = entry.result.evidence[0];
-        const reason = `O título é idêntico ao de ${others.length} outra(s) página(s) desta execução; verifique se ele distingue a página.`;
+        const first = entry.result.evidence[0] ?? entry.result.occurrences[0]?.evidence;
+        const duplicate = `O título é idêntico ao de ${others.length} outra(s) página(s) desta execução; verifique se ele distingue a página.`;
+        const preserved = entry.result.occurrences.map((o) => ({
+          cause: o.cause,
+          message: o.message,
+          evidence: {
+            ...(o.evidence.selector ? { selector: o.evidence.selector } : {}),
+            ...(o.evidence.htmlSnippet ? { html: o.evidence.htmlSnippet } : {}),
+            ...(o.evidence.measurement ? { measurement: o.evidence.measurement } : {}),
+            ...(o.evidence.threshold ? { threshold: o.evidence.threshold } : {}),
+            reproductionStep: 'Ler document.title.',
+            ...(o.evidence.suggestion ? { suggestion: o.evidence.suggestion } : {}),
+          },
+        }));
         overrides.push({
           unitId: entry.result.unitId,
           status: 'needs-review',
           completeness: 'partial',
-          reason,
+          reason: preserved.length > 0 ? `${entry.result.reason} ${duplicate}` : duplicate,
           occurrences: [
+            ...preserved,
             {
               cause: 'title-duplicate',
-              message: `${reason} Páginas com o mesmo título: ${truncateText(others.join(', '), 200).text}`,
+              message: `${duplicate} Páginas com o mesmo título: ${truncateText(others.join(', '), 200).text}`,
               evidence: {
                 selector: 'title',
                 ...(first?.htmlSnippet ? { html: first.htmlSnippet } : {}),

@@ -74,12 +74,16 @@ rodaram.
 ## Uso
 
 ```sh
-pnpm auditar <url...> [--saida <pasta>] [--paginas <n>]
-# equivalente: node packages/cli/dist/index.js auditar <url...> [--saida <pasta>] [--paginas <n>]
+pnpm auditar <url...> [--saida <pasta>] [--paginas <n>] [--prazo-minutos <n>]
+# equivalente: node packages/cli/dist/index.js auditar <url...> [--saida <pasta>] [--paginas <n>] [--prazo-minutos <n>]
 ```
 
 - Sem `--paginas`, audita **exatamente** as URLs informadas. Com `--paginas <n>` (1 a 8), descobre as
   páginas a partir de uma única URL.
+- `--prazo-minutos <n>` (1 a 240, padrão 20) é o prazo total da auditoria. Vencido o prazo, nenhuma
+  verificação nova começa e o restante consta como não verificado (resultado parcial, nunca aprovação).
+  Site grande ou lento: aumente o prazo ou reduza `--paginas`. A CLI avisa antes de começar quando
+  páginas × viewports deixam pouca folga por página/viewport dentro do prazo.
 - Todas as URLs precisam ter a **mesma origem**. Só `http` e `https`; no máximo 10 URLs por execução.
 - Cada página é aberta em celular 390×844 (toque) e em desktop 1366×768.
 - A auditoria não envia formulários, não baixa arquivos e não completa ações. Detalhes em

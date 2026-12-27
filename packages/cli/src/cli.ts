@@ -53,6 +53,47 @@ import {
 /** Códigos de saída da CLI. */
 export const EXIT = { ok: 0, erro: 1, uso: 2 } as const;
 
+/** Prazo padrão da auditoria, em minutos (o mesmo teto de 20 min do core). */
+export const PRAZO_MINUTOS_PADRAO = 20;
+/** Teto são para --prazo-minutos: acima disso é quase certamente erro de digitação. */
+export const PRAZO_MINUTOS_MAXIMO = 240;
+
+/** Viewports auditados por página (celular e desktop, como na ajuda). */
+const VIEWPORTS_POR_PAGINA = 2;
+/**
+ * Folga mínima por página/viewport abaixo da qual o aviso prévio dispara. A cota local do
+ * core é 75% da fatia justa do prazo por par página/viewport; com menos de 60 s de cota,
+ * só carregar a página e aguardar a prontidão já pode consumir a maior parte dela (os
+ * prazos de navegação e prontidão do core somam 40 s no pior caso admitido), então o
+ * risco de resultado parcial é concreto. É um limiar de aviso, não uma estimativa de
+ * duração: página rápida conclui com folga menor e página lenta pode estourar com folga maior.
+ */
+const COTA_MINIMA_SEM_AVISO_MS = 60_000;
+
+/**
+ * Aviso prévio honesto de parcial provável, ou null quando há folga. Não promete duração
+ * nem estima tempo por página: só compara páginas estimadas × viewports com o prazo, pela
+ * mesma cota (75% da fatia justa) que o core usa para repartir o orçamento.
+ */
+export function avisoPrazoProvavelParcial(
+  paginasEstimadas: number,
+  prazoMinutos: number,
+): string | null {
+  const pares = paginasEstimadas * VIEWPORTS_POR_PAGINA;
+  const cotaMs = (0.75 * prazoMinutos * 60_000) / pares;
+  if (cotaMs >= COTA_MINIMA_SEM_AVISO_MS) return null;
+  const prazo =
+    prazoMinutos >= 1
+      ? `${prazoMinutos} minuto(s)`
+      : `${Math.max(1, Math.round(prazoMinutos * 60))} segundo(s)`;
+  return (
+    `Aviso: ${paginasEstimadas} página(s) × ${VIEWPORTS_POR_PAGINA} viewports em um prazo de ` +
+    `${prazo} deixam pouca folga por página/viewport; a auditoria pode ` +
+    `terminar parcial, com verificações não verificadas (não é aprovação). Para reduzir o ` +
+    `risco, aumente --prazo-minutos ou reduza --paginas.`
+  );
+}
+
 export interface CliIo {
   out(line: string): void;
   err(line: string): void;
@@ -90,7 +131,7 @@ export interface CliOverrides {
 }
 
 const AJUDA = `Uso:
-  validador auditar <url...> [--saida <pasta>] [--paginas <n>] [--pacote educacao [--inspecionar-pdf] [--instituicao-federal]]
+  validador auditar <url...> [--saida <pasta>] [--paginas <n>] [--prazo-minutos <n>] [--pacote educacao [--inspecionar-pdf] [--instituicao-federal]]
   validador comparar --base <findings.json> --atual <findings.json> --saida <pasta>
   validador reauditar --base <findings.json> --url <url> --saida <pasta>
   validador migrar <findings-0.1.0.json|findings-0.2.0.json|findings-0.3.0.json> [--saida <arquivo>]
@@ -112,6 +153,13 @@ auditar
                         pelo menu (nav/header) e pelo sitemap (robots.txt e /sitemap.xml),
                         só da mesma origem, sem login/cadastro/compra e respeitando robots.txt.
                         Padrão: 1 (audita exatamente as URLs informadas). Estado: loaded.
+  --prazo-minutos <n>   Prazo total da auditoria, inteiro de 1 a 240 minutos (padrão: 20).
+                        Vencido o prazo, nenhuma verificação nova começa e o restante consta
+                        como não verificado (resultado parcial, nunca aprovação); uma
+                        verificação já em andamento pode terminar logo depois do prazo.
+                        Site grande ou lento: aumente o prazo ou reduza --paginas. A CLI
+                        avisa antes de começar quando páginas × viewports deixam pouca
+                        folga por página/viewport dentro do prazo.
   --pacote educacao     Acrescenta o pacote educacional (PDFs, inscrição, vídeos, informação
                         de acessibilidade e tabelas; referências eMAG 3.1). Só páginas públicas.
   --inspecionar-pdf     (com o pacote) autoriza baixar em memória PDFs da mesma origem linkados
@@ -879,6 +927,7 @@ export async function runCli(
         atual: { type: 'string' },
         url: { type: 'string' },
         paginas: { type: 'string', short: 'p' },
+        'prazo-minutos': { type: 'string' },
         execucoes: { type: 'string' },
         pagespeed: { type: 'boolean' },
         findings: { type: 'string' },
@@ -944,6 +993,10 @@ export async function runCli(
   }
   if (command !== 'auditar' && parsed.values['medir-tempos'] !== undefined) {
     io.err('Erro: --medir-tempos só se aplica ao comando auditar.');
+    return EXIT.uso;
+  }
+  if (command !== 'auditar' && parsed.values['prazo-minutos'] !== undefined) {
+    io.err('Erro: --prazo-minutos só se aplica ao comando auditar.');
     return EXIT.uso;
   }
   if (command === 'migrar') {
@@ -1024,6 +1077,19 @@ export async function runCli(
     }
   }
 
+  let prazoMinutos: number | undefined;
+  if (parsed.values['prazo-minutos'] !== undefined) {
+    prazoMinutos = Number(parsed.values['prazo-minutos']);
+    if (
+      !/^\d+$/.test(parsed.values['prazo-minutos']) ||
+      prazoMinutos < 1 ||
+      prazoMinutos > PRAZO_MINUTOS_MAXIMO
+    ) {
+      io.err(`Erro: --prazo-minutos deve ser um inteiro entre 1 e ${PRAZO_MINUTOS_MAXIMO}.`);
+      return EXIT.uso;
+    }
+  }
+
   const outputDir =
     parsed.values.saida ?? `auditoria-${timestamp((overrides.now ?? (() => new Date()))())}`;
   return executarAuditoria(
@@ -1033,6 +1099,7 @@ export async function runCli(
       checks: [...productionChecks, ...extraChecks],
       outputDir,
       medirTempos: parsed.values['medir-tempos'] === true,
+      prazoMinutos,
     },
     io,
     overrides,
@@ -1052,12 +1119,14 @@ async function executarAuditoria(
     checks: readonly CheckDefinition[];
     outputDir: string;
     medirTempos: boolean;
+    /** Prazo total informado na CLI (--prazo-minutos); ausente usa o padrão do core. */
+    prazoMinutos?: number | undefined;
   },
   io: CliIo,
   overrides: CliOverrides,
   resultado: { situacao?: Integridade['situacao'] } = {},
 ): Promise<number> {
-  const { pages, checks, outputDir, medirTempos } = opts;
+  const { pages, checks, outputDir, medirTempos, prazoMinutos } = opts;
   // Medição opt-in (--medir-tempos): os eventos só são guardados quando a opção está ativa.
   const eventosTempo: TimingEvent[] = [];
   const registrar = (ev: TimingEvent) => {
@@ -1090,9 +1159,19 @@ async function executarAuditoria(
   };
   try {
     const p = progresso(io);
+    // Prazo efetivo: o da CLI, senão o limite injetado (testes), senão o padrão do core.
+    const prazoEfetivoMinutos =
+      prazoMinutos ??
+      (overrides.audit?.limits?.runTimeoutMs !== undefined
+        ? overrides.audit.limits.runTimeoutMs / 60_000
+        : PRAZO_MINUTOS_PADRAO);
     io.progress?.(
-      `Auditando ${rest.length === 1 ? rest[0] : `${rest.length} URLs`}${pages > 1 ? ` (descoberta de até ${pages} páginas)` : ''}. Pode levar de alguns minutos até 20 em sites lentos; o progresso aparece abaixo. Resultado em ${outputDir}/findings.json`,
+      `Auditando ${rest.length === 1 ? rest[0] : `${rest.length} URLs`}${pages > 1 ? ` (descoberta de até ${pages} páginas)` : ''}. Pode levar de alguns minutos até ${Math.max(1, Math.round(prazoEfetivoMinutos))} em sites lentos; o progresso aparece abaixo. Resultado em ${outputDir}/findings.json`,
     );
+    // Aviso antes de abrir o navegador: páginas estimadas são as pedidas na descoberta
+    // ou as URLs informadas; a descoberta pode achar menos, nunca mais que o pedido.
+    const aviso = avisoPrazoProvavelParcial(pages > 1 ? pages : rest.length, prazoEfetivoMinutos);
+    if (aviso) io.err(aviso);
     let regras = 0;
     let ultimo = -Infinity;
     const onTiming = (ev: TimingEvent) => {
@@ -1107,6 +1186,7 @@ async function executarAuditoria(
         }
       }
     };
+    const { limits: limitsOverride, ...auditOverride } = overrides.audit ?? {};
     const run = await runAudit({
       urls: rest,
       checks,
@@ -1114,7 +1194,12 @@ async function executarAuditoria(
       pages,
       artifactsDir: outputDir,
       requireBrowser: true,
-      ...overrides.audit,
+      ...auditOverride,
+      // --prazo-minutos manda no runTimeoutMs sem apagar os demais limites injetados.
+      limits: {
+        ...limitsOverride,
+        ...(prazoMinutos !== undefined ? { runTimeoutMs: prazoMinutos * 60_000 } : {}),
+      },
     });
     const file = await gravarSaida(run);
     if (medirTempos) {

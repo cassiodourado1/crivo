@@ -1,7 +1,24 @@
 import type { AssertionCheck, AssertionOutcome, OccurrenceInput } from '@validador/core';
-import { shortText, withAccessibility } from './shared.js';
+import { normalizeName, shortText, withAccessibility } from './shared.js';
 
 const MAX_OUTLINE = 60;
+
+/** Cabeçalhos placeholder/genéricos, quando são o nome inteiro. */
+const GENERIC_HEADINGS = new Set([
+  'titulo',
+  'subtitulo',
+  'cabecalho',
+  'heading',
+  'subheading',
+  'lorem ipsum',
+  'sem titulo',
+  'untitled',
+]);
+
+const normalizeGeneric = (name: string) =>
+  normalizeName(name)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 
 export const headingStructureCheck: AssertionCheck = {
   readOnly: true,
@@ -14,7 +31,7 @@ export const headingStructureCheck: AssertionCheck = {
     method: [
       'Árvore de acessibilidade do Chromium no estado loaded: nós com papel heading e o nível efetivo (h1–h6 e role="heading" com aria-level).',
       '',
-      '- **needs-review:** sempre, com o esboço (até 60 cabeçalhos) como evidência e cada indício como ocorrência: nenhum cabeçalho; nenhum nível 1; mais de um nível 1; salto de nível ao descer (ex.: 2 → 4); cabeçalho sem nome.',
+      '- **needs-review:** sempre, com o esboço (até 60 cabeçalhos) como evidência e cada indício como ocorrência: nenhum cabeçalho; nenhum nível 1; mais de um nível 1; salto de nível ao descer (ex.: 2 → 4); cabeçalho sem nome; cabeçalho placeholder genérico isolado ("Título", "Lorem ipsum"…); cabeçalho com nome só de símbolos.',
       '- Não infere not-applicable por ausência de texto ou de cabeçalhos. **not-verified:** falha de leitura. Nunca passed nem failed.',
     ].join('\n'),
     family: 'content',
@@ -39,7 +56,8 @@ export const headingStructureCheck: AssertionCheck = {
       },
     ],
     applicability: 'Toda página HTML carregada, no estado loaded.',
-    version: '1.0.0',
+    // 1.1.0: cabeçalho placeholder genérico ou só de símbolos entra em revisão.
+    version: '1.1.0',
     exceptions: ['Múltiplos h1 e saltos de nível podem ser legítimos conforme o contexto.'],
     manualReview: [
       'Se os cabeçalhos descrevem o conteúdo e refletem a estrutura visual.',
@@ -93,6 +111,18 @@ export const headingStructureCheck: AssertionCheck = {
           );
         }
         if (h.name === '') add('heading-empty-name', 'Cabeçalho sem nome acessível.', h.backendId);
+        else if (GENERIC_HEADINGS.has(normalizeGeneric(h.name))) {
+          add(
+            'heading-generic-name',
+            `Cabeçalho com nome placeholder genérico "${shortText(h.name, 60)}"; verifique se descreve a seção.`,
+            h.backendId,
+          );
+        } else if (!/[\p{L}\p{N}]/u.test(h.name))
+          add(
+            'heading-symbol-only-name',
+            `Cabeçalho com nome só de símbolos ("${shortText(h.name, 60)}"), sem descrever a seção.`,
+            h.backendId,
+          );
         if (level > 0) previous = level;
       }
       return {

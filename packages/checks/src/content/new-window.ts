@@ -5,6 +5,31 @@ import { shortText, withAccessibility } from './shared.js';
 export const NEW_WINDOW_WARNINGS =
   /(nova|outra) (aba|janela|guia|página)|abre em (nova|outra)|new (tab|window)|opens? in (a )?new|external link|link externo/i;
 
+/** Negação na mesma oração antes do padrão: "não abre em nova janela" não é aviso. */
+const NEGATION =
+  /\b(não|nao|sem|nunca|jamais|not|never|no longer|doesn'?t|does not|don'?t|do not|isn'?t|is not)\b(?!\s+(só|so|apenas|only)\b)/i;
+
+/** Conjunção adversativa abre oração nova mesmo sem vírgula antes dela. */
+const ADVERSATIVE = /\b(mas|porém|porem|contudo|entretanto|todavia|but|however)\b/gi;
+
+/** Aviso válido: padrão presente sem negação na oração que o antecede. */
+export function hasNewWindowWarning(text: string): boolean {
+  const global = new RegExp(NEW_WINDOW_WARNINGS.source, 'gi');
+  for (const match of text.matchAll(global)) {
+    const before = text.slice(0, match.index);
+    // "Não abre em nova janela por padrão mas abre em nova aba": a negação
+    // da primeira oração não invalida o aviso positivo depois do "mas".
+    let clauseStart = Math.max(
+      ...['.', ';', ',', '(', '—', '-'].map((s) => before.lastIndexOf(s) + 1),
+    );
+    for (const adversative of before.matchAll(ADVERSATIVE))
+      clauseStart = Math.max(clauseStart, adversative.index + adversative[0].length);
+    const clause = before.slice(clauseStart);
+    if (!NEGATION.test(clause)) return true;
+  }
+  return false;
+}
+
 export const newWindowCheck: InformationalCheck = {
   readOnly: true,
   meta: {
@@ -32,7 +57,7 @@ export const newWindowCheck: InformationalCheck = {
       },
     ],
     applicability: 'Páginas com links target="_blank", no estado loaded.',
-    version: '1.0.0',
+    version: '1.1.0',
     exceptions: ['observed não é violação WCAG; é informação descritiva.'],
     manualReview: [
       'Avisos em outros idiomas ou com outras palavras não são reconhecidos e exigem interpretação humana.',
@@ -51,7 +76,9 @@ export const newWindowCheck: InformationalCheck = {
         const node = byBackend.get(backendId);
         if (!node || node.ignored) continue;
         inspected += 1;
-        if (NEW_WINDOW_WARNINGS.test(`${node.name} ${node.description}`)) continue;
+        // Nome e descrição separados: negação no nome não invalida aviso na
+        // descrição (concatenar misturaria as orações dos dois textos).
+        if (hasNewWindowWarning(node.name) || hasNewWindowWarning(node.description)) continue;
         occurrences.push({
           cause: 'new-window-without-warning',
           message: `Link abre nova janela sem aviso reconhecido no nome acessível ("${shortText(node.name, 80)}").`,

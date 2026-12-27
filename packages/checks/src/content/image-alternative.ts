@@ -6,13 +6,11 @@ import type {
 } from '@validador/core';
 import {
   GENERIC_IMAGE_NAMES,
+  isGenericImageName,
   looksLikeFileName,
-  normalizeName,
   shortText,
   withAccessibility,
 } from './shared.js';
-
-const GENERIC = new Set(GENERIC_IMAGE_NAMES);
 export const IMAGE_NAME_MAX = 125;
 const SELECTOR = 'img, input[type="image" i], [role="img"]:not(svg):not(canvas)';
 
@@ -93,8 +91,13 @@ function classify(
       why: 'marcada como decorativa, mas tem nome calculado',
     };
   }
-  const normalized = normalizeName(name);
-  if (GENERIC.has(normalized))
+  if (!/[\p{L}\p{N}]/u.test(name))
+    return {
+      kind: 'review',
+      cause: 'image-symbol-only-name',
+      why: `nome só com símbolos "${shortText(name, 60)}", sem letra nem número`,
+    };
+  if (isGenericImageName(name))
     return {
       kind: 'review',
       cause: 'image-generic-name',
@@ -130,7 +133,7 @@ export const imageAlternativeCheck: AssertionCheck = {
       '1. Não renderizada ou com aria-hidden no caminho → excluída (não exposta).',
       '2. Exposta como imagem, nome calculado vazio e sem alt, aria-label ou aria-labelledby → **failed**.',
       '3. Nome não vazio, não genérico e que não parece nome de arquivo → aprovada.',
-      `4. Nome genérico (${GENERIC_IMAGE_NAMES.join(', ')}), nome de arquivo ou mais de ${IMAGE_NAME_MAX} caracteres → **needs-review**.`,
+      `4. Nome genérico (${GENERIC_IMAGE_NAMES.join(', ')}, isolado ou seguido só de qualificador genérico como "principal" ou "promocional"), nome só com símbolos, nome de arquivo (inclusive slug com separadores) ou mais de ${IMAGE_NAME_MAX} caracteres → **needs-review**.`,
       '5. Decorativa (alt="" ou papel none/presentation) fora da árvore, sem foco e sem nome → aprovada.',
       '6. Decorativa com foco, dentro de link ou com nome → **needs-review**.',
       '7. Falha de leitura → **not-verified**.',
@@ -160,7 +163,8 @@ export const imageAlternativeCheck: AssertionCheck = {
       },
     ],
     applicability: 'Páginas com imagens expostas à árvore de acessibilidade, no estado loaded.',
-    version: '1.0.0',
+    // 1.1.0: nome genérico com qualificador, slug de arquivo ou só de símbolos entra em revisão.
+    version: '1.1.0',
     exceptions: [
       'Imagens decorativas com alt="" (ou papel none/presentation) fora da árvore e sem foco.',
       'SVG e canvas ficam fora do M1 (avaliados pelo axe: svg-img-alt, object-alt). Imagens de fundo CSS e de iframes também.',

@@ -106,8 +106,14 @@ export function colorCandidatesInPage(stateSource: string): {
   )) {
     if (candidates.length >= 50) break;
     const cls = typeof el.className === 'string' ? el.className : '';
+    // Classe negada ("sem-erro", "no-warning") declara ausência do estado,
+    // não o estado: remove essas ocorrências antes de testar.
+    const clsState = cls.replace(
+      /(^|[-_\s])(nao|não|sem|no|not|non)[-_](erro|error|invalid|invalido|sucesso|success|valid|valido|aviso|warning|danger|perigo)(?=[-_\s]|$)/gi,
+      ' ',
+    );
     const invalid = el.getAttribute('aria-invalid') === 'true';
-    if ((!STATE.test(cls) && !invalid) || !visible(el)) continue;
+    if ((!STATE.test(clsState) && !invalid) || !visible(el)) continue;
     const field = el.matches('input, select, textarea');
     let hasText: boolean;
     if (field) {
@@ -144,6 +150,7 @@ export const colorOnlyCheck: AssertionCheck = {
   readOnly: true,
   meta: dynamicMeta({
     id: 'dynamic-color-only',
+    version: '1.1.0',
     title: 'Informação transmitida só por cor (revisão)',
     description:
       'Registra trechos de texto que diferem do texto vizinho apenas pela cor e indicadores de estado (erro, sucesso, aviso) sem texto nem ícone, para revisão humana.',

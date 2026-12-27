@@ -14,6 +14,7 @@ import {
   statusMessagesCheck,
   timeLimitsCheck,
 } from '@validador/checks';
+import { PAUSE_CONTROL } from '../src/dynamic/shared.js';
 
 let server: FixtureServer;
 let temporal: AuditRun;
@@ -198,5 +199,40 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
     expect(hostMatches('nada', ['userway.org'])).toBeNull();
     // Informativas não geram problemas na análise.
     expect(other.analysis.issues.filter((i) => i.checkId.startsWith('brasil-'))).toEqual([]);
+  });
+});
+
+describe('PAUSE_CONTROL (controle de pausa)', () => {
+  it('termo como palavra inteira é controle', () => {
+    for (const rotulo of [
+      'Pare',
+      'Pare o vídeo',
+      'Parar',
+      'Pausar destaques',
+      'Interromper',
+      'Stop',
+      'Pause',
+      'Pausar - destaques',
+    ])
+      expect(PAUSE_CONTROL.test(rotulo), rotulo).toBe(true);
+  });
+
+  it('trecho de outra palavra não é controle', () => {
+    for (const rotulo of [
+      'Parecer técnico',
+      'Paredes',
+      'Preparar',
+      'nonstop',
+      'sem pausa',
+      'Pausadamente',
+      'Stop2',
+      'PréPausar',
+      'Pausarβ',
+      // Composto com hífen: o termo é trecho de outra palavra, não o
+      // rótulo do controle.
+      'Pausar-beta',
+      'Stop-beta',
+    ])
+      expect(PAUSE_CONTROL.test(rotulo), rotulo).toBe(false);
   });
 });

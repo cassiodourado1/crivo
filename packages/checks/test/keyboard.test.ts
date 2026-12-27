@@ -12,6 +12,7 @@ import {
   skipLinkCheck,
   traversalCheck,
 } from '@validador/checks';
+import { CLOSE_NAME } from '../src/keyboard/modal.js';
 
 const DIR = fileURLToPath(new URL('../../../fixtures/site/pages/m2/teclado/', import.meta.url));
 const PAGES = readdirSync(DIR)
@@ -141,6 +142,19 @@ const CASES: [string, string, string, string[]][] = [
   ['keyboard-menu', 'traversal-ok.html', 'not-applicable', []],
   // keyboard-modal: nunca failed
   ['keyboard-modal', 'modal-teclado-ok.html', 'passed', []],
+  // "Não fechar" antes do Fechar real não pode ser o controle escolhido
+  ['keyboard-modal', 'modal-fechar-negado.html', 'passed', []],
+  // "Salvar e fechar" é o controle de fechar, depois do "Não fechar".
+  ['keyboard-modal', 'modal-fechar-composto.html', 'passed', []],
+  // Escape inoperante: a saída é "Clique no botão para fechar", em que
+  // "no" é a contração em+o, não a negação inglesa.
+  ['keyboard-modal', 'modal-fechar-no-botao.html', 'passed', []],
+  // Escape inoperante: a saída é "Não salvar. Fechar janela", em que a
+  // negação é da frase anterior, separada por ponto final.
+  ['keyboard-modal', 'modal-fechar-frase-ponto.html', 'passed', []],
+  // Idem com exclamação e interrogação separando as frases.
+  ['keyboard-modal', 'modal-fechar-frase-exclamacao.html', 'passed', []],
+  ['keyboard-modal', 'modal-fechar-frase-interrogacao.html', 'passed', []],
   [
     'keyboard-modal',
     'modal-armadilha.html',
@@ -173,5 +187,53 @@ describe('regras de teclado e foco (M2, entrega 1) no fixture', () => {
     for (const r of run.results.filter((x) => x.checkId === 'keyboard-focus-order')) {
       expect(['needs-review', 'not-applicable', 'not-verified']).toContain(r.status);
     }
+  });
+});
+
+describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
+  it('reconhece o termo em qualquer posição do nome', () => {
+    for (const nome of [
+      'Fechar',
+      'Fechar janela',
+      'Salvar e fechar',
+      'Clique para fechar',
+      // "no" contração em+o, seguido do objeto clicado: não é negação.
+      'Clique no botão para fechar',
+      'Clique no X para fechar',
+      // Negação só invalida o termo correspondente: "fechar" não está negado.
+      'Fechar sem cancelar',
+      // Ponto final separa frases: a negação anterior não esconde o fechar.
+      'Não salvar. Fechar janela',
+      'Do not save. Close window',
+      // Exclamação e interrogação também separam frases.
+      'Não salvar! Fechar janela',
+      'Não salvar? Fechar janela',
+      'Do not save! Close window',
+      'Do not save? Close window',
+      '×',
+      'x',
+    ])
+      expect(CLOSE_NAME.test(nome), nome).toBe(true);
+  });
+
+  it('negação antes do termo não é controle de fechar', () => {
+    for (const nome of [
+      'Não fechar',
+      'No fechar',
+      'No close',
+      'Do not close',
+      // Locução inglesa: o termo negado vem depois de need/way + to.
+      'No need to close',
+      'No way to close',
+      // Ponto final não apaga a negação da própria frase do termo.
+      'Não salvar. Não fechar',
+      'Não fechar. Salvar',
+      // Idem com exclamação e interrogação.
+      'Não salvar! Não fechar',
+      'Não salvar? Não fechar',
+      'Não fechar! Salvar',
+      'Não fechar? Salvar',
+    ])
+      expect(CLOSE_NAME.test(nome), nome).toBe(false);
   });
 });

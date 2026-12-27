@@ -206,14 +206,14 @@ export const AUTOPLAY_POLICY =
 
 const BASE_LIMITATIONS = [
   'Auditoria automatizada parcial: avalia somente as regras listadas em "checks". Não declara conformidade com a WCAG; "passed" aprova apenas o procedimento automatizado descrito em cada regra.',
-  'Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique) e form-empty-validated (somente form.reportValidity(), sem envio). Cada unidade de estado interativo roda em contexto descartável próprio; axe-wcag e axe-best-practice compartilham a mesma observação.',
+  'Estados avaliados: loaded e, quando um gatilho genérico é detectado, menu-open e modal-open (um clique) e form-empty-validated (somente form.reportValidity(), sem envio). Cada unidade de estado interativo roda em contexto descartável próprio; regras declaradas somente de leitura e o axe-core (axe-wcag e axe-best-practice) compartilham a mesma página carregada, com o axe por último, e a página da sondagem é reaproveitada pelo primeiro grupo do estado loaded sem contexto dedicado, sem recarregar.',
   'Regras próprias rodam no estado loaded; o axe-core roda em todos os estados alcançados.',
   'As páginas auditadas são as URLs informadas ou, com descoberta, a home e as páginas selecionadas (ver target.discovery: método, fontes e páginas omitidas com motivo). A descoberta não garante representatividade de todos os modelos do site.',
   'Somente o documento principal é inspecionado pelas regras próprias; iframes ficam fora. O axe-core inspeciona os frames que conseguir alcançar.',
   'Páginas auditadas são apenas as selecionadas. Sub-recursos (scripts, estilos, fontes, imagens, CDNs), de qualquer origem, são carregados normalmente por GET/HEAD para não alterar a página avaliada; nenhuma regra é aplicada a eles.',
   'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas; nos estados interativos, qualquer navegação de quadro principal (inclusive a primeira requisição de janelas novas) é abortada e janelas novas são fechadas. Requisições GET disparadas pelo JavaScript da página continuam permitidas. Isso pode alterar o comportamento de algumas páginas.',
   'Redirecionamentos HTTP para outra origem são detectados após a resposta: a URL de destino chega a ser solicitada, mas a página é recusada e nenhuma regra é executada nela.',
-  'Cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada e a regra interrompida. Regras com isolamento "context" usam um contexto descartável próprio.',
+  'Fora do grupo de observação (somente leitura e axe-core), cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada, a regra interrompida e as seguintes do grupo recebem uma página nova. Regras com isolamento "context", interação ou condições próprias usam um contexto descartável próprio.',
   AUTOPLAY_POLICY,
   READINESS_METHOD,
   'groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.',
@@ -432,6 +432,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     memoByState: Map<StateId, Map<string, Promise<unknown>>>;
     unreachableByState: Map<StateId, string>;
     reachedByState: Set<StateId>;
+    /**
+     * Página da sondagem (loaded + prontidão + detecção de gatilhos, só leitura), no
+     * contexto compartilhado do par. Reaproveitada pelo primeiro grupo loaded sem
+     * contexto dedicado; se não for usada (adiamento, grupo dedicado), é fechada.
+     */
+    probePage: { page: Page; finalUrl: string } | undefined;
   }
   const pairs: PairWork[] = [];
   let deferredAny = false;
@@ -443,22 +449,25 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
         checkStates(c).includes(stateId) &&
         (c.viewports === undefined || c.viewports.includes(viewport.viewportId)),
     );
-    // Grupos de observação: regras do mesmo motor externo (axe-wcag e
-    // axe-best-practice) leem a mesma observação; regras declaradas somente de
-    // leitura (sem interação nem alteração da página) compartilham uma página
-    // carregada; as demais, uma página (ou contexto) cada.
+    // Grupo de observação: regras declaradas somente de leitura (sem interação nem
+    // alteração da página) e regras de motor externo sem interação, condições nem
+    // isolamento de contexto (axe-wcag e axe-best-practice) leem a mesma página
+    // carregada; as demais, uma página (ou contexto) cada. Dentro do grupo, o motor
+    // externo roda por último: ele injeta o próprio script na página, e as regras
+    // somente de leitura devem observar a página como carregada.
     const groups = new Map<string, CheckDefinition[]>();
     for (const c of stateChecks) {
-      const sharesReadOnly =
-        c.readOnly === true && !c.interaction && c.isolation !== 'context' && !c.conditions;
-      const key = c.engine
-        ? `engine:${c.engine.name}`
-        : sharesReadOnly
-          ? 'read-only'
-          : `check:${c.meta.id}`;
+      const sharesObservation =
+        !c.interaction &&
+        c.isolation !== 'context' &&
+        !c.conditions &&
+        (c.readOnly === true || c.engine !== undefined);
+      const key = sharesObservation ? 'observation' : `check:${c.meta.id}`;
       groups.set(key, [...(groups.get(key) ?? []), c]);
     }
-    return [...groups.values()];
+    return [...groups.values()].map((group) =>
+      [...group].sort((a, b) => Number(a.engine !== undefined) - Number(b.engine !== undefined)),
+    );
   };
 
   const runGroups = async (
@@ -474,11 +483,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     const memo = pair.memoByState.get(stateId) as Map<string, Promise<unknown>>;
     const interactive = stateId !== 'loaded';
     const deferred: CheckDefinition[][] = [];
-    for (const group of groupList) {
+    const quotaExceeded = () => quotaStart !== null && performance.now() - quotaStart >= quotaMs;
+    for (const [groupIndex, group] of groupList.entries()) {
       const units = group.map((c) =>
         ensureUnit(c.meta.id, target.pageId, stateId, viewport.viewportId),
       );
-      if (quotaStart !== null && performance.now() - quotaStart >= quotaMs) {
+      if (quotaExceeded()) {
         deferred.push(group);
         continue;
       }
@@ -512,21 +522,52 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           )
         : sharedContext;
       try {
-        const prepared = await preparePage(
-          runContext as BrowserContext,
-          target.url,
-          resolved.origin,
-          limits,
-          viewport,
-          stateId,
-          trigger,
-          interacts,
-          pair.requireStability,
-          pair.reference,
-          ids,
-          medir,
-        );
+        // Primeiro grupo loaded sem contexto dedicado reaproveita a página da
+        // sondagem: mesmo contexto, viewport e URL, já carregada e com prontidão
+        // aceita, e a detecção de gatilhos só lê o DOM. Recarregar repetiria a
+        // mesma navegação e a mesma espera de prontidão. Grupos seguintes não
+        // reaproveitam: a página envelheceria durante os grupos anteriores.
+        const probe =
+          stateId === 'loaded' && groupIndex === 0 && !dedicated ? pair.probePage : undefined;
+        if (probe) pair.probePage = undefined;
+        const prepared = probe
+          ? { page: probe.page, finalUrl: probe.finalUrl }
+          : await preparePage(
+              runContext as BrowserContext,
+              target.url,
+              resolved.origin,
+              limits,
+              viewport,
+              stateId,
+              trigger,
+              interacts,
+              pair.requireStability,
+              pair.reference,
+              ids,
+              medir,
+            );
         if (!prepared.page) {
+          // preparePage pode consumir o saldo do prazo e falhar já depois do
+          // vencimento: revalidar o prazo primeiro nesse caminho, para as
+          // pendentes ficarem not-verified com o motivo do prazo, não o da
+          // falha.
+          const lateAfterPrepare = deadlineReason();
+          if (lateAfterPrepare) {
+            pendingAfterCut = true;
+            units.forEach((u) => notExecuted(u, lateAfterPrepare));
+            if (prepared.stateFailure) pair.unreachableByState.set(stateId, prepared.reason);
+            continue;
+          }
+          // Preparo inicial malsucedido também pode consumir a cota local
+          // com saldo do prazo global (ex.: grupo posterior com contexto
+          // dedicado falha depois da sondagem ok): adiar o grupo inteiro
+          // para a retomada (fase 3, sem cota), como na recriação
+          // malsucedida, em vez de marcá-lo not-verified fora da fase 3.
+          // Não registrar unreachableByState aqui: isso barraria a retomada.
+          if (quotaExceeded()) {
+            deferred.push(group);
+            continue;
+          }
           units.forEach((u) => notExecuted(u, prepared.reason));
           if (prepared.stateFailure) pair.unreachableByState.set(stateId, prepared.reason);
           continue;
@@ -537,6 +578,26 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
         try {
           for (const [i, check] of group.entries()) {
             const unit = units[i] as PlanUnit;
+            // Cota local conferida antes de admitir cada unidade, não só na
+            // entrada do grupo: no grupo unificado de observação, a leitura
+            // pode consumir a cota do par e o motor externo (axe, por
+            // último) não é admitido na fase 1. As restantes são adiadas
+            // como grupo, preservadas para a retomada com o saldo (fase 3),
+            // em vez de rodarem fora da cota ou virarem not-verified.
+            if (quotaExceeded()) {
+              deferred.push(group.slice(i));
+              break;
+            }
+            // Prazo conferido antes de cada unidade, não só na entrada do
+            // grupo: no grupo de observação, a leitura pode consumir o saldo
+            // e o motor externo (axe, por último) não começa após o
+            // vencimento. As restantes ficam not-verified com o motivo.
+            const lateUnit = deadlineReason();
+            if (lateUnit) {
+              pendingAfterCut = true;
+              for (const rest of units.slice(i)) notExecuted(rest, lateUnit);
+              break;
+            }
             if (!page) {
               // A regra anterior do grupo estourou o tempo: página nova para a seguinte.
               const again = await preparePage(
@@ -554,11 +615,46 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 medir,
               );
               if (!again.page) {
+                // Recriação malsucedida também pode ter consumido o saldo do
+                // prazo: revalidar antes de seguir, senão esta unidade fica
+                // com o motivo da falha (e, sendo a última, o corte nem é
+                // registrado). As pendentes ficam not-verified com o prazo.
+                const lateAfterFailedRecreate = deadlineReason();
+                if (lateAfterFailedRecreate) {
+                  pendingAfterCut = true;
+                  for (const rest of units.slice(i)) notExecuted(rest, lateAfterFailedRecreate);
+                  break;
+                }
+                // Recriação malsucedida também pode consumir a cota local
+                // com saldo do prazo global: adiar esta unidade e as
+                // restantes para a retomada (fase 3, sem cota), em vez de
+                // marcar esta not-verified pela falha e só adiar as
+                // seguintes quando a cota fosse conferida de novo.
+                if (quotaExceeded()) {
+                  deferred.push(group.slice(i));
+                  break;
+                }
                 notExecuted(unit, again.reason);
                 continue;
               }
               page = again.page;
               finalUrl = again.finalUrl;
+              // Recriar a página pode consumir a cota local: conferir de novo
+              // antes de admitir a unidade, adiando as restantes para a
+              // retomada em vez de executá-las fora da cota.
+              if (quotaExceeded()) {
+                deferred.push(group.slice(i));
+                break;
+              }
+              // Recriar a página pode consumir o saldo do prazo: conferir de
+              // novo antes de executar, senão a próxima unidade começa depois
+              // do vencimento. As pendentes ficam not-verified com o motivo.
+              const lateAfterRecreate = deadlineReason();
+              if (lateAfterRecreate) {
+                pendingAfterCut = true;
+                for (const rest of units.slice(i)) notExecuted(rest, lateAfterRecreate);
+                break;
+              }
             }
             const ctx: CheckContext = {
               page,
@@ -666,6 +762,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           memoByState: new Map(),
           unreachableByState: new Map(),
           reachedByState: new Set(),
+          probePage: undefined,
         };
         pairs.push(pair);
         const loadedUnits = stateGroups('loaded', viewport)
@@ -755,9 +852,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               `Detecção de estados falhou em ${target.pageId}/${viewport.viewportId}: ${errorMessage(error)}`,
             );
           }
-          await medir({ kind: 'close', label: 'fechar página da sondagem', ...ids }, () =>
-            (probe.page as Page).close().catch(() => undefined),
-          );
+          // A página da sondagem fica aberta para o primeiro grupo loaded sem
+          // contexto dedicado reaproveitá-la (ver runGroups); se não for usada,
+          // é fechada logo após a fase 1 deste par.
+          pair.probePage = {
+            page: probe.page as Page,
+            finalUrl: probe.load.finalUrl as string,
+          };
 
           if (wantsInteractive) {
             for (const state of INTERACTIVE_STATES) {
@@ -789,6 +890,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
             quotaStart,
           );
           if (pair.deferredLoaded.length > 0) deferredAny = true;
+          const sondaNaoUsada = pair.probePage;
+          if (sondaNaoUsada) {
+            pair.probePage = undefined;
+            await medir({ kind: 'close', label: 'fechar página da sondagem', ...ids }, () =>
+              sondaNaoUsada.page.close().catch(() => undefined),
+            );
+          }
         } catch (error) {
           failPair(pair, error);
         } finally {
@@ -868,12 +976,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     }
     if (deferredAny) {
       limitations.push(
-        `Orçamento por página/viewport: o baseline (loaded) de cada par roda primeiro até uma cota local de ${(quotaMs / 1000).toFixed(quotaMs < 10_000 ? 1 : 0)} s (75% da fatia justa do prazo da execução); os estados interativos rodam em seguida e os grupos loaded adiados são retomados com o saldo. Grupo já admitido pode passar da cota e do prazo; nenhum grupo novo começa depois do prazo.`,
+        `Orçamento por página/viewport: o baseline (loaded) de cada par roda primeiro até uma cota local de ${(quotaMs / 1000).toFixed(quotaMs < 10_000 ? 1 : 0)} s (75% da fatia justa do prazo da execução); os estados interativos rodam em seguida e os grupos loaded adiados são retomados com o saldo. Unidade já admitida pode passar da cota e do prazo; nenhuma unidade nova começa depois do prazo.`,
       );
     }
     if (pendingAfterCut) {
       limitations.push(
-        'O prazo da execução esgotou com trabalho pendente: unidades não iniciadas ficaram not-verified com o motivo, sem admissão de grupos novos depois do corte.',
+        'O prazo da execução esgotou com trabalho pendente: unidades não iniciadas ficaram not-verified com o motivo, sem admissão de unidades novas depois do corte.',
       );
     }
   } finally {

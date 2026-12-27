@@ -154,14 +154,19 @@ interface CheckDefinitionBase {
   /**
    * A regra só lê a página (DOM, estilos, árvore de acessibilidade) e não a altera nem
    * interage. Regras assim compartilham a mesma página carregada por página × viewport ×
-   * estado; se uma delas estourar o tempo, as seguintes recebem uma página nova.
+   * estado com as regras de motor externo (que rodam por último no grupo); se uma delas
+   * estourar o tempo, as seguintes recebem uma página nova.
    */
   readonly readOnly?: boolean;
   /** Viewports em que a regra é planejada (padrão: todos). */
   readonly viewports?: readonly string[];
   /** Contexto descartável próprio com estas condições (implica isolamento por contexto). */
   readonly conditions?: (viewport: ViewportSpec) => ContextConditions;
-  /** Motor externo usado pela regra, registrado no ambiente para reprodução. */
+  /**
+   * Motor externo usado pela regra, registrado no ambiente para reprodução. Sem
+   * interação, condições nem isolamento de contexto, a regra compartilha a página do
+   * grupo de observação (somente leitura), rodando por último no grupo.
+   */
   readonly engine?: { readonly name: 'axe-core'; readonly version: string };
 }
 

@@ -1,7 +1,5 @@
 import type { AssertionCheck, AssertionOutcome, OccurrenceInput } from '@validador/core';
-import { GENERIC_LINK_TEXTS, normalizeName, shortText, withAccessibility } from './shared.js';
-
-const GENERIC = new Set(GENERIC_LINK_TEXTS);
+import { GENERIC_LINK_TEXTS, isGenericLinkName, shortText, withAccessibility } from './shared.js';
 
 export const linkPurposeCheck: AssertionCheck = {
   readOnly: true,
@@ -12,7 +10,7 @@ export const linkPurposeCheck: AssertionCheck = {
     description:
       'Lista links com nome acessível genérico ("clique aqui", "saiba mais"…) para revisão humana. O propósito pode estar no contexto, então a regra nunca aprova nem reprova.',
     method: [
-      'Árvore de acessibilidade do Chromium no estado loaded: links expostos com nome não vazio cujo nome normalizado (minúsculas, sem pontuação final) está na lista de textos genéricos.',
+      'Árvore de acessibilidade do Chromium no estado loaded: links expostos com nome não vazio cujo nome normalizado (minúsculas, sem acentos nem pontuação final) está na lista de textos genéricos ou é formado só por chamada e qualificador vazio ("saiba mais sobre o assunto", "ver mais detalhes", "mais informações"). Qualquer palavra descritiva preserva o nome.',
       '',
       `- Lista: ${GENERIC_LINK_TEXTS.join(', ')}.`,
       '- **needs-review:** sempre que houver links (com cada link genérico como ocorrência e o texto do bloco vizinho como contexto). Sem genéricos, continua needs-review: a adequação do propósito depende de julgamento humano.',
@@ -36,7 +34,8 @@ export const linkPurposeCheck: AssertionCheck = {
       },
     ],
     applicability: 'Páginas com ao menos um link exposto, no estado loaded.',
-    version: '1.0.0',
+    // 1.1.0: nome genérico com qualificador vazio entra em revisão.
+    version: '1.1.0',
     exceptions: [
       '2.4.4 aceita o propósito determinado pelo contexto programático (frase, parágrafo, item de lista, célula, cabeçalho associado).',
       'Links sem nome são tratados por content-link-accessible-name.',
@@ -53,9 +52,7 @@ export const linkPurposeCheck: AssertionCheck = {
       if (links.length === 0) {
         return { status: 'not-applicable', reason: 'Nenhum link exposto com nome foi encontrado.' };
       }
-      const generic = links.filter(
-        (l) => GENERIC.has(normalizeName(l.name)) && l.backendId !== null,
-      );
+      const generic = links.filter((l) => isGenericLinkName(l.name) && l.backendId !== null);
       const described = await ax.describe(generic.map((l) => l.backendId as number));
       const occurrences: OccurrenceInput[] = generic.map((l) => {
         const info = described.get(l.backendId as number);

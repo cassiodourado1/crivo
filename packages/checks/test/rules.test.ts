@@ -19,20 +19,29 @@ const PAGES = [
   '', // p1: home
   'm1/titulo-ausente.html',
   'm1/titulo-vazio.html',
+  'm1/titulo-generico.html',
+  'm1/titulo-generico-b.html',
+  'm1/titulo-nome-simbolo.html',
+  'm1/titulo-nome-simbolo-b.html',
   'm1/titulo-repetido-a.html',
   'm1/titulo-repetido-b.html',
   'm1/links-sem-nome.html',
+  'm1/links-nome-simbolo.html',
   'm1/links-genericos.html',
   'm1/imagens-sem-alt.html',
   'm1/imagens-genericas.html',
   'm1/imagens-ok.html',
   'm1/estrutura-ruim.html',
+  'm1/cabecalho-generico.html',
+  'm1/landmark-nome-simbolo.html',
+  'm1/cabecalho-nome-simbolo.html',
   'm1/zoom-bloqueado.html',
   'm1/midia-autoplay.html',
   'm1/video-sem-legenda.html',
   'm1/video-com-legenda.html',
   'm1/nova-janela.html',
   'm1/nova-janela-com-aviso.html',
+  'm1/nova-janela-aviso-negado.html',
 ];
 
 let server: FixtureServer;
@@ -87,6 +96,28 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     expect(causes(get('content-page-title', 'm1/titulo-ausente.html'))).toEqual(['title-missing']);
     expect(status('content-page-title', 'm1/titulo-ausente.html')).toBe('failed/complete');
     expect(causes(get('content-page-title', 'm1/titulo-vazio.html'))).toEqual(['title-empty']);
+    // Título genérico ou só de símbolo repetido acumula as duas causas:
+    // a agregação não pode apagar title-generic/title-symbol-only.
+    expect(status('content-page-title', 'm1/titulo-generico.html')).toBe('needs-review/partial');
+    expect(causes(get('content-page-title', 'm1/titulo-generico.html'))).toEqual([
+      'title-generic',
+      'title-duplicate',
+    ]);
+    expect(causes(get('content-page-title', 'm1/titulo-generico-b.html'))).toEqual([
+      'title-generic',
+      'title-duplicate',
+    ]);
+    expect(status('content-page-title', 'm1/titulo-nome-simbolo.html')).toBe(
+      'needs-review/partial',
+    );
+    expect(causes(get('content-page-title', 'm1/titulo-nome-simbolo.html'))).toEqual([
+      'title-symbol-only',
+      'title-duplicate',
+    ]);
+    expect(causes(get('content-page-title', 'm1/titulo-nome-simbolo-b.html'))).toEqual([
+      'title-symbol-only',
+      'title-duplicate',
+    ]);
     expect(status('content-page-title', 'm1/titulo-repetido-a.html')).toBe('needs-review/partial');
     expect(causes(get('content-page-title', 'm1/titulo-repetido-b.html'))).toEqual([
       'title-duplicate',
@@ -101,12 +132,21 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     expect(causes(get('content-link-accessible-name', 'm1/links-sem-nome.html'))).toEqual([
       'link-empty-name',
     ]);
+    expect(status('content-link-accessible-name', 'm1/links-nome-simbolo.html')).toBe(
+      'needs-review/partial',
+    );
+    expect(causes(get('content-link-accessible-name', 'm1/links-nome-simbolo.html'))).toEqual([
+      'link-symbol-only-name',
+    ]);
   });
 
   it('content-link-purpose: sempre revisão; genéricos como ocorrência', () => {
     expect(status('content-link-purpose', '')).toBe('needs-review/complete');
     expect(get('content-link-purpose', '').occurrences).toHaveLength(0);
+    // Genérico isolado e qualificado vazio ("sobre o assunto") entram;
+    // descritivo ("sobre o plano de saúde") não.
     expect(causes(get('content-link-purpose', 'm1/links-genericos.html'))).toEqual([
+      'link-generic-name',
       'link-generic-name',
       'link-generic-name',
     ]);
@@ -123,7 +163,10 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     expect(causes(get('content-image-alternative', 'm1/imagens-genericas.html')).sort()).toEqual([
       'image-decorative-in-context',
       'image-filename-name',
+      'image-filename-name',
       'image-generic-name',
+      'image-generic-name',
+      'image-symbol-only-name',
     ]);
     expect(status('content-image-alternative', 'm1/imagens-ok.html')).toBe('passed/complete');
     expect(status('content-image-alternative', '')).toBe('not-applicable/complete');
@@ -135,6 +178,13 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
       'heading-skipped-level',
     ]);
     expect(get('content-heading-structure', '').status).toBe('needs-review');
+    expect(causes(get('content-heading-structure', 'm1/cabecalho-generico.html'))).toEqual([
+      'heading-generic-name',
+      'heading-generic-name',
+    ]);
+    expect(causes(get('content-heading-structure', 'm1/cabecalho-nome-simbolo.html'))).toEqual([
+      'heading-symbol-only-name',
+    ]);
     expect(causes(get('content-landmarks', 'm1/estrutura-ruim.html'))).toContain(
       'landmark-no-main',
     );
@@ -142,6 +192,9 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
       'landmark-unnamed-navigation',
     );
     expect(get('content-landmarks', '').occurrences).toHaveLength(0);
+    expect(causes(get('content-landmarks', 'm1/landmark-nome-simbolo.html'))).toEqual([
+      'landmark-symbol-only-name',
+    ]);
   });
 
   it('content-zoom: revisão com meta restritiva e texto cortado; registra escala obtida', () => {
@@ -173,6 +226,12 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
       status: 'observed',
     });
     expect(get('content-new-window', 'm1/nova-janela-com-aviso.html').status).toBe('not-observed');
+    // Aviso negado não é aviso: só o link negado entra, o positivo fica fora.
+    // Negação no nome não invalida aviso na descrição (terceiro link), nem a
+    // negação da primeira oração invalida o aviso após "mas" sem vírgula (quarto).
+    const negado = get('content-new-window', 'm1/nova-janela-aviso-negado.html');
+    expect(negado.status).toBe('observed');
+    expect(negado.occurrences).toHaveLength(1);
   });
 
   it('regras de revisão humana nunca aprovam nem reprovam', () => {

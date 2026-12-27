@@ -20,7 +20,13 @@ import { startFixtureServer, type FixtureServer } from '@validador/fixture-site'
 import { pageLanguageCheck } from '@validador/checks';
 import { AuditRunSchemaV020, parseComparacao, parseFindingsJson } from '@validador/core';
 import { parseDesempenho, profilesFor } from '@validador/desempenho';
-import { EXIT, runCli, type CliIo, type CliOverrides } from '../src/cli.js';
+import {
+  avisoPrazoProvavelParcial,
+  EXIT,
+  runCli,
+  type CliIo,
+  type CliOverrides,
+} from '../src/cli.js';
 
 function captureIo(): CliIo & { stdout: string[]; stderr: string[] } {
   const stdout: string[] = [];
@@ -651,6 +657,159 @@ describe('validador auditar --medir-tempos (opt-in)', () => {
     expect(await runCli(['--ajuda'], ajuda)).toBe(EXIT.ok);
     expect(ajuda.stdout.join('\n')).toContain('--medir-tempos');
   });
+});
+
+describe('validador auditar --prazo-minutos', () => {
+  const AUSENTE =
+    "browserType.launch: Executable doesn't exist at /pasta/vazia/chromium_headless_shell-1255/chrome-headless-shell";
+  const ausente = () => Promise.reject(new Error(AUSENTE));
+
+  it('aviso prévio: liga sem folga por página/viewport e desliga com folga', () => {
+    // Cota do core = 75% da fatia justa por par página/viewport; limiar de aviso: 60 s.
+    expect(avisoPrazoProvavelParcial(8, 20)).toContain('pode terminar parcial');
+    expect(avisoPrazoProvavelParcial(8, 1)).toContain('aumente --prazo-minutos');
+    expect(avisoPrazoProvavelParcial(1, 20)).toBeNull();
+    expect(avisoPrazoProvavelParcial(8, 60)).toBeNull();
+    expect(avisoPrazoProvavelParcial(3, 8)).toBeNull(); // cota de exatos 60 s: sem aviso
+  });
+
+  it('prazo inválido: erro de uso antes de abrir o navegador', async () => {
+    for (const value of ['0', '241', 'abc', '2.5', '-5']) {
+      const io = captureIo();
+      let lancamentos = 0;
+      const code = await runCli(['auditar', server.url, `--prazo-minutos=${value}`], io, {
+        audit: {
+          launchBrowser: () => {
+            lancamentos += 1;
+            return ausente();
+          },
+        },
+      });
+      expect(code).toBe(EXIT.uso);
+      expect(io.stderr[0]).toBe('Erro: --prazo-minutos deve ser um inteiro entre 1 e 240.');
+      expect(lancamentos).toBe(0);
+    }
+  });
+
+  it('--prazo-minutos fora de auditar: erro de uso; ajuda documenta a opção', async () => {
+    for (const args of [
+      ['desempenho', server.url, '--prazo-minutos', '30'],
+      ['diagnostico', server.url, '--prazo-minutos', '30'],
+      ['migrar', 'findings.json', '--prazo-minutos', '30'],
+    ]) {
+      const io = captureIo();
+      expect(await runCli(args, io)).toBe(EXIT.uso);
+      expect(io.stderr[0]).toBe('Erro: --prazo-minutos só se aplica ao comando auditar.');
+    }
+    const reauditar = captureIo();
+    expect(
+      await runCli(
+        [
+          'reauditar',
+          '--base',
+          'a.json',
+          '--url',
+          server.url,
+          '--saida',
+          dir,
+          '--prazo-minutos',
+          '30',
+        ],
+        reauditar,
+      ),
+    ).toBe(EXIT.uso);
+    expect(reauditar.stderr[0]).toBe(
+      'Erro: --prazo-minutos não se aplica(m) ao comando reauditar.',
+    );
+    const ajuda = captureIo();
+    expect(await runCli(['--ajuda'], ajuda)).toBe(EXIT.ok);
+    expect(ajuda.stdout.join('\n')).toContain('--prazo-minutos <n>');
+  });
+
+  it('aviso aparece antes do navegador no caso grande e não aparece com folga', async () => {
+    const grande = captureIo();
+    expect(
+      await runCli(
+        ['auditar', server.url, '--paginas', '8', '--saida', join(dir, 'prazo-grande')],
+        grande,
+        {
+          audit: { launchBrowser: ausente },
+        },
+      ),
+    ).toBe(EXIT.erro);
+    expect(grande.stderr.join('\n')).toContain('Aviso: 8 página(s) × 2 viewports');
+    expect(grande.stderr.join('\n')).toContain('pode terminar parcial');
+
+    const folgado = captureIo();
+    expect(
+      await runCli(
+        [
+          'auditar',
+          server.url,
+          '--paginas',
+          '8',
+          '--prazo-minutos',
+          '60',
+          '--saida',
+          join(dir, 'prazo-folgado'),
+        ],
+        folgado,
+        { audit: { launchBrowser: ausente } },
+      ),
+    ).toBe(EXIT.erro);
+    expect(folgado.stderr.join('\n')).not.toContain('pode terminar parcial');
+
+    const pequeno = captureIo();
+    expect(
+      await runCli(['auditar', server.url, '--saida', join(dir, 'prazo-pequeno')], pequeno, {
+        audit: { launchBrowser: ausente },
+      }),
+    ).toBe(EXIT.erro);
+    expect(pequeno.stderr.join('\n')).not.toContain('pode terminar parcial');
+  });
+
+  it('prazo da CLI vence o teto injetado sem apagar os demais limites', async () => {
+    // Sem a opção, teto de 1 ms: nenhuma unidade começa.
+    const semPrazo = captureIo();
+    const saidaSem = join(dir, 'prazo-sem-opcao');
+    expect(
+      await runCli(['auditar', server.url, '--saida', saidaSem], semPrazo, {
+        audit: { checks: [pageLanguageCheck], limits: { runTimeoutMs: 1 } },
+      }),
+    ).toBe(EXIT.erro);
+    const runSem = parseFindingsJson(await readFile(join(saidaSem, 'findings.json'), 'utf8'));
+    expect(runSem.summary.units.executed).toBe(0);
+
+    // Com --prazo-minutos 1, o mesmo teto injetado é substituído e a auditoria conclui.
+    const comPrazo = captureIo();
+    const saidaCom = join(dir, 'prazo-com-opcao');
+    expect(
+      await runCli(['auditar', server.url, '--prazo-minutos', '1', '--saida', saidaCom], comPrazo, {
+        audit: { checks: [pageLanguageCheck], limits: { runTimeoutMs: 1 } },
+      }),
+    ).toBe(EXIT.ok);
+    const runCom = parseFindingsJson(await readFile(join(saidaCom, 'findings.json'), 'utf8'));
+    expect(runCom.summary.units.executed).toBeGreaterThan(0);
+    expect(runCom.summary.units.notExecuted).toBe(0);
+
+    // Os demais limites injetados sobrevivem: navegação de 1 ms continua valendo.
+    const mesclado = captureIo();
+    const saidaMesclada = join(dir, 'prazo-mesclado');
+    await runCli(
+      ['auditar', server.url, '--prazo-minutos', '1', '--saida', saidaMesclada],
+      mesclado,
+      {
+        audit: {
+          checks: [pageLanguageCheck],
+          limits: { runTimeoutMs: 1, navigationTimeoutMs: 1 },
+        },
+      },
+    );
+    const runMesclado = parseFindingsJson(
+      await readFile(join(saidaMesclada, 'findings.json'), 'utf8'),
+    );
+    expect(runMesclado.results.every((r) => r.status === 'not-verified')).toBe(true);
+  }, 120_000);
 });
 
 describe('validador reauditar', () => {

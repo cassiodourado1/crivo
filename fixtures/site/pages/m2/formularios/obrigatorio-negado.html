@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Obrigatoriedade negada no rótulo — Site de teste</title>
+  </head>
+  <body>
+    <main>
+      <h1>Obrigatoriedade negada no rótulo</h1>
+      <form action="/conteudo.html">
+        <label for="a">Telefone (não obrigatório)</label>
+        <input id="a" name="telefone" autocomplete="tel" />
+        <label for="b">Complemento (não é obrigatório)</label>
+        <input id="b" name="complemento" required />
+        <label for="c">Nome (obrigatório)</label>
+        <input id="c" name="nome" autocomplete="name" required />
+      </form>
+    </main>
+  </body>
+</html>
