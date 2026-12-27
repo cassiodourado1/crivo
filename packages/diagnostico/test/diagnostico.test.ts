@@ -231,6 +231,7 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
         resolvedor({ 'loja.exemplo': [registro] }, { mx: ['mx'] }),
       );
       expect(um(site({ dns }), 'email-spf').status, registro).toBe(status);
+    }
     // DMARC é lido por tags: espaços ao redor do `=` valem, pct abaixo de 100
     // não aprova, tag repetida ou pct inválido não vira aprovação e mais de
     // um registro não aplica política nenhuma.

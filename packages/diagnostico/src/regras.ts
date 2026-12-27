@@ -716,6 +716,9 @@ const qualificadorAllSpf = (registro: string): string | null => {
     if (m) return m[1] ?? '+';
   }
   return null;
+};
+
+/**
  * Tags do DMARC (RFC 7489): pares `nome=valor` separados por `;`, com espaços
  * permitidos ao redor do `=` e sem distinção de caixa. Tag repetida invalida a
  * leitura daquela tag; `pct` ausente vale 100 e fora de 0-100 é inválido.
