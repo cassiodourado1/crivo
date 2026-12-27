@@ -202,6 +202,46 @@ describe('redação de URL: // na query não é autoridade', () => {
     );
   });
 
+  it('token começando com > ou < dentro de aspas: valor inteiro é redigido', () => {
+    // O valor já começa com >/<: exigir um caractere válido antes de
+    // estender pelo contexto de aspas preservava o segredo inteiro.
+    const maior = redactUrlSecrets('<a href="/?token=>SEGREDO">x</a>');
+    expect(maior).not.toContain('SEGREDO');
+    expect(maior).toBe('<a href="/?token=[redigido]">x</a>');
+    const comParametro = redactUrlSecrets('<a href="/?token=>SEGREDO&lang=pt">x</a>');
+    expect(comParametro).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+    const simples = redactUrlSecrets("<a href='/?token=>SEGREDO&lang=pt'>x</a>");
+    expect(simples).toBe("<a href='/?token=[redigido]&lang=pt'>x</a>");
+    const menor = redactUrlSecrets('<a href="/?token=<SEGREDO&lang=pt">x</a>');
+    expect(menor).not.toContain('SEGREDO');
+    expect(menor).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+    const menorSimples = redactUrlSecrets("<a href='/?token=<SEGREDO'>x</a>");
+    expect(menorSimples).toBe("<a href='/?token=[redigido]'>x</a>");
+    // Sem aspas, >/< inicial é fronteira de tag/texto, não valor: preserva.
+    expect(redactUrlSecrets('<a href=/?token=>texto</a>')).toBe('<a href=/?token=>texto</a>');
+    expect(redactUrlSecrets('<a href=/?token=<texto</a>')).toBe('<a href=/?token=<texto</a>');
+    // Token vazio: o > depois das aspas de fechamento é conteúdo, preserva.
+    expect(redactUrlSecrets('<a href="/?token=">texto</a>')).toBe('<a href="/?token=">texto</a>');
+  });
+
+  it('quebra de linha entre = e aspas não esconde o token', () => {
+    // href=<newline>"...": as aspas depois da quebra abrem o valor do
+    // atributo, então o > dentro dele é texto do token, não fechamento.
+    const out = redactUrlSecrets('<a href=\n"/?token=abc>SEGREDO&lang=pt">x</a>');
+    expect(out).not.toContain('SEGREDO');
+    expect(out).toBe('<a href=\n"/?token=[redigido]&lang=pt">x</a>');
+    const simples = redactUrlSecrets("<a href=\r\n'/?token=abc>SEGREDO&lang=pt'>x</a>");
+    expect(simples).toBe("<a href=\r\n'/?token=[redigido]&lang=pt'>x</a>");
+    const fragmento = redactUrlSecrets("href=\n'/?token=abc>SEGREDO&lang=pt'");
+    expect(fragmento).toBe("href=\n'/?token=[redigido]&lang=pt'");
+    // Quebra entre o = do parâmetro e as aspas/valor também não esconde.
+    expect(redactUrlSecrets('/?token=\n"abc>SEGREDO"')).toBe('/?token=[redigido]"');
+    const dentro = redactUrlSecrets('<a href="/?token=\nabc>SEGREDO&lang=pt">x</a>');
+    expect(dentro).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+    const maior = redactUrlSecrets('<a href="/?token=\n>SEGREDO&lang=pt">x</a>');
+    expect(maior).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+  });
+
   it('atributo de verdade protocol-relative continua redigido', () => {
     expect(redactUrlSecrets('<a href=//usuario:senha@exemplo.test/x>x</a>')).toBe(
       '<a href=//[redigido]@exemplo.test/x>x</a>',

@@ -54,8 +54,13 @@ const SENSITIVE_PARAM_RE = new RegExp(
   // aspas duplas, o apóstrofo faz parte do valor
   // (`href="/?token=abc'SEGREDO&lang=pt"`), e parar nele vazaria o sufixo.
   // Aspas seguidas de delimitador são o fechamento e ficam de fora: sem
-  // valor depois das aspas iniciais não há casamento.
-  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)['"]*[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*`,
+  // valor depois das aspas iniciais não há casamento. Quebra de linha entre
+  // o `=` e as aspas/valor também não esconde (`token=<newline>"abc>SEGREDO"`),
+  // e o valor pode começar com `<`/`>` (`href="/?token=>SEGREDO"`): dentro
+  // de aspas isso é texto do valor e redigirParametrosSensiveis estende até
+  // o fechamento; fora de aspas, `<`/`>` inicial é fronteira de tag/texto e
+  // o casamento é preservado lá, sem redação.
+  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)(?:\r\n|\r|\n)*['"]*(?:[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
   'gi',
 );
 
@@ -116,7 +121,7 @@ function contextosDeAspas(text: string): (number | null)[] {
   const anteriorNaoEspaco = (posicao: number): string => {
     for (let i = posicao - 1; i >= 0; i -= 1) {
       const c = text[i] as string;
-      if (c !== ' ' && c !== '\t') return c;
+      if (!/\s/.test(c)) return c;
     }
     return '';
   };
@@ -179,6 +184,24 @@ function redigirParametrosSensiveis(text: string): string {
     const inicio = casamento.index;
     let fim = inicio + casamento[0].length;
     const limite = contextos[inicio] ?? contextos[fim - 1] ?? null;
+    // Valor começando com `<`/`>` só é segredo dentro de aspas, antes do
+    // fechamento: fora de aspas é fronteira de tag/texto
+    // (`href=/?token=>texto` preserva o texto) e depois do fechamento é
+    // conteúdo seguinte a um token vazio (`href="/?token=">texto` idem).
+    const prefixo =
+      (casamento[1] as string).length +
+      (casamento[2] as string).length +
+      (casamento[3] as string).length;
+    const valor = casamento[0].slice(prefixo);
+    const menorMaior = valor.search(/[<>]/);
+    if (menorMaior !== -1) {
+      const posicao = inicio + prefixo + menorMaior;
+      if (limite === null || posicao >= limite) {
+        saida += text.slice(ultimo, fim);
+        ultimo = fim;
+        continue;
+      }
+    }
     if (limite !== null) {
       while (fim < limite && !/[&#\s]/.test(text[fim] as string)) fim += 1;
     }
