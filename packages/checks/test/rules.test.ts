@@ -140,6 +140,8 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     expect(status('content-image-alternative', 'm1/imagens-sem-alt.html')).toBe('failed/complete');
     expect(causes(get('content-image-alternative', 'm1/imagens-sem-alt.html'))).toEqual([
       'image-missing-name',
+      'image-missing-name',
+      'image-missing-name',
     ]);
     expect(status('content-image-alternative', 'm1/imagens-genericas.html')).toBe(
       'needs-review/partial',

@@ -12,7 +12,10 @@ import {
   withAccessibility,
 } from './shared.js';
 export const IMAGE_NAME_MAX = 125;
-const SELECTOR = 'img, input[type="image" i], [role="img"]:not(svg):not(canvas)';
+// Tokens de role não distinguem caixa e "image" é sinônimo de "img" (ARIA 1.1):
+// o Chromium expõe os dois como imagem na árvore de acessibilidade.
+const SELECTOR =
+  'img, input[type="image" i], [role="img" i]:not(svg):not(canvas), [role="image" i]:not(svg):not(canvas)';
 
 type Verdict =
   | { kind: 'excluded'; why: string }

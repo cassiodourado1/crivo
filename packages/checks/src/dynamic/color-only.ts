@@ -73,7 +73,7 @@ export function colorCandidatesInPage(stateSource: string): {
       if (el.closest('a, button, label') || !visible(el)) continue;
       const text = el.textContent?.trim() ?? '';
       if (text.length === 0 || text === block.textContent?.trim()) continue;
-      if (el.querySelector('img, svg, [role="img"]') || pseudo(el)) continue;
+      if (el.querySelector('img, svg, [role="img" i], [role="image" i]') || pseudo(el)) continue;
       const parent = el.parentElement ?? block;
       const ps = parent === block ? bs : getComputedStyle(parent);
       const s = getComputedStyle(el);
@@ -132,7 +132,7 @@ export function colorCandidatesInPage(stateSource: string): {
     } else {
       hasText =
         (el.textContent?.trim() ?? '') !== '' ||
-        el.querySelector('img, svg, [role="img"]') !== null ||
+        el.querySelector('img, svg, [role="img" i], [role="image" i]') !== null ||
         pseudo(el);
     }
     if (hasText) continue;

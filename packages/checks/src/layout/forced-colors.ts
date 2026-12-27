@@ -21,7 +21,9 @@ export const forcedColorsCheck: AssertionCheck = {
   },
   async run(ctx) {
     const count = await ctx.page
-      .locator('button,input:not([type=hidden]),select,textarea,a[href],svg,[role=img]')
+      .locator(
+        'button,input:not([type=hidden]),select,textarea,a[href],svg,[role="img" i],[role="image" i]',
+      )
       .count();
     const pair = [];
     if (count) {
