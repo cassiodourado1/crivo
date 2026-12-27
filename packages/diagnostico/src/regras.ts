@@ -240,7 +240,7 @@ const DEFS: Def[] = [
     modulo: 'seo',
     titulo: 'robots.txt',
     metodo:
-      'Bloqueio total para User-agent: * (grupos somados, comentários ignorados, Allow que cobre tudo libera) é reprovado; ausência é observação.',
+      'Bloqueio total para User-agent: * (grupos somados, comentários ignorados) é reprovado; Allow pelo menos tão específico quanto o bloqueio libera a exceção (não é bloqueio total); ausência é observação.',
     somenteBrasil: false,
     referencias: [
       ref(
@@ -722,14 +722,19 @@ const qualificadorAllSpf = (registro: string): string | null => {
  * Tags do DMARC (RFC 7489): pares `nome=valor` separados por `;`, com espaços
  * permitidos ao redor do `=` e sem distinção de caixa. Tag repetida invalida a
  * leitura daquela tag; `pct` ausente vale 100 e fora de 0-100 é inválido.
+ * Tag presente mas sem valor válido (`p=`, `pct=`, só o nome) fica registrada
+ * como inválida (null): descartá-la aprovaria `p=reject; p=` e `pct=` como se
+ * a tag repetida/vazia não existisse.
  */
 const tagsDmarc = (registro: string): Map<string, string | null> => {
   const tags = new Map<string, string | null>();
   for (const parte of registro.split(';')) {
-    const m = /^\s*([a-z]+)\s*=\s*(\S+)\s*$/i.exec(parte);
+    const m = /^\s*([a-z]+)\s*(?:=(.*))?$/i.exec(parte);
     if (!m) continue;
     const nome = (m[1] ?? '').toLowerCase();
-    tags.set(nome, tags.has(nome) ? null : (m[2] ?? '').toLowerCase());
+    const bruto = m[2]?.trim() ?? '';
+    const valor = bruto !== '' && !/\s/.test(bruto) ? bruto.toLowerCase() : null;
+    tags.set(nome, tags.has(nome) ? null : valor);
   }
   return tags;
 };
@@ -1066,8 +1071,12 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
   const robots = site.robots;
   if (robots.status === 200 && robots.texto !== null) {
     // Grupos repetidos de User-agent: * se somam, linhas de User-agent
-    // seguidas formam um grupo só e # abre comentário. Allow que cobre
-    // tudo com padrão pelo menos tão longo quanto o Disallow libera.
+    // seguidas formam um grupo só e # abre comentário. A regra mais
+    // específica (padrão mais longo; Allow vence empate) decide: Allow
+    // parcial mais específico que o bloqueio total (ex.: Disallow: / com
+    // Allow: /publico/) deixa aquela parte rastreável, então não é
+    // bloqueio total. Descartar a exceção antes de comparar a
+    // especificidade acusava bloqueio total indevido.
     let agentes: string[] = [];
     let viuRegra = false;
     let bloqueio = 0;
@@ -1087,9 +1096,14 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         agentes.push(valor.toLowerCase());
       } else if (campo === 'allow' || campo === 'disallow') {
         viuRegra = true;
-        if (!agentes.includes('*') || !cobreTudo(valor)) continue;
-        if (campo === 'disallow') bloqueio = Math.max(bloqueio, valor.length);
-        else liberacao = Math.max(liberacao, valor.length);
+        if (!agentes.includes('*')) continue;
+        if (campo === 'disallow') {
+          if (cobreTudo(valor)) bloqueio = Math.max(bloqueio, valor.length);
+        } else if (valor.startsWith('/')) {
+          // Qualquer Allow válido entra na comparação de especificidade,
+          // não só o que cobre tudo: exceção parcial também rastreia.
+          liberacao = Math.max(liberacao, valor.length);
+        }
       }
     }
     if (bloqueio > 0 && liberacao < bloqueio)

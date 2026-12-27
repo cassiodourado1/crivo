@@ -164,6 +164,12 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
     expect(parseRefreshDelay(' .05 ;url=/x')).toBe(0.05);
     expect(parseRefreshDelay('5seconds; url=/x')).toBeNull();
     expect(parseRefreshDelay('5e1; url=/x')).toBeNull();
+    // Regressão: fração válida continua valendo, mas "5.5seconds" não pode
+    // retroceder para 5; o token inteiro tem de ser o atraso.
+    expect(parseRefreshDelay('5.5; url=/x')).toBe(5.5);
+    expect(parseRefreshDelay('5.5seconds; url=/x')).toBeNull();
+    expect(parseRefreshDelay('.5seconds; url=/x')).toBeNull();
+    expect(parseRefreshDelay('5.5.5; url=/x')).toBeNull();
     expect(parseRefreshDelay('.; url=/x')).toBeNull();
   });
 

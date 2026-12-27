@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
+import { chromium } from 'playwright';
 import {
   avaliar,
+  coletarPagina,
   detectarContexto,
   eventosGa4,
   renderCatalogoDiagnostico,
@@ -161,6 +163,20 @@ describe('diagnóstico ampliado nas fixtures', () => {
     ).toBe(true);
   });
 
+  it('coleta hreflang com alternate entre vários tokens de rel', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const pagina = await coletarPagina(browser, 'p-hreflang', `${server.url}m8/produto-ok.html`, {
+        bloquearTerceiros: true,
+        settleMs: 100,
+      });
+      expect(pagina.status).toBe('carregada');
+      expect(pagina.dom?.hreflang).toContain('en');
+    } finally {
+      await browser.close();
+    }
+  });
+
   it('nenhum pedido além de GET/HEAD chegou ao site; terceiros não foram acessados no teste', () => {
     expect(server.requests.every((q) => q.method === 'GET' || q.method === 'HEAD')).toBe(true);
   });
@@ -247,6 +263,12 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
       [['v=DMARC1; p=reject; pct=101'], 'revisar'],
       [['v=DMARC1; rua=mailto:x@loja.exemplo'], 'revisar'],
       [['v=DMARC1; p=reject; p=none'], 'revisar'],
+      // Tag com valor vazio não some: repetida invalida, pct vazio não vale 100.
+      [['v=DMARC1; p=reject; p='], 'revisar'],
+      [['v=DMARC1; p='], 'revisar'],
+      [['v=DMARC1; p=reject; pct='], 'revisar'],
+      [['v=DMARC1; p=reject; pct=100; pct='], 'revisar'],
+      [['v=DMARC1; p=reject; pct=100; pct=100'], 'revisar'],
       [['v=DMARC1; p=reject', 'v=DMARC1; p=none'], 'reprovado'],
     ] as const) {
       const dns = await coletarDns(
@@ -296,6 +318,12 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     // Allow que cobre tudo libera; bloqueio de outro robô não conta
     expect(robots('User-agent: *\nDisallow: /\nAllow: /\n')).toBe('aprovado');
     expect(robots('User-agent: *\nDisallow: /\nAllow: /*\n')).toBe('aprovado');
+    // Exceção parcial mais específica que o bloqueio: /publico/ é
+    // rastreável, logo não é bloqueio total.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /publico/\n')).toBe('aprovado');
+    // Exceção menos específica que o bloqueio não libera nada: continua total.
+    expect(robots('User-agent: *\nDisallow: /*$\nAllow: /a\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /*$\nAllow: /ab\n')).toBe('aprovado');
     expect(robots('User-agent: Googlebot\nDisallow: /\nUser-agent: *\nDisallow: /cart\n')).toBe(
       'aprovado',
     );

@@ -6,16 +6,17 @@ const FIRST_STOPS = 3;
 
 /**
  * Fragmento com percent-encoding malformado (ex.: "#100%") faz decodeURIComponent
- * lançar URIError. O navegador resolve o alvo pelo texto literal nesses casos,
- * então a regra usa o fragmento como está em vez de quebrar a unidade.
+ * lançar URIError. O navegador decodifica as sequências %XX válidas (UTF-8) e
+ * mantém o "%" malformado literal: "#a%20b%" aponta para id="a b%", não para
+ * "a%20b%". Decodificar só as sequências válidas reproduz isso sem quebrar a
+ * unidade; byte UTF-8 inválido vira U+FFFD, como no navegador.
  */
-const decodeFragment = (raw: string): string => {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-};
+const decodeFragment = (raw: string): string =>
+  raw.replace(/(?:%[0-9a-fA-F]{2})+/g, (seq) =>
+    new TextDecoder('utf-8', { ignoreBOM: true }).decode(
+      Uint8Array.from(seq.match(/[0-9a-fA-F]{2}/g) ?? [], (hex) => Number.parseInt(hex, 16)),
+    ),
+  );
 
 export const skipLinkCheck: AssertionCheck = {
   interaction: true,
