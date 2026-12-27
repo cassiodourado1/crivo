@@ -66,6 +66,7 @@ const CASES: [string, string, string, string[]][] = [
     'failed',
     ['form-missing-name', 'form-name-placeholder-only'],
   ],
+  ['form-accessible-name', 'nome-simbolo.html', 'needs-review', ['form-symbol-only-name']],
   ['form-accessible-name', 'sem-senha.html', 'not-applicable', []],
   ['form-autocomplete', 'nome-ok.html', 'needs-review', []],
   ['form-autocomplete', 'autocomplete-ausente.html', 'needs-review', ['form-autocomplete-missing']],

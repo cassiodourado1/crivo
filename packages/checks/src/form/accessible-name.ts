@@ -13,7 +13,7 @@ export const formAccessibleNameCheck: AssertionCheck = {
       'Árvore de acessibilidade do Chromium no estado loaded: campos com papel textbox, searchbox, combobox, listbox, checkbox, radio, spinbutton, slider ou switch; origem do nome lida no DOM (aria-labelledby, aria-label, label associado, placeholder, title).',
       '',
       '- **failed:** campo exposto com nome calculado vazio (4.1.2).',
-      '- **needs-review:** nome vindo só de placeholder ou title (3.3.2: pode não ser rótulo nem instrução suficientes).',
+      '- **needs-review:** nome vindo só de placeholder ou title (3.3.2: pode não ser rótulo nem instrução suficientes), ou nome só de símbolos/pontuação, sem letra nem número.',
       '- **passed:** todos os campos com nome de rótulo, aria-label ou aria-labelledby; a adequação do texto é revisão manual.',
       '- **not-applicable:** nenhum campo exposto (campos ocultos ou type="hidden" não são expostos).',
     ].join('\n'),
@@ -58,6 +58,15 @@ export const formAccessibleNameCheck: AssertionCheck = {
             suggestion: 'Associe um <label> ao campo ou use aria-label/aria-labelledby.',
           },
         });
+      } else if (!/[\p{L}\p{N}]/u.test(f.name)) {
+        occurrences.push({
+          cause: 'form-symbol-only-name',
+          message: `O nome do campo é só símbolos ("${f.name.slice(0, 60)}"), sem letra nem número.`,
+          evidence: {
+            ...ev,
+            suggestion: 'Dê ao campo um rótulo em texto que diga o que preencher.',
+          },
+        });
       } else if (f.nameSource === 'placeholder' || f.nameSource === 'title') {
         occurrences.push({
           cause: `form-name-${f.nameSource}-only`,
@@ -66,7 +75,7 @@ export const formAccessibleNameCheck: AssertionCheck = {
         });
       }
     }
-    const summary = `${fields.length} campo(s): ${missing} sem nome, ${occurrences.length - missing} com nome só de placeholder/title.`;
+    const summary = `${fields.length} campo(s): ${missing} sem nome, ${occurrences.length - missing} para revisão de nome.`;
     if (missing > 0)
       return {
         status: 'failed',
