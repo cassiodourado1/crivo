@@ -480,6 +480,46 @@ describe('redação de URL: // na query não é autoridade', () => {
     expect(redactUrlSecrets(livre)).toBe(livre);
   });
 
+  it('NBSP logo depois do = não esconde o token, preservando lang', () => {
+    // NBSP (U+00A0) é \s para a classe do valor, mas não separa atributo
+    // nem palavra: sem ele no casamento, o parâmetro inteiro escapava e
+    // o segredo saía exposto na URL avulsa/findings. Ele faz parte do
+    // valor, então redige em URL avulsa, dentro de aspas e em atributo
+    // sem aspas, e só o parâmetro seguinte fica.
+    expect(redactUrlSecrets('https://exemplo.test/?token=\u00a0SEGREDO&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('busca?token=\u00a0SEGREDO&lang=pt', { urlInteira: true })).toBe(
+      'busca?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('<a href="/?token=\u00a0SEGREDO&lang=pt">x</a>')).toBe(
+      '<a href="/?token=[redigido]&lang=pt">x</a>',
+    );
+    expect(redactUrlSecrets("<a href='/?token=\u00a0SEGREDO&lang=pt'>x</a>")).toBe(
+      "<a href='/?token=[redigido]&lang=pt'>x</a>",
+    );
+    // Sem aspas o NBSP não encerra o atributo: o trecho depois dele
+    // continua sendo o valor do href, não um atributo seguinte.
+    expect(redactUrlSecrets('<a href=/?token=\u00a0SEGREDO&lang=pt>x</a>')).toBe(
+      '<a href=/?token=[redigido]&lang=pt>x</a>',
+    );
+    // NBSP interno, depois de valor já iniciado, também é sufixo do
+    // token na URL avulsa e dentro das aspas.
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\u00a0SEGREDO&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('<a href="/?token=abc\u00a0SEGREDO&lang=pt">x</a>')).toBe(
+      '<a href="/?token=[redigido]&lang=pt">x</a>',
+    );
+    // NBSP sem valor depois dele não consome o parâmetro seguinte.
+    expect(redactUrlSecrets('https://exemplo.test/?token=\u00a0&lang=pt')).toBe(
+      'https://exemplo.test/?token=\u00a0&lang=pt',
+    );
+    expect(redactUrlSecrets('<a href="/?token=\u00a0&lang=pt">x</a>')).toBe(
+      '<a href="/?token=\u00a0&lang=pt">x</a>',
+    );
+  });
+
   it('atributo de verdade protocol-relative continua redigido', () => {
     expect(redactUrlSecrets('<a href=//usuario:senha@exemplo.test/x>x</a>')).toBe(
       '<a href=//[redigido]@exemplo.test/x>x</a>',

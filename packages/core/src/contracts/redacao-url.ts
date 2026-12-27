@@ -62,12 +62,18 @@ const SENSITIVE_PARAM_RE = new RegExp(
   // dentro de aspas ou em campo de URL inteira, onde faz parte da URL:
   // em texto livre e em atributo sem aspas ele encerra o valor e o
   // atributo/texto seguinte fica preservado pela guarda em
-  // redigirParametrosSensiveis. E o valor pode começar com `<`/`>`
+  // redigirParametrosSensiveis. NBSP (U+00A0) logo depois do `=` também
+  // entra: ele é `\s` para a classe do valor, mas não é separador de
+  // atributo nem de palavra, então sem ele no casamento o parâmetro
+  // inteiro escapava e o segredo depois do NBSP saía exposto na URL
+  // avulsa/findings (`token=<NBSP>SEGREDO&lang=pt`); diferente do espaço,
+  // ele faz parte do valor em qualquer contexto e a guarda não o trata
+  // como separador. E o valor pode começar com `<`/`>`
   // (`href="/?token=>SEGREDO"`): dentro
   // de aspas isso é texto do valor e redigirParametrosSensiveis estende até
   // o fechamento; fora de aspas, `<`/`>` inicial é fronteira de tag/texto e
   // o casamento é preservado lá, sem redação.
-  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[ \\t\\r\\n\\f]*['"]*(?:[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
+  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[ \\t\\r\\n\\f\\u00a0]*['"]*(?:[^&#\\s"'<>]+(?:['"]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
   'gi',
 );
 
