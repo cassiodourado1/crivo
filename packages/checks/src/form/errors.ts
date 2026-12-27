@@ -83,7 +83,7 @@ export const formErrorsCheck: AssertionCheck = {
     const occurrences: OccurrenceInput[] = (data.fields as InvalidField[]).map((f) => ({
       cause: f.associatedText ? 'form-error-associated' : 'form-error-native-only',
       message: f.associatedText
-        ? `Campo inválido com texto de erro associado ("${f.associatedText.slice(0, 80)}")${f.ariaInvalid === 'true' ? ' e aria-invalid' : ''}.`
+        ? `Campo inválido com texto de erro associado ("${f.associatedText.slice(0, 80)}")${f.ariaInvalid !== null && f.ariaInvalid !== '' && f.ariaInvalid.toLowerCase() !== 'false' ? ' e aria-invalid' : ''}.`
         : `Campo inválido sem texto de erro associado; há a mensagem nativa ("${f.nativeMessage.slice(0, 80)}"). Isso não é falha por si só.`,
       evidence: {
         selector: f.selector,
