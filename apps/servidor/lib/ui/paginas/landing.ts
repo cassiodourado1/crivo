@@ -477,7 +477,7 @@ function AnaliseRapida(props: {
         { class: `${LEDE} mb-6` },
         'Informe uma página, escolha o que quer entender e veja evidências reais. Acessibilidade está incluída em todas as análises.',
       ),
-      props.erro ? Mensagem({ tipo: 'erro', children: props.erro }) : null,
+      props.erro ? Mensagem({ tipo: 'erro', foco: true, children: props.erro }) : null,
       props.sessao
         ? SeletorAnalise({
             csrf: props.sessao.csrf,

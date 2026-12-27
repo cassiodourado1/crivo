@@ -4,10 +4,10 @@ import { CONTEUDO } from './tokens.ts';
 import { filhos } from './componentes.ts';
 
 /**
- * Versão do CSS compilado, usada na URL de /estilo.css para invalidar o cache do navegador.
- * Atualize junto com a recompilação de lib/painel.css (pnpm build:css).
+ * Versão dos recursos da interface, usada nas URLs de /estilo.css, /seletor.js e
+ * /progresso.js para invalidar o cache do navegador. Atualize ao mudar qualquer um deles.
  */
-export const CSS_VERSAO = '20261202-3';
+export const CSS_VERSAO = '20261227-1';
 
 export interface Pagina {
   titulo: string;

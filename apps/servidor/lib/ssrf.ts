@@ -141,10 +141,27 @@ export async function resolveAllowed(
   let addresses: string[];
   if (isIP(h)) addresses = [h];
   else {
+    // Falha temporária do resolvedor (EAI_AGAIN/ESERVFAIL/ETIMEOUT) não é domínio
+    // inexistente: tenta de novo uma vez, porque um domínio dinâmico válido pode
+    // falhar numa consulta e resolver na seguinte. Todos os endereços da resposta
+    // continuam conferidos abaixo, e o proxy resolve de novo a cada conexão.
+    const temporaria = (e: unknown) =>
+      ['EAI_AGAIN', 'ESERVFAIL', 'ETIMEOUT', 'ECONNREFUSED'].includes(
+        (e as { code?: string } | null)?.code ?? '',
+      );
     try {
       addresses = await policy.resolve(h);
-    } catch {
-      return { ok: false, reason: 'DNS não resolvido' };
+    } catch (e) {
+      if (!temporaria(e)) return { ok: false, reason: 'DNS não resolvido' };
+      await new Promise((ok) => setTimeout(ok, 300));
+      try {
+        addresses = await policy.resolve(h);
+      } catch (e2) {
+        return {
+          ok: false,
+          reason: temporaria(e2) ? 'DNS temporariamente indisponível' : 'DNS não resolvido',
+        };
+      }
     }
   }
   if (addresses.length === 0) return { ok: false, reason: 'DNS sem endereços' };
