@@ -28,6 +28,7 @@ const PAGES = [
   'm1/imagens-genericas.html',
   'm1/imagens-ok.html',
   'm1/estrutura-ruim.html',
+  'm1/cabecalho-generico.html',
   'm1/zoom-bloqueado.html',
   'm1/midia-autoplay.html',
   'm1/video-sem-legenda.html',
@@ -143,6 +144,10 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
       'heading-skipped-level',
     ]);
     expect(get('content-heading-structure', '').status).toBe('needs-review');
+    expect(causes(get('content-heading-structure', 'm1/cabecalho-generico.html'))).toEqual([
+      'heading-generic-name',
+      'heading-generic-name',
+    ]);
     expect(causes(get('content-landmarks', 'm1/estrutura-ruim.html'))).toContain(
       'landmark-no-main',
     );
