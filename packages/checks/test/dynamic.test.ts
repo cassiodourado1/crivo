@@ -159,6 +159,28 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
     expect(parseRefreshDelay('0; url=/x')).toBe(0);
     expect(parseRefreshDelay(' 30 ;url=/')).toBe(30);
     expect(parseRefreshDelay('abc')).toBeNull();
+    // Fração sem zero inicial atualiza no Chromium; letra colada ao número, não.
+    expect(parseRefreshDelay('.5; url=/x')).toBe(0.5);
+    expect(parseRefreshDelay(' .05 ;url=/x')).toBe(0.05);
+    expect(parseRefreshDelay('5seconds; url=/x')).toBeNull();
+    expect(parseRefreshDelay('5e1; url=/x')).toBeNull();
+    // Regressão: fração válida continua valendo, mas "5.5seconds" não pode
+    // retroceder para 5; o token inteiro tem de ser o atraso.
+    expect(parseRefreshDelay('5.5; url=/x')).toBe(5.5);
+    expect(parseRefreshDelay('5.5seconds; url=/x')).toBeNull();
+    expect(parseRefreshDelay('.5seconds; url=/x')).toBeNull();
+    expect(parseRefreshDelay('.; url=/x')).toBeNull();
+    // Pontos/dígitos seguintes são consumidos (algoritmo de refresh do
+    // HTML): "1..5" navega no Chromium com atraso de 1 s, e o mesmo
+    // vale para fração repetida. Letra depois do sufixo continua
+    // barrando, como em "5seconds".
+    expect(parseRefreshDelay('1..5; url=/destino')).toBe(1);
+    expect(parseRefreshDelay('5.5.5; url=/x')).toBe(5.5);
+    expect(parseRefreshDelay('1..5seconds; url=/x')).toBeNull();
+    // Entrada longa inválida não pode custar quadrático: com a regex
+    // anterior, dígitos seguidos de letra retrocediam entre os trechos
+    // de dígitos e a leitura travava antes de barrar na letra.
+    expect(parseRefreshDelay(`${'1'.repeat(100_000)}x`)).toBeNull();
   });
 
   it('status: separa mudança dentro e fora de região viva; envio bloqueado vira not-verified', () => {

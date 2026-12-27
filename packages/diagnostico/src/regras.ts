@@ -122,7 +122,7 @@ const DEFS: Def[] = [
     modulo: 'email',
     titulo: 'DMARC do domínio',
     metodo:
-      'TXT em _dmarc: ausente é reprovado; p=none é revisão; quarantine ou reject é aprovado.',
+      'TXT em _dmarc: ausente ou mais de um registro é reprovado; p=none, pct abaixo de 100 ou política inválida é revisão; quarantine ou reject com pct=100 é aprovado.',
     somenteBrasil: false,
     referencias: [ref('RFC 7489 (DMARC)', 'https://www.rfc-editor.org/rfc/rfc7489')],
   },
@@ -239,7 +239,8 @@ const DEFS: Def[] = [
     id: 'seo-robots',
     modulo: 'seo',
     titulo: 'robots.txt',
-    metodo: 'Disallow: / para User-agent: * é reprovado; ausência é observação.',
+    metodo:
+      'Bloqueio total para User-agent: * (grupos somados, comentários ignorados) é reprovado; Allow pelo menos tão específico quanto o bloqueio libera a exceção (não é bloqueio total), salvo se um Disallow mais específico cobre todo o caminho permitido; exceção complexa demais para a comparação dentro do limite de trabalho é revisão, não bloqueio confirmado; ausência é observação.',
     somenteBrasil: false,
     referencias: [
       ref(
@@ -680,7 +681,13 @@ export function eventosGa4(reqs: PaginaColetada['requisicoes']): Map<string, str
       ...(r.postData ?? '').split(/\r?\n/).map((l) => l.match(/(?:^|&)en=([^&]+)/)?.[1]),
     ]
       .filter((e): e is string => !!e)
-      .map(decodeURIComponent);
+      .map((e) => {
+        try {
+          return decodeURIComponent(e);
+        } catch {
+          return e;
+        }
+      });
     out.set(tid, [...(out.get(tid) ?? []), ...evs]);
   }
   return out;
@@ -697,6 +704,40 @@ const TIPOS_GTM: Record<string, string> = {
 };
 const tipoGtm = (f: string) =>
   TIPOS_GTM[f] ?? (f.startsWith('__cvt_') ? 'modelo da galeria' : f.replace(/^__/, ''));
+
+/**
+ * Qualificador do primeiro mecanismo `all` do SPF (RFC 7208): termos são
+ * separados por espaços, o mecanismo não distingue caixa e o qualificador
+ * ausente vale `+`. Domínio contendo "+all" (include/exists) não é o mecanismo.
+ */
+const qualificadorAllSpf = (registro: string): string | null => {
+  for (const termo of registro.trim().split(/\s+/).slice(1)) {
+    const m = /^([+?~-])?all$/i.exec(termo);
+    if (m) return m[1] ?? '+';
+  }
+  return null;
+};
+
+/**
+ * Tags do DMARC (RFC 7489): pares `nome=valor` separados por `;`, com espaços
+ * permitidos ao redor do `=` e sem distinção de caixa. Tag repetida invalida a
+ * leitura daquela tag; `pct` ausente vale 100 e fora de 0-100 é inválido.
+ * Tag presente mas sem valor válido (`p=`, `pct=`, só o nome) fica registrada
+ * como inválida (null): descartá-la aprovaria `p=reject; p=` e `pct=` como se
+ * a tag repetida/vazia não existisse.
+ */
+const tagsDmarc = (registro: string): Map<string, string | null> => {
+  const tags = new Map<string, string | null>();
+  for (const parte of registro.split(';')) {
+    const m = /^\s*([a-z]+)\s*(?:=(.*))?$/i.exec(parte);
+    if (!m) continue;
+    const nome = (m[1] ?? '').toLowerCase();
+    const bruto = m[2]?.trim() ?? '';
+    const valor = bruto !== '' && !/\s/.test(bruto) ? bruto.toLowerCase() : null;
+    tags.set(nome, tags.has(nome) ? null : valor);
+  }
+  return tags;
+};
 
 export interface Coleta {
   site: SiteColetado;
@@ -929,7 +970,7 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         spf,
         'Unificar em um único registro.',
       );
-    else if (/\+all\b/.test(spf[0] ?? ''))
+    else if (qualificadorAllSpf(spf[0] ?? '') === '+')
       res(
         'email-spf',
         null,
@@ -939,7 +980,7 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         spf,
         'Trocar por -all ou ~all.',
       );
-    else if (/\?all\b/.test(spf[0] ?? ''))
+    else if (qualificadorAllSpf(spf[0] ?? '') === '?')
       res(
         'email-spf',
         null,
@@ -950,8 +991,17 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         'Usar ~all ou -all.',
       );
     else res('email-spf', null, 'aprovado', 'informativo', 'SPF publicado.', spf);
-    const dmarc = dns.dmarc?.[0];
-    const pol = dmarc?.match(/;\s*p=(\w+)/i)?.[1]?.toLowerCase();
+    const registrosDmarc = dns.dmarc ?? [];
+    const dmarc = registrosDmarc[0];
+    const tags = dmarc ? tagsDmarc(dmarc) : new Map<string, string | null>();
+    const pol = tags.get('p');
+    const pctBruto = tags.get('pct');
+    const pct =
+      pctBruto === undefined
+        ? 100
+        : pctBruto !== null && /^\d+$/.test(pctBruto) && Number(pctBruto) <= 100
+          ? Number(pctBruto)
+          : null;
     if (!dmarc)
       res(
         'email-dmarc',
@@ -962,9 +1012,29 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         [],
         'Publicar DMARC (começar com p=none e relatórios, depois quarantine/reject).',
       );
-    else if (pol === 'quarantine' || pol === 'reject')
+    else if (registrosDmarc.length > 1)
+      res(
+        'email-dmarc',
+        null,
+        'reprovado',
+        'importante',
+        'Mais de um registro DMARC: a política não é aplicada.',
+        registrosDmarc,
+        'Unificar em um único registro.',
+      );
+    else if ((pol === 'quarantine' || pol === 'reject') && pct === 100)
       res('email-dmarc', null, 'aprovado', 'informativo', `DMARC com p=${pol}.`, [dmarc]);
-    else
+    else if ((pol === 'quarantine' || pol === 'reject') && pct !== null)
+      res(
+        'email-dmarc',
+        null,
+        'revisar',
+        'a-melhorar',
+        `DMARC com p=${pol} aplicado a ${pct}% das mensagens (pct=${pct}).`,
+        [dmarc],
+        'Subir pct para 100 depois de analisar os relatórios.',
+      );
+    else if (pol === 'none')
       res(
         'email-dmarc',
         null,
@@ -973,6 +1043,16 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         'DMARC em p=none: só monitora, não bloqueia falsificação.',
         [dmarc],
         'Avançar para quarantine ou reject depois de analisar os relatórios.',
+      );
+    else
+      res(
+        'email-dmarc',
+        null,
+        'revisar',
+        'a-melhorar',
+        'DMARC sem política válida (p ausente, repetido ou pct inválido).',
+        [dmarc],
+        'Corrigir o registro: uma única tag p (none, quarantine ou reject) e pct de 0 a 100.',
       );
     const recebe = (dns.mx?.length ?? 0) > 0;
     for (const [id, val, nome] of [
@@ -990,9 +1070,417 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
   // ---------- SEO (site)
   const robots = site.robots;
   if (robots.status === 200 && robots.texto !== null) {
-    const grupos = robots.texto.split(/\n(?=\s*user-agent:)/i);
-    const todos = grupos.find((g) => /user-agent:\s*\*\s*$/im.test(g));
-    if (todos && /^\s*disallow:\s*\/\s*$/im.test(todos))
+    // Grupos repetidos de User-agent: * se somam, linhas de User-agent
+    // seguidas formam um grupo só e # abre comentário. A regra mais
+    // específica (padrão mais longo; Allow vence empate) decide: Allow
+    // parcial mais específico que o bloqueio total (ex.: Disallow: / com
+    // Allow: /publico/) deixa aquela parte rastreável, então não é
+    // bloqueio total. Mas a exceção precisa sobreviver aos bloqueios
+    // concorrentes: Disallow: / com Allow: /a/b e Disallow: /a*/b continua
+    // total, porque o bloqueio mais específico cobre todo o caminho que o
+    // Allow liberaria. Comparar só os comprimentos máximos aprovava esse
+    // caso indevidamente.
+    let agentes: string[] = [];
+    let viuRegra = false;
+    const regrasRobots: { campo: 'allow' | 'disallow'; valor: string }[] = [];
+    const cobreTudo = (p: string) => /^\/(?:\*+\$?)?$/.test(p);
+    // RFC 9309: caminho não ASCII vai percent-encoded em UTF-8, então
+    // Allow: /é e Disallow: /%C3%A9* são o mesmo caminho. Normalizar
+    // antes de comparar (especificidade, prefixo e prova): não ASCII
+    // vira percent-encoding UTF-8 e o hex existente sobe para caixa
+    // alta. Percent de ASCII não reservado (RFC 3986: A-Z a-z 0-9 - . _ ~)
+    // é o próprio caractere nos dois sentidos: Allow: /a e
+    // Disallow: /%61* (e o inverso) são o mesmo caminho, então %61
+    // normaliza para "a". Reservado não decodifica: %2A/%24 continuam
+    // literais percent-encoded, não viram curinga/âncora.
+    const normalizarValorRobots = (valor: string): string =>
+      [...valor]
+        .map((c) => {
+          if ((c.codePointAt(0) ?? 0) <= 0x7f) return c;
+          try {
+            return encodeURIComponent(c);
+          } catch {
+            return c;
+          }
+        })
+        .join('')
+        .replace(/%[0-9a-fA-F]{2}/g, (seq) => {
+          const caractere = String.fromCharCode(Number.parseInt(seq.slice(1), 16));
+          return /^[A-Za-z0-9._~-]$/.test(caractere) ? caractere : seq.toUpperCase();
+        });
+    // CR exclusivo também separa linhas (arquivo gerado só com \r); CRLF
+    // continua sendo um separador só, não dois. O aparo é só de espaço
+    // ASCII e tabulação (o WS da RFC 9309): trim() e \s do JavaScript
+    // também apagam U+00A0 e outros espaços Unicode, que aqui são
+    // caractere do caminho. Allow: /\u00A0 é o caminho /%C2%A0 (a
+    // normalização acima percent-encoda o não ASCII), não o caminho /;
+    // apagá-lo transformava a exceção em Allow: / e o bloqueio total
+    // /* vencia indevidamente. U+2028/U+2029 também são caractere do
+    // caminho (/%E2%80%A8 e /%E2%80%A9 na forma codificada), mas o `.`
+    // da regex não casa esses separadores de linha do JavaScript: a
+    // captura lia só até eles e descartava o resto do caminho, então
+    // Allow: /<U+2028> literal perdia a exceção que a forma codificada
+    // mantinha. Depois da separação por CR/LF acima, a captura lê o
+    // valor inteiro com [\s\S]*.
+    // Aparo por índices, não por regex: em `/^[ \t]+|[ \t]+$/g`, uma
+    // sequência longa de espaços internos seguida de caractere faz o
+    // motor tentar `[ \t]+$` em cada posição da sequência e retroceder
+    // um a um, custo quadrático antes de qualquer teto de trabalho do
+    // robots (linha `Allow: /a<100 mil espaços>b` travava a avaliação).
+    // Andar das pontas para dentro é linear e apara só espaço/tabulação:
+    // U+00A0 na ponta continua caractere do caminho, como acima.
+    const apararAscii = (texto: string): string => {
+      let inicio = 0;
+      let fim = texto.length;
+      while (inicio < fim && (texto[inicio] === ' ' || texto[inicio] === '\t')) inicio += 1;
+      while (fim > inicio && (texto[fim - 1] === ' ' || texto[fim - 1] === '\t')) fim -= 1;
+      return texto.slice(inicio, fim);
+    };
+    // Controle (%x00-1F) ou espaço (%x20) dentro do caminho, fora da
+    // gramática da RFC 9309 (ver validação da regra abaixo). Leitura por
+    // código, sem regex de controle, e linear no tamanho do valor.
+    const temControleOuEspaco = (valor: string): boolean => {
+      for (let i = 0; i < valor.length; i += 1) {
+        if (valor.charCodeAt(i) <= 0x20) return true;
+      }
+      return false;
+    };
+    // BOM UTF-8 inicial (U+FEFF) é marca de codificação do arquivo, não
+    // caractere da primeira linha: sem removê-lo, o aparo ASCII não o
+    // apaga, o campo inicial (User-agent) não casa e o grupo inteiro,
+    // inclusive um Disallow: /, era ignorado. Só o inicial sai; U+FEFF
+    // em outro ponto continua caractere do texto.
+    const textoRobots = robots.texto.startsWith('\uFEFF') ? robots.texto.slice(1) : robots.texto;
+    for (const bruta of textoRobots.split(/\r\n?|\n/)) {
+      const linha = apararAscii(bruta.split('#')[0] ?? '');
+      const m = linha.match(/^([a-z-]+)[ \t]*:[ \t]*([\s\S]*)$/i);
+      if (!m) continue;
+      const campo = (m[1] ?? '').toLowerCase();
+      const valor = apararAscii(m[2] ?? '');
+      if (campo === 'user-agent') {
+        if (viuRegra) {
+          agentes = [];
+          viuRegra = false;
+        }
+        agentes.push(valor.toLowerCase());
+      } else if (campo === 'allow' || campo === 'disallow') {
+        viuRegra = true;
+        if (!agentes.includes('*') || !valor.startsWith('/')) continue;
+        // RFC 9309: o caminho é `"/" *UTF8-char-noctl`, com
+        // UTF8-1-noctl = %x21 / %x22 / %x24-7F, ou seja, sem controle
+        // (%x00-1F), sem espaço (%x20, que com a tabulação é o WS da
+        // gramática) e sem "#" (%x23, que abre comentário e já saiu na
+        // separação da linha). Caminho com qualquer um deles dentro
+        // (`Allow: /a b`, `Allow: /a\tb`, `Allow: /a<U+0001>b`) é
+        // inválido e a regra não conta: sem validar antes, a exceção
+        // inválida sobrevivia à prova e aprovava um bloqueio total
+        // (`Disallow: /`). Só rejeitar espaço/tabulação deixava o
+        // controle literal passar como exceção. A forma codificada é
+        // caminho válido e continua exceção (`Allow: /a%20b`,
+        // `Allow: /a%09b`, `Allow: /a%01b`). O aparo acima já tirou
+        // espaço/tabulação das pontas, então o que resta é interno;
+        // controle na ponta também invalida, porque não é WS aparado.
+        // Vale para os dois campos: bloqueio com caminho inválido
+        // também não é regra. Não ASCII literal continua aceito e
+        // normalizado para percent-encoding, como acima.
+        if (temControleOuEspaco(valor)) continue;
+        regrasRobots.push({ campo, valor: normalizarValorRobots(valor) });
+      }
+    }
+    const bloqueios = [
+      ...new Set(regrasRobots.filter((r) => r.campo === 'disallow').map((r) => r.valor)),
+    ];
+    const allows = [
+      ...new Set(regrasRobots.filter((r) => r.campo === 'allow').map((r) => r.valor)),
+    ];
+    const bloqueiosTotais = bloqueios.filter(cobreTudo);
+    const bloqueioTotal = bloqueiosTotais.length > 0;
+    const maiorBloqueioTotal = bloqueiosTotais.reduce((m, v) => Math.max(m, v.length), 0);
+    const maiorBloqueio = bloqueios.reduce((m, v) => Math.max(m, v.length), 0);
+
+    // Sobrevivência da exceção é prova, não amostragem: gerar alguns
+    // caminhos candidatos e testar só eles reprova indevidamente quando
+    // Disallow ancorados cobrem exatamente os candidatos gerados (ex.:
+    // Disallow: / com Allow: /p e Disallow: /p$, /px$, /pq$, /p0$, /p/x$
+    // e /p/q$ ainda libera /pz). A prova é simbólica: existe caminho que
+    // o Allow casa e nenhum Disallow mais específico casa? Os padrões
+    // são glob (`*` qualquer sequência, `$` no fim ancora, sem `$` casa
+    // como prefixo), logo linguagens regulares: a busca percorre o
+    // produto dos autômatos do Allow e dos bloqueios relevantes sobre o
+    // alfabeto dos literais que aparecem nos padrões mais um símbolo
+    // "outro" (qualquer caractere fora dos literais casa igual em todos
+    // os padrões, então um símbolo basta para representá-los).
+    //
+    // O robots.txt é conteúdo não confiável (a coleta já limita a
+    // 200 mil caracteres): padrão e caminho avaliados têm teto efetivo
+    // de trabalho contado em unidades aproximadas de operação, somado
+    // entre todas as exceções. Estourar o teto não vira bloqueio nem
+    // liberação inventados: a classificação é revisão, para conferência
+    // humana. Sem bloqueio total não há exceção a provar e nada disso
+    // roda.
+    const LIMITE_TRABALHO_ROBOTS = 2_000_000;
+    const LIMITE_ESTADOS_ROBOTS = 50_000;
+    let trabalhoRobots = 0;
+    const gastarRobots = (unidades: number): boolean => {
+      trabalhoRobots += unidades;
+      return trabalhoRobots <= LIMITE_TRABALHO_ROBOTS;
+    };
+
+    interface PadraoRobots {
+      tokens: string[];
+      ancorado: boolean;
+    }
+    type VereditoRobots = 'sobrevive' | 'coberta' | 'inconclusiva';
+    const cachePadroesRobots = new Map<string, PadraoRobots>();
+    const padraoRobots = (valor: string): PadraoRobots => {
+      const emCache = cachePadroesRobots.get(valor);
+      if (emCache) return emCache;
+      const ancorado = valor.endsWith('$');
+      const corpo = (ancorado ? valor.slice(0, -1) : valor) + (ancorado ? '' : '*');
+      const tokens: string[] = [];
+      // split('') lê por unidade UTF-16, como a comparação anterior casava.
+      for (const c of corpo.split(''))
+        if (c !== '*' || tokens[tokens.length - 1] !== '*') tokens.push(c);
+      const padrao = { tokens, ancorado };
+      cachePadroesRobots.set(valor, padrao);
+      return padrao;
+    };
+    const cachePrefixosRobots = new Map<string, string>();
+    const prefixoRobots = (valor: string): string => {
+      let prefixo = cachePrefixosRobots.get(valor);
+      if (prefixo === undefined) {
+        // A âncora terminal não é caractere literal do caminho: o prefixo
+        // literal de Allow: /a$ é /a, e o $ intermediário de
+        // Disallow: /a$* é literal, exigindo $ no caminho. Sem remover a
+        // âncora antes do prefixo, /a$ parecia coberto por /a$* e a
+        // exceção que libera /a era descartada.
+        const semAncora = valor.endsWith('$') ? valor.slice(0, -1) : valor;
+        const estrela = semAncora.indexOf('*');
+        prefixo = estrela === -1 ? semAncora : semAncora.slice(0, estrela);
+        cachePrefixosRobots.set(valor, prefixo);
+        gastarRobots(valor.length);
+      }
+      return prefixo;
+    };
+
+    // Casa um padrão com um caminho concreto por segmentos entre `*`
+    // (primeiro é prefixo, último é sufixo ancorado, os do meio aparecem
+    // em ordem), sem tabela padrão x caminho: a DP anterior multiplicava
+    // os dois comprimentos e entradas grandes viravam bilhões de
+    // iterações. Só prova sobrevivência (candidato concreto que nenhum
+    // bloqueio casa); não provar nada aqui não reprova, quem decide a
+    // cobertura é a prova simbólica.
+    const casaPadraoRobots = (valor: string, caminho: string): boolean => {
+      const ancorado = valor.endsWith('$');
+      const corpo = (ancorado ? valor.slice(0, -1) : valor) + (ancorado ? '' : '*');
+      const segmentos = corpo.split('*');
+      if (segmentos.length === 1) return caminho === segmentos[0];
+      const primeiro = segmentos[0] ?? '';
+      if (!caminho.startsWith(primeiro)) return false;
+      let pos = primeiro.length;
+      for (const segmento of segmentos.slice(1, -1)) {
+        if (!segmento) continue;
+        const achou = caminho.indexOf(segmento, pos);
+        if (achou === -1) return false;
+        pos = achou + segmento.length;
+      }
+      const ultimo = segmentos[segmentos.length - 1] ?? '';
+      return ultimo === '' || (caminho.endsWith(ultimo) && caminho.length - ultimo.length >= pos);
+    };
+
+    const provaSimbolicaRobots = (
+      allow: PadraoRobots,
+      relevantes: PadraoRobots[],
+      literais: Set<string>,
+    ): VereditoRobots => {
+      const alfabeto: (string | null)[] = [null, ...literais];
+      const fecho = (tokens: string[], estados: number[]): number[] => {
+        const conjunto = new Set(estados);
+        const pilha = [...estados];
+        while (pilha.length > 0) {
+          const i = pilha.pop() ?? 0;
+          if (tokens[i] === '*' && !conjunto.has(i + 1)) {
+            conjunto.add(i + 1);
+            pilha.push(i + 1);
+          }
+        }
+        return [...conjunto].sort((a, b) => a - b);
+      };
+      const transicao = (tokens: string[], estados: number[], simbolo: string | null): number[] => {
+        const proximos: number[] = [];
+        for (const i of estados) {
+          const token = tokens[i];
+          if (token === '*') proximos.push(i);
+          else if (token !== undefined && simbolo !== null && token === simbolo)
+            proximos.push(i + 1);
+        }
+        return fecho(tokens, proximos);
+      };
+      interface EstadoRobots {
+        allow: number[];
+        bloqueios: number[][];
+      }
+      const inicial: EstadoRobots = {
+        allow: fecho(allow.tokens, [0]),
+        bloqueios: relevantes.map((padrao) => fecho(padrao.tokens, [0])),
+      };
+      const chave = (estado: EstadoRobots): string =>
+        `${estado.allow.join(',')}|${estado.bloqueios.map((b) => b.join(',')).join('|')}`;
+      const visitados = new Set<string>([chave(inicial)]);
+      const fila: EstadoRobots[] = [inicial];
+      // A fila cresce durante a busca; for-of sobre o array visita
+      // também os estados acrescentados.
+      for (const estado of fila) {
+        const allowAceita = estado.allow.includes(allow.tokens.length);
+        const bloqueioAceita = estado.bloqueios.some((conjunto, i) =>
+          conjunto.includes(relevantes[i]?.tokens.length ?? -1),
+        );
+        if (allowAceita && !bloqueioAceita) return 'sobrevive';
+        const tamanhoConjuntos =
+          estado.allow.length + estado.bloqueios.reduce((soma, b) => soma + b.length, 0);
+        // Teto conferido antes de expandir: o custo estimado da expansão
+        // é alfabeto x conjuntos, e estourar aqui encerra inconclusivo
+        // sem executar o trabalho que estourou.
+        if (!gastarRobots(alfabeto.length * (tamanhoConjuntos + relevantes.length + 1)))
+          return 'inconclusiva';
+        for (const simbolo of alfabeto) {
+          const proximoAllow = transicao(allow.tokens, estado.allow, simbolo);
+          if (proximoAllow.length === 0) continue;
+          const proximo: EstadoRobots = {
+            allow: proximoAllow,
+            bloqueios: estado.bloqueios.map((conjunto, i) =>
+              transicao(relevantes[i]?.tokens ?? [], conjunto, simbolo),
+            ),
+          };
+          const chaveProximo = chave(proximo);
+          if (!gastarRobots(chaveProximo.length)) return 'inconclusiva';
+          if (visitados.has(chaveProximo)) continue;
+          if (visitados.size >= LIMITE_ESTADOS_ROBOTS) return 'inconclusiva';
+          visitados.add(chaveProximo);
+          fila.push(proximo);
+        }
+      }
+      return 'coberta';
+    };
+
+    const avaliaExcecaoRobots = (allowValor: string): VereditoRobots => {
+      // Nenhum bloqueio mais específico que o Allow: empate é do Allow e
+      // bloqueio total mais curto perde para a exceção.
+      if (allowValor.length >= maiorBloqueio) return 'sobrevive';
+      if (!gastarRobots(bloqueios.length)) return 'inconclusiva';
+      const prefixoAllow = prefixoRobots(allowValor);
+      const relevantesValores: string[] = [];
+      for (const bloqueio of bloqueios) {
+        if (bloqueio.length <= allowValor.length) continue;
+        // Prefixo literal incompatível nunca casa caminho do Allow.
+        const prefixoBloqueio = prefixoRobots(bloqueio);
+        if (!prefixoBloqueio.startsWith(prefixoAllow) && !prefixoAllow.startsWith(prefixoBloqueio))
+          continue;
+        relevantesValores.push(bloqueio);
+      }
+      if (trabalhoRobots > LIMITE_TRABALHO_ROBOTS) return 'inconclusiva';
+      if (relevantesValores.length === 0) return 'sobrevive';
+      relevantesValores.sort((a, b) => a.length - b.length);
+      // Bloqueio relevante que cobre tudo, ou prefixo literal com `*`
+      // final cobrindo o prefixo do Allow, cobre a exceção inteira.
+      for (const bloqueio of relevantesValores) {
+        if (cobreTudo(bloqueio)) return 'coberta';
+        const semAncora = bloqueio.endsWith('$') ? bloqueio.slice(0, -1) : bloqueio;
+        if (semAncora.endsWith('*') && semAncora.indexOf('*') === semAncora.length - 1) {
+          const literal = semAncora.slice(0, -1);
+          if (prefixoAllow.startsWith(literal)) return 'coberta';
+        }
+      }
+      const paraCompilar = [allowValor, ...relevantesValores].filter(
+        (valor) => !cachePadroesRobots.has(valor),
+      );
+      if (!gastarRobots(paraCompilar.reduce((soma, valor) => soma + valor.length, 0)))
+        return 'inconclusiva';
+      const allow = padraoRobots(allowValor);
+      const relevantes = relevantesValores.map(padraoRobots);
+      const totalTokens =
+        allow.tokens.length + relevantes.reduce((soma, padrao) => soma + padrao.tokens.length, 0);
+      if (!gastarRobots(totalTokens)) return 'inconclusiva';
+      const literais = new Set<string>();
+      for (const padrao of [allow, ...relevantes])
+        for (const token of padrao.tokens) if (token !== '*') literais.add(token);
+      // Candidato concreto com caractere que não aparece em nenhum
+      // padrão relevante escapa de bloqueios ancorados em caminhos
+      // exatos; se algum candidato sobrevive, a exceção está provada
+      // sem busca simbólica. Interromper por teto aqui não conclui
+      // nada: a prova simbólica decide com o orçamento restante.
+      let codigoFresco = 0xe000;
+      while (literais.has(String.fromCodePoint(codigoFresco))) codigoFresco += 1;
+      const fresco =
+        ['~', '^', '`', '{', '}', '|'].find((c) => !literais.has(c)) ??
+        String.fromCodePoint(codigoFresco);
+      const corpoAllow = allow.ancorado ? allowValor.slice(0, -1) : allowValor;
+      const preenchimentos = [fresco, '', fresco + fresco, `/${fresco}`];
+      const fins = allow.ancorado
+        ? ['']
+        : [fresco, fresco + fresco, '', fresco + fresco + fresco, `/${fresco}`];
+      const candidatosVistos = new Set<string>();
+      let candidatoInterrompido = false;
+      for (const fim of fins) {
+        if (candidatoInterrompido || candidatosVistos.size >= 12) break;
+        for (const enche of preenchimentos) {
+          if (candidatosVistos.size >= 12) break;
+          if (!gastarRobots(allowValor.length)) {
+            candidatoInterrompido = true;
+            break;
+          }
+          const candidato = corpoAllow.split('*').join(enche) + fim;
+          if (candidatosVistos.has(candidato)) continue;
+          candidatosVistos.add(candidato);
+          let bloqueado = false;
+          for (const bloqueio of relevantesValores) {
+            if (!gastarRobots(bloqueio.length + candidato.length)) {
+              candidatoInterrompido = true;
+              break;
+            }
+            if (casaPadraoRobots(bloqueio, candidato)) {
+              bloqueado = true;
+              break;
+            }
+          }
+          if (candidatoInterrompido) break;
+          if (!bloqueado) return 'sobrevive';
+        }
+      }
+      // Allow ancorado sem curinga libera um caminho só: se o candidato
+      // único foi avaliado e bloqueado, a exceção está coberta.
+      if (allow.ancorado && !allow.tokens.includes('*') && !candidatoInterrompido) return 'coberta';
+      return provaSimbolicaRobots(allow, relevantes, literais);
+    };
+
+    let excecaoSobrevive = false;
+    let excecaoInconclusiva = false;
+    if (bloqueioTotal) {
+      // Allow mais curto que o bloqueio total mais longo nunca sobrevive:
+      // o bloqueio cobre tudo e é mais específico.
+      const excecoes = allows
+        .filter((valor) => valor.length >= maiorBloqueioTotal)
+        .sort((a, b) => b.length - a.length);
+      for (const allowValor of excecoes) {
+        const veredito = avaliaExcecaoRobots(allowValor);
+        if (veredito === 'sobrevive') {
+          excecaoSobrevive = true;
+          break;
+        }
+        if (veredito === 'inconclusiva') excecaoInconclusiva = true;
+      }
+    }
+    if (bloqueioTotal && !excecaoSobrevive && excecaoInconclusiva)
+      res(
+        'seo-robots',
+        null,
+        'revisar',
+        'a-melhorar',
+        'robots.txt bloqueia todo o site, mas não foi possível concluir se a exceção do Allow libera algum caminho dentro do limite de comparação.',
+        ['User-agent: * / Disallow: /'],
+        'Conferir manualmente as regras Allow e Disallow do robots.txt.',
+      );
+    else if (bloqueioTotal && !excecaoSobrevive)
       res(
         'seo-robots',
         null,

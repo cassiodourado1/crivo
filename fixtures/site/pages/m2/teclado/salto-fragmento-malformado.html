@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Link de salto — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Fragmento malformado: o alvo literal é id="100%", como resolve o navegador. -->
+    <a href="#100%">Pular para o conteúdo</a>
+    <nav aria-label="Principal"><a href="/">Início</a> <a href="/conteudo.html">Conteúdo</a></nav>
+    <main id="100%" tabindex="-1">
+      <h1>Link de salto</h1>
+      <p><a href="/formulario.html">Primeiro link do conteúdo</a></p>
+    </main>
+  </body>
+</html>

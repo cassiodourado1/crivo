@@ -284,6 +284,12 @@ function extrairDom(): DomColetado {
     return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none';
   };
   const meta = (sel: string) => document.querySelector(sel)?.getAttribute('content') ?? null;
+  // Essência MIME do type: espaços ao redor e parâmetros (charset) não mudam o JSON-LD.
+  const scriptsJsonLd = Array.from(document.querySelectorAll('script[type]')).filter(
+    (s) =>
+      (s.getAttribute('type') ?? '').split(';', 1)[0]?.trim().toLowerCase() ===
+      'application/ld+json',
+  );
   const og: Record<string, string> = {};
   for (const m of Array.from(document.querySelectorAll('meta[property^="og:"]')).slice(0, 30)) {
     og[m.getAttribute('property') ?? ''] = (m.getAttribute('content') ?? '').slice(0, 300);
@@ -318,7 +324,7 @@ function extrairDom(): DomColetado {
   // "R$" da página costuma ser de banner (ex.: "frete grátis acima de R$ 99"), não do produto.
   const precoRe = /(R\$|US\$|\$|€|£)\s?\d[\d.,]*/;
   const doLd = (() => {
-    for (const sc of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
+    for (const sc of scriptsJsonLd) {
       for (const m of (sc.textContent ?? '').matchAll(/"price"\s*:\s*"?(\d+(?:\.\d{1,2})?)/g)) {
         const n = Number(m[1]);
         if (!(n > 0)) continue;
@@ -400,18 +406,16 @@ function extrairDom(): DomColetado {
     lang: document.documentElement.lang || '',
     title: document.title,
     metaDescription: meta('meta[name="description"]'),
-    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
+    canonical: document.querySelector('link[rel~="canonical" i]')?.getAttribute('href') ?? null,
     robotsMeta: meta('meta[name="robots"]'),
     h1: Array.from(document.querySelectorAll('h1'))
       .map((h) => (h.textContent ?? '').trim().slice(0, 150))
       .slice(0, 10),
-    hreflang: Array.from(document.querySelectorAll('link[rel="alternate"][hreflang]'))
+    hreflang: Array.from(document.querySelectorAll('link[rel~="alternate" i][hreflang]'))
       .map((l) => l.getAttribute('hreflang') ?? '')
       .slice(0, 50),
     og,
-    jsonLd: Array.from(document.querySelectorAll('script[type="application/ld+json"]'))
-      .map((s) => (s.textContent ?? '').slice(0, 60_000))
-      .slice(0, 20),
+    jsonLd: scriptsJsonLd.map((s) => (s.textContent ?? '').slice(0, 60_000)).slice(0, 20),
     linkPrivacidade: Array.from(document.querySelectorAll('a[href]')).some((a) =>
       /privacidade|privacy/i.test(`${a.textContent ?? ''} ${a.getAttribute('href') ?? ''}`),
     ),

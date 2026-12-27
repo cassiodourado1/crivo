@@ -4,6 +4,22 @@ import { INTERACTION_NOTE, KEYBOARD_BASE, UNDERSTANDING } from './shared.js';
 
 const FIRST_STOPS = 3;
 
+/**
+ * Alvo do fragmento: o literal vem primeiro ("#a%20b%" com id="a%20b%"
+ * funciona no navegador); sem alvo literal, vale o decodificado.
+ * Fragmento com percent-encoding malformado (ex.: "#100%") faz
+ * decodeURIComponent lançar URIError: decodificar só as sequências %XX
+ * válidas (UTF-8) e manter o "%" malformado literal reproduz o navegador
+ * ("#a%20b%" sem id literal aponta para id="a b%") sem quebrar a unidade;
+ * byte UTF-8 inválido vira U+FFFD, como no navegador.
+ */
+const decodeFragment = (raw: string): string =>
+  raw.replace(/(?:%[0-9a-fA-F]{2})+/g, (seq) =>
+    new TextDecoder('utf-8', { ignoreBOM: true }).decode(
+      Uint8Array.from(seq.match(/[0-9a-fA-F]{2}/g) ?? [], (hex) => Number.parseInt(hex, 16)),
+    ),
+  );
+
 export const skipLinkCheck: AssertionCheck = {
   interaction: true,
   meta: {
@@ -35,7 +51,7 @@ export const skipLinkCheck: AssertionCheck = {
 
   async run(ctx) {
     const page = ctx.page;
-    let link: { selector: string; startTag: string; hash: string } | null = null;
+    let link: { selector: string; startTag: string; hash: string; decoded: string } | null = null;
     for (let i = 0; i < FIRST_STOPS; i += 1) {
       await page.keyboard.press('Tab');
       const stop = await activeStop(page);
@@ -44,10 +60,12 @@ export const skipLinkCheck: AssertionCheck = {
         const url = new URL(stop.href);
         const base = new URL(ctx.finalUrl);
         if (url.hash.length > 1 && url.origin + url.pathname === base.origin + base.pathname) {
+          const raw = url.hash.slice(1);
           link = {
             selector: stop.selector,
             startTag: stop.startTag,
-            hash: decodeURIComponent(url.hash.slice(1)),
+            hash: raw,
+            decoded: decodeFragment(raw),
           };
           break;
         }
@@ -73,10 +91,23 @@ export const skipLinkCheck: AssertionCheck = {
         ],
       };
     }
-    const targetExists = await page.evaluate(
-      (id) => document.getElementById(id) !== null || document.getElementsByName(id).length > 0,
-      link.hash,
+    // Literal primeiro, decodificado como segunda tentativa. `name` só é
+    // alvo de fragmento em âncora <a>: um input name="a%20b" não pode
+    // vencer o id decodificado id="a b" do main, que é para onde o
+    // navegador vai ao ativar href="#a%20b".
+    const targetId = await page.evaluate(
+      ([raw, decoded]) => {
+        const existe = (id: string) =>
+          document.getElementById(id) !== null ||
+          Array.from(document.getElementsByName(id)).some((el) => el.tagName === 'A');
+        if (existe(raw)) return raw;
+        if (decoded !== raw && existe(decoded)) return decoded;
+        return null;
+      },
+      [link.hash, link.decoded] as const,
     );
+    const targetExists = targetId !== null;
+    const hash = targetId ?? link.decoded;
     let continuity = false;
     let after = '';
     if (targetExists) {
@@ -88,7 +119,12 @@ export const skipLinkCheck: AssertionCheck = {
       const next = await activeStop(page);
       after = next.selector;
       continuity = await page.evaluate((id) => {
-        const target = document.getElementById(id) ?? document.getElementsByName(id)[0] ?? null;
+        // Mesma restrição da busca do alvo: `name` só conta em <a>, senão
+        // a continuidade seria medida a partir de um input homônimo.
+        const target =
+          document.getElementById(id) ??
+          Array.from(document.getElementsByName(id)).find((el) => el.tagName === 'A') ??
+          null;
         let el: Element | null = document.activeElement;
         while (
           el &&
@@ -101,24 +137,24 @@ export const skipLinkCheck: AssertionCheck = {
           target.contains(el) ||
           (target.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
         );
-      }, link.hash);
+      }, hash);
     }
     const evidence = {
       selector: link.selector,
       html: link.startTag,
-      measurement: { name: 'alvo', value: `#${link.hash}${targetExists ? '' : ' (inexistente)'}` },
+      measurement: { name: 'alvo', value: `#${hash}${targetExists ? '' : ' (inexistente)'}` },
       reproductionStep: `Focar o link de salto, pressionar Enter e depois Tab${after ? ` (foco foi para ${after})` : ''}.`,
     };
     if (targetExists && continuity) {
       return {
         status: 'passed',
-        reason: `O link de salto leva a #${link.hash} e a navegação por Tab continua a partir do alvo.`,
+        reason: `O link de salto leva a #${hash} e a navegação por Tab continua a partir do alvo.`,
         evidence: [evidence],
       };
     }
     const problem = targetExists
       ? 'Após ativar o link de salto, o Tab não continua a partir do alvo.'
-      : `O link de salto aponta para #${link.hash}, que não existe.`;
+      : `O link de salto aponta para #${hash}, que não existe.`;
     const hasMechanism = mechanisms.main > 0 || mechanisms.headings > 0;
     return {
       status: hasMechanism ? 'needs-review' : 'failed',
