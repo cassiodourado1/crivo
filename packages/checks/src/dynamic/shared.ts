@@ -269,8 +269,11 @@ export function inventoryInPage(pauseSource: string): {
       paused: v.paused,
     }));
   const pauseControls: { selector: string; label: string; scope: string[] }[] = [];
+  // Token de role não distingue caixa (role="BUTTON" é button na árvore de
+  // acessibilidade); sem o modificador `i`, controle de pausa em caixa alta
+  // escapa e o movimento ganha indício falso de sem pausa.
   for (const el of Array.from(
-    document.querySelectorAll('button, [role="button"], a[href], input[type="button"]'),
+    document.querySelectorAll('button, [role="button" i], a[href], input[type="button"]'),
   ).slice(0, 500)) {
     const label = [
       el.textContent ?? '',
