@@ -168,7 +168,29 @@ export async function enterState(
       throw error;
     }
   }
-  await target.click({ timeout: 5_000, noWaitAfter: true });
+  // Página em contexto descartável pode nascer em segundo plano, sem quadros
+  // de animação: o clique do Playwright espera estabilidade (2 rAF) e estoura
+  // o prazo mesmo com o gatilho visível. Trazer para a frente retoma os quadros;
+  // se ainda assim estourar, o clique forçado só entra com o gatilho visível,
+  // habilitado e recebendo o ponto central (hit-test), nunca coberto.
+  await page.bringToFront().catch(() => undefined);
+  try {
+    await target.click({ timeout: 5_000, noWaitAfter: true });
+  } catch (error) {
+    const acionavel = await target
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        if (r.width === 0 || r.height === 0 || s.visibility === 'hidden' || s.display === 'none')
+          return false;
+        if ((el as HTMLButtonElement).disabled) return false;
+        const noPonto = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return noPonto !== null && (noPonto === el || el.contains(noPonto));
+      })
+      .catch(() => false);
+    if (!acionavel) throw error;
+    await target.click({ timeout: 5_000, noWaitAfter: true, force: true });
+  }
   await page.waitForTimeout(300);
   const navigated = blockedNavigation();
   if (navigated) return navigated;

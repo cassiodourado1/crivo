@@ -9,10 +9,18 @@
     <main>
       <h1>Dados pessoais com pistas compostas</h1>
       <form action="/conteudo.html">
+        <!-- Cada pista isolada: camelCase só no id, snake_case só no name,
+             para uma forma não mascarar a quebra da outra. -->
         <label for="nomeCompleto">Identificação</label>
-        <input id="nomeCompleto" name="nome_completo" />
+        <input id="nomeCompleto" name="pista1" />
+        <label for="pista2">Identificação</label>
+        <input id="pista2" name="nome_completo" />
         <label for="emailUsuario">Correio</label>
-        <input id="emailUsuario" name="email_usuario" />
+        <input id="emailUsuario" name="pista3" />
+        <label for="pista4">Correio</label>
+        <input id="pista4" name="email_usuario" />
+        <label for="eMail">Correio</label>
+        <input id="eMail" name="pista5" />
         <label for="msg">Mensagem</label> <textarea id="msg" name="mensagem"></textarea>
       </form>
     </main>

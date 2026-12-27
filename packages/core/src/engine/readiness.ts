@@ -108,9 +108,15 @@ export function readinessSampleInPage(args: {
   const tag = (el: Element) => `${el.localName}${el.id ? `#${el.id}` : ''}`.slice(0, 60);
   // aria-busy ativo é qualquer valor presente, não vazio e diferente de "false" sem
   // distinção de caixa, como o Chromium expõe na árvore de acessibilidade ("TRUE", "yes").
-  for (const el of Array.from(document.querySelectorAll('[aria-busy]')).slice(0, 50)) {
-    const busy = el.getAttribute('aria-busy');
-    if (busy === null || busy === '' || busy.toLowerCase() === 'false') continue;
+  // Inativos (false/vazio) são filtrados antes do limite: 50 aria-busy="false"
+  // antes do ativo não podem escondê-lo da leitura.
+  const ocupados = Array.from(document.querySelectorAll('[aria-busy]'))
+    .filter((el) => {
+      const busy = el.getAttribute('aria-busy');
+      return busy !== null && busy !== '' && busy.toLowerCase() !== 'false';
+    })
+    .slice(0, 50);
+  for (const el of ocupados) {
     if (visible(el) && dominant(el)) signals.push(`aria-busy em ${tag(el)}`);
   }
   // Token de role não distingue caixa nem espaços ao redor: role="PROGRESSBAR" e

@@ -709,8 +709,8 @@ Inventaria regiões vivas e, em contexto descartável, digita um caractere em at
 
 No estado loaded, em contexto descartável com a trava de navegação armada (navegações e janelas novas abortadas; requisições diferentes de GET/HEAD bloqueadas; eventos submit cancelados):
 
-- Inventaria regiões vivas: [role="status"], [role="alert"], [role="log"], [role="progressbar"], [role="marquee"], [role="timer"], output, [aria-live]:not([aria-live="off"]).
-- Até 3 campos visíveis e editáveis (input[type="search"], input[role="searchbox"], input[role="combobox"], textarea[role="searchbox"], textarea[role="combobox"], input:not([type])[role="combobox"]): foca, digita "a" (sem Enter, sem envio), espera 1 s e registra elementos cujo texto ou visibilidade mudou, fora do próprio campo, indicando se estão dentro de região viva.
+- Inventaria regiões vivas: [role="status" i], [role="alert" i], [role="log" i], [role="progressbar" i], [role="marquee" i], [role="timer" i], output, [aria-live]:not([aria-live="off" i]).
+- Até 3 campos visíveis e editáveis (input[type="search"], input[role="searchbox" i], input[role="combobox" i], textarea[role="searchbox" i], textarea[role="combobox" i], input:not([type])[role="combobox" i]): foca, digita "a" (sem Enter, sem envio), espera 1 s e registra elementos cujo texto ou visibilidade mudou, fora do próprio campo, indicando se estão dentro de região viva.
 - **needs-review:** alguma mudança observada, dentro ou fora de região viva (a mudança pode ser o próprio resultado, que não é mensagem de status). **not-verified:** nenhum campo candidato; a digitação tentou enviar formulário, navegar ou fazer requisição bloqueada (efeito impedido pelas proteções); ou nenhuma mudança observada.
 Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.
 

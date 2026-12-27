@@ -813,8 +813,10 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           if (ready.status === 'not-ready') {
             const reason = readinessReason(ready);
             const evidence: Evidence = {
-              requestedUrl: target.url,
-              finalUrl: probe.page.url(),
+              // A evidência é copiada para findings/relatório: segredo na
+              // URL pedida ou final sai redigido, como no HTML da evidência.
+              requestedUrl: redactUrlSecrets(target.url),
+              finalUrl: redactUrlSecrets(probe.page.url()),
               viewportId: viewport.viewportId,
               stateId: 'loaded',
               measurement: {
@@ -1460,12 +1462,18 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
     ctx.stateId === 'loaded'
       ? 'aguardar o evento load e não interagir.'
       : `aguardar o evento load e levar a página ao estado ${ctx.stateId} (ver sampledPages.states).`;
+  // requestedUrl/finalUrl/reproduction são gravados nos findings: segredo
+  // embutido na URL (token na query, credencial no userinfo) sai redigido,
+  // como já acontecia com o HTML e a medição da evidência.
+  const finalUrl = redactUrlSecrets(ctx.finalUrl);
   const evidence: Evidence = {
-    requestedUrl: ctx.requestedUrl,
-    finalUrl: ctx.finalUrl,
+    requestedUrl: redactUrlSecrets(ctx.requestedUrl),
+    finalUrl,
     viewportId: v.viewportId,
     stateId: ctx.stateId,
-    reproduction: `Abrir ${ctx.finalUrl} no Chromium com ${ctx.conditions ? ctx.conditions.description : `viewport ${v.width}×${v.height}${v.isMobile ? ' (modo móvel com toque)' : ''}`}, ${stateStep} ${input.reproductionStep}`,
+    reproduction: redactUrlSecrets(
+      `Abrir ${finalUrl} no Chromium com ${ctx.conditions ? ctx.conditions.description : `viewport ${v.width}×${v.height}${v.isMobile ? ' (modo móvel com toque)' : ''}`}, ${stateStep} ${input.reproductionStep}`,
+    ),
   };
   if (input.selector) evidence.selector = input.selector;
   if (input.html !== undefined) {

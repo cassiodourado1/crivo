@@ -19,8 +19,11 @@
     </header>
     <main>
       <h1>Página com modal</h1>
-      <button type="button" id="abrir-modal" aria-haspopup="DIALOG">Abrir aviso</button>
-      <div role="BUTTON" tabindex="0" id="abrir-modal" aria-haspopup="dialog" aria-controls="aviso">
+      <!-- Gatilho único: role e aria-haspopup em caixa alta contam como o
+           Chromium expõe. Id duplicado deixava o div sem o listener de
+           modal.js (getElementById pega o primeiro) e o seletor do gatilho
+           virava caminho genérico. -->
+      <div role="BUTTON" tabindex="0" id="abrir-modal" aria-haspopup="DIALOG" aria-controls="aviso">
         Abrir aviso
       </div>
       <dialog id="aviso" aria-labelledby="aviso-titulo">

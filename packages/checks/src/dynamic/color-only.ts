@@ -100,11 +100,7 @@ export function colorCandidatesInPage(stateSource: string): {
     }
   }
   // Estados (erro/sucesso/aviso) indicados por classe ou aria-invalid, sem texto associado.
-  for (const el of Array.from(document.querySelectorAll('[class], [aria-invalid]')).slice(
-    0,
-    2000,
-  )) {
-    if (candidates.length >= 50) break;
+  const hasState = (el: Element): boolean => {
     const cls = typeof el.className === 'string' ? el.className : '';
     // Classe negada ("sem-erro", "no-warning") declara ausência do estado,
     // não o estado: remove essas ocorrências antes de testar.
@@ -118,7 +114,15 @@ export function colorCandidatesInPage(stateSource: string): {
     const ariaInvalid = el.getAttribute('aria-invalid');
     const invalid =
       ariaInvalid !== null && ariaInvalid !== '' && ariaInvalid.toLowerCase() !== 'false';
-    if ((!STATE.test(clsState) && !invalid) || !visible(el)) continue;
+    return STATE.test(clsState) || invalid;
+  };
+  // Sem estado (ex.: aria-invalid="false") é filtrado antes do limite:
+  // 2000 elementos inativos antes do ativo não podem escondê-lo.
+  for (const el of Array.from(document.querySelectorAll('[class], [aria-invalid]'))
+    .filter(hasState)
+    .slice(0, 2000)) {
+    if (candidates.length >= 50) break;
+    if (!visible(el)) continue;
     const field = el.matches('input, select, textarea');
     let hasText: boolean;
     if (field) {

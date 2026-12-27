@@ -3,10 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
+import { chromium } from 'playwright';
 import {
+  DOMINANT_TEXT_SHARE,
+  LOADING_TEXT,
   parseAuditRun,
   READINESS_METHOD,
+  readinessSampleInPage,
   runAudit,
+  SMALL_PAGE_TEXT,
   stableBetween,
   type AuditRun,
   type InformationalCheck,
@@ -224,5 +229,29 @@ describe('política de prontidão de conteúdo', () => {
     });
     expect(stableBetween(s(1000, 100), s(1005, 101))).toBe(true); // relógio
     expect(stableBetween(s(1000, 100), s(1200, 110))).toBe(false); // feed
+  });
+});
+
+describe('limite da leitura de aria-busy', () => {
+  it('aria-busy=false/vazio não consome o limite de 50 antes do ativo', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      const inativos = Array.from(
+        { length: 60 },
+        (_, i) => `<div aria-busy="${i % 2 === 0 ? 'false' : ''}">item ${i}</div>`,
+      ).join('');
+      await page.setContent(
+        `<main aria-busy="true"><h1>Portal</h1><p>Conteúdo principal da página.</p>${inativos}</main>`,
+      );
+      const sample = await page.evaluate(readinessSampleInPage, {
+        loading: LOADING_TEXT.source,
+        small: SMALL_PAGE_TEXT,
+        share: DOMINANT_TEXT_SHARE,
+      });
+      expect(sample.signals).toContain('aria-busy em main');
+    } finally {
+      await browser.close();
+    }
   });
 });

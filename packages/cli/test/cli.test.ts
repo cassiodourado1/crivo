@@ -99,9 +99,9 @@ describe('validador auditar', () => {
   it('recusa esquema diferente de http/https', async () => {
     const io = captureIo();
     expect(await runCli(['auditar', 'file:///etc/passwd'], io)).toBe(EXIT.uso);
-    expect(io.stderr[1]).toBe(
-      '- "file:///etc/passwd" usa o esquema "file"; apenas http e https são aceitos.',
-    );
+    // A mensagem não ecoa a URL bruta (pode trazer credencial/token): só o esquema.
+    expect(io.stderr[1]).toBe('- "file:" usa o esquema "file"; apenas http e https são aceitos.');
+    expect(io.stderr.join(' ')).not.toContain('/etc/passwd');
   });
 
   it('--paginas descobre páginas da mesma origem e lista as selecionadas', async () => {

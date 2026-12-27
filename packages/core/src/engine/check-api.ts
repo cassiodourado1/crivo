@@ -201,39 +201,153 @@ export function truncateText(
  * evidência: senha, campo oculto (tokens) e autocomplete de senha/código.
  * A evidência é copiada para findings e relatório; o valor nunca é necessário
  * para reproduzir o achado. Outros campos e elementos ficam intactos.
+ *
+ * A identificação é estrutural: a tag é percorrida respeitando aspas (um `>`
+ * dentro de valor entre aspas não encerra a tag) e os atributos são lidos
+ * pelo nome exato, para `data-value` não ser confundido com `value` nem um
+ * `value=...` dentro do valor de outro atributo contar como atributo.
  */
 export function redactSensitiveHtml(html: string): string {
-  return html.replace(/<input\b[^>]*>/gi, (tag) => {
-    const attr = (name: string): string => {
-      const match = tag.match(
-        new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'),
-      );
-      return (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').toLowerCase();
-    };
-    const type = attr('type');
-    const autocomplete = attr('autocomplete');
-    const sensitive =
-      type === 'password' ||
-      type === 'hidden' ||
-      /(?:current-password|new-password|one-time-code)/.test(autocomplete);
-    if (!sensitive) return tag;
-    return tag.replace(/(\bvalue\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/i, '$1"[redigido]"');
-  });
+  let out = '';
+  let i = 0;
+  const open = /<input(?=[\s/>])/gi;
+  let match: RegExpExecArray | null;
+  while ((match = open.exec(html)) !== null) {
+    const tagStart = match.index;
+    // Fim da tag: primeiro `>` fora de aspas.
+    let j = tagStart + match[0].length;
+    let quote: string | null = null;
+    while (j < html.length) {
+      const c = html[j] as string;
+      if (quote !== null) {
+        if (c === quote) quote = null;
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === '>') break;
+      j += 1;
+    }
+    const tagEnd = j < html.length ? j + 1 : html.length;
+    out += html.slice(i, tagStart) + redactInputTag(html.slice(tagStart, tagEnd));
+    i = tagEnd;
+    open.lastIndex = tagEnd;
+  }
+  return out + html.slice(i);
+}
+
+interface AttrSpan {
+  name: string;
+  value: string;
+  /** Intervalo do valor (com aspas, se houver) dentro da tag. */
+  start: number;
+  end: number;
+}
+
+function parseAttrs(tag: string): AttrSpan[] {
+  const attrs: AttrSpan[] = [];
+  let i = '<input'.length;
+  while (i < tag.length) {
+    // Separadores entre atributos (espaço, `/` de fechamento).
+    while (i < tag.length && /[\s/]/.test(tag[i] as string)) i += 1;
+    if (i >= tag.length || tag[i] === '>') break;
+    const nameStart = i;
+    while (i < tag.length && !/[\s=/>]/.test(tag[i] as string)) i += 1;
+    const name = tag.slice(nameStart, i).toLowerCase();
+    while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
+    if (tag[i] !== '=') {
+      if (name) attrs.push({ name, value: '', start: i, end: i });
+      continue;
+    }
+    i += 1;
+    while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
+    const start = i;
+    const q = tag[i];
+    if (q === '"' || q === "'") {
+      i += 1;
+      while (i < tag.length && tag[i] !== q) i += 1;
+      const value = tag.slice(start + 1, i);
+      i = Math.min(i + 1, tag.length);
+      attrs.push({ name, value, start, end: i });
+    } else {
+      while (i < tag.length && !/[\s>]/.test(tag[i] as string)) i += 1;
+      attrs.push({ name, value: tag.slice(start, i), start, end: i });
+    }
+  }
+  return attrs;
+}
+
+function redactInputTag(tag: string): string {
+  const attrs = parseAttrs(tag);
+  // Como no HTML, a primeira ocorrência de cada atributo é a que vale.
+  const first = (name: string) => (attrs.find((a) => a.name === name)?.value ?? '').toLowerCase();
+  const sensitive =
+    first('type') === 'password' ||
+    first('type') === 'hidden' ||
+    /(?:current-password|new-password|one-time-code)/.test(first('autocomplete'));
+  if (!sensitive) return tag;
+  let out = tag;
+  // De trás para frente, para os intervalos anteriores não se deslocarem.
+  for (const attr of attrs.filter((a) => a.name === 'value').reverse()) {
+    out = `${out.slice(0, attr.start)}"[redigido]"${out.slice(attr.end)}`;
+  }
+  return out;
 }
 
 /** Parâmetros de query que costumam carregar segredo (token, assinatura, chave). */
-const SENSITIVE_QUERY_PARAMS =
-  'token|access_token|refresh_token|id_token|api[_-]?key|password|passwd|secret|client_secret|auth|authorization|signature|sig|x-amz-signature|x-goog-signature|session[_-]?id|key';
+const SENSITIVE_QUERY_PARAMS = [
+  'token',
+  'access_token',
+  'refresh_token',
+  'id_token',
+  'api_key',
+  'api-key',
+  'apikey',
+  'password',
+  'passwd',
+  'secret',
+  'client_secret',
+  'auth',
+  'authorization',
+  'signature',
+  'sig',
+  'x-amz-signature',
+  'x-goog-signature',
+  'session_id',
+  'session-id',
+  'sessionid',
+  'key',
+];
+
+/**
+ * Nome de parâmetro como padrão que também casa a forma percent-encoded de
+ * cada caractere (`%74oken`, `access%5Ftoken`): a evidência copia a URL como
+ * ela aparece na página, e a codificação não pode esconder o parâmetro.
+ */
+function encodedParamPattern(name: string): string {
+  return [...name]
+    .map((c) => {
+      const hex = c.charCodeAt(0).toString(16).padStart(2, '0');
+      const literal = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return `(?:${literal}|%${hex})`;
+    })
+    .join('');
+}
+
+const SENSITIVE_PARAM_RE = new RegExp(
+  // Separador da query como aparece no HTML (`&amp;`) ou percent-encoded
+  // (`%26`, `%3F`), e o `=` também pode vir percent-encoded (`%3D`).
+  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[^&#\\s"'<>]+`,
+  'gi',
+);
 
 /**
  * Redige segredos embutidos em URL no texto da evidência: credencial no
  * userinfo (`https://usuario:senha@host`) e valor de parâmetro sensível na
- * query (`?token=...`, assinatura de URL assinada). A evidência copia a tag
- * da página para findings e relatório, que podem ser compartilhados; o resto
- * do texto fica intacto.
+ * query (`?token=[redigido]`, inclusive após `&amp;` e com o nome do
+ * parâmetro percent-encoded). A evidência copia a tag da página para
+ * findings e relatório, que podem ser compartilhados; o resto do texto fica
+ * intacto.
  */
 export function redactUrlSecrets(text: string): string {
   return text
     .replace(/(\b[a-z][a-z0-9+.-]*:\/\/|\/\/)[^/@\s"'<>]+@/gi, '$1[redigido]@')
-    .replace(new RegExp(`([?&](?:${SENSITIVE_QUERY_PARAMS})=)[^&#\\s"'<>]+`, 'gi'), '$1[redigido]');
+    .replace(SENSITIVE_PARAM_RE, '$1$2$3[redigido]');
 }

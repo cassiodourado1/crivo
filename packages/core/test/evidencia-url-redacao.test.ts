@@ -29,3 +29,32 @@ describe('redação de segredo em URL na evidência', () => {
     expect(redactUrlSecrets(html)).toBe(html);
   });
 });
+
+describe('redação de URL: &amp; e parâmetro percent-encoded', () => {
+  it.each([
+    // Como a URL aparece no HTML: o separador é &amp;, não &.
+    ['<a href="/conta?a=1&amp;token=segredo-amp">Conta</a>', 'segredo-amp'],
+    ['<a href="/conta?a=1&amp;access_token=segredo-amp2&amp;lang=pt">Conta</a>', 'segredo-amp2'],
+    ['<a href="/conta?A=1&AMP;TOKEN=segredo-amp3">Conta</a>', 'segredo-amp3'],
+    // Nome do parâmetro percent-encoded, no todo ou em parte.
+    ['<a href="/conta?%74oken=segredo-enc">Conta</a>', 'segredo-enc'],
+    ['<a href="/conta?access%5Ftoken=segredo-enc2">Conta</a>', 'segredo-enc2'],
+    ['<a href="/conta?api%2Dkey=segredo-enc3">Conta</a>', 'segredo-enc3'],
+    // O = percent-encoded e o separador percent-encoded também não escondem.
+    ['<a href="/conta?token%3Dsegredo-enc4">Conta</a>', 'segredo-enc4'],
+    ['<a href="/conta?a=1%26token%3Dsegredo-enc5">Conta</a>', 'segredo-enc5'],
+  ])('redige %s', (html, secret) => {
+    const out = redactUrlSecrets(html);
+    expect(out).not.toContain(secret);
+    expect(out).toContain('[redigido]');
+  });
+
+  it('preserva o restante da query ao redor do parâmetro redigido', () => {
+    expect(redactUrlSecrets('<a href="/conta?a=1&amp;token=segredo-amp&amp;lang=pt">x</a>')).toBe(
+      '<a href="/conta?a=1&amp;token=[redigido]&amp;lang=pt">x</a>',
+    );
+    expect(redactUrlSecrets('<a href="/busca?tokenize=sim&page=2">x</a>')).toBe(
+      '<a href="/busca?tokenize=sim&page=2">x</a>',
+    );
+  });
+});

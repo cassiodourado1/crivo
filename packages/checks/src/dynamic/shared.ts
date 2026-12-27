@@ -249,7 +249,9 @@ export function inventoryInPage(pauseSource: string): {
         for (let el: Element | null = target; el !== null; el = el.parentElement) {
           const busy = el.getAttribute('aria-busy');
           if (busy !== null && busy !== '' && busy.toLowerCase() !== 'false') return true;
-          const role = el.getAttribute('role');
+          // Token de role não distingue caixa nem espaços ao redor:
+          // role="PROGRESSBAR"/"STATUS" também é indicador de carregamento.
+          const role = (el.getAttribute('role') ?? '').trim().toLowerCase();
           if (role === 'progressbar' || role === 'status') return true;
         }
         return false;

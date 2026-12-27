@@ -70,6 +70,9 @@ function fieldDetailsInPage(node: Element) {
       .replace(/([a-zà-ÿ0-9])([A-ZÀ-Þ])/g, '$1 $2')
       .replace(/_+/g, ' ')
       .toLowerCase()
+      // eMail/e_mail viraram "e mail" na separação acima; rejunta para a
+      // regex de e-mail (e-?mail como palavra) continuar casando.
+      .replace(/\be mail\b/g, 'email')
       .slice(0, 300),
   };
 }

@@ -15,8 +15,9 @@ export const PERSONAL_PURPOSES: readonly [string, RegExp][] = [
 
 /**
  * Documentos sem token de autocomplete no 1.3.5 (CPF, CNPJ, RG, passaporte)
- * costumam usar type="tel" só pelo teclado numérico. Pista de documento sem
- * pista de telefone vence o tipo, para não classificar CPF como telefone.
+ * costumam usar type="tel" só pelo teclado numérico. Só nesse tipo a pista de
+ * documento sem pista de telefone vence, para não classificar CPF como
+ * telefone; type="email" name="email_documento" continua sendo e-mail.
  */
 const DOCUMENT_HINT = /\b(cpf|cnpj|rg|documento|passaporte|passport)\b/;
 const PHONE_HINT = /\b(telefone|celular|fone|whats(app)?|phone)\b/;
@@ -60,7 +61,7 @@ export const formAutocompleteCheck: AssertionCheck = {
     for (const f of fields) {
       const type = (f.type ?? '').toLowerCase();
       const purpose =
-        DOCUMENT_HINT.test(f.hints) && !PHONE_HINT.test(f.hints)
+        type === 'tel' && DOCUMENT_HINT.test(f.hints) && !PHONE_HINT.test(f.hints)
           ? undefined
           : type === 'email'
             ? 'e-mail'

@@ -230,6 +230,29 @@ describe('regras de formulário (M2, entrega 2) no fixture', () => {
       expect(selectors).toContain('#tel');
       expect(selectors).not.toContain('#cpf');
       expect(selectors).not.toContain('#cnpj');
+      // A exceção de documento é só para type=tel (teclado numérico):
+      // type=email name=email_documento continua candidato a e-mail.
+      expect(selectors).toContain('#email-documento');
+    }
+  });
+
+  it('form-autocomplete: pistas compostas casam isoladas (camelCase, snake_case e eMail)', () => {
+    for (const viewportId of ['mobile', 'desktop']) {
+      const p = run.sampledPages.find((x) =>
+        x.requestedUrl.endsWith('/m2/formularios/autocomplete-pistas-compostas.html'),
+      );
+      const r = run.results.find(
+        (x) =>
+          x.checkId === 'form-autocomplete' &&
+          x.pageId === p?.pageId &&
+          x.viewportId === viewportId,
+      );
+      const selectors = (r?.occurrences ?? []).map((o) => o.evidence.selector);
+      // nomeCompleto (camelCase no id), nome_completo (snake_case no name),
+      // emailUsuario, email_usuario e eMail: cada um sozinho precisa casar.
+      expect(selectors).toEqual(
+        expect.arrayContaining(['#nomeCompleto', '#pista2', '#emailUsuario', '#pista4', '#eMail']),
+      );
     }
   });
 

@@ -118,8 +118,9 @@ describe('estados menu-open e modal-open', () => {
 
   it('menu: alcançado e medido aberto; o loaded continua fechado', () => {
     expect(record('p2', 'menu-open')).toMatchObject({ status: 'reached', trigger: '#abrir-menu' });
+    // A fixture traz aria-expanded="FALSE" (caixa alta conta como fechado).
     expect(measure('p2', 'loaded')?.evidence[0]?.measurement?.value).toBe(
-      '{"menu":"false","dialog":null}',
+      '{"menu":"FALSE","dialog":null}',
     );
     expect(measure('p2', 'menu-open')?.evidence[0]?.measurement?.value).toBe(
       '{"menu":"true","dialog":null}',
