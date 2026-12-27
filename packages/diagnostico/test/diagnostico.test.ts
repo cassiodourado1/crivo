@@ -363,6 +363,23 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     expect(robots('User-agent: *\nDisallow: /\nAllow: /a\tb\n')).toBe('reprovado');
     expect(robots('User-agent: *\nDisallow: /\nAllow: /a%20b\n')).toBe('aprovado');
     expect(robots('User-agent: *\nDisallow: /\nAllow: /a%09b\n')).toBe('aprovado');
+    // Controle literal também está fora da gramática (UTF8-char-noctl
+    // exclui %x00-1F): `Allow: /a<U+0001>b` é regra inválida e não
+    // esconde o bloqueio total. Só rejeitar espaço/tabulação deixava
+    // essa exceção passar. A forma codificada é caminho válido.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a\u0001b\n')).toBe('reprovado');
+    for (const controle of ['\u0000', '\u000b', '\u000c', '\u001b', '\u001f']) {
+      expect(robots(`User-agent: *\nDisallow: /\nAllow: /a${controle}b\n`)).toBe('reprovado');
+    }
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a%01b\n')).toBe('aprovado');
+    // Bloqueio com controle literal também não é regra: não cobre a
+    // exceção codificada válida; já o bloqueio codificado cobre.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a%01b\nDisallow: /a\u0001b*\n')).toBe(
+      'aprovado',
+    );
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a%01b\nDisallow: /a%01b*\n')).toBe(
+      'reprovado',
+    );
     // Bloqueio com caminho inválido também não é regra: não cobre a
     // exceção codificada válida.
     expect(robots('User-agent: *\nDisallow: /\nAllow: /a%20b\nDisallow: /a b*\n')).toBe('aprovado');

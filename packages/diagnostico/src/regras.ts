@@ -1136,6 +1136,15 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
       while (fim > inicio && (texto[fim - 1] === ' ' || texto[fim - 1] === '\t')) fim -= 1;
       return texto.slice(inicio, fim);
     };
+    // Controle (%x00-1F) ou espaço (%x20) dentro do caminho, fora da
+    // gramática da RFC 9309 (ver validação da regra abaixo). Leitura por
+    // código, sem regex de controle, e linear no tamanho do valor.
+    const temControleOuEspaco = (valor: string): boolean => {
+      for (let i = 0; i < valor.length; i += 1) {
+        if (valor.charCodeAt(i) <= 0x20) return true;
+      }
+      return false;
+    };
     // BOM UTF-8 inicial (U+FEFF) é marca de codificação do arquivo, não
     // caractere da primeira linha: sem removê-lo, o aparo ASCII não o
     // apaga, o campo inicial (User-agent) não casa e o grupo inteiro,
@@ -1157,18 +1166,24 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
       } else if (campo === 'allow' || campo === 'disallow') {
         viuRegra = true;
         if (!agentes.includes('*') || !valor.startsWith('/')) continue;
-        // RFC 9309: espaço e tabulação são o WS da gramática, não
-        // path-char, então caminho com espaço/tabulação internos
-        // (`Allow: /a b`, `Allow: /a\tb`) é inválido e a regra não
-        // conta: sem validar antes, a exceção inválida sobrevivia à
-        // prova e aprovava um bloqueio total (`Disallow: /`). A forma
-        // codificada é caminho válido e continua exceção
-        // (`Allow: /a%20b`, `Allow: /a%09b`). O aparo acima já tirou
-        // espaço/tabulação das pontas, então o que resta é interno.
+        // RFC 9309: o caminho é `"/" *UTF8-char-noctl`, com
+        // UTF8-1-noctl = %x21 / %x22 / %x24-7F, ou seja, sem controle
+        // (%x00-1F), sem espaço (%x20, que com a tabulação é o WS da
+        // gramática) e sem "#" (%x23, que abre comentário e já saiu na
+        // separação da linha). Caminho com qualquer um deles dentro
+        // (`Allow: /a b`, `Allow: /a\tb`, `Allow: /a<U+0001>b`) é
+        // inválido e a regra não conta: sem validar antes, a exceção
+        // inválida sobrevivia à prova e aprovava um bloqueio total
+        // (`Disallow: /`). Só rejeitar espaço/tabulação deixava o
+        // controle literal passar como exceção. A forma codificada é
+        // caminho válido e continua exceção (`Allow: /a%20b`,
+        // `Allow: /a%09b`, `Allow: /a%01b`). O aparo acima já tirou
+        // espaço/tabulação das pontas, então o que resta é interno;
+        // controle na ponta também invalida, porque não é WS aparado.
         // Vale para os dois campos: bloqueio com caminho inválido
         // também não é regra. Não ASCII literal continua aceito e
         // normalizado para percent-encoding, como acima.
-        if (valor.includes(' ') || valor.includes('\t')) continue;
+        if (temControleOuEspaco(valor)) continue;
         regrasRobots.push({ campo, valor: normalizarValorRobots(valor) });
       }
     }
