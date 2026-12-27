@@ -122,7 +122,7 @@ const DEFS: Def[] = [
     modulo: 'email',
     titulo: 'DMARC do domínio',
     metodo:
-      'TXT em _dmarc: ausente é reprovado; p=none é revisão; quarantine ou reject é aprovado.',
+      'TXT em _dmarc: ausente ou mais de um registro é reprovado; p=none, pct abaixo de 100 ou política inválida é revisão; quarantine ou reject com pct=100 é aprovado.',
     somenteBrasil: false,
     referencias: [ref('RFC 7489 (DMARC)', 'https://www.rfc-editor.org/rfc/rfc7489')],
   },
@@ -715,6 +715,19 @@ const qualificadorAllSpf = (registro: string): string | null => {
     if (m) return m[1] ?? '+';
   }
   return null;
+ * Tags do DMARC (RFC 7489): pares `nome=valor` separados por `;`, com espaços
+ * permitidos ao redor do `=` e sem distinção de caixa. Tag repetida invalida a
+ * leitura daquela tag; `pct` ausente vale 100 e fora de 0-100 é inválido.
+ */
+const tagsDmarc = (registro: string): Map<string, string | null> => {
+  const tags = new Map<string, string | null>();
+  for (const parte of registro.split(';')) {
+    const m = /^\s*([a-z]+)\s*=\s*(\S+)\s*$/i.exec(parte);
+    if (!m) continue;
+    const nome = (m[1] ?? '').toLowerCase();
+    tags.set(nome, tags.has(nome) ? null : (m[2] ?? '').toLowerCase());
+  }
+  return tags;
 };
 
 export interface Coleta {
@@ -969,8 +982,17 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         'Usar ~all ou -all.',
       );
     else res('email-spf', null, 'aprovado', 'informativo', 'SPF publicado.', spf);
-    const dmarc = dns.dmarc?.[0];
-    const pol = dmarc?.match(/;\s*p=(\w+)/i)?.[1]?.toLowerCase();
+    const registrosDmarc = dns.dmarc ?? [];
+    const dmarc = registrosDmarc[0];
+    const tags = dmarc ? tagsDmarc(dmarc) : new Map<string, string | null>();
+    const pol = tags.get('p');
+    const pctBruto = tags.get('pct');
+    const pct =
+      pctBruto === undefined
+        ? 100
+        : pctBruto !== null && /^\d+$/.test(pctBruto) && Number(pctBruto) <= 100
+          ? Number(pctBruto)
+          : null;
     if (!dmarc)
       res(
         'email-dmarc',
@@ -981,9 +1003,29 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         [],
         'Publicar DMARC (começar com p=none e relatórios, depois quarantine/reject).',
       );
-    else if (pol === 'quarantine' || pol === 'reject')
+    else if (registrosDmarc.length > 1)
+      res(
+        'email-dmarc',
+        null,
+        'reprovado',
+        'importante',
+        'Mais de um registro DMARC: a política não é aplicada.',
+        registrosDmarc,
+        'Unificar em um único registro.',
+      );
+    else if ((pol === 'quarantine' || pol === 'reject') && pct === 100)
       res('email-dmarc', null, 'aprovado', 'informativo', `DMARC com p=${pol}.`, [dmarc]);
-    else
+    else if ((pol === 'quarantine' || pol === 'reject') && pct !== null)
+      res(
+        'email-dmarc',
+        null,
+        'revisar',
+        'a-melhorar',
+        `DMARC com p=${pol} aplicado a ${pct}% das mensagens (pct=${pct}).`,
+        [dmarc],
+        'Subir pct para 100 depois de analisar os relatórios.',
+      );
+    else if (pol === 'none')
       res(
         'email-dmarc',
         null,
@@ -992,6 +1034,16 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         'DMARC em p=none: só monitora, não bloqueia falsificação.',
         [dmarc],
         'Avançar para quarantine ou reject depois de analisar os relatórios.',
+      );
+    else
+      res(
+        'email-dmarc',
+        null,
+        'revisar',
+        'a-melhorar',
+        'DMARC sem política válida (p ausente, repetido ou pct inválido).',
+        [dmarc],
+        'Corrigir o registro: uma única tag p (none, quarantine ou reject) e pct de 0 a 100.',
       );
     const recebe = (dns.mx?.length ?? 0) > 0;
     for (const [id, val, nome] of [

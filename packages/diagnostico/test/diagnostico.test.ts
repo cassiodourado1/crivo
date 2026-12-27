@@ -231,6 +231,28 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
         resolvedor({ 'loja.exemplo': [registro] }, { mx: ['mx'] }),
       );
       expect(um(site({ dns }), 'email-spf').status, registro).toBe(status);
+    // DMARC é lido por tags: espaços ao redor do `=` valem, pct abaixo de 100
+    // não aprova, tag repetida ou pct inválido não vira aprovação e mais de
+    // um registro não aplica política nenhuma.
+    for (const [registros, status] of [
+      [['v=DMARC1; p=reject'], 'aprovado'],
+      [['v=DMARC1; p=quarantine; pct=100'], 'aprovado'],
+      [['v=DMARC1; p = reject'], 'aprovado'],
+      [['v=DMARC1; P=REJECT'], 'aprovado'],
+      [['v=DMARC1; p=none'], 'revisar'],
+      [['v=DMARC1; p=reject; pct=0'], 'revisar'],
+      [['v=DMARC1; p=reject; pct=50'], 'revisar'],
+      [['v=DMARC1; p=quarantine; pct = 0'], 'revisar'],
+      [['v=DMARC1; p=reject; pct=101'], 'revisar'],
+      [['v=DMARC1; rua=mailto:x@loja.exemplo'], 'revisar'],
+      [['v=DMARC1; p=reject; p=none'], 'revisar'],
+      [['v=DMARC1; p=reject', 'v=DMARC1; p=none'], 'reprovado'],
+    ] as const) {
+      const dns = await coletarDns(
+        'loja.exemplo',
+        resolvedor({ '_dmarc.loja.exemplo': [...registros] }),
+      );
+      expect(um(site({ dns }), 'email-dmarc').status, registros.join(' | ')).toBe(status);
     }
     expect(um(site({ dns: doisSpf }), 'email-mta-sts').status).toBe('nao-aplicavel');
     expect(um(site({ dns: null }), 'email-dmarc').status).toBe('nao-verificado');
