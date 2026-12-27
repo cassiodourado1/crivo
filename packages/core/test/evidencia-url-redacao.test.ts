@@ -294,6 +294,75 @@ describe('redação de URL: // na query não é autoridade', () => {
     );
   });
 
+  it('tabulação entre = e valor não esconde o token', () => {
+    // O navegador remove tab da URL: em URL avulsa e dentro das aspas do
+    // href, o SEGREDO depois da tabulação é o valor do parâmetro.
+    expect(redactUrlSecrets('https://exemplo.test/?token=\tSEGREDO=')).toBe(
+      'https://exemplo.test/?token=[redigido]',
+    );
+    const href = redactUrlSecrets('<a href="/?token=\tSEGREDO&lang=pt">x</a>');
+    expect(href).not.toContain('SEGREDO');
+    expect(href).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+    const simples = redactUrlSecrets("<a href='/?token=\tSEGREDO&lang=pt'>x</a>");
+    expect(simples).toBe("<a href='/?token=[redigido]&lang=pt'>x</a>");
+    const fragmento = redactUrlSecrets('href="/?token=\tSEGREDO"');
+    expect(fragmento).toBe('href="/?token=[redigido]"');
+    // Fora de HTML, forma de atributo depois da tabulação é o valor do
+    // token: URL avulsa redige, como já fazia com quebra de linha.
+    expect(redactUrlSecrets('https://exemplo.test/?token=\ttitle="Ajuda"')).toBe(
+      'https://exemplo.test/?token=[redigido]"',
+    );
+    // Sem aspas, a tabulação encerra o valor do href: title é atributo
+    // seguinte, não valor do token, e fica preservado.
+    const html = '<a href=/?token=\ttitle="Ajuda">x</a>';
+    expect(redactUrlSecrets(html)).toBe(html);
+    const fragmentoSemAspas = 'href=/?token=\ttitle="Ajuda"';
+    expect(redactUrlSecrets(fragmentoSemAspas)).toBe(fragmentoSemAspas);
+    // Preservar o atributo não esconde parâmetro sensível dentro dele.
+    expect(redactUrlSecrets('<a href=/?token=\ttitle="/?token=SEGREDO">x</a>')).toBe(
+      '<a href=/?token=\ttitle="/?token=[redigido]">x</a>',
+    );
+  });
+
+  it('quebra/tabulação depois do valor em URL avulsa não vaza o sufixo', () => {
+    // `new URL` remove tab/CR/LF da URL inteira: token=abc<quebra>SEGREDO=
+    // é um valor só, e redigir só o abc deixava o SEGREDO exposto.
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\nSEGREDO=')).toBe(
+      'https://exemplo.test/?token=[redigido]',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\tSEGREDO=&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\r\nSEGREDO=')).toBe(
+      'https://exemplo.test/?token=[redigido]',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\ndef\tSEGREDO=')).toBe(
+      'https://exemplo.test/?token=[redigido]',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\n"SEGREDO"')).toBe(
+      'https://exemplo.test/?token=[redigido]"',
+    );
+    // Fora de HTML, forma de atributo depois da quebra é sufixo do valor.
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\ntitle="Ajuda"')).toBe(
+      'https://exemplo.test/?token=[redigido]"',
+    );
+    // Separador antes do próximo parâmetro não consome o restante.
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\n&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]\n&lang=pt',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=abc\t&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]\t&lang=pt',
+    );
+    // Sem aspas dentro da tag, a quebra encerra o href: o abc é redigido
+    // e o title seguinte fica preservado; idem no fragmento de atributo.
+    expect(redactUrlSecrets('<a href=/?token=abc\ntitle="Ajuda">x</a>')).toBe(
+      '<a href=/?token=[redigido]\ntitle="Ajuda">x</a>',
+    );
+    expect(redactUrlSecrets('href=/?token=abc\ttitle="Ajuda"')).toBe(
+      'href=/?token=[redigido]\ttitle="Ajuda"',
+    );
+  });
+
   it('atributo de verdade protocol-relative continua redigido', () => {
     expect(redactUrlSecrets('<a href=//usuario:senha@exemplo.test/x>x</a>')).toBe(
       '<a href=//[redigido]@exemplo.test/x>x</a>',
