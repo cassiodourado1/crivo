@@ -146,6 +146,9 @@ const CASES: [string, string, string, string[]][] = [
   ['keyboard-modal', 'modal-fechar-negado.html', 'passed', []],
   // "Salvar e fechar" é o controle de fechar, depois do "Não fechar".
   ['keyboard-modal', 'modal-fechar-composto.html', 'passed', []],
+  // Escape inoperante: a saída é "Clique no botão para fechar", em que
+  // "no" é a contração em+o, não a negação inglesa.
+  ['keyboard-modal', 'modal-fechar-no-botao.html', 'passed', []],
   [
     'keyboard-modal',
     'modal-armadilha.html',
@@ -188,6 +191,9 @@ describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
       'Fechar janela',
       'Salvar e fechar',
       'Clique para fechar',
+      // "no" contração em+o, seguido do objeto clicado: não é negação.
+      'Clique no botão para fechar',
+      'Clique no X para fechar',
       // Negação só invalida o termo correspondente: "fechar" não está negado.
       'Fechar sem cancelar',
       '×',
@@ -197,7 +203,7 @@ describe('CLOSE_NAME (controle de fechar do diálogo)', () => {
   });
 
   it('negação antes do termo não é controle de fechar', () => {
-    for (const nome of ['Não fechar', 'Do not close'])
+    for (const nome of ['Não fechar', 'No fechar', 'No close', 'Do not close'])
       expect(CLOSE_NAME.test(nome), nome).toBe(false);
   });
 });
