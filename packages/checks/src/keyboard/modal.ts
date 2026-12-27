@@ -198,7 +198,7 @@ export const keyboardModalCheck: AssertionCheck = {
           const re = new RegExp(pattern, 'i');
           const d = document.querySelector(sel);
           const ctl = d
-            ? Array.from(d.querySelectorAll('button, [role="button"], a[href]')).find((b) =>
+            ? Array.from(d.querySelectorAll('button, [role="button" i], a[href]')).find((b) =>
                 re.test((b.getAttribute('aria-label') ?? b.textContent ?? '').trim()),
               )
             : undefined;
