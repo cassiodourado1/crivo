@@ -400,12 +400,12 @@ function extrairDom(): DomColetado {
     lang: document.documentElement.lang || '',
     title: document.title,
     metaDescription: meta('meta[name="description"]'),
-    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
+    canonical: document.querySelector('link[rel~="canonical" i]')?.getAttribute('href') ?? null,
     robotsMeta: meta('meta[name="robots"]'),
     h1: Array.from(document.querySelectorAll('h1'))
       .map((h) => (h.textContent ?? '').trim().slice(0, 150))
       .slice(0, 10),
-    hreflang: Array.from(document.querySelectorAll('link[rel="alternate"][hreflang]'))
+    hreflang: Array.from(document.querySelectorAll('link[rel~="alternate" i][hreflang]'))
       .map((l) => l.getAttribute('hreflang') ?? '')
       .slice(0, 50),
     og,
