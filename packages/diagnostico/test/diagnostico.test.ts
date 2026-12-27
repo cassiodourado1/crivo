@@ -281,6 +281,22 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     expect(um(site({ dns: null }), 'email-dmarc').status).toBe('nao-verificado');
   });
 
+  it('robots: padrão patológico de curingas encadeados não trava a comparação', () => {
+    // Conteúdo não confiável: dezenas de curingas encadeados contra
+    // caminho longo sem o fecho. Como regex de .* por curinga, o
+    // retrocesso seria exponencial e este teste estouraria o timeout
+    // curto; a comparação glob de custo limitado responde na hora e a
+    // exceção do Allow sobrevive (o bloqueio patológico exige um b que
+    // os candidatos do Allow não têm).
+    const robots = (texto: string) =>
+      um(site({ robots: { status: 200, texto, location: null } }), 'seo-robots').status;
+    const allowLongo = `/${'a'.repeat(60)}`;
+    const bloqueioPatologico = `/${'*a'.repeat(30)}*b`;
+    expect(
+      robots(`User-agent: *\nDisallow: /\nAllow: ${allowLongo}\nDisallow: ${bloqueioPatologico}\n`),
+    ).toBe('aprovado');
+  }, 5_000);
+
   it('https, certificado, robots e sitemap', () => {
     expect(um(site({}), 'seg-https-redirecionamento').status).toBe('aprovado');
     expect(

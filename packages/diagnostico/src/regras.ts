@@ -1103,15 +1103,38 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
       }
     }
     // Casa padrão do robots.txt com um caminho: * é qualquer sequência e $
-    // no fim ancora; sem $, o padrão casa como prefixo.
+    // no fim ancora; sem $, o padrão casa como prefixo (curinga implícito no
+    // fim). O padrão vem de conteúdo não confiável: virar regex com .* por
+    // curinga encadeado abre retrocesso exponencial (ex.: /*a*a*a*...*b
+    // contra caminho longo de a sem b). A comparação é por programação
+    // dinâmica glob, custo limitado a |padrão| x |caminho|, sem backtracking.
     const casaRobots = (padrao: string, caminho: string): boolean => {
       const ancorado = padrao.endsWith('$');
-      const corpo = ancorado ? padrao.slice(0, -1) : padrao;
-      const fonte = corpo
-        .split('*')
-        .map((trecho) => trecho.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-        .join('.*');
-      return new RegExp(`^${fonte}${ancorado ? '$' : ''}`).test(caminho);
+      const corpo = (ancorado ? padrao.slice(0, -1) : padrao) + (ancorado ? '' : '*');
+      // anterior[j]: o trecho do padrão já lido casa caminho.slice(0, j).
+      let anterior = new Uint8Array(caminho.length + 1);
+      anterior[0] = 1;
+      let anteriorFoiCuringa = false;
+      // split('') lê por unidade UTF-16, como a regex anterior casava.
+      for (const pc of corpo.split('')) {
+        // Curingas seguidos equivalem a um só; colapsar encurta a tabela.
+        if (pc === '*' && anteriorFoiCuringa) continue;
+        anteriorFoiCuringa = pc === '*';
+        const atual = new Uint8Array(caminho.length + 1);
+        atual[0] = pc === '*' && anterior[0] === 1 ? 1 : 0;
+        for (let j = 1; j <= caminho.length; j += 1) {
+          atual[j] =
+            pc === '*'
+              ? anterior[j] === 1 || atual[j - 1] === 1
+                ? 1
+                : 0
+              : anterior[j - 1] === 1 && pc === caminho[j - 1]
+                ? 1
+                : 0;
+        }
+        anterior = atual;
+      }
+      return anterior[caminho.length] === 1;
     };
     // Caminhos candidatos que o Allow libera: * preenchido de jeitos
     // diferentes e, sem $ no fim, continuações do prefixo. Se algum
