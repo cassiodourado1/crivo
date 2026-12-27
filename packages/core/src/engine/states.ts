@@ -85,7 +85,7 @@ export async function detectTriggers(
         out['modal-open'] = { selector: pathOf(el), label: label(el) };
         continue;
       }
-      if (!out['menu-open'] && el.getAttribute('aria-expanded') === 'false') {
+      if (!out['menu-open'] && el.getAttribute('aria-expanded')?.toLowerCase() === 'false') {
         const controlsNav = targets.some(
           (t) =>
             t.localName === 'nav' ||
@@ -167,7 +167,8 @@ export async function enterState(
     const visible = (e: Element) =>
       e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
     if (which === 'menu-open') {
-      if (el.getAttribute('aria-expanded') === 'true') return true;
+      const expanded = el.getAttribute('aria-expanded');
+      if (expanded !== null && expanded !== '' && expanded.toLowerCase() !== 'false') return true;
       return (el.getAttribute('aria-controls') ?? '').split(/\s+/).some((id) => {
         const t = id ? document.getElementById(id) : null;
         return t !== null && visible(t);

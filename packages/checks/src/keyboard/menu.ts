@@ -36,7 +36,8 @@ function isOpen(page: Page, trigger: string, region: string | null): Promise<boo
   return page.evaluate(
     ({ sel, reg }) => {
       const el = document.querySelector(sel);
-      if (el?.getAttribute('aria-expanded') === 'true') return true;
+      const expanded = el?.getAttribute('aria-expanded');
+      if (expanded != null && expanded !== '' && expanded.toLowerCase() !== 'false') return true;
       const r = reg ? document.querySelector(reg) : null;
       return (
         r !== null && r.getClientRects().length > 0 && getComputedStyle(r).visibility !== 'hidden'
