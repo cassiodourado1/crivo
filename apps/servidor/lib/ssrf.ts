@@ -114,11 +114,11 @@ export interface NetworkPolicy {
   /** Classificador de endereço (padrão: isBlockedIp). Substituível só em testes locais. */
   isBlocked?: (ip: string, port: number) => boolean;
   /**
-   * Hosts já autorizados nesta sessão (buscados em 80/443 a pedido do usuário).
-   * Só para eles outra porta é aceita, para seguir redirect/meta refresh do
-   * próprio destino; IP público continua obrigatório. Nunca libera porta global.
+   * Destinos autorizados pelo usuário na solicitação de auditoria (host -> expiração
+   * em ms). Só para eles outra porta é aceita, para seguir redirect/meta refresh do
+   * próprio destino; subrecurso nunca autoriza host. IP público continua obrigatório.
    */
-  authorizedHosts?: Set<string>;
+  authorizedHosts?: Map<string, number>;
 }
 
 export const DEFAULT_POLICY: NetworkPolicy = {
@@ -140,7 +140,8 @@ export async function resolveAllowed(
     .replace(/^\[|\]$/g, '')
     .replace(/\.$/, '')
     .toLowerCase();
-  const authorizedRedirect = policy.authorizedHosts?.has(h) ?? false;
+  const authorizedUntil = policy.authorizedHosts?.get(h) ?? 0;
+  const authorizedRedirect = authorizedUntil > Date.now();
   if (!policy.ports.includes(port) && !authorizedRedirect)
     return { ok: false, reason: `porta ${port} não permitida` };
   if (!h) return { ok: false, reason: 'host vazio' };

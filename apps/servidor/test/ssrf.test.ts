@@ -257,7 +257,7 @@ describe('redirect do destino autorizado para outra porta', () => {
   const policy = {
     ...DEFAULT_POLICY,
     resolve: async () => ['93.184.216.34'],
-    authorizedHosts: new Set(['cine.example.com']),
+    authorizedHosts: new Map([['cine.example.com', Date.now() + 60_000]]),
   };
   it('mesmo host autorizado em outra porta é aceito', async () => {
     expect((await resolveAllowed('cine.example.com', 8888, policy)).ok).toBe(true);
@@ -268,5 +268,16 @@ describe('redirect do destino autorizado para outra porta', () => {
   it('host autorizado com IP privado continua barrado', async () => {
     const priv = { ...policy, resolve: async () => ['192.168.0.10'] };
     expect((await resolveAllowed('cine.example.com', 8888, priv)).ok).toBe(false);
+  });
+});
+
+describe('autorização de outra porta só do destino do usuário', () => {
+  it('autorização expirada não libera outra porta', async () => {
+    const policy = {
+      ...DEFAULT_POLICY,
+      resolve: async () => ['93.184.216.34'],
+      authorizedHosts: new Map([['cine.example.com', Date.now() - 1]]),
+    };
+    expect((await resolveAllowed('cine.example.com', 8888, policy)).ok).toBe(false);
   });
 });

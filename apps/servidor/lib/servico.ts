@@ -126,6 +126,13 @@ export async function requestAudit(
     `INSERT INTO auditorias (id, user_id, url, origem, paginas, declaracao, status, versao, criada, opcoes)
      VALUES (?, ?, ?, ?, ?, 1, 'fila', ?, ?, ?)`,
   ).run(id, userId, url, origem, paginas, prev.v + 1, now.toISOString(), JSON.stringify(opcoes));
+  // Só o destino que o usuário autorizou pode seguir redirect para outra porta
+  // do mesmo host no proxy. Subrecurso em 80/443 nunca autoriza host algum.
+  policy.authorizedHosts ??= new Map<string, number>();
+  policy.authorizedHosts.set(
+    valid.url.hostname.toLowerCase().replace(/\.$/, ''),
+    now.getTime() + 86_400_000,
+  );
   return { ok: true, id };
 }
 

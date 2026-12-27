@@ -6,6 +6,7 @@ import {
   type Browser,
   type BrowserContext,
   type Page,
+  type Response,
 } from 'playwright';
 import type { CheckMeta } from '../contracts/check-meta.js';
 import { CheckMetaSchema } from '../contracts/check-meta.js';
@@ -1274,21 +1275,38 @@ async function guardContext(
   await context.route('**/*', async (route) => {
     const request = route.request();
     const method = request.method();
-    // POST de navegação do quadro principal para o próprio destino autorizado
-    // (ex.: IntraWeb que se posta para a mesma URL) não é envio de formulário
-    // do auditor: é o site chegando ao conteúdo. Outros POSTs seguem barrados.
-    const isPostNavigation = method === 'POST' && request.isNavigationRequest();
-    if (method !== 'GET' && method !== 'HEAD' && !isPostNavigation)
-      return route.abort('blockedbyclient');
     let mainFrameNavigation: boolean;
+    let frameUrl: string | null = null;
     try {
       // Navegação do quadro principal: o quadro não tem pai.
       mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
+      frameUrl = request.frame().url();
     } catch {
       // Sem quadro associado: workers ou a primeira requisição de uma janela nova
       // (o quadro ainda não existe). Navegação sem quadro conhecido é tratada como
       // navegação de quadro principal, para não deixar passar a abertura de pop-ups.
       mainFrameNavigation = request.isNavigationRequest();
+    }
+    if (method !== 'GET' && method !== 'HEAD') {
+      // POST só como auto-post de navegação do quadro principal para o próprio
+      // caminho atual do mesmo host autorizado (ex.: IntraWeb). POST em iframe, sem
+      // quadro, para outro caminho/host ou após a trava segue barrado.
+      let allowedPost = false;
+      try {
+        const target = new URL(request.url());
+        const current = frameUrl ? new URL(frameUrl) : null;
+        allowedPost =
+          method === 'POST' &&
+          mainFrameNavigation &&
+          !NAVIGATION_LOCKED.has(context) &&
+          current !== null &&
+          target.hostname === new URL(origin).hostname &&
+          target.origin === current.origin &&
+          target.pathname === current.pathname;
+      } catch {
+        // mantém barrado
+      }
+      if (!allowedPost) return route.abort('blockedbyclient');
     }
     if (mainFrameNavigation) {
       const target = new URL(request.url());
@@ -1366,6 +1384,17 @@ async function loadPage(
   };
 
   let response;
+  // Resposta final da navegação principal: após meta refresh/POST a resposta do
+  // goto é a inicial e não pode mascarar um 404 da página final.
+  let finalResponse: Response | undefined;
+  page.on('response', (resp) => {
+    try {
+      const req = resp.request();
+      if (req.isNavigationRequest() && req.frame().parentFrame() === null) finalResponse = resp;
+    } catch {
+      // sem quadro: ignora
+    }
+  });
   try {
     // DOM pronto basta para seguir; o evento load ganha uma espera limitada, porque widgets de
     // terceiros podem nunca deixá-lo disparar. A prontidão (readiness) confere a estabilidade.
@@ -1392,9 +1421,12 @@ async function loadPage(
   }
 
   const finalUrl = page.url();
-  const httpStatus = response?.status() ?? null;
+  const effectiveResponse =
+    finalResponse && finalResponse.url() === finalUrl ? finalResponse : (finalResponse ?? response);
+  const httpStatus = effectiveResponse?.status() ?? null;
   const contentType =
-    response?.headers()['content-type'] ?? (await page.evaluate(() => document.contentType));
+    effectiveResponse?.headers()['content-type'] ??
+    (await page.evaluate(() => document.contentType));
   const meta = { finalUrl, httpStatus, contentType };
 
   if (/^(chrome-error|about:neterror|edge-error):/.test(finalUrl)) {
