@@ -90,6 +90,7 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
     const html = r.occurrences.map((o) => o.evidence.htmlSnippet ?? '').join(' ');
     expect(html).toContain('sem-quebra');
     expect(html).not.toContain('sr-only');
+    expect(html).not.toContain('grade-caixa-alta');
     for (const [file, cls] of [
       ['oculto-parcial.html', 'parcial'],
       ['clip-estatico.html', 'estatico'],
