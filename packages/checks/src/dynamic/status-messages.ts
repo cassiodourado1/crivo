@@ -11,8 +11,11 @@ export const TYPED_TEXT = 'a';
 export const MAX_FIELDS = 3;
 const SETTLE_MS = 1_000;
 
+// Valores de role são tokens ARIA sem distinção de caixa (role="SEARCHBOX" é
+// searchbox na árvore de acessibilidade); sem o modificador `i`, campo de busca
+// ou combobox em caixa alta escapa e a regra conclui que não há campo observável.
 export const SEARCH_FIELDS =
-  'input[type="search"], input[role="searchbox"], input[role="combobox"], textarea[role="searchbox"], textarea[role="combobox"], input:not([type])[role="combobox"]';
+  'input[type="search"], input[role="searchbox" i], input[role="combobox" i], textarea[role="searchbox" i], textarea[role="combobox" i], input:not([type])[role="combobox" i]';
 
 // Valores de role e aria-live são tokens ARIA sem distinção de caixa (role="ALERT"
 // é alert na árvore de acessibilidade); o seletor precisa do modificador `i`, senão

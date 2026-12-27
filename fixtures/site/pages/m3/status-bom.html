@@ -20,6 +20,9 @@
       <input id="q" type="search" />
       <!-- role em caixa alta é válido (token ARIA) e precisa contar como região viva -->
       <p id="contagem" role="STATUS"></p>
+      <!-- role em caixa alta é válido (token ARIA) e precisa contar como busca -->
+      <input id="q" role="SEARCHBOX" />
+      <p id="contagem" role="status"></p>
       <script>
         document.getElementById('q').addEventListener('input', (e) => {
           document.getElementById('contagem').textContent = e.target.value
