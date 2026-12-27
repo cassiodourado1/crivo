@@ -112,15 +112,13 @@ export function colorCandidatesInPage(stateSource: string): {
       /(^|[-_\s])(nao|não|sem|no|not|non)[-_](erro|error|invalid|invalido|sucesso|success|valid|valido|aviso|warning|danger|perigo)(?=[-_\s]|$)/gi,
       ' ',
     );
-    const invalid = el.getAttribute('aria-invalid') === 'true';
-    if ((!STATE.test(clsState) && !invalid) || !visible(el)) continue;
     // Como o Chromium expõe na árvore: aria-invalid presente, não vazio e
     // diferente de "false" (sem distinção de caixa) é estado inválido,
     // incluindo "grammar"/"spelling".
     const ariaInvalid = el.getAttribute('aria-invalid');
     const invalid =
       ariaInvalid !== null && ariaInvalid !== '' && ariaInvalid.toLowerCase() !== 'false';
-    if ((!STATE.test(cls) && !invalid) || !visible(el)) continue;
+    if ((!STATE.test(clsState) && !invalid) || !visible(el)) continue;
     const field = el.matches('input, select, textarea');
     let hasText: boolean;
     if (field) {
