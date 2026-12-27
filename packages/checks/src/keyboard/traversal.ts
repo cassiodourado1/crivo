@@ -208,7 +208,7 @@ async function clickCandidates(page: Page): Promise<Candidate[]> {
         for (const el of document.body ? document.body.querySelectorAll('*') : []) {
           if (out.length >= 60) break;
           if (getComputedStyle(el).cursor !== 'pointer') continue;
-          if (el.closest('a[href], button, input, select, textarea, summary, label, [tabindex], [contenteditable="true"]')) continue;
+          if (el.closest('a[href], button, input, select, textarea, summary, label, [tabindex], [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]')) continue;
           if (el.querySelector('a[href], button, input, select, textarea, [tabindex]')) continue;
           const r = el.getBoundingClientRect();
           if (r.width === 0 || r.height === 0) continue;
