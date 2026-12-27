@@ -73,3 +73,35 @@ describe('redação estrutural: data-value e > dentro de aspas', () => {
     expect(redactSensitiveHtml(html)).toBe(esperado);
   });
 });
+
+describe('redação de valor sem aspas com espaço unicode', () => {
+  it('espaço unicode não encerra o value sem aspas, preservando title', () => {
+    // Só branco ASCII do HTML delimita valor sem aspas: U+202F e os
+    // demais espaços unicode são caractere do valor, então o sufixo
+    // depois deles sai redigido junto e o title seguinte, separado por
+    // branco ASCII, fica preservado.
+    expect(redactSensitiveHtml('<input type=password value=abc\u202fSEGREDO title=Ajuda>')).toBe(
+      '<input type=password value="[redigido]" title=Ajuda>',
+    );
+    for (const espaco of ['\u000b', '\u2003', '\u2028', '\u202f', '\u3000', '\ufeff']) {
+      expect(
+        redactSensitiveHtml(`<input type=password value=abc${espaco}SEGREDO title="Ajuda">`),
+      ).toBe('<input type=password value="[redigido]" title="Ajuda">');
+    }
+    expect(redactSensitiveHtml('<input type=password value=\u202fSEGREDO title=Ajuda>')).toBe(
+      '<input type=password value="[redigido]" title=Ajuda>',
+    );
+    // Espaço unicode sem valor depois dele fica, e o title também.
+    expect(redactSensitiveHtml('<input type=password value=abc\u202f title=Ajuda>')).toBe(
+      '<input type=password value="[redigido]"\u202f title=Ajuda>',
+    );
+    // Leitura ampla de separadores continua achando o value depois de
+    // espaço unicode, sem vazar o segredo.
+    expect(redactSensitiveHtml('<input type=password\u202fvalue=SEGREDO>')).toBe(
+      '<input type=password\u202fvalue="[redigido]">',
+    );
+    // Campo não sensível fica intacto, espaço unicode incluído.
+    const livre = '<input type=text value=abc\u202fMaria title=Ajuda>';
+    expect(redactSensitiveHtml(livre)).toBe(livre);
+  });
+});

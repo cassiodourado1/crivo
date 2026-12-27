@@ -536,6 +536,88 @@ describe('redação de URL: // na query não é autoridade', () => {
     );
   });
 
+  it('espaço unicode não encerra valor sem aspas, preservando lang e title', () => {
+    // Só branco ASCII do HTML delimita valor de atributo sem aspas:
+    // U+202F e os demais espaços unicode são caractere do valor, então
+    // o sufixo depois deles é o próprio segredo e sai redigido junto,
+    // preservando o parâmetro seguinte e o atributo seguinte, separados
+    // por `&` e por branco ASCII.
+    expect(redactUrlSecrets('<a href=/?token=abc\u202fSEGREDO&lang=pt title=Ajuda>x</a>')).toBe(
+      '<a href=/?token=[redigido]&lang=pt title=Ajuda>x</a>',
+    );
+    expect(redactUrlSecrets('<a href=/?token=\u202fSEGREDO&lang=pt title="Ajuda">x</a>')).toBe(
+      '<a href=/?token=[redigido]&lang=pt title="Ajuda">x</a>',
+    );
+    expect(redactUrlSecrets('href=/?token=abc\u202fSEGREDO\u2003OUTRO&lang=pt title="Ajuda"')).toBe(
+      'href=/?token=[redigido]&lang=pt title="Ajuda"',
+    );
+    // Todos os espaços que o \s do JS reconhece além do branco ASCII.
+    for (const espaco of [
+      '\u000b',
+      '\u00a0',
+      '\u1680',
+      '\u2000',
+      '\u2003',
+      '\u200a',
+      '\u2028',
+      '\u2029',
+      '\u202f',
+      '\u205f',
+      '\u3000',
+      '\ufeff',
+    ]) {
+      expect(
+        redactUrlSecrets(`<a href=/?token=abc${espaco}SEGREDO&lang=pt title="Ajuda">x</a>`),
+      ).toBe('<a href=/?token=[redigido]&lang=pt title="Ajuda">x</a>');
+      expect(redactUrlSecrets(`<a href=/?token=${espaco}SEGREDO&lang=pt title="Ajuda">x</a>`)).toBe(
+        '<a href=/?token=[redigido]&lang=pt title="Ajuda">x</a>',
+      );
+    }
+    // Dentro de aspas e na URL avulsa o espaço unicode também é valor.
+    expect(redactUrlSecrets('<a href="/?token=abc\u202fSEGREDO&lang=pt">x</a>')).toBe(
+      '<a href="/?token=[redigido]&lang=pt">x</a>',
+    );
+    expect(redactUrlSecrets('https://exemplo.test/?token=\u202fSEGREDO&lang=pt')).toBe(
+      'https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    // Espaço unicode sem valor depois dele não consome lang nem title.
+    expect(redactUrlSecrets('<a href=/?token=abc\u202f&lang=pt title="Ajuda">x</a>')).toBe(
+      '<a href=/?token=[redigido]\u202f&lang=pt title="Ajuda">x</a>',
+    );
+    expect(redactUrlSecrets('<a href=/?token=abc\u202f title="Ajuda">x</a>')).toBe(
+      '<a href=/?token=[redigido]\u202f title="Ajuda">x</a>',
+    );
+    expect(redactUrlSecrets('<a href=/?token=\u202f&lang=pt title="Ajuda">x</a>')).toBe(
+      '<a href=/?token=\u202f&lang=pt title="Ajuda">x</a>',
+    );
+    // Tabulação removida da URL não expõe sufixo depois de espaço
+    // unicode em texto livre; num fragmento, title depois de tabulação
+    // e espaço unicode continua atributo seguinte preservado.
+    expect(redactUrlSecrets('Veja https://exemplo.test/?token=abc\t\u202fSEGREDO&lang=pt')).toBe(
+      'Veja https://exemplo.test/?token=[redigido]&lang=pt',
+    );
+    expect(redactUrlSecrets('href=/?token=abc\t\u202ftitle="Ajuda"')).toBe(
+      'href=/?token=[redigido]\t\u202ftitle="Ajuda"',
+    );
+    expect(redactUrlSecrets('href=/?token=\n\u202ftitle="Ajuda"')).toBe(
+      'href=/?token=\n\u202ftitle="Ajuda"',
+    );
+    // Aspas depois de espaço unicode são caractere do valor sem aspas,
+    // não abertura de valor entre aspas: o `>` fecha a tag e o texto
+    // seguinte fica preservado.
+    expect(redactUrlSecrets('<a href=\u202f"/?token=abc>SEGREDO&lang=pt">x</a>')).toBe(
+      '<a href=\u202f"/?token=[redigido]>SEGREDO&lang=pt">x</a>',
+    );
+    // Credencial com espaço unicode no userinfo de href sem aspas idem,
+    // preservando host e title.
+    expect(
+      redactUrlSecrets('<a href=//usuario:senha\u202fSEGREDO@exemplo.test/x title=Ajuda>x</a>'),
+    ).toBe('<a href=//[redigido]@exemplo.test/x title=Ajuda>x</a>');
+    expect(redactUrlSecrets('<a href=https://usuario:senha\u202f@exemplo.test/x>x</a>')).toBe(
+      '<a href=https://[redigido]@exemplo.test/x>x</a>',
+    );
+  });
+
   it('atributo de verdade protocol-relative continua redigido', () => {
     expect(redactUrlSecrets('<a href=//usuario:senha@exemplo.test/x>x</a>')).toBe(
       '<a href=//[redigido]@exemplo.test/x>x</a>',

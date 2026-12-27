@@ -45,6 +45,16 @@ function encodedParamPattern(name: string): string {
     .join('');
 }
 
+// Espaços que o `\s` do JavaScript reconhece, mas o HTML não trata como
+// separador: o branco ASCII do HTML é só espaço, tabulação, LF, FF e CR.
+// Num valor de atributo sem aspas, qualquer outro espaço (NBSP U+00A0,
+// U+202F, U+2003, U+3000, U+FEFF, tabulação vertical U+000B...) é
+// caractere do valor, não delimitador: parar nele expõe o sufixo do
+// segredo. A lista é explícita porque `\s` incluiria também os
+// delimitadores ASCII, que encerram o valor sem aspas de verdade.
+const ESPACOS_UNICODE =
+  '\\u000b\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
+
 const SENSITIVE_PARAM_RE = new RegExp(
   // Separador da query como aparece no HTML (`&amp;`) ou percent-encoded
   // (`%26`, `%3F`), e o `=` também pode vir percent-encoded (`%3D`). O valor
@@ -62,25 +72,26 @@ const SENSITIVE_PARAM_RE = new RegExp(
   // dentro de aspas ou em campo de URL inteira, onde faz parte da URL:
   // em texto livre e em atributo sem aspas ele encerra o valor e o
   // atributo/texto seguinte fica preservado pela guarda em
-  // redigirParametrosSensiveis. NBSP (U+00A0) logo depois do `=` também
-  // entra: ele é `\s` para a classe do valor, mas não é separador de
-  // atributo nem de palavra, então sem ele no casamento o parâmetro
-  // inteiro escapava e o segredo depois do NBSP saía exposto na URL
-  // avulsa/findings (`token=<NBSP>SEGREDO&lang=pt`); diferente do espaço,
+  // redigirParametrosSensiveis. Espaço unicode (NBSP U+00A0, U+202F,
+  // U+2003...) logo depois do `=` também entra: ele é `\s` para a classe
+  // do valor, mas não é separador de atributo nem de palavra, então sem
+  // ele no casamento o parâmetro inteiro escapava e o segredo depois
+  // dele saía exposto na URL avulsa/findings; diferente do espaço ASCII,
   // ele faz parte do valor em qualquer contexto e a guarda não o trata
-  // como separador. NBSP interno também é junção do valor, como as aspas
-  // internas: sem ele na junção, `href=/?token=abc<NBSP>SEGREDO&lang=pt`
-  // sem aspas parava no NBSP (a extensão por contexto só cobre URL
-  // inteira e valor entre aspas) e o SEGREDO saía exposto. A junção só
-  // atravessa com valor depois dela: NBSP antes de `&`/`#`, de espaço de
-  // verdade ou do fechamento fica preservado, e o atributo seguinte
-  // (`title="Ajuda"`, separado por espaço) não é consumido. E o valor
+  // como separador. Espaço unicode interno também é junção do valor,
+  // como as aspas internas: sem ele na junção, o href sem aspas parava
+  // nele (a extensão por contexto só cobre URL inteira e valor entre
+  // aspas) e o sufixo do segredo saía exposto, mesmo com `lang` e
+  // `title` depois. A junção só atravessa com valor depois dela: espaço
+  // unicode antes de `&`/`#`, de branco ASCII ou do fechamento fica
+  // preservado, e o atributo seguinte (`title="Ajuda"`, separado por
+  // branco ASCII) não é consumido. E o valor
   // pode começar com `<`/`>`
   // (`href="/?token=>SEGREDO"`): dentro
   // de aspas isso é texto do valor e redigirParametrosSensiveis estende até
   // o fechamento; fora de aspas, `<`/`>` inicial é fronteira de tag/texto e
   // o casamento é preservado lá, sem redação.
-  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[ \\t\\r\\n\\f\\u00a0]*['"]*(?:[^&#\\s"'<>]+(?:['"\\u00a0]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
+  `([?&]|&amp;|%26|%3f)(${SENSITIVE_QUERY_PARAMS.map(encodedParamPattern).join('|')})(=|%3d)[ \\t\\r\\n\\f${ESPACOS_UNICODE}]*['"]*(?:[^&#\\s"'<>]+(?:['"${ESPACOS_UNICODE}]+[^&#\\s"'<>]+)*|[<>]+[^&#\\s"'<>]*)`,
   'gi',
 );
 
@@ -90,9 +101,14 @@ const SENSITIVE_PARAM_RE = new RegExp(
  * aspas, espaço, abertura ou atributo (`href=//host`), como ela aparece
  * em HTML e JSON. Um `//` dentro da query (`?next=//abc&token=...`) não
  * abre autoridade. O userinfo vai até o último `@` da autoridade e não
- * cruza `/`, `?` nem `#`, que a encerram.
+ * cruza `/`, `?` nem `#`, que a encerram. O delimitador do userinfo é o
+ * branco ASCII do HTML, não o `\s` unicode: num href sem aspas, espaço
+ * unicode dentro da senha é caractere do valor e parar nele expunha o
+ * sufixo da credencial; espaço ASCII continua encerrando a URL como
+ * escrita em texto livre.
  */
-const SCHEME_USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gi;
+const SCHEME_USERINFO_RE =
+  /(\b[a-z][a-z0-9+.-]*:\/\/)[^/ \t\r\n\f"'<>?#]+@(?=[^/ \t\r\n\f"'<>?#])/gi;
 // O atributo só conta como abertura de autoridade com fronteira antes do
 // nome (início, espaço, aspas): `href=` dentro do valor de um parâmetro
 // (`?next=href=//abc@def`) é texto da query, não atributo, e a query fica
@@ -115,7 +131,7 @@ const SCHEME_USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>
 // aspas já fechadas antes dele
 // (`<div title="x>y">(//usuario:senha@host)</div>`) não escondem nada.
 const PROTOCOL_RELATIVE_USERINFO_RE =
-  /((?:(?:^|[\s"'>])(?:(?:href|src|action|formaction|poster|cite)\s*=\s*)?|(?:^|[\s"'<>])[[({<]|(?:^|[\s"':;])url\(|\]\())(\/\/)[^/\s"'<>?#]+@(?=[^/\s"'<>?#])/gim;
+  /((?:(?:^|[\s"'>])(?:(?:href|src|action|formaction|poster|cite)\s*=\s*)?|(?:^|[\s"'<>])[[({<]|(?:^|[\s"':;])url\(|\]\())(\/\/)[^/ \t\r\n\f"'<>?#]+@(?=[^/ \t\r\n\f"'<>?#])/gim;
 
 /**
  * Contexto de aspas de cada posição do texto: para quem está dentro de um
@@ -141,10 +157,13 @@ function contextosDoTexto(text: string): { aspas: (number | null)[]; emTag: bool
   const fecharAspas = (fim: number) => {
     for (let i = abertura + 1; i < fim; i += 1) contextos[i] = fim;
   };
+  // Só branco ASCII do HTML separa o `=` das aspas que abrem o valor:
+  // depois de espaço unicode as aspas são caractere do valor sem aspas
+  // (`href=<U+202F>"..."`), não abertura de valor entre aspas.
   const anteriorNaoEspaco = (posicao: number): string => {
     for (let i = posicao - 1; i >= 0; i -= 1) {
       const c = text[i] as string;
-      if (!/\s/.test(c)) return c;
+      if (!/[ \t\r\n\f]/.test(c)) return c;
     }
     return '';
   };
@@ -270,13 +289,14 @@ function redigirParametrosSensiveis(text: string, urlInteira: boolean): string {
     if (separadorInicial && !urlInteira && contextos[inicio] === null) {
       const fimDoSeparador = inicio + prefixo + separadorInicial[0].length;
       const depoisDoSeparador = text.slice(fimDoSeparador);
-      const fragmentoDeAtributo = /(?:^|\s)[_A-Za-z][\w:-]*\s*=\s*[^\s"'<>]*$/.test(
+      const fragmentoDeAtributo = /(?:^|\s)[_A-Za-z][\w:-]*\s*=\s*[^ \t\r\n\f"'<>]*$/.test(
         text.slice(0, inicio),
       );
+      const atributoSeguinte = new RegExp(`^[${ESPACOS_UNICODE}]*[_A-Za-z][\\w:-]*\\s*=`);
       if (
         /[ \f]/.test(separadorInicial[0]) ||
         emTag[inicio] ||
-        (fragmentoDeAtributo && /^[_A-Za-z][\w:-]*\s*=/.test(depoisDoSeparador))
+        (fragmentoDeAtributo && atributoSeguinte.test(depoisDoSeparador))
       ) {
         // Preserva só até o separador e retoma a busca no atributo seguinte:
         // um parâmetro sensível dentro do valor dele continua redigido.
@@ -347,14 +367,17 @@ function redigirParametrosSensiveis(text: string, urlInteira: boolean): string {
       // `<`/`>`, o separador e o restante ficam preservados.
       let fragmentoDeAtributo: boolean | null = null;
       const separadorRe = /[\t\r\n]+/y;
-      const atributoRe = /[_A-Za-z][\w:-]*\s*=/y;
-      const segmentoRe = /['"]*(?:[^&#\s"'<>]+(?:['"\u00a0]+[^&#\s"'<>]+)*)/y;
+      const atributoRe = new RegExp(`[${ESPACOS_UNICODE}]*[_A-Za-z][\\w:-]*\\s*=`, 'y');
+      const segmentoRe = new RegExp(
+        `['"${ESPACOS_UNICODE}]*(?:[^&#\\s"'<>]+(?:['"${ESPACOS_UNICODE}]+[^&#\\s"'<>]+)*)`,
+        'y',
+      );
       while (fim < text.length) {
         separadorRe.lastIndex = fim;
         const separador = separadorRe.exec(text);
         if (!separador) break;
         const depois = fim + separador[0].length;
-        fragmentoDeAtributo ??= /(?:^|\s)[_A-Za-z][\w:-]*\s*=\s*[^\s"'<>]*$/.test(
+        fragmentoDeAtributo ??= /(?:^|\s)[_A-Za-z][\w:-]*\s*=\s*[^ \t\r\n\f"'<>]*$/.test(
           text.slice(0, inicio),
         );
         atributoRe.lastIndex = depois;
@@ -403,7 +426,7 @@ export function redactUrlSecrets(text: string, options?: RedactUrlSecretsOptions
     // espaço e deixaria a senha exposta. Em texto livre o espaço encerra
     // a URL como escrita e nada muda.
     semParametros = semParametros.replace(
-      /^(\s*(?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#]*@(?=[^/?#\s])/i,
+      /^(\s*(?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#]*@(?=[^/?# \t\r\n\f])/i,
       '$1[redigido]@',
     );
   }

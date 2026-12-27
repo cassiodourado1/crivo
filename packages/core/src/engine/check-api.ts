@@ -241,7 +241,12 @@ interface AttrSpan {
   /** Intervalo do valor (com aspas, se houver) dentro da tag. */
   start: number;
   end: number;
+  /** Valor sem aspas: só branco ASCII do HTML ou `>` o encerra. */
+  semAspas: boolean;
 }
+
+/** Espaço unicode (`\s` do JS) que não é branco ASCII do HTML. */
+const ESPACO_UNICODE_RE = /[^\S \t\r\n\f]/;
 
 function parseAttrs(tag: string): AttrSpan[] {
   const attrs: AttrSpan[] = [];
@@ -255,7 +260,7 @@ function parseAttrs(tag: string): AttrSpan[] {
     const name = tag.slice(nameStart, i).toLowerCase();
     while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
     if (tag[i] !== '=') {
-      if (name) attrs.push({ name, value: '', start: i, end: i });
+      if (name) attrs.push({ name, value: '', start: i, end: i, semAspas: false });
       continue;
     }
     i += 1;
@@ -267,10 +272,10 @@ function parseAttrs(tag: string): AttrSpan[] {
       while (i < tag.length && tag[i] !== q) i += 1;
       const value = tag.slice(start + 1, i);
       i = Math.min(i + 1, tag.length);
-      attrs.push({ name, value, start, end: i });
+      attrs.push({ name, value, start, end: i, semAspas: false });
     } else {
       while (i < tag.length && !/[\s>]/.test(tag[i] as string)) i += 1;
-      attrs.push({ name, value: tag.slice(start, i), start, end: i });
+      attrs.push({ name, value: tag.slice(start, i), start, end: i, semAspas: true });
     }
   }
   return attrs;
@@ -288,7 +293,29 @@ function redactInputTag(tag: string): string {
   let out = tag;
   // De trás para frente, para os intervalos anteriores não se deslocarem.
   for (const attr of attrs.filter((a) => a.name === 'value').reverse()) {
-    out = `${out.slice(0, attr.start)}"[redigido]"${out.slice(attr.end)}`;
+    let { start, end } = attr;
+    if (attr.semAspas) {
+      // Valor sem aspas só termina em branco ASCII do HTML ou `>`:
+      // espaço unicode interno (U+202F, U+2003...) é caractere do valor,
+      // então o sufixo depois dele é redigido junto, preservando o
+      // atributo seguinte separado por branco ASCII (`title=Ajuda`).
+      // Espaço unicode sem valor depois dele fica, como o NBSP na URL.
+      while (end < tag.length && ESPACO_UNICODE_RE.test(tag[end] as string)) {
+        let proximo = end;
+        while (proximo < tag.length && ESPACO_UNICODE_RE.test(tag[proximo] as string)) {
+          proximo += 1;
+        }
+        if (proximo >= tag.length || /[ \t\r\n\f>]/.test(tag[proximo] as string)) break;
+        while (proximo < tag.length && !/[ \t\r\n\f>]/.test(tag[proximo] as string)) {
+          proximo += 1;
+        }
+        end = proximo;
+      }
+      // Espaço unicode logo depois do `=` também é início do valor sem
+      // aspas, não separador: entra no intervalo redigido.
+      while (start > 0 && ESPACO_UNICODE_RE.test(tag[start - 1] as string)) start -= 1;
+    }
+    out = `${out.slice(0, start)}"[redigido]"${out.slice(end)}`;
   }
   return out;
 }
