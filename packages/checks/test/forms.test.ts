@@ -92,6 +92,7 @@ const CASES: [string, string, string, string[]][] = [
   ['form-paste-password', 'sem-senha-com-iframe.html', 'not-verified', []],
   ['form-captcha', 'captcha.html', 'needs-review', ['form-captcha-signal']],
   ['form-captcha', 'sem-captcha-com-form.html', 'not-verified', []],
+  ['form-captcha', 'captcha-negado.html', 'not-verified', []],
   ['form-captcha', 'sem-senha.html', 'not-applicable', []],
 ];
 
