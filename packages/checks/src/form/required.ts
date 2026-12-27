@@ -2,6 +2,9 @@ import type { AssertionCheck, OccurrenceInput } from '@validador/core';
 import { exposedFields, FORM_BASE, UNDERSTANDING } from './fields.js';
 
 const MARKER = /\*|obrigat[oó]ri[oa]|required/i;
+/** Negação explícita ("não obrigatório", "not required") não é indicador de obrigatoriedade. */
+const NEGATED_MARKER =
+  /\b(?:n[aã]o\s+(?:é\s+|e\s+)?obrigat[oó]ri[oa]|not\s+(?:a\s+)?required|isn'?t\s+required)\b/gi;
 
 export const formRequiredCheck: AssertionCheck = {
   readOnly: true,
@@ -14,7 +17,7 @@ export const formRequiredCheck: AssertionCheck = {
     method: [
       'Campos expostos (estado loaded): texto do rótulo, conteúdo de ::before/::after do rótulo e atributos required/aria-required.',
       '',
-      '- **needs-review:** sempre que houver campos; ocorrências quando o indicador está só em pseudo-elemento (fora do nome acessível) sem atributo, quando o rótulo indica obrigatoriedade sem atributo, ou quando o atributo existe sem indicação no rótulo.',
+      '- **needs-review:** sempre que houver campos; ocorrências quando o indicador está só em pseudo-elemento (fora do nome acessível) sem atributo, quando o rótulo indica obrigatoriedade sem atributo, quando o atributo existe sem indicação no rótulo, ou quando o rótulo nega a obrigatoriedade ("não obrigatório") mas o atributo existe. Negação explícita sem atributo não é indicador.',
       '- **not-applicable:** nenhum campo. Indicação apenas por cor não é detectada. Nunca passed nem failed.',
     ].join('\n'),
     wcag: [
@@ -47,9 +50,18 @@ export const formRequiredCheck: AssertionCheck = {
         reproductionStep:
           'Comparar rótulo visível, pseudo-elementos e atributos required/aria-required.',
       };
-      const textMarker = MARKER.test(f.labelText);
+      const negatedMarker = NEGATED_MARKER.test(f.labelText);
+      NEGATED_MARKER.lastIndex = 0;
+      const textMarker = MARKER.test(f.labelText.replace(NEGATED_MARKER, ''));
       const pseudoMarker = MARKER.test(f.pseudoMarker);
-      if (pseudoMarker && !textMarker) {
+      if (negatedMarker && f.required) {
+        occurrences.push({
+          cause: 'form-required-contradiction',
+          message:
+            'O rótulo nega a obrigatoriedade, mas o campo tem required ou aria-required: contradição para revisão.',
+          evidence: ev,
+        });
+      } else if (pseudoMarker && !textMarker) {
         occurrences.push({
           cause: 'form-required-pseudo-only',
           message: `Indicador de obrigatoriedade só em pseudo-elemento (${f.pseudoMarker})${f.required ? '' : ', sem atributo required/aria-required'}.`,

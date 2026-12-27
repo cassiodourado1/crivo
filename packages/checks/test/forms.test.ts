@@ -85,6 +85,8 @@ const CASES: [string, string, string, string[]][] = [
     ],
   ],
   ['form-required', 'obrigatorio-ok.html', 'needs-review', []],
+  // "não obrigatório" sem atributo não é indicador; com atributo é contradição.
+  ['form-required', 'obrigatorio-negado.html', 'needs-review', ['form-required-contradiction']],
   ['form-paste-password', 'senha.html', 'needs-review', ['form-password-field']],
   ['form-paste-password', 'sem-senha.html', 'not-applicable', []],
   ['form-paste-password', 'sem-senha-com-iframe.html', 'not-verified', []],
