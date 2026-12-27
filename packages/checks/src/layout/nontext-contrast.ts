@@ -29,12 +29,14 @@ export const nontextContrastCheck: AssertionCheck = {
       .evaluateAll((els) =>
         els
           .filter((e) => {
-            const r = e.getBoundingClientRect();
+            const r = e.getBoundingClientRect(),
+              ariaDisabled = (e.getAttribute('aria-disabled') ?? '').trim().toLowerCase();
             return (
               r.width > 0 &&
               r.height > 0 &&
               getComputedStyle(e).visibility === 'visible' &&
-              !e.matches(':disabled,[aria-disabled=true]')
+              !e.matches(':disabled') &&
+              !(ariaDisabled !== '' && ariaDisabled !== 'false')
             );
           })
           .slice(0, 101)

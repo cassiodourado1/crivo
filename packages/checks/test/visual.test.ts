@@ -163,6 +163,14 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
   it.each(cases)('%s em %s → %s', (id, file, status, viewport) => {
     expect(result(id, file, viewport)?.status, result(id, file, viewport)?.reason).toBe(status);
   });
+  it('aria-disabled em caixa alta exclui alvo pequeno e campo sem contraste', () => {
+    for (const id of ['pointer-target-size', 'layout-nontext-contrast']) {
+      const html = result(id, 'bom.html')!
+        .occurrences.map((o) => o.evidence.htmlSnippet ?? '')
+        .join(' ');
+      expect(html, id).not.toContain('desativado');
+    }
+  });
   it('aplica espaçamento de texto em página com style-src sem unsafe-inline', () => {
     const r = result('layout-text-spacing', 'csp-estilo.html')!;
     expect(r.status, r.reason).toBe('passed');
