@@ -70,8 +70,10 @@ export const formErrorsCheck: AssertionCheck = {
         };
       });
       const live = Array.from(
+        // role/aria-live são tokens ARIA sem distinção de caixa: sem o `i`,
+        // role="ALERT" escapa e aria-live="OFF" conta como região viva.
         document.querySelectorAll(
-          '[role="alert"], [role="status"], [aria-live]:not([aria-live="off"])',
+          '[role="alert" i], [role="status" i], [aria-live]:not([aria-live="off" i])',
         ),
       )
         .map(text)

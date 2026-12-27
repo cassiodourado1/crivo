@@ -18,7 +18,8 @@
       <h1>Busca com região viva</h1>
       <label for="q">Buscar</label>
       <input id="q" type="search" />
-      <p id="contagem" role="status"></p>
+      <!-- role em caixa alta é válido (token ARIA) e precisa contar como região viva -->
+      <p id="contagem" role="STATUS"></p>
       <script>
         document.getElementById('q').addEventListener('input', (e) => {
           document.getElementById('contagem').textContent = e.target.value
