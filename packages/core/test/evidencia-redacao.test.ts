@@ -99,6 +99,17 @@ describe('redação de valor sem aspas com espaço unicode', () => {
         '<input type=password value=abc\u202fvalue=SEGREDOMUITOLONGO title=Ajuda>',
       ),
     ).toBe('<input type=password value="[redigido]" title=Ajuda>');
+    // Um `value` sem `=` depois do espaço unicode também é texto do
+    // primeiro valor, não um segundo atributo de intervalo vazio: nada
+    // de `[redigido]` colado no title.
+    expect(redactSensitiveHtml('<input type=password value=abc\u202fvalue title=Ajuda>')).toBe(
+      '<input type=password value="[redigido]" title=Ajuda>',
+    );
+    // Atributo sem `=` dentro do intervalo não conta para detecção: um
+    // `type` vazio ali não mascara o `type=password` seguinte.
+    expect(redactSensitiveHtml('<input value=abc\u202ftype type=password>')).toBe(
+      '<input value="[redigido]" type=password>',
+    );
     // O intervalo sem aspas só encerra em branco ASCII ou `>`: espaço
     // unicode no fim do valor também é caractere dele e sai junto.
     expect(redactSensitiveHtml('<input type=password value=abc\u202f title=Ajuda>')).toBe(
@@ -117,5 +128,23 @@ describe('redação de valor sem aspas com espaço unicode', () => {
     // Campo não sensível fica intacto, espaço unicode incluído.
     const livre = '<input type=text value=abc\u202fMaria title=Ajuda>';
     expect(redactSensitiveHtml(livre)).toBe(livre);
+  });
+
+  it('valor vazio fica intacto, sem corromper o atributo seguinte', () => {
+    for (const html of [
+      '<input type=password value title=Ajuda>',
+      '<input type=password value>',
+      '<input type=password value="" title=Ajuda>',
+      "<input type=password value='' title=Ajuda>",
+      '<input type=password value=>',
+      '<input type=password value= >',
+    ]) {
+      expect(redactSensitiveHtml(html)).toBe(html);
+    }
+    // Valor vazio duplicado depois de um valor real: só o real é
+    // redigido e o title fica preservado por inteiro.
+    expect(redactSensitiveHtml('<input type=password value=abc value title=Ajuda>')).toBe(
+      '<input type=password value="[redigido]" value title=Ajuda>',
+    );
   });
 });

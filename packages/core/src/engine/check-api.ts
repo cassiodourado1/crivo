@@ -248,8 +248,9 @@ const BRANCO_ASCII_RE = /[ \t\r\n\f]/;
 
 function parseAttrs(tag: string): AttrSpan[] {
   const attrs: AttrSpan[] = [];
-  // Fim do intervalo já lido de um `value` sem aspas: um `value=` dentro
-  // dele é texto do valor, não um segundo atributo com intervalo próprio.
+  // Fim do intervalo já lido de um `value` sem aspas: um `value=` ou um
+  // atributo sem `=` dentro dele é texto do valor, não um segundo
+  // atributo com intervalo próprio.
   let fimDoValueSemAspas = -1;
   let i = '<input'.length;
   while (i < tag.length) {
@@ -263,7 +264,14 @@ function parseAttrs(tag: string): AttrSpan[] {
     const name = tag.slice(nameStart, i).toLowerCase();
     while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
     if (tag[i] !== '=') {
-      if (name) attrs.push({ name, value: '', start: i, end: i });
+      // Atributo sem `=` tem valor vazio. Dentro do intervalo já lido de
+      // um `value` sem aspas ele é texto desse valor: registrá-lo criava
+      // um intervalo vazio no atributo seguinte (`value=abc<U+202F>value
+      // title=Ajuda` inseria `[redigido]` colado no title) e um `type`
+      // vazio ali mascarava o `type=password` seguinte.
+      if (name && nameStart >= fimDoValueSemAspas) {
+        attrs.push({ name, value: '', start: i, end: i });
+      }
       continue;
     }
     i += 1;
@@ -325,7 +333,9 @@ function redactInputTag(tag: string): string {
   let out = tag;
   // De trás para frente, para os intervalos anteriores não se deslocarem.
   // Os intervalos vêm prontos da leitura da tag e não se sobrepõem.
-  for (const attr of attrs.filter((a) => a.name === 'value').reverse()) {
+  // Valor vazio (sem `=`, `value=""`, `value=>`) não tem segredo e fica
+  // intacto, sem `[redigido]` colado no atributo seguinte.
+  for (const attr of attrs.filter((a) => a.name === 'value' && a.value !== '').reverse()) {
     out = `${out.slice(0, attr.start)}"[redigido]"${out.slice(attr.end)}`;
   }
   return out;
