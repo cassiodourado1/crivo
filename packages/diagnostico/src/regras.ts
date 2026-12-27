@@ -1115,11 +1115,17 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
     // caractere do caminho. Allow: /\u00A0 é o caminho /%C2%A0 (a
     // normalização acima percent-encoda o não ASCII), não o caminho /;
     // apagá-lo transformava a exceção em Allow: / e o bloqueio total
-    // /* vencia indevidamente.
+    // /* vencia indevidamente. U+2028/U+2029 também são caractere do
+    // caminho (/%E2%80%A8 e /%E2%80%A9 na forma codificada), mas o `.`
+    // da regex não casa esses separadores de linha do JavaScript: a
+    // captura lia só até eles e descartava o resto do caminho, então
+    // Allow: /<U+2028> literal perdia a exceção que a forma codificada
+    // mantinha. Depois da separação por CR/LF acima, a captura lê o
+    // valor inteiro com [\s\S]*.
     const apararAscii = (texto: string): string => texto.replace(/^[ \t]+|[ \t]+$/g, '');
     for (const bruta of robots.texto.split(/\r\n?|\n/)) {
       const linha = apararAscii(bruta.split('#')[0] ?? '');
-      const m = linha.match(/^([a-z-]+)[ \t]*:[ \t]*(.*)$/i);
+      const m = linha.match(/^([a-z-]+)[ \t]*:[ \t]*([\s\S]*)$/i);
       if (!m) continue;
       const campo = (m[1] ?? '').toLowerCase();
       const valor = apararAscii(m[2] ?? '');

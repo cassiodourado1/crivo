@@ -428,6 +428,38 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     );
     // Espaço ASCII e tabulação continuam aparados ao redor do valor.
     expect(robots('User-agent: *\nDisallow: /*\nAllow: \t/\u00A0 \t\n')).toBe('aprovado');
+    // U+2028/U+2029 literais no caminho são o mesmo caminho que a forma
+    // percent-encoded (%E2%80%A8/%E2%80%A9): a captura do valor lê a
+    // linha inteira depois da separação por CR/LF, sem descartar do
+    // separador de linha Unicode em diante. Com (.*), o literal virava
+    // Allow: / e o bloqueio total /* vencia; o codificado sobrevivia.
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: /\u2028\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: /%E2%80%A8\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: /\u2029\n')).toBe('aprovado');
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: /%E2%80%A9\n')).toBe('aprovado');
+    // Equivalência também para cobertura, nos dois sentidos e nos dois
+    // separadores: o bloqueio mais específico cobre a exceção inteira.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /\u2028\nDisallow: /%E2%80%A8*\n')).toBe(
+      'reprovado',
+    );
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /%E2%80%A8\nDisallow: /\u2028*\n')).toBe(
+      'reprovado',
+    );
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /\u2029\nDisallow: /%E2%80%A9*\n')).toBe(
+      'reprovado',
+    );
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /%E2%80%A9\nDisallow: /\u2029*\n')).toBe(
+      'reprovado',
+    );
+    // No meio do caminho também não descarta o restante.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a\u2028b\nDisallow: /a%E2%80%A8b*\n')).toBe(
+      'reprovado',
+    );
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a\u2029b\nDisallow: /a%E2%80%A9b*\n')).toBe(
+      'reprovado',
+    );
+    // Espaço ASCII e tabulação continuam aparados ao redor do valor.
+    expect(robots('User-agent: *\nDisallow: /*\nAllow: \t/\u2028 \t\n')).toBe('aprovado');
     expect(robots('User-agent: Googlebot\nDisallow: /\nUser-agent: *\nDisallow: /cart\n')).toBe(
       'aprovado',
     );
