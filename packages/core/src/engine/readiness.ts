@@ -102,8 +102,8 @@ export function readinessSampleInPage(args: {
     area(el) >= 0.25 ||
     el === document.documentElement ||
     el === body ||
-    el.matches('main, [role="main"]') ||
-    el.querySelector('main, [role="main"]') !== null;
+    el.matches('main, [role="main" i]') ||
+    el.querySelector('main, [role="main" i]') !== null;
   const signals: string[] = [];
   const tag = (el: Element) => `${el.localName}${el.id ? `#${el.id}` : ''}`.slice(0, 60);
   // aria-busy ativo é qualquer valor presente, não vazio e diferente de "false" sem
@@ -134,7 +134,7 @@ export function readinessSampleInPage(args: {
   // main oculto (display: none, hidden, visibility) não é sinal: só o principal exibido conta.
   // Um main/[role=main] vazio só é sinal se nenhum outro main exibido tem conteúdo (embeds de
   // terceiros, como formulários de newsletter, às vezes usam role="main" e ficam vazios).
-  const mains = Array.from(document.querySelectorAll('main, [role="main"]'))
+  const mains = Array.from(document.querySelectorAll('main, [role="main" i]'))
     .slice(0, 5)
     .filter((m) => visible(m));
   const vazio = (m: Element) =>

@@ -96,10 +96,12 @@ export async function detectTriggers(
         const controlsNav = targets.some(
           (t) =>
             t.localName === 'nav' ||
-            ['navigation', 'menu', 'menubar'].includes(t.getAttribute('role') ?? '') ||
+            ['navigation', 'menu', 'menubar'].includes(
+              (t.getAttribute('role') ?? '').toLowerCase(),
+            ) ||
             t.querySelectorAll('a[href]').length >= 2,
         );
-        if (controlsNav || el.closest('header, nav, [role="navigation"], [role="banner"]')) {
+        if (controlsNav || el.closest('header, nav, [role="navigation" i], [role="banner" i]')) {
           out['menu-open'] = { selector: pathOf(el), label: label(el) };
         }
       }
