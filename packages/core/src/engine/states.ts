@@ -172,7 +172,8 @@ export async function enterState(
   // de animação: o clique do Playwright espera estabilidade (2 rAF) e estoura
   // o prazo mesmo com o gatilho visível. Trazer para a frente retoma os quadros;
   // se ainda assim estourar, o clique forçado só entra com o gatilho visível,
-  // habilitado e recebendo o ponto central (hit-test), nunca coberto.
+  // habilitado (sem disabled nem aria-disabled nele ou num ancestral) e
+  // recebendo o ponto central (hit-test), nunca coberto.
   await page.bringToFront().catch(() => undefined);
   try {
     await target.click({ timeout: 5_000, noWaitAfter: true });
@@ -184,6 +185,12 @@ export async function enterState(
         if (r.width === 0 || r.height === 0 || s.visibility === 'hidden' || s.display === 'none')
           return false;
         if ((el as HTMLButtonElement).disabled) return false;
+        // aria-disabled (valor não vazio e != "false", como nas regras) nele
+        // ou num ancestral: forçar o clique acionaria controle desativado.
+        for (let n: Element | null = el; n; n = n.parentElement) {
+          const v = (n.getAttribute('aria-disabled') ?? '').trim().toLowerCase();
+          if (v !== '' && v !== 'false') return false;
+        }
         const noPonto = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return noPonto !== null && (noPonto === el || el.contains(noPonto));
       })

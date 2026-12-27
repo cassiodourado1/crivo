@@ -40,6 +40,9 @@ describe('redação de URL: &amp; e parâmetro percent-encoded', () => {
     ['<a href="/conta?%74oken=segredo-enc">Conta</a>', 'segredo-enc'],
     ['<a href="/conta?access%5Ftoken=segredo-enc2">Conta</a>', 'segredo-enc2'],
     ['<a href="/conta?api%2Dkey=segredo-enc3">Conta</a>', 'segredo-enc3'],
+    // Letra maiúscula percent-encoded: %54 é "T", código diferente do "t" (%74).
+    ['<a href="/conta?%54oken=SEGREDO">Conta</a>', 'SEGREDO'],
+    ['<a href="/conta?%41PI_%4BEY=segredo-enc6">Conta</a>', 'segredo-enc6'],
     // O = percent-encoded e o separador percent-encoded também não escondem.
     ['<a href="/conta?token%3Dsegredo-enc4">Conta</a>', 'segredo-enc4'],
     ['<a href="/conta?a=1%26token%3Dsegredo-enc5">Conta</a>', 'segredo-enc5'],

@@ -320,13 +320,16 @@ const SENSITIVE_QUERY_PARAMS = [
  * Nome de parâmetro como padrão que também casa a forma percent-encoded de
  * cada caractere (`%74oken`, `access%5Ftoken`): a evidência copia a URL como
  * ela aparece na página, e a codificação não pode esconder o parâmetro.
+ * Letra codificada em caixa alta tem outro código (`%54` é "T", não "t"):
+ * as duas formas entram, senão `?%54oken=` escaparia da redação.
  */
 function encodedParamPattern(name: string): string {
   return [...name]
     .map((c) => {
-      const hex = c.charCodeAt(0).toString(16).padStart(2, '0');
       const literal = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return `(?:${literal}|%${hex})`;
+      const variants = /[a-z]/.test(c) ? [c, c.toUpperCase()] : [c];
+      const encoded = variants.map((v) => `%${v.charCodeAt(0).toString(16).padStart(2, '0')}`);
+      return `(?:${[literal, ...encoded].join('|')})`;
     })
     .join('');
 }
