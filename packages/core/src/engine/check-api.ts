@@ -195,3 +195,28 @@ export function truncateText(
   if (text.length <= max) return { text, truncated: false };
   return { text: `${text.slice(0, max - 1)}…`, truncated: true };
 }
+
+/**
+ * Redige o atributo `value` de campos sensíveis num trecho de HTML de
+ * evidência: senha, campo oculto (tokens) e autocomplete de senha/código.
+ * A evidência é copiada para findings e relatório; o valor nunca é necessário
+ * para reproduzir o achado. Outros campos e elementos ficam intactos.
+ */
+export function redactSensitiveHtml(html: string): string {
+  return html.replace(/<input\b[^>]*>/gi, (tag) => {
+    const attr = (name: string): string => {
+      const match = tag.match(
+        new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'),
+      );
+      return (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').toLowerCase();
+    };
+    const type = attr('type');
+    const autocomplete = attr('autocomplete');
+    const sensitive =
+      type === 'password' ||
+      type === 'hidden' ||
+      /(?:current-password|new-password|one-time-code)/.test(autocomplete);
+    if (!sensitive) return tag;
+    return tag.replace(/(\bvalue\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/i, '$1"[redigido]"');
+  });
+}
