@@ -164,6 +164,7 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     expect(causes(get('content-heading-structure', 'm1/cabecalho-generico.html'))).toEqual([
       'heading-generic-name',
       'heading-generic-name',
+    ]);
     expect(causes(get('content-heading-structure', 'm1/cabecalho-nome-simbolo.html'))).toEqual([
       'heading-symbol-only-name',
     ]);

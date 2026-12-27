@@ -107,6 +107,18 @@ export const pageTitleCheck: AssertionCheck = {
     }
     if (GENERIC_TITLES.has(normalizeGeneric(data.title))) {
       const reason = `O título "${shown}" é um placeholder genérico e não descreve a página.`;
+      return {
+        status: 'needs-review',
+        reason,
+        occurrences: [
+          {
+            cause: 'title-generic',
+            message: reason,
+            evidence: { ...evidence, suggestion: SUGGESTION },
+          },
+        ],
+      };
+    }
     if (!/[\p{L}\p{N}]/u.test(data.title)) {
       const reason =
         'O título é só de símbolos ou pontuação, sem letra nem número: não identifica o tema nem a finalidade da página.';
@@ -115,7 +127,6 @@ export const pageTitleCheck: AssertionCheck = {
         reason,
         occurrences: [
           {
-            cause: 'title-generic',
             cause: 'title-symbol-only',
             message: reason,
             evidence: { ...evidence, suggestion: SUGGESTION },
