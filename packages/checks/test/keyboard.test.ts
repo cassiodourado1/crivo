@@ -130,6 +130,13 @@ const CASES: [string, string, string, string[]][] = [
     ['focus-order-positive-tabindex'],
   ],
   ['keyboard-focus-order', 'traversal-ok.html', 'needs-review', []],
+  [
+    'keyboard-focus-order',
+    'tabindex-inteiro.html',
+    'needs-review',
+    ['focus-order-positive-tabindex'],
+  ],
+  ['keyboard-traversal', 'tabindex-inteiro.html', 'passed', []],
   // keyboard-menu
   ['keyboard-menu', 'menu-teclado-ok.html', 'passed', []],
   ['keyboard-menu', 'menu-setas.html', 'passed', []],

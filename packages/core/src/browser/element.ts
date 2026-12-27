@@ -77,6 +77,13 @@ export function describeElementInPage(this: Element | undefined, arg?: Element):
       'a[href], button, input, select, textarea, summary, [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]',
     ) && !(el as HTMLButtonElement).disabled;
   const focusable = tabindex !== null ? Number(tabindex) >= 0 : nativeFocusable;
+    el.matches('a[href], button, input, select, textarea, summary, [contenteditable="true"]') &&
+    !(el as HTMLButtonElement).disabled;
+  // Inteiro HTML: espaços, sinal e dígitos; lixo depois dos dígitos é ignorado
+  // pelo navegador ("1abc" vale 1) e valor sem dígito ("", "abc") é inválido,
+  // valendo a focabilidade nativa. Number() errava os dois casos.
+  const parsedTabindex = tabindex === null ? null : /^\s*([+-]?\d+)/.exec(tabindex);
+  const focusable = parsedTabindex !== null ? Number(parsedTabindex[1]) >= 0 : nativeFocusable;
   const block = el.closest('p, li, td, th, dd, figcaption, h1, h2, h3, h4, h5, h6, div') ?? el;
   return {
     selector: pathOf(el),
