@@ -15,17 +15,41 @@ const W = OBSERVATION_WINDOW_MS / 1000;
  * Interpreta o atraso de `<meta http-equiv="refresh" content="N; url=...">` (segundos).
  * Fração sem zero inicial (".5") atualiza no Chromium e conta. Depois do
  * número só vale fim, espaço, ";" ou ",": letra colada ("5seconds", "5e1",
- * "5.5seconds") não atualiza e não é atraso; sem essa exigência a regex
- * retrocedia e lia "5.5seconds" como 5.
+ * "5.5seconds") não atualiza e não é atraso; sem essa exigência a leitura
+ * retrocederia e leria "5.5seconds" como 5.
  *
  * Pontos e dígitos seguintes ao número são consumidos, como no algoritmo
  * de refresh do HTML: "1..5; url=/destino" navega no Chromium com atraso
  * de 1 s, não é conteúdo sem atraso. Sem consumir o sufixo, o segundo
- * ponto barrava o casamento e o atraso sumia (null).
+ * ponto barrava a leitura e o atraso sumia (null).
+ *
+ * A leitura é manual e linear, sem regex: o padrão anterior, dígitos
+ * seguidos de `[.\d]*`, retrocedia quadraticamente numa entrada longa
+ * inválida (`"1".repeat(n) + "x"`), repartindo os dígitos entre os dois
+ * trechos a cada tentativa antes de barrar na letra.
  */
 export function parseRefreshDelay(content: string): number | null {
-  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)[.\d]*(?=$|[\s;,])/.exec(content);
-  return m ? Number(m[1]) : null;
+  const digito = (c: string | undefined) => c !== undefined && c >= '0' && c <= '9';
+  let i = 0;
+  while (i < content.length && /\s/.test(content[i] as string)) i += 1;
+  const inicio = i;
+  if (digito(content[i])) {
+    while (digito(content[i])) i += 1;
+    if (content[i] === '.') {
+      i += 1;
+      while (digito(content[i])) i += 1;
+    }
+  } else if (content[i] === '.' && digito(content[i + 1])) {
+    i += 1;
+    while (digito(content[i])) i += 1;
+  } else {
+    return null;
+  }
+  const fimDoNumero = i;
+  // Sufixo de pontos/dígitos consumido sem contar para o atraso ("1..5").
+  while (i < content.length && (content[i] === '.' || digito(content[i]))) i += 1;
+  if (i < content.length && !/[\s;,]/.test(content[i] as string)) return null;
+  return Number(content.slice(inicio, fimDoNumero));
 }
 
 export const timeLimitsCheck: AssertionCheck = {

@@ -177,6 +177,10 @@ describe('M3: regras dinâmicas (revisão humana) e informativas brasileiras', (
     expect(parseRefreshDelay('1..5; url=/destino')).toBe(1);
     expect(parseRefreshDelay('5.5.5; url=/x')).toBe(5.5);
     expect(parseRefreshDelay('1..5seconds; url=/x')).toBeNull();
+    // Entrada longa inválida não pode custar quadrático: com a regex
+    // anterior, dígitos seguidos de letra retrocediam entre os trechos
+    // de dígitos e a leitura travava antes de barrar na letra.
+    expect(parseRefreshDelay(`${'1'.repeat(100_000)}x`)).toBeNull();
   });
 
   it('status: separa mudança dentro e fora de região viva; envio bloqueado vira not-verified', () => {
