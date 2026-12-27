@@ -106,7 +106,11 @@ export function readinessSampleInPage(args: {
     el.querySelector('main, [role="main"]') !== null;
   const signals: string[] = [];
   const tag = (el: Element) => `${el.localName}${el.id ? `#${el.id}` : ''}`.slice(0, 60);
-  for (const el of Array.from(document.querySelectorAll('[aria-busy="true"]')).slice(0, 50)) {
+  // aria-busy ativo é qualquer valor presente, não vazio e diferente de "false" sem
+  // distinção de caixa, como o Chromium expõe na árvore de acessibilidade ("TRUE", "yes").
+  for (const el of Array.from(document.querySelectorAll('[aria-busy]')).slice(0, 50)) {
+    const busy = el.getAttribute('aria-busy');
+    if (busy === null || busy === '' || busy.toLowerCase() === 'false') continue;
     if (visible(el) && dominant(el)) signals.push(`aria-busy em ${tag(el)}`);
   }
   for (const el of Array.from(document.querySelectorAll('[role="progressbar"], progress')).slice(
