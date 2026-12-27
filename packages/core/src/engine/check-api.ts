@@ -204,11 +204,68 @@ export function truncateText(
  * A evidência é copiada para findings e relatório; o valor nunca é necessário
  * para reproduzir o achado. Outros campos e elementos ficam intactos.
  *
- * A identificação é estrutural: a tag é percorrida respeitando aspas (um `>`
- * dentro de valor entre aspas não encerra a tag) e os atributos são lidos
- * pelo nome exato, para `data-value` não ser confundido com `value` nem um
- * `value=...` dentro do valor de outro atributo contar como atributo.
+ * A identificação é estrutural: a tag é percorrida como no HTML (um `>`
+ * dentro de valor entre aspas não encerra a tag, mas aspa dentro de valor
+ * sem aspas é caractere dele e não abre valor entre aspas) e os atributos
+ * são lidos pelo nome exato, para `data-value` não ser confundido com
+ * `value` nem um `value=...` dentro do valor de outro atributo contar
+ * como atributo.
  */
+
+/** Branco ASCII do HTML: espaço, tabulação, LF, FF e CR. */
+const BRANCO_ASCII_RE = /[ \t\r\n\f]/;
+
+/**
+ * Índice do `>` que encerra a tag (ou o fim do texto), lendo os atributos
+ * como o HTML: aspa só abre valor entre aspas quando é o primeiro
+ * caractere do valor, depois do `=`. Aspa dentro de valor sem aspas
+ * (`value=abc<U+202F>type="text type=text>`) é caractere desse valor, que
+ * encerra no branco ASCII seguinte, e o primeiro `>` encerra a tag.
+ * Alternar aspas em qualquer posição deixava essa aspa sem fechamento
+ * engolir as tags seguintes (`<input type=password value=SEGREDO>`), que
+ * saíam sem redação. Valor entre aspas de verdade continua protegendo o
+ * `>` interno (`title="a > b"`).
+ */
+function fimDaTag(html: string, inicio: number): number {
+  let i = inicio;
+  while (i < html.length) {
+    while (i < html.length && (BRANCO_ASCII_RE.test(html[i] as string) || html[i] === '/')) {
+      i += 1;
+    }
+    if (i >= html.length || html[i] === '>') return i;
+    // Nome do atributo: até branco ASCII, `=`, `/` ou `>`. Um `=` inicial
+    // é caractere do nome, não separador, então a aspa depois dele não
+    // abre valor entre aspas.
+    if (html[i] === '=') i += 1;
+    while (
+      i < html.length &&
+      !BRANCO_ASCII_RE.test(html[i] as string) &&
+      html[i] !== '=' &&
+      html[i] !== '/' &&
+      html[i] !== '>'
+    ) {
+      i += 1;
+    }
+    while (i < html.length && BRANCO_ASCII_RE.test(html[i] as string)) i += 1;
+    if (html[i] !== '=') continue;
+    i += 1;
+    while (i < html.length && BRANCO_ASCII_RE.test(html[i] as string)) i += 1;
+    if (i >= html.length || html[i] === '>') return i;
+    const q = html[i] as string;
+    if (q === '"' || q === "'") {
+      i += 1;
+      while (i < html.length && html[i] !== q) i += 1;
+      if (i < html.length) i += 1;
+    } else {
+      // Valor sem aspas: só branco ASCII ou `>` encerra; espaço unicode
+      // e aspas internas são caracteres dele.
+      while (i < html.length && !BRANCO_ASCII_RE.test(html[i] as string) && html[i] !== '>') {
+        i += 1;
+      }
+    }
+  }
+  return i;
+}
 export function redactSensitiveHtml(html: string): string {
   let out = '';
   let i = 0;
@@ -216,17 +273,7 @@ export function redactSensitiveHtml(html: string): string {
   let match: RegExpExecArray | null;
   while ((match = open.exec(html)) !== null) {
     const tagStart = match.index;
-    // Fim da tag: primeiro `>` fora de aspas.
-    let j = tagStart + match[0].length;
-    let quote: string | null = null;
-    while (j < html.length) {
-      const c = html[j] as string;
-      if (quote !== null) {
-        if (c === quote) quote = null;
-      } else if (c === '"' || c === "'") quote = c;
-      else if (c === '>') break;
-      j += 1;
-    }
+    const j = fimDaTag(html, tagStart + match[0].length);
     const tagEnd = j < html.length ? j + 1 : html.length;
     out += html.slice(i, tagStart) + redactInputTag(html.slice(tagStart, tagEnd));
     i = tagEnd;
@@ -249,9 +296,6 @@ interface AttrSpan {
   interno: boolean;
 }
 
-/** Branco ASCII do HTML: espaço, tabulação, LF, FF e CR. */
-const BRANCO_ASCII_RE = /[ \t\r\n\f]/;
-
 function parseAttrs(tag: string): AttrSpan[] {
   const attrs: AttrSpan[] = [];
   // Fim do intervalo já lido de um `value` sem aspas: um atributo dentro
@@ -269,7 +313,15 @@ function parseAttrs(tag: string): AttrSpan[] {
     while (i < tag.length && !/[\s=/>]/.test(tag[i] as string)) i += 1;
     const name = tag.slice(nameStart, i).toLowerCase();
     const interno = nameStart < fimDoValueSemAspas;
-    while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
+    // Pseudoatributo dentro do `value` sem aspas só é lido até o fim do
+    // intervalo dele (branco ASCII ou `>`): todo avanço da leitura para
+    // nesse limite, inclusive o branco depois do nome e depois do `=`.
+    // Sem limitar o avanço depois do `=`, um pseudoatributo vazio no fim
+    // do intervalo (`value=SEGREDO<U+202F>type= type=password`) pulava o
+    // branco que encerra o `value` e consumia o `type=password` real
+    // seguinte como valor dele, e o segredo saía exposto.
+    const limite = interno ? fimDoValueSemAspas : tag.length;
+    while (i < limite && /\s/.test(tag[i] as string)) i += 1;
     if (tag[i] !== '=') {
       // Atributo sem `=` tem valor vazio. Dentro do intervalo já lido de
       // um `value` sem aspas ele é texto desse valor: registrá-lo criava
@@ -287,9 +339,9 @@ function parseAttrs(tag: string): AttrSpan[] {
     // aspas, não separador. Para os demais atributos a leitura ampla
     // continua valendo (`type=<U+202F>password` ainda é detectado).
     if (name === 'value') {
-      while (i < tag.length && BRANCO_ASCII_RE.test(tag[i] as string)) i += 1;
+      while (i < limite && BRANCO_ASCII_RE.test(tag[i] as string)) i += 1;
     } else {
-      while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
+      while (i < limite && /\s/.test(tag[i] as string)) i += 1;
     }
     const start = i;
     const q = tag[i];
@@ -300,7 +352,6 @@ function parseAttrs(tag: string): AttrSpan[] {
       // fechamento no intervalo (`type="text type=password
       // title="Ajuda"`) consumia o `type=password` real seguinte como
       // texto do pseudoatributo e o segredo saía exposto.
-      const limite = interno && start < fimDoValueSemAspas ? fimDoValueSemAspas : tag.length;
       i += 1;
       while (i < limite && tag[i] !== q) i += 1;
       const value = tag.slice(start + 1, i);
@@ -322,16 +373,16 @@ function parseAttrs(tag: string): AttrSpan[] {
       // real seguinte: sem atributo real de mesmo nome ele ainda conta
       // para detecção, com real quem vale é o real.
       let end = start;
-      while (end < tag.length && tag[end] !== '>' && !BRANCO_ASCII_RE.test(tag[end] as string)) {
+      while (end < limite && tag[end] !== '>' && !BRANCO_ASCII_RE.test(tag[end] as string)) {
         end += 1;
       }
       if (!interno) {
         attrs.push({ name, value: tag.slice(start, end), start, end, interno });
         fimDoValueSemAspas = Math.max(fimDoValueSemAspas, end);
       }
-      while (i < tag.length && !/[\s>]/.test(tag[i] as string)) i += 1;
+      while (i < limite && !/[\s>]/.test(tag[i] as string)) i += 1;
     } else {
-      while (i < tag.length && !/[\s>]/.test(tag[i] as string)) i += 1;
+      while (i < limite && !/[\s>]/.test(tag[i] as string)) i += 1;
       attrs.push({ name, value: tag.slice(start, i), start, end: i, interno });
     }
   }
