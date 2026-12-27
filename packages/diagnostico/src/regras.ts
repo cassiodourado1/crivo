@@ -240,7 +240,7 @@ const DEFS: Def[] = [
     modulo: 'seo',
     titulo: 'robots.txt',
     metodo:
-      'Bloqueio total para User-agent: * (grupos somados, comentários ignorados) é reprovado; Allow pelo menos tão específico quanto o bloqueio libera a exceção (não é bloqueio total), salvo se um Disallow mais específico cobre todo o caminho permitido; ausência é observação.',
+      'Bloqueio total para User-agent: * (grupos somados, comentários ignorados) é reprovado; Allow pelo menos tão específico quanto o bloqueio libera a exceção (não é bloqueio total), salvo se um Disallow mais específico cobre todo o caminho permitido; exceção complexa demais para a comparação dentro do limite de trabalho é revisão, não bloqueio confirmado; ausência é observação.',
     somenteBrasil: false,
     referencias: [
       ref(
@@ -1102,73 +1102,294 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         regrasRobots.push({ campo, valor });
       }
     }
-    // Casa padrão do robots.txt com um caminho: * é qualquer sequência e $
-    // no fim ancora; sem $, o padrão casa como prefixo (curinga implícito no
-    // fim). O padrão vem de conteúdo não confiável: virar regex com .* por
-    // curinga encadeado abre retrocesso exponencial (ex.: /*a*a*a*...*b
-    // contra caminho longo de a sem b). A comparação é por programação
-    // dinâmica glob, custo limitado a |padrão| x |caminho|, sem backtracking.
-    const casaRobots = (padrao: string, caminho: string): boolean => {
-      const ancorado = padrao.endsWith('$');
-      const corpo = (ancorado ? padrao.slice(0, -1) : padrao) + (ancorado ? '' : '*');
-      // anterior[j]: o trecho do padrão já lido casa caminho.slice(0, j).
-      let anterior = new Uint8Array(caminho.length + 1);
-      anterior[0] = 1;
-      let anteriorFoiCuringa = false;
-      // split('') lê por unidade UTF-16, como a regex anterior casava.
-      for (const pc of corpo.split('')) {
-        // Curingas seguidos equivalem a um só; colapsar encurta a tabela.
-        if (pc === '*' && anteriorFoiCuringa) continue;
-        anteriorFoiCuringa = pc === '*';
-        const atual = new Uint8Array(caminho.length + 1);
-        atual[0] = pc === '*' && anterior[0] === 1 ? 1 : 0;
-        for (let j = 1; j <= caminho.length; j += 1) {
-          atual[j] =
-            pc === '*'
-              ? anterior[j] === 1 || atual[j - 1] === 1
-                ? 1
-                : 0
-              : anterior[j - 1] === 1 && pc === caminho[j - 1]
-                ? 1
-                : 0;
+    const bloqueios = [
+      ...new Set(regrasRobots.filter((r) => r.campo === 'disallow').map((r) => r.valor)),
+    ];
+    const allows = [
+      ...new Set(regrasRobots.filter((r) => r.campo === 'allow').map((r) => r.valor)),
+    ];
+    const bloqueiosTotais = bloqueios.filter(cobreTudo);
+    const bloqueioTotal = bloqueiosTotais.length > 0;
+    const maiorBloqueioTotal = bloqueiosTotais.reduce((m, v) => Math.max(m, v.length), 0);
+    const maiorBloqueio = bloqueios.reduce((m, v) => Math.max(m, v.length), 0);
+
+    // Sobrevivência da exceção é prova, não amostragem: gerar alguns
+    // caminhos candidatos e testar só eles reprova indevidamente quando
+    // Disallow ancorados cobrem exatamente os candidatos gerados (ex.:
+    // Disallow: / com Allow: /p e Disallow: /p$, /px$, /pq$, /p0$, /p/x$
+    // e /p/q$ ainda libera /pz). A prova é simbólica: existe caminho que
+    // o Allow casa e nenhum Disallow mais específico casa? Os padrões
+    // são glob (`*` qualquer sequência, `$` no fim ancora, sem `$` casa
+    // como prefixo), logo linguagens regulares: a busca percorre o
+    // produto dos autômatos do Allow e dos bloqueios relevantes sobre o
+    // alfabeto dos literais que aparecem nos padrões mais um símbolo
+    // "outro" (qualquer caractere fora dos literais casa igual em todos
+    // os padrões, então um símbolo basta para representá-los).
+    //
+    // O robots.txt é conteúdo não confiável (a coleta já limita a
+    // 200 mil caracteres): padrão e caminho avaliados têm teto efetivo
+    // de trabalho contado em unidades aproximadas de operação, somado
+    // entre todas as exceções. Estourar o teto não vira bloqueio nem
+    // liberação inventados: a classificação é revisão, para conferência
+    // humana. Sem bloqueio total não há exceção a provar e nada disso
+    // roda.
+    const LIMITE_TRABALHO_ROBOTS = 2_000_000;
+    const LIMITE_ESTADOS_ROBOTS = 50_000;
+    let trabalhoRobots = 0;
+    const gastarRobots = (unidades: number): boolean => {
+      trabalhoRobots += unidades;
+      return trabalhoRobots <= LIMITE_TRABALHO_ROBOTS;
+    };
+
+    interface PadraoRobots {
+      tokens: string[];
+      ancorado: boolean;
+    }
+    type VereditoRobots = 'sobrevive' | 'coberta' | 'inconclusiva';
+    const cachePadroesRobots = new Map<string, PadraoRobots>();
+    const padraoRobots = (valor: string): PadraoRobots => {
+      const emCache = cachePadroesRobots.get(valor);
+      if (emCache) return emCache;
+      const ancorado = valor.endsWith('$');
+      const corpo = (ancorado ? valor.slice(0, -1) : valor) + (ancorado ? '' : '*');
+      const tokens: string[] = [];
+      // split('') lê por unidade UTF-16, como a comparação anterior casava.
+      for (const c of corpo.split(''))
+        if (c !== '*' || tokens[tokens.length - 1] !== '*') tokens.push(c);
+      const padrao = { tokens, ancorado };
+      cachePadroesRobots.set(valor, padrao);
+      return padrao;
+    };
+    const cachePrefixosRobots = new Map<string, string>();
+    const prefixoRobots = (valor: string): string => {
+      let prefixo = cachePrefixosRobots.get(valor);
+      if (prefixo === undefined) {
+        const estrela = valor.indexOf('*');
+        prefixo = estrela === -1 ? valor : valor.slice(0, estrela);
+        cachePrefixosRobots.set(valor, prefixo);
+        gastarRobots(valor.length);
+      }
+      return prefixo;
+    };
+
+    // Casa um padrão com um caminho concreto por segmentos entre `*`
+    // (primeiro é prefixo, último é sufixo ancorado, os do meio aparecem
+    // em ordem), sem tabela padrão x caminho: a DP anterior multiplicava
+    // os dois comprimentos e entradas grandes viravam bilhões de
+    // iterações. Só prova sobrevivência (candidato concreto que nenhum
+    // bloqueio casa); não provar nada aqui não reprova, quem decide a
+    // cobertura é a prova simbólica.
+    const casaPadraoRobots = (valor: string, caminho: string): boolean => {
+      const ancorado = valor.endsWith('$');
+      const corpo = (ancorado ? valor.slice(0, -1) : valor) + (ancorado ? '' : '*');
+      const segmentos = corpo.split('*');
+      if (segmentos.length === 1) return caminho === segmentos[0];
+      const primeiro = segmentos[0] ?? '';
+      if (!caminho.startsWith(primeiro)) return false;
+      let pos = primeiro.length;
+      for (const segmento of segmentos.slice(1, -1)) {
+        if (!segmento) continue;
+        const achou = caminho.indexOf(segmento, pos);
+        if (achou === -1) return false;
+        pos = achou + segmento.length;
+      }
+      const ultimo = segmentos[segmentos.length - 1] ?? '';
+      return ultimo === '' || (caminho.endsWith(ultimo) && caminho.length - ultimo.length >= pos);
+    };
+
+    const provaSimbolicaRobots = (
+      allow: PadraoRobots,
+      relevantes: PadraoRobots[],
+      literais: Set<string>,
+    ): VereditoRobots => {
+      const alfabeto: (string | null)[] = [null, ...literais];
+      const fecho = (tokens: string[], estados: number[]): number[] => {
+        const conjunto = new Set(estados);
+        const pilha = [...estados];
+        while (pilha.length > 0) {
+          const i = pilha.pop() ?? 0;
+          if (tokens[i] === '*' && !conjunto.has(i + 1)) {
+            conjunto.add(i + 1);
+            pilha.push(i + 1);
+          }
         }
-        anterior = atual;
+        return [...conjunto].sort((a, b) => a - b);
+      };
+      const transicao = (tokens: string[], estados: number[], simbolo: string | null): number[] => {
+        const proximos: number[] = [];
+        for (const i of estados) {
+          const token = tokens[i];
+          if (token === '*') proximos.push(i);
+          else if (token !== undefined && simbolo !== null && token === simbolo)
+            proximos.push(i + 1);
+        }
+        return fecho(tokens, proximos);
+      };
+      interface EstadoRobots {
+        allow: number[];
+        bloqueios: number[][];
       }
-      return anterior[caminho.length] === 1;
-    };
-    // Caminhos candidatos que o Allow libera: * preenchido de jeitos
-    // diferentes e, sem $ no fim, continuações do prefixo. Se algum
-    // candidato não é coberto por Disallow mais específico que o Allow
-    // (empate é do Allow), a exceção sobrevive e há parte rastreável.
-    const candidatosRobots = (allow: string): string[] => {
-      const ancorado = allow.endsWith('$');
-      const corpo = ancorado ? allow.slice(0, -1) : allow;
-      let bases = [''];
-      for (const [indice, trecho] of corpo.split('*').entries()) {
-        const proximas: string[] = [];
-        for (const base of bases)
-          for (const enche of indice === 0 ? [''] : ['', 'x', 'q', '0'])
-            proximas.push(base + enche + trecho);
-        bases = proximas.slice(0, 64);
-      }
-      if (ancorado) return bases;
-      return bases.flatMap((base) => ['', 'x', 'q', '0', '/x', '/q'].map((fim) => base + fim));
-    };
-    const bloqueios = regrasRobots.filter((r) => r.campo === 'disallow');
-    const bloqueioTotal = bloqueios.some((r) => cobreTudo(r.valor));
-    const excecaoSobrevive = regrasRobots
-      .filter((r) => r.campo === 'allow')
-      .some((allow) =>
-        candidatosRobots(allow.valor).some(
-          (caminho) =>
-            casaRobots(allow.valor, caminho) &&
-            !bloqueios.some(
-              (bloqueio) =>
-                bloqueio.valor.length > allow.valor.length && casaRobots(bloqueio.valor, caminho),
+      const inicial: EstadoRobots = {
+        allow: fecho(allow.tokens, [0]),
+        bloqueios: relevantes.map((padrao) => fecho(padrao.tokens, [0])),
+      };
+      const chave = (estado: EstadoRobots): string =>
+        `${estado.allow.join(',')}|${estado.bloqueios.map((b) => b.join(',')).join('|')}`;
+      const visitados = new Set<string>([chave(inicial)]);
+      const fila: EstadoRobots[] = [inicial];
+      // A fila cresce durante a busca; for-of sobre o array visita
+      // também os estados acrescentados.
+      for (const estado of fila) {
+        const allowAceita = estado.allow.includes(allow.tokens.length);
+        const bloqueioAceita = estado.bloqueios.some((conjunto, i) =>
+          conjunto.includes(relevantes[i]?.tokens.length ?? -1),
+        );
+        if (allowAceita && !bloqueioAceita) return 'sobrevive';
+        const tamanhoConjuntos =
+          estado.allow.length + estado.bloqueios.reduce((soma, b) => soma + b.length, 0);
+        // Teto conferido antes de expandir: o custo estimado da expansão
+        // é alfabeto x conjuntos, e estourar aqui encerra inconclusivo
+        // sem executar o trabalho que estourou.
+        if (!gastarRobots(alfabeto.length * (tamanhoConjuntos + relevantes.length + 1)))
+          return 'inconclusiva';
+        for (const simbolo of alfabeto) {
+          const proximoAllow = transicao(allow.tokens, estado.allow, simbolo);
+          if (proximoAllow.length === 0) continue;
+          const proximo: EstadoRobots = {
+            allow: proximoAllow,
+            bloqueios: estado.bloqueios.map((conjunto, i) =>
+              transicao(relevantes[i]?.tokens ?? [], conjunto, simbolo),
             ),
-        ),
+          };
+          const chaveProximo = chave(proximo);
+          if (!gastarRobots(chaveProximo.length)) return 'inconclusiva';
+          if (visitados.has(chaveProximo)) continue;
+          if (visitados.size >= LIMITE_ESTADOS_ROBOTS) return 'inconclusiva';
+          visitados.add(chaveProximo);
+          fila.push(proximo);
+        }
+      }
+      return 'coberta';
+    };
+
+    const avaliaExcecaoRobots = (allowValor: string): VereditoRobots => {
+      // Nenhum bloqueio mais específico que o Allow: empate é do Allow e
+      // bloqueio total mais curto perde para a exceção.
+      if (allowValor.length >= maiorBloqueio) return 'sobrevive';
+      if (!gastarRobots(bloqueios.length)) return 'inconclusiva';
+      const prefixoAllow = prefixoRobots(allowValor);
+      const relevantesValores: string[] = [];
+      for (const bloqueio of bloqueios) {
+        if (bloqueio.length <= allowValor.length) continue;
+        // Prefixo literal incompatível nunca casa caminho do Allow.
+        const prefixoBloqueio = prefixoRobots(bloqueio);
+        if (!prefixoBloqueio.startsWith(prefixoAllow) && !prefixoAllow.startsWith(prefixoBloqueio))
+          continue;
+        relevantesValores.push(bloqueio);
+      }
+      if (trabalhoRobots > LIMITE_TRABALHO_ROBOTS) return 'inconclusiva';
+      if (relevantesValores.length === 0) return 'sobrevive';
+      relevantesValores.sort((a, b) => a.length - b.length);
+      // Bloqueio relevante que cobre tudo, ou prefixo literal com `*`
+      // final cobrindo o prefixo do Allow, cobre a exceção inteira.
+      for (const bloqueio of relevantesValores) {
+        if (cobreTudo(bloqueio)) return 'coberta';
+        const semAncora = bloqueio.endsWith('$') ? bloqueio.slice(0, -1) : bloqueio;
+        if (semAncora.endsWith('*') && semAncora.indexOf('*') === semAncora.length - 1) {
+          const literal = semAncora.slice(0, -1);
+          if (prefixoAllow.startsWith(literal)) return 'coberta';
+        }
+      }
+      const paraCompilar = [allowValor, ...relevantesValores].filter(
+        (valor) => !cachePadroesRobots.has(valor),
       );
-    if (bloqueioTotal && !excecaoSobrevive)
+      if (!gastarRobots(paraCompilar.reduce((soma, valor) => soma + valor.length, 0)))
+        return 'inconclusiva';
+      const allow = padraoRobots(allowValor);
+      const relevantes = relevantesValores.map(padraoRobots);
+      const totalTokens =
+        allow.tokens.length + relevantes.reduce((soma, padrao) => soma + padrao.tokens.length, 0);
+      if (!gastarRobots(totalTokens)) return 'inconclusiva';
+      const literais = new Set<string>();
+      for (const padrao of [allow, ...relevantes])
+        for (const token of padrao.tokens) if (token !== '*') literais.add(token);
+      // Candidato concreto com caractere que não aparece em nenhum
+      // padrão relevante escapa de bloqueios ancorados em caminhos
+      // exatos; se algum candidato sobrevive, a exceção está provada
+      // sem busca simbólica. Interromper por teto aqui não conclui
+      // nada: a prova simbólica decide com o orçamento restante.
+      let codigoFresco = 0xe000;
+      while (literais.has(String.fromCodePoint(codigoFresco))) codigoFresco += 1;
+      const fresco =
+        ['~', '^', '`', '{', '}', '|'].find((c) => !literais.has(c)) ??
+        String.fromCodePoint(codigoFresco);
+      const corpoAllow = allow.ancorado ? allowValor.slice(0, -1) : allowValor;
+      const preenchimentos = [fresco, '', fresco + fresco, `/${fresco}`];
+      const fins = allow.ancorado
+        ? ['']
+        : [fresco, fresco + fresco, '', fresco + fresco + fresco, `/${fresco}`];
+      const candidatosVistos = new Set<string>();
+      let candidatoInterrompido = false;
+      for (const fim of fins) {
+        if (candidatoInterrompido || candidatosVistos.size >= 12) break;
+        for (const enche of preenchimentos) {
+          if (candidatosVistos.size >= 12) break;
+          if (!gastarRobots(allowValor.length)) {
+            candidatoInterrompido = true;
+            break;
+          }
+          const candidato = corpoAllow.split('*').join(enche) + fim;
+          if (candidatosVistos.has(candidato)) continue;
+          candidatosVistos.add(candidato);
+          let bloqueado = false;
+          for (const bloqueio of relevantesValores) {
+            if (!gastarRobots(bloqueio.length + candidato.length)) {
+              candidatoInterrompido = true;
+              break;
+            }
+            if (casaPadraoRobots(bloqueio, candidato)) {
+              bloqueado = true;
+              break;
+            }
+          }
+          if (candidatoInterrompido) break;
+          if (!bloqueado) return 'sobrevive';
+        }
+      }
+      // Allow ancorado sem curinga libera um caminho só: se o candidato
+      // único foi avaliado e bloqueado, a exceção está coberta.
+      if (allow.ancorado && !allow.tokens.includes('*') && !candidatoInterrompido) return 'coberta';
+      return provaSimbolicaRobots(allow, relevantes, literais);
+    };
+
+    let excecaoSobrevive = false;
+    let excecaoInconclusiva = false;
+    if (bloqueioTotal) {
+      // Allow mais curto que o bloqueio total mais longo nunca sobrevive:
+      // o bloqueio cobre tudo e é mais específico.
+      const excecoes = allows
+        .filter((valor) => valor.length >= maiorBloqueioTotal)
+        .sort((a, b) => b.length - a.length);
+      for (const allowValor of excecoes) {
+        const veredito = avaliaExcecaoRobots(allowValor);
+        if (veredito === 'sobrevive') {
+          excecaoSobrevive = true;
+          break;
+        }
+        if (veredito === 'inconclusiva') excecaoInconclusiva = true;
+      }
+    }
+    if (bloqueioTotal && !excecaoSobrevive && excecaoInconclusiva)
+      res(
+        'seo-robots',
+        null,
+        'revisar',
+        'a-melhorar',
+        'robots.txt bloqueia todo o site, mas não foi possível concluir se a exceção do Allow libera algum caminho dentro do limite de comparação.',
+        ['User-agent: * / Disallow: /'],
+        'Conferir manualmente as regras Allow e Disallow do robots.txt.',
+      );
+    else if (bloqueioTotal && !excecaoSobrevive)
       res(
         'seo-robots',
         null,

@@ -297,6 +297,47 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     ).toBe('aprovado');
   }, 5_000);
 
+  it('robots: exceção não é amostragem de candidatos', () => {
+    const robots = (texto: string) =>
+      um(site({ robots: { status: 200, texto, location: null } }), 'seo-robots').status;
+    // Disallow ancorados cobrem exatamente os candidatos que uma
+    // amostragem geraria para o Allow: /p, mas /pz continua liberado:
+    // falso bloqueio se a decisão fosse só pelos candidatos gerados.
+    expect(
+      robots(
+        'User-agent: *\nDisallow: /\nAllow: /p\nDisallow: /p$\nDisallow: /px$\nDisallow: /pq$\nDisallow: /p0$\nDisallow: /p/x$\nDisallow: /p/q$\n',
+      ),
+    ).toBe('aprovado');
+    // Cobertura de verdade continua bloqueio: /p* casa todo o prefixo
+    // permitido e /a/**b$ casa todo o caminho que /a/*b$ libera.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /p\nDisallow: /p*\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a/*b$\nDisallow: /a/**b$\n')).toBe(
+      'reprovado',
+    );
+  });
+
+  it('robots: entradas grandes patológicas têm teto de trabalho', () => {
+    const robots = (texto: string) =>
+      um(site({ robots: { status: 200, texto, location: null } }), 'seo-robots').status;
+    // Padrão e caminho na casa das dezenas de milhares: comparar por
+    // tabela padrão x caminho seria bilhões de iterações. O bloqueio
+    // exige um b que o caminho permitido não tem, então a exceção
+    // sobrevive e a resposta é rápida.
+    const allowLongo = `/${'a'.repeat(50_000)}`;
+    const bloqueioLongo = `/${'*a'.repeat(25_000)}*b`;
+    expect(
+      robots(`User-agent: *\nDisallow: /\nAllow: ${allowLongo}\nDisallow: ${bloqueioLongo}\n`),
+    ).toBe('aprovado');
+    // Milhares de exceções cobertas uma a uma estouram o teto de
+    // trabalho somado: classificação segura é revisão, nunca bloqueio
+    // confirmado sem concluir a comparação nem liberação inventada.
+    const pares = Array.from(
+      { length: 3_000 },
+      (_, i) => `Allow: /p${i}$\nDisallow: /p${i}*$`,
+    ).join('\n');
+    expect(robots(`User-agent: *\nDisallow: /\n${pares}\n`)).toBe('revisar');
+  }, 5_000);
+
   it('https, certificado, robots e sitemap', () => {
     expect(um(site({}), 'seg-https-redirecionamento').status).toBe('aprovado');
     expect(
