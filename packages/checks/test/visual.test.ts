@@ -213,7 +213,11 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
   it('cursor de arrastar herdado: um candidato pelo carrossel, não um por item', () => {
     const r = result('pointer-drag-alternative', 'arraste-herdado.html')!;
     expect(r.status).toBe('needs-review');
-    expect(r.occurrences.map((o) => o.evidence.selector)).toEqual(['#carrossel']);
+    expect(r.occurrences.map((o) => o.evidence.selector)).toEqual([
+      '#carrossel',
+      '#arrastavel-caixa-alta',
+      '#slider-caixa-alta',
+    ]);
   });
   it('evidência registra 320×256 e distingue aproximação de zoom', () => {
     expect(result('layout-reflow', 'ruim.html')?.occurrences[0]?.evidence.reproduction).toContain(

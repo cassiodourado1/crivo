@@ -24,8 +24,8 @@ export const dragAlternativeCheck: AssertionCheck = {
           return (
             r.width > 0 &&
             r.height > 0 &&
-            (e.getAttribute('draggable') === 'true' ||
-              e.matches('[role=slider],[role=scrollbar]') ||
+            ((e.getAttribute('draggable') ?? '').toLowerCase() === 'true' ||
+              e.matches('[role=slider i],[role=scrollbar i]') ||
               // cursor é herdado: só conta o elemento onde ele começa, não cada descendente.
               (['grab', 'grabbing', 'move'].includes(s.cursor) &&
                 !(
