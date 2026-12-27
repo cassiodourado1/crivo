@@ -37,6 +37,7 @@ import {
   checkStates,
   InformationalOutcomeSchema,
   redactSensitiveHtml,
+  redactUrlSecrets,
   truncateText,
   type AggregateEntry,
   type AssertionCheck,
@@ -1392,10 +1393,16 @@ function buildEvidence(input: EvidenceInput, ctx: EvidenceContext): Evidence {
   if (input.selector) evidence.selector = input.selector;
   if (input.html !== undefined) {
     const { text, truncated } = truncateText(redactSensitiveHtml(input.html));
+    const { text, truncated } = truncateText(redactUrlSecrets(input.html));
     evidence.htmlSnippet = text;
     evidence.htmlTruncated = truncated;
   }
-  if (input.measurement) evidence.measurement = input.measurement;
+  if (input.measurement) {
+    evidence.measurement =
+      typeof input.measurement.value === 'string'
+        ? { ...input.measurement, value: redactUrlSecrets(input.measurement.value) }
+        : input.measurement;
+  }
   if (input.threshold) evidence.threshold = input.threshold;
   if (input.suggestion) evidence.suggestion = input.suggestion;
   if (input.ruleRef) evidence.ruleRef = input.ruleRef;
