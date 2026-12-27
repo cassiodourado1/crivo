@@ -225,6 +225,8 @@ describe('PAUSE_CONTROL (controle de pausa)', () => {
       'sem pausa',
       'Pausadamente',
       'Stop2',
+      'PréPausar',
+      'Pausarβ',
     ])
       expect(PAUSE_CONTROL.test(rotulo), rotulo).toBe(false);
   });

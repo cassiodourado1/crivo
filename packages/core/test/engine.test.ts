@@ -656,4 +656,77 @@ describe('reaproveitamento da página da sondagem e grupo de observação', () =
       await new Promise<void>((resolve) => srv.close(() => resolve()));
     }
   }, 60_000);
+
+  it('prazo revalidado após recriação malsucedida: falha depois do vencimento deixa pendentes not-verified pelo prazo', async () => {
+    // A primeira regra estoura o tempo da regra e a página é fechada; a
+    // recriação para a seguinte demora 10 s (vencendo o prazo de 8 s da
+    // execução) e ainda falha com HTTP 500. Sem revalidar o prazo nesse
+    // caminho, a seguinte ficaria not-verified pelo motivo da falha de
+    // carregamento, não pelo prazo, e o corte poderia nem ser registrado.
+    let falharProxima = false;
+    const srv = createServer((req, res) => {
+      if (req.url === '/' && falharProxima) {
+        falharProxima = false;
+        setTimeout(() => {
+          res.writeHead(500, { 'content-type': 'text/html; charset=utf-8' });
+          res.end('<!doctype html><html lang="pt-BR"><body>erro</body></html>');
+        }, 10_000);
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(
+        '<!doctype html><html lang="pt-BR"><head><title>Página de teste</title></head>' +
+          '<body><main><h1>Página de teste</h1><p>Conteúdo visível suficiente para a prontidão.</p></main></body></html>',
+      );
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const address = srv.address() as { port: number };
+    const ordem: string[] = [];
+    const lenta: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-lenta-recriacao-falha' },
+      readOnly: true,
+      run() {
+        ordem.push('lenta');
+        falharProxima = true;
+        return new Promise(() => undefined);
+      },
+    };
+    const seguinte: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-seguinte-recriacao-falha' },
+      readOnly: true,
+      run() {
+        ordem.push('seguinte');
+        return Promise.resolve(passed('seguinte'));
+      },
+    };
+    const terceira: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-terceira-recriacao-falha' },
+      readOnly: true,
+      run() {
+        ordem.push('terceira');
+        return Promise.resolve(passed('terceira'));
+      },
+    };
+    try {
+      const r = await runAudit({
+        urls: [`http://127.0.0.1:${address.port}/`],
+        checks: [lenta, seguinte, terceira],
+        limits: { runTimeoutMs: 8_000, checkTimeoutMs: 500 },
+      });
+      expect(ordem).toEqual(['lenta']);
+      const porRegra = (id: string) => r.results.filter((x) => x.checkId === id);
+      for (const id of ['teste-seguinte-recriacao-falha', 'teste-terceira-recriacao-falha']) {
+        expect(porRegra(id)).toHaveLength(2);
+        for (const x of porRegra(id)) {
+          expect(x).toMatchObject({ status: 'not-verified', completeness: 'not-executed' });
+          expect(x.reason).toMatch(/Orçamento de tempo da execução \(8000 ms\) esgotado/);
+        }
+      }
+      expect(
+        r.limitations.some((l) => l.includes('prazo da execução esgotou com trabalho pendente')),
+      ).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }, 60_000);
 });

@@ -546,7 +546,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               medir,
             );
         if (!prepared.page) {
-          units.forEach((u) => notExecuted(u, prepared.reason));
+          // preparePage pode consumir o saldo do prazo e falhar já depois do
+          // vencimento: revalidar o prazo nesse caminho, para as pendentes
+          // ficarem not-verified com o motivo do prazo, não o da falha.
+          const lateAfterPrepare = deadlineReason();
+          if (lateAfterPrepare) pendingAfterCut = true;
+          units.forEach((u) => notExecuted(u, lateAfterPrepare ?? prepared.reason));
           if (prepared.stateFailure) pair.unreachableByState.set(stateId, prepared.reason);
           continue;
         }
@@ -583,6 +588,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 medir,
               );
               if (!again.page) {
+                // Recriação malsucedida também pode ter consumido o saldo do
+                // prazo: revalidar antes de seguir, senão esta unidade fica
+                // com o motivo da falha (e, sendo a última, o corte nem é
+                // registrado). As pendentes ficam not-verified com o prazo.
+                const lateAfterFailedRecreate = deadlineReason();
+                if (lateAfterFailedRecreate) {
+                  pendingAfterCut = true;
+                  for (const rest of units.slice(i)) notExecuted(rest, lateAfterFailedRecreate);
+                  break;
+                }
                 notExecuted(unit, again.reason);
                 continue;
               }
