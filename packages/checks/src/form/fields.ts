@@ -51,7 +51,9 @@ function fieldDetailsInPage(node: Element) {
     nameSource: source,
     type: el.getAttribute('type'),
     autocomplete: el.getAttribute('autocomplete'),
-    required: el.hasAttribute('required') || el.getAttribute('aria-required') === 'true',
+    required:
+      el.hasAttribute('required') ||
+      (el.getAttribute('aria-required') ?? '').trim().toLowerCase() === 'true',
     labelText: labels.map(text).join(' ').slice(0, 200),
     pseudoMarker: pseudo.slice(0, 40),
     hints: [
