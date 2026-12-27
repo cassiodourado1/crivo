@@ -100,7 +100,7 @@ export function colorCandidatesInPage(stateSource: string): {
     }
   }
   // Estados (erro/sucesso/aviso) indicados por classe ou aria-invalid, sem texto associado.
-  for (const el of Array.from(document.querySelectorAll('[class], [aria-invalid="true"]')).slice(
+  for (const el of Array.from(document.querySelectorAll('[class], [aria-invalid]')).slice(
     0,
     2000,
   )) {
@@ -114,6 +114,13 @@ export function colorCandidatesInPage(stateSource: string): {
     );
     const invalid = el.getAttribute('aria-invalid') === 'true';
     if ((!STATE.test(clsState) && !invalid) || !visible(el)) continue;
+    // Como o Chromium expõe na árvore: aria-invalid presente, não vazio e
+    // diferente de "false" (sem distinção de caixa) é estado inválido,
+    // incluindo "grammar"/"spelling".
+    const ariaInvalid = el.getAttribute('aria-invalid');
+    const invalid =
+      ariaInvalid !== null && ariaInvalid !== '' && ariaInvalid.toLowerCase() !== 'false';
+    if ((!STATE.test(cls) && !invalid) || !visible(el)) continue;
     const field = el.matches('input, select, textarea');
     let hasText: boolean;
     if (field) {
@@ -158,7 +165,7 @@ export const colorOnlyCheck: AssertionCheck = {
       'No estado loaded, sem interação, compara estilos computados no documento principal:',
       '',
       '- Trechos inline (span, b, i, em, strong, mark, font, small) dentro de p, li, td, dd e figcaption cuja cor difere do pai e cujo peso, estilo, família, tamanho, caixa, sublinhado, fundo e borda são iguais, sem ícone nem conteúdo ::before/::after. Trechos dentro de links ficam com o axe (link-in-text-block), sem duplicar.',
-      `- Elementos com classe de estado (${STATE_CLASS.source}) ou aria-invalid="true" sem texto associado: campos sem texto em aria-describedby/aria-errormessage; demais elementos sem texto, ícone nem ::before/::after.`,
+      `- Elementos com classe de estado (${STATE_CLASS.source}) ou aria-invalid ativo (presente, não vazio e diferente de "false", incluindo "grammar"/"spelling") sem texto associado: campos sem texto em aria-describedby/aria-errormessage; demais elementos sem texto, ícone nem ::before/::after.`,
       '- **needs-review:** candidatos encontrados (no máximo 50). **not-verified:** nenhum candidato; o método não cobre gráficos, legendas, mapas nem imagens.',
       DYNAMIC_NOTE,
     ].join('\n'),

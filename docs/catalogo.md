@@ -622,7 +622,7 @@ Registra trechos de texto que diferem do texto vizinho apenas pela cor e indicad
 No estado loaded, sem interação, compara estilos computados no documento principal:
 
 - Trechos inline (span, b, i, em, strong, mark, font, small) dentro de p, li, td, dd e figcaption cuja cor difere do pai e cujo peso, estilo, família, tamanho, caixa, sublinhado, fundo e borda são iguais, sem ícone nem conteúdo ::before/::after. Trechos dentro de links ficam com o axe (link-in-text-block), sem duplicar.
-- Elementos com classe de estado ((^|[-_\s])(erro|error|invalid|invalido|sucesso|success|valid|valido|aviso|warning|danger|perigo)([-_\s]|$)) ou aria-invalid="true" sem texto associado: campos sem texto em aria-describedby/aria-errormessage; demais elementos sem texto, ícone nem ::before/::after.
+- Elementos com classe de estado ((^|[-_\s])(erro|error|invalid|invalido|sucesso|success|valid|valido|aviso|warning|danger|perigo)([-_\s]|$)) ou aria-invalid ativo (presente, não vazio e diferente de "false", incluindo "grammar"/"spelling") sem texto associado: campos sem texto em aria-describedby/aria-errormessage; demais elementos sem texto, ícone nem ::before/::after.
 - **needs-review:** candidatos encontrados (no máximo 50). **not-verified:** nenhum candidato; o método não cobre gráficos, legendas, mapas nem imagens.
 Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.
 
