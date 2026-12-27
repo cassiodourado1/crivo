@@ -680,7 +680,13 @@ export function eventosGa4(reqs: PaginaColetada['requisicoes']): Map<string, str
       ...(r.postData ?? '').split(/\r?\n/).map((l) => l.match(/(?:^|&)en=([^&]+)/)?.[1]),
     ]
       .filter((e): e is string => !!e)
-      .map(decodeURIComponent);
+      .map((e) => {
+        try {
+          return decodeURIComponent(e);
+        } catch {
+          return e;
+        }
+      });
     out.set(tid, [...(out.get(tid) ?? []), ...evs]);
   }
   return out;
