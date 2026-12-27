@@ -371,6 +371,8 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     expect(robots('User-agent: *\nDisallow: / # tudo\n')).toBe('reprovado');
     expect(robots('User-agent: *\nDisallow: /*\n')).toBe('reprovado');
     expect(robots('User-agent: *\nDisallow: /*$\n')).toBe('reprovado');
+    // CR exclusivo separa as linhas como LF e CRLF.
+    expect(robots('User-agent: *\rDisallow: /\r')).toBe('reprovado');
     expect(robots('User-agent: *\nUser-agent: Googlebot\nDisallow: /\n')).toBe('reprovado');
     // Allow que cobre tudo libera; bloqueio de outro robô não conta
     expect(robots('User-agent: *\nDisallow: /\nAllow: /\n')).toBe('aprovado');

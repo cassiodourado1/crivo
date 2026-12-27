@@ -1084,7 +1084,9 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
     let viuRegra = false;
     const regrasRobots: { campo: 'allow' | 'disallow'; valor: string }[] = [];
     const cobreTudo = (p: string) => /^\/(?:\*+\$?)?$/.test(p);
-    for (const bruta of robots.texto.split(/\r?\n/)) {
+    // CR exclusivo também separa linhas (arquivo gerado só com \r); CRLF
+    // continua sendo um separador só, não dois.
+    for (const bruta of robots.texto.split(/\r\n?|\n/)) {
       const linha = (bruta.split('#')[0] ?? '').trim();
       const m = linha.match(/^([a-z-]+)\s*:\s*(.*)$/i);
       if (!m) continue;
