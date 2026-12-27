@@ -1,5 +1,8 @@
 import type { AssertionCheck, AssertionOutcome, OccurrenceInput } from '@validador/core';
-import { elementEvidence, withAccessibility } from './shared.js';
+import { elementEvidence, shortText, withAccessibility } from './shared.js';
+
+/** Nome só com símbolos/pontuação (ex.: ">>>", "★") não anuncia destino. */
+const SYMBOL_ONLY_NAME = /^[^\p{L}\p{N}]+$/u;
 
 export const linkAccessibleNameCheck: AssertionCheck = {
   readOnly: true,
@@ -13,7 +16,8 @@ export const linkAccessibleNameCheck: AssertionCheck = {
       'Lê a árvore de acessibilidade calculada pelo Chromium (CDP Accessibility.getFullAXTree) no estado loaded: nós com papel link não ignorados, com o nome calculado pelo próprio navegador.',
       '',
       '- **failed:** algum link exposto com nome calculado vazio.',
-      '- **passed:** todos os links expostos têm nome não vazio (o propósito não é avaliado).',
+      '- **needs-review:** nome só com símbolos/pontuação, sem letra nem número (ex.: ">>>"); pode não anunciar o destino.',
+      '- **passed:** todos os links expostos têm nome com letra ou número (o propósito não é avaliado).',
       '- **not-applicable:** nenhum link exposto (links com aria-hidden ou fora da árvore não contam).',
       '- **not-verified:** falha de leitura.',
     ].join('\n'),
@@ -58,12 +62,19 @@ export const linkAccessibleNameCheck: AssertionCheck = {
         };
       }
       const empty = links.filter((l) => l.name === '' && l.backendId !== null);
-      const described = await ax.describe(empty.map((l) => l.backendId as number));
-      const occurrences: OccurrenceInput[] = empty.map((l) => {
+      const symbolOnly = links.filter(
+        (l) => l.name.trim() !== '' && SYMBOL_ONLY_NAME.test(l.name.trim()) && l.backendId !== null,
+      );
+      const flagged = [...empty, ...symbolOnly];
+      const described = await ax.describe(flagged.map((l) => l.backendId as number));
+      const occurrences: OccurrenceInput[] = flagged.map((l) => {
         const info = described.get(l.backendId as number);
-        const message = 'Link exposto sem nome acessível: leitores de tela não anunciam o destino.';
+        const isEmpty = l.name === '';
+        const message = isEmpty
+          ? 'Link exposto sem nome acessível: leitores de tela não anunciam o destino.'
+          : `Link com nome só de símbolos "${shortText(l.name, 60)}": leitores de tela podem não anunciar o destino.`;
         return {
-          cause: 'link-empty-name',
+          cause: isEmpty ? 'link-empty-name' : 'link-symbol-only-name',
           message,
           evidence: {
             ...(info
@@ -75,22 +86,30 @@ export const linkAccessibleNameCheck: AssertionCheck = {
                   reproductionStep:
                     'Inspecionar o nome calculado do link na árvore de acessibilidade.',
                 }),
-            measurement: { name: 'nome acessível', value: '' },
+            measurement: { name: 'nome acessível', value: shortText(l.name, 60) },
             suggestion:
               'Dê ao link um texto visível, ou um alt na imagem que ele contém, ou aria-label que descreva o destino.',
           },
         };
       });
-      if (occurrences.length > 0) {
+      if (empty.length > 0) {
         return {
           status: 'failed',
-          reason: `${occurrences.length} de ${links.length} link(s) expostos sem nome acessível.`,
+          completeness: symbolOnly.length > 0 ? 'partial' : 'complete',
+          reason: `${empty.length} de ${links.length} link(s) expostos sem nome acessível${symbolOnly.length > 0 ? ` e ${symbolOnly.length} com nome só de símbolos para revisão` : ''}.`,
+          occurrences,
+        };
+      }
+      if (symbolOnly.length > 0) {
+        return {
+          status: 'needs-review',
+          reason: `${symbolOnly.length} de ${links.length} link(s) com nome só de símbolos, sem letra nem número.`,
           occurrences,
         };
       }
       return {
         status: 'passed',
-        reason: `Todos os ${links.length} links expostos têm nome acessível não vazio. O propósito dos links não é avaliado aqui.`,
+        reason: `Todos os ${links.length} links expostos têm nome acessível com letra ou número. O propósito dos links não é avaliado aqui.`,
         evidence: [
           {
             measurement: { name: 'links expostos', value: links.length },

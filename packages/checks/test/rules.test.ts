@@ -23,6 +23,7 @@ const PAGES = [
   'm1/titulo-repetido-a.html',
   'm1/titulo-repetido-b.html',
   'm1/links-sem-nome.html',
+  'm1/links-nome-simbolo.html',
   'm1/links-genericos.html',
   'm1/imagens-sem-alt.html',
   'm1/imagens-genericas.html',
@@ -104,6 +105,12 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
     );
     expect(causes(get('content-link-accessible-name', 'm1/links-sem-nome.html'))).toEqual([
       'link-empty-name',
+    ]);
+    expect(status('content-link-accessible-name', 'm1/links-nome-simbolo.html')).toBe(
+      'needs-review/partial',
+    );
+    expect(causes(get('content-link-accessible-name', 'm1/links-nome-simbolo.html'))).toEqual([
+      'link-symbol-only-name',
     ]);
   });
 
