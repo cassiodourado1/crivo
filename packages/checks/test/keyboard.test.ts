@@ -120,6 +120,8 @@ const CASES: [string, string, string, string[]][] = [
   ['keyboard-skip-link', 'salto-fragmento-malformado.html', 'passed', []],
   // Fragmento misto: %20 decodifica e o % final fica literal (id="a b%").
   ['keyboard-skip-link', 'salto-fragmento-misto.html', 'passed', []],
+  // Fragmento literal primeiro: id="a%20b%" é o alvo de href="#a%20b%".
+  ['keyboard-skip-link', 'salto-fragmento-literal.html', 'passed', []],
   ['keyboard-skip-link', 'salto-quebrado-com-main.html', 'needs-review', ['skip-link-broken']],
   ['keyboard-skip-link', 'salto-quebrado-sem-mecanismo.html', 'failed', ['skip-link-broken']],
   ['keyboard-skip-link', 'salto-js.html', 'needs-review', ['skip-link-broken']],

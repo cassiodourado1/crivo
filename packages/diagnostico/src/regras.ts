@@ -240,7 +240,7 @@ const DEFS: Def[] = [
     modulo: 'seo',
     titulo: 'robots.txt',
     metodo:
-      'Bloqueio total para User-agent: * (grupos somados, comentários ignorados) é reprovado; Allow pelo menos tão específico quanto o bloqueio libera a exceção (não é bloqueio total); ausência é observação.',
+      'Bloqueio total para User-agent: * (grupos somados, comentários ignorados) é reprovado; Allow pelo menos tão específico quanto o bloqueio libera a exceção (não é bloqueio total), salvo se um Disallow mais específico cobre todo o caminho permitido; ausência é observação.',
     somenteBrasil: false,
     referencias: [
       ref(
@@ -1075,12 +1075,14 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
     // específica (padrão mais longo; Allow vence empate) decide: Allow
     // parcial mais específico que o bloqueio total (ex.: Disallow: / com
     // Allow: /publico/) deixa aquela parte rastreável, então não é
-    // bloqueio total. Descartar a exceção antes de comparar a
-    // especificidade acusava bloqueio total indevido.
+    // bloqueio total. Mas a exceção precisa sobreviver aos bloqueios
+    // concorrentes: Disallow: / com Allow: /a/b e Disallow: /a*/b continua
+    // total, porque o bloqueio mais específico cobre todo o caminho que o
+    // Allow liberaria. Comparar só os comprimentos máximos aprovava esse
+    // caso indevidamente.
     let agentes: string[] = [];
     let viuRegra = false;
-    let bloqueio = 0;
-    let liberacao = 0;
+    const regrasRobots: { campo: 'allow' | 'disallow'; valor: string }[] = [];
     const cobreTudo = (p: string) => /^\/(?:\*+\$?)?$/.test(p);
     for (const bruta of robots.texto.split(/\r?\n/)) {
       const linha = (bruta.split('#')[0] ?? '').trim();
@@ -1096,17 +1098,54 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         agentes.push(valor.toLowerCase());
       } else if (campo === 'allow' || campo === 'disallow') {
         viuRegra = true;
-        if (!agentes.includes('*')) continue;
-        if (campo === 'disallow') {
-          if (cobreTudo(valor)) bloqueio = Math.max(bloqueio, valor.length);
-        } else if (valor.startsWith('/')) {
-          // Qualquer Allow válido entra na comparação de especificidade,
-          // não só o que cobre tudo: exceção parcial também rastreia.
-          liberacao = Math.max(liberacao, valor.length);
-        }
+        if (!agentes.includes('*') || !valor.startsWith('/')) continue;
+        regrasRobots.push({ campo, valor });
       }
     }
-    if (bloqueio > 0 && liberacao < bloqueio)
+    // Casa padrão do robots.txt com um caminho: * é qualquer sequência e $
+    // no fim ancora; sem $, o padrão casa como prefixo.
+    const casaRobots = (padrao: string, caminho: string): boolean => {
+      const ancorado = padrao.endsWith('$');
+      const corpo = ancorado ? padrao.slice(0, -1) : padrao;
+      const fonte = corpo
+        .split('*')
+        .map((trecho) => trecho.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('.*');
+      return new RegExp(`^${fonte}${ancorado ? '$' : ''}`).test(caminho);
+    };
+    // Caminhos candidatos que o Allow libera: * preenchido de jeitos
+    // diferentes e, sem $ no fim, continuações do prefixo. Se algum
+    // candidato não é coberto por Disallow mais específico que o Allow
+    // (empate é do Allow), a exceção sobrevive e há parte rastreável.
+    const candidatosRobots = (allow: string): string[] => {
+      const ancorado = allow.endsWith('$');
+      const corpo = ancorado ? allow.slice(0, -1) : allow;
+      let bases = [''];
+      for (const [indice, trecho] of corpo.split('*').entries()) {
+        const proximas: string[] = [];
+        for (const base of bases)
+          for (const enche of indice === 0 ? [''] : ['', 'x', 'q', '0'])
+            proximas.push(base + enche + trecho);
+        bases = proximas.slice(0, 64);
+      }
+      if (ancorado) return bases;
+      return bases.flatMap((base) => ['', 'x', 'q', '0', '/x', '/q'].map((fim) => base + fim));
+    };
+    const bloqueios = regrasRobots.filter((r) => r.campo === 'disallow');
+    const bloqueioTotal = bloqueios.some((r) => cobreTudo(r.valor));
+    const excecaoSobrevive = regrasRobots
+      .filter((r) => r.campo === 'allow')
+      .some((allow) =>
+        candidatosRobots(allow.valor).some(
+          (caminho) =>
+            casaRobots(allow.valor, caminho) &&
+            !bloqueios.some(
+              (bloqueio) =>
+                bloqueio.valor.length > allow.valor.length && casaRobots(bloqueio.valor, caminho),
+            ),
+        ),
+      );
+    if (bloqueioTotal && !excecaoSobrevive)
       res(
         'seo-robots',
         null,

@@ -321,6 +321,13 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     // Exceção parcial mais específica que o bloqueio: /publico/ é
     // rastreável, logo não é bloqueio total.
     expect(robots('User-agent: *\nDisallow: /\nAllow: /publico/\n')).toBe('aprovado');
+    // Exceção coberta por bloqueio mais específico não libera nada:
+    // /a*/b é mais longo que /a/b e casa todo o caminho permitido.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a/b\nDisallow: /a*/b\n')).toBe('reprovado');
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a/b\nDisallow: /a*/b*\n')).toBe('reprovado');
+    // Bloqueio concorrente que só cobre o caminho exato deixa o resto do
+    // prefixo permitido rastreável (/a/bx), então não é bloqueio total.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a/b\nDisallow: /a/b$\n')).toBe('aprovado');
     // Exceção menos específica que o bloqueio não libera nada: continua total.
     expect(robots('User-agent: *\nDisallow: /*$\nAllow: /a\n')).toBe('reprovado');
     expect(robots('User-agent: *\nDisallow: /*$\nAllow: /ab\n')).toBe('aprovado');
