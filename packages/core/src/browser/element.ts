@@ -70,7 +70,7 @@ export function describeElementInPage(this: Element | undefined, arg?: Element):
   const attrs = Array.from(el.attributes, (a) => ` ${a.name}="${a.value}"`).join('');
   const style = getComputedStyle(el);
   const rendered = el.getClientRects().length > 0 && style.visibility !== 'hidden';
-  const ariaHidden = el.closest('[aria-hidden="true"]') !== null;
+  const ariaHidden = el.closest('[aria-hidden="true" i]') !== null;
   const tabindex = el.getAttribute('tabindex');
   const nativeFocusable =
     el.matches('a[href], button, input, select, textarea, summary, [contenteditable="true"]') &&

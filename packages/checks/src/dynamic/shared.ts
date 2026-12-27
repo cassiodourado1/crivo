@@ -157,7 +157,8 @@ export function snapshotInPage(): {
       text: (el as HTMLElement).innerText?.slice(0, 200) ?? '',
       hiddenChildren: Array.from(el.children)
         .map((c) =>
-          c.getAttribute('aria-hidden') === 'true' || getComputedStyle(c).display === 'none'
+          c.getAttribute('aria-hidden')?.toLowerCase() === 'true' ||
+          getComputedStyle(c).display === 'none'
             ? '1'
             : '0',
         )
