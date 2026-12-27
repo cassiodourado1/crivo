@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tabindex como inteiro HTML — Site de teste</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1rem;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tabindex como inteiro HTML</h1>
+      <!-- "1abc" vale 1 no navegador: tabindex positivo de verdade. -->
+      <p><a href="/" tabindex="1abc">Primeiro pela ordem</a></p>
+      <!-- "0abc" vale 0: focável, sem indício de clicável sem foco. -->
+      <p><span role="button" tabindex="0abc">Botão com tabindex 0abc</span></p>
+      <!-- Valor inválido em elemento nativo: continua focável. -->
+      <p><button type="button" tabindex="abc">Botão nativo</button></p>
+    </main>
+    <script>
+      document.querySelector('[role="button"]').addEventListener('click', () => {});
+    </script>
+  </body>
+</html>

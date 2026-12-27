@@ -89,11 +89,13 @@ export function describeActiveInPage(): FocusStop {
     return null;
   };
   const tabindexAttr = node.getAttribute('tabindex');
+  // Inteiro HTML, como no navegador: "1abc" vale 1; sem dígito, inválido.
+  const parsedTabindex = tabindexAttr === null ? null : /^\s*([+-]?\d+)/.exec(tabindexAttr);
   return {
     selector: pathOf(node),
     tag: node.localName,
     role: node.getAttribute('role'),
-    tabindex: tabindexAttr === null ? null : Number(tabindexAttr),
+    tabindex: parsedTabindex === null ? null : Number(parsedTabindex[1]),
     href: node instanceof HTMLAnchorElement ? node.href : null,
     rect: { x: r.x, y: r.y, width: r.width, height: r.height },
     visible: r.width > 0 && r.height > 0 && style.visibility !== 'hidden',
