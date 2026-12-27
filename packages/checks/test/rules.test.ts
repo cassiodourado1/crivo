@@ -30,6 +30,7 @@ const PAGES = [
   'm1/imagens-ok.html',
   'm1/estrutura-ruim.html',
   'm1/cabecalho-generico.html',
+  'm1/landmark-nome-simbolo.html',
   'm1/zoom-bloqueado.html',
   'm1/midia-autoplay.html',
   'm1/video-sem-legenda.html',
@@ -163,6 +164,9 @@ describe('regras próprias do M1 no fixture (estado loaded)', () => {
       'landmark-unnamed-navigation',
     );
     expect(get('content-landmarks', '').occurrences).toHaveLength(0);
+    expect(causes(get('content-landmarks', 'm1/landmark-nome-simbolo.html'))).toEqual([
+      'landmark-symbol-only-name',
+    ]);
   });
 
   it('content-zoom: revisão com meta restritiva e texto cortado; registra escala obtida', () => {

@@ -23,7 +23,7 @@ export const landmarksCheck: AssertionCheck = {
     method: [
       'Árvore de acessibilidade do Chromium no estado loaded: nós com papéis de região (main, navigation, banner, contentinfo, complementary, region, search, form).',
       '',
-      '- **needs-review:** sempre, com o mapa de regiões (papel e nome) como evidência e cada indício como ocorrência: nenhum main; mais de uma navigation e alguma sem nome; duas regiões com o mesmo papel e o mesmo nome (inclusive vazio).',
+      '- **needs-review:** sempre, com o mapa de regiões (papel e nome) como evidência e cada indício como ocorrência: nenhum main; mais de uma navigation e alguma sem nome; região com nome só de símbolos/pontuação; duas regiões com o mesmo papel e o mesmo nome (inclusive vazio).',
       '- Não infere not-applicable (nem para páginas só com mídia). **not-verified:** falha de leitura. Nunca passed nem failed.',
     ].join('\n'),
     family: 'content',
@@ -90,6 +90,15 @@ export const landmarksCheck: AssertionCheck = {
             cause: 'landmark-unnamed-navigation',
             message: `Há ${navs.length} navegações e esta não tem nome que a distinga.`,
             evidence: ev(nav.backendId),
+          });
+        }
+      }
+      for (const r of regions) {
+        if (r.name.trim() !== '' && !/[\p{L}\p{N}]/u.test(r.name)) {
+          occurrences.push({
+            cause: 'landmark-symbol-only-name',
+            message: `A região ${r.role} tem nome só de símbolos ou pontuação ("${shortText(r.name, 60)}"), sem identificar a área.`,
+            evidence: ev(r.backendId),
           });
         }
       }
