@@ -10,6 +10,13 @@ export const TWENTY_HOURS_S = 20 * 60 * 60;
 /** Termo de pausa sem negação na mesma oração ("sem pausa" não é controle). */
 export const PAUSE_CONTROL =
   /(?<!\b(?:sem|não|nao|no|nunca|cannot|can.t|never|impossível|impossivel)\b[^.;,]{0,24})(?:paus|parar|interromper|pause|stop)/i;
+/**
+ * Termo de pausa como palavra, não como trecho de outra: "Preparar", "Comparar"
+ * e "Separar" contêm "parar", e "nonstop"/"stopwatch" contêm "stop", mas nenhum
+ * é controle de pausa. "Pare" e "interrompa" contam como controle.
+ */
+export const PAUSE_CONTROL =
+  /\b(?:paus\w*|par(?:ar|e|ando|ado|ada)|interromp\w*|stop(?:s|ping|ped)?(?![a-z]))/i;
 
 export const DYNAMIC_NOTE =
   'Regra de revisão humana (catálogo M3, G1): nunca passed nem failed; fica fora da cobertura conclusiva. Ausência de sinal não prova inaplicabilidade e resulta em not-verified (G2). Somente o documento principal; iframes e shadow DOM não são inspecionados.';
