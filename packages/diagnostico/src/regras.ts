@@ -704,6 +704,19 @@ const TIPOS_GTM: Record<string, string> = {
 const tipoGtm = (f: string) =>
   TIPOS_GTM[f] ?? (f.startsWith('__cvt_') ? 'modelo da galeria' : f.replace(/^__/, ''));
 
+/**
+ * Qualificador do primeiro mecanismo `all` do SPF (RFC 7208): termos são
+ * separados por espaços, o mecanismo não distingue caixa e o qualificador
+ * ausente vale `+`. Domínio contendo "+all" (include/exists) não é o mecanismo.
+ */
+const qualificadorAllSpf = (registro: string): string | null => {
+  for (const termo of registro.trim().split(/\s+/).slice(1)) {
+    const m = /^([+?~-])?all$/i.exec(termo);
+    if (m) return m[1] ?? '+';
+  }
+  return null;
+};
+
 export interface Coleta {
   site: SiteColetado;
   paginas: PaginaColetada[];
@@ -935,7 +948,7 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         spf,
         'Unificar em um único registro.',
       );
-    else if (/\+all\b/.test(spf[0] ?? ''))
+    else if (qualificadorAllSpf(spf[0] ?? '') === '+')
       res(
         'email-spf',
         null,
@@ -945,7 +958,7 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
         spf,
         'Trocar por -all ou ~all.',
       );
-    else if (/\?all\b/.test(spf[0] ?? ''))
+    else if (qualificadorAllSpf(spf[0] ?? '') === '?')
       res(
         'email-spf',
         null,

@@ -217,6 +217,21 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
       resolvedor({ 'loja.exemplo': ['v=spf1 -all', 'v=spf1 ~all'] }),
     );
     expect(um(site({ dns: doisSpf }), 'email-spf').mensagem).toMatch(/Mais de um/);
+    // `all` sem qualificador vale +all e o mecanismo não distingue caixa;
+    // domínio contendo "+all" não é o mecanismo.
+    for (const [registro, status] of [
+      ['v=spf1 all', 'reprovado'],
+      ['v=spf1 +ALL', 'reprovado'],
+      ['v=spf1 ?All', 'revisar'],
+      ['v=spf1 include:+all.exemplo.com -all', 'aprovado'],
+      ['v=spf1 exists:?all.exemplo.com -all', 'aprovado'],
+    ] as const) {
+      const dns = await coletarDns(
+        'loja.exemplo',
+        resolvedor({ 'loja.exemplo': [registro] }, { mx: ['mx'] }),
+      );
+      expect(um(site({ dns }), 'email-spf').status, registro).toBe(status);
+    }
     expect(um(site({ dns: doisSpf }), 'email-mta-sts').status).toBe('nao-aplicavel');
     expect(um(site({ dns: null }), 'email-dmarc').status).toBe('nao-verificado');
   });
