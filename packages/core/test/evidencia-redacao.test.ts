@@ -136,6 +136,29 @@ describe('redação de valor sem aspas com espaço unicode', () => {
     // vira sensível por um `type=password` interno ao value.
     const livreReal = '<input value=abc\u202ftype=password type=text>';
     expect(redactSensitiveHtml(livreReal)).toBe(livreReal);
+    // Aspa dentro do value sem aspas é caractere dele, não abertura de
+    // valor entre aspas: a leitura do pseudoatributo para no fim do
+    // intervalo (branco ASCII) e não consome os atributos reais
+    // seguintes, preservados depois da redação.
+    expect(
+      redactSensitiveHtml('<input value=SEGREDO\u202ftype="text type=password title="Ajuda">'),
+    ).toBe('<input value="[redigido]" type=password title="Ajuda">');
+    expect(
+      redactSensitiveHtml("<input value=SEGREDO\u202ftype='text type=password title='Ajuda'>"),
+    ).toBe('<input value="[redigido]" type=password title=\'Ajuda\'>');
+    // Idem para um `value=` interno entre aspas: ele não vira segundo
+    // intervalo nem consome o `type=password` real seguinte.
+    expect(
+      redactSensitiveHtml('<input value=SEGREDO\u202fvalue="x type=password title="Ajuda">'),
+    ).toBe('<input value="[redigido]" type=password title="Ajuda">');
+    // E o real também vence com aspa interna sem fechamento no
+    // intervalo: `type="password`/`autocomplete="current-password`
+    // internos não tornam sensível o campo real seguinte.
+    const livreAspa = '<input value=abc\u202ftype="password type=text title="Ajuda">';
+    expect(redactSensitiveHtml(livreAspa)).toBe(livreAspa);
+    const livreAutocomplete =
+      '<input value=abc\u202fautocomplete="current-password autocomplete=off title="Ajuda">';
+    expect(redactSensitiveHtml(livreAutocomplete)).toBe(livreAutocomplete);
     // Leitura ampla de separadores continua achando o value depois de
     // espaço unicode, sem vazar o segredo.
     expect(redactSensitiveHtml('<input type=password\u202fvalue=SEGREDO>')).toBe(

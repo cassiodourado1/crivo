@@ -294,10 +294,17 @@ function parseAttrs(tag: string): AttrSpan[] {
     const start = i;
     const q = tag[i];
     if (q === '"' || q === "'") {
+      // Pseudoatributo dentro do `value` sem aspas: a aspa é caractere
+      // desse valor, que já encerrou no branco ASCII seguinte, então a
+      // leitura entre aspas para nesse fim. Sem o limite, uma aspa sem
+      // fechamento no intervalo (`type="text type=password
+      // title="Ajuda"`) consumia o `type=password` real seguinte como
+      // texto do pseudoatributo e o segredo saía exposto.
+      const limite = interno && start < fimDoValueSemAspas ? fimDoValueSemAspas : tag.length;
       i += 1;
-      while (i < tag.length && tag[i] !== q) i += 1;
+      while (i < limite && tag[i] !== q) i += 1;
       const value = tag.slice(start + 1, i);
-      i = Math.min(i + 1, tag.length);
+      i = Math.min(i + 1, limite);
       if (name !== 'value' || !interno) {
         attrs.push({ name, value, start, end: i, interno });
       }
