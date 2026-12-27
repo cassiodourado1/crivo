@@ -113,10 +113,18 @@ export function readinessSampleInPage(args: {
     if (busy === null || busy === '' || busy.toLowerCase() === 'false') continue;
     if (visible(el) && dominant(el)) signals.push(`aria-busy em ${tag(el)}`);
   }
-  for (const el of Array.from(document.querySelectorAll('[role="progressbar"], progress')).slice(
-    0,
-    50,
-  )) {
+  // Token de role não distingue caixa nem espaços ao redor: role="PROGRESSBAR" e
+  // role=" progressbar " são progressbar na árvore de acessibilidade do Chromium.
+  // A busca por trecho só pré-filtra; a igualdade após trim/minúsculas evita
+  // progressbarx e lista de fallback contarem como indicador.
+  const progressos = Array.from(document.querySelectorAll('[role*="progressbar" i], progress'))
+    .filter(
+      (el) =>
+        el.localName === 'progress' ||
+        (el.getAttribute('role') ?? '').trim().toLowerCase() === 'progressbar',
+    )
+    .slice(0, 50);
+  for (const el of progressos) {
     if (visible(el) && dominant(el)) signals.push(`indicador de progresso ${tag(el)}`);
   }
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);

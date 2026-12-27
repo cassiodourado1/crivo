@@ -129,8 +129,9 @@ describe('política de prontidão de conteúdo', () => {
     const load = page('infinita').loads[0]!;
     expect(load.readiness).toMatchObject({ status: 'not-ready', timeoutMs: READY_TIMEOUT });
     expect(load.readiness!.signals.join(' ')).toMatch(/aria-busy/);
-    // Indicador de progresso vazio e pequeno não domina a página (política 1.0.0); a tela
-    // continua não pronta pelo aria-busy no main e pelo texto de carregamento.
+    // Indicador de progresso em caixa alta (role="PROGRESSBAR") domina a página e
+    // também é sinal; a tela segue não pronta pelo aria-busy e pelo texto.
+    expect(load.readiness!.signals.join(' ')).toMatch(/indicador de progresso/);
     expect(load.readiness!.signals.join(' ')).toMatch(/texto de carregamento "Preparando o portal/);
     expect(load.readiness!.excerpt).toContain('Preparando o portal');
     const shot = load.readiness!.screenshot!;
