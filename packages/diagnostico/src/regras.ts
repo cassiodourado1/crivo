@@ -1136,7 +1136,13 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
       while (fim > inicio && (texto[fim - 1] === ' ' || texto[fim - 1] === '\t')) fim -= 1;
       return texto.slice(inicio, fim);
     };
-    for (const bruta of robots.texto.split(/\r\n?|\n/)) {
+    // BOM UTF-8 inicial (U+FEFF) é marca de codificação do arquivo, não
+    // caractere da primeira linha: sem removê-lo, o aparo ASCII não o
+    // apaga, o campo inicial (User-agent) não casa e o grupo inteiro,
+    // inclusive um Disallow: /, era ignorado. Só o inicial sai; U+FEFF
+    // em outro ponto continua caractere do texto.
+    const textoRobots = robots.texto.startsWith('\uFEFF') ? robots.texto.slice(1) : robots.texto;
+    for (const bruta of textoRobots.split(/\r\n?|\n/)) {
       const linha = apararAscii(bruta.split('#')[0] ?? '');
       const m = linha.match(/^([a-z-]+)[ \t]*:[ \t]*([\s\S]*)$/i);
       if (!m) continue;
