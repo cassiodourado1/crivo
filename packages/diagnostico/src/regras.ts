@@ -1166,8 +1166,14 @@ export function avaliar(coleta: Coleta, ctx: Contexto): Resultado[] {
     const prefixoRobots = (valor: string): string => {
       let prefixo = cachePrefixosRobots.get(valor);
       if (prefixo === undefined) {
-        const estrela = valor.indexOf('*');
-        prefixo = estrela === -1 ? valor : valor.slice(0, estrela);
+        // A âncora terminal não é caractere literal do caminho: o prefixo
+        // literal de Allow: /a$ é /a, e o $ intermediário de
+        // Disallow: /a$* é literal, exigindo $ no caminho. Sem remover a
+        // âncora antes do prefixo, /a$ parecia coberto por /a$* e a
+        // exceção que libera /a era descartada.
+        const semAncora = valor.endsWith('$') ? valor.slice(0, -1) : valor;
+        const estrela = semAncora.indexOf('*');
+        prefixo = estrela === -1 ? semAncora : semAncora.slice(0, estrela);
         cachePrefixosRobots.set(valor, prefixo);
         gastarRobots(valor.length);
       }

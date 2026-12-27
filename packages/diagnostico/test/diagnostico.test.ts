@@ -314,6 +314,9 @@ describe('regras de site (DNS, https, certificado, robots, sitemap)', () => {
     expect(robots('User-agent: *\nDisallow: /\nAllow: /a/*b$\nDisallow: /a/**b$\n')).toBe(
       'reprovado',
     );
+    // $ terminal do Allow é âncora, não literal: /a está liberado e o
+    // $ intermediário do Disallow: /a$* é literal, não casa /a.
+    expect(robots('User-agent: *\nDisallow: /\nAllow: /a$\nDisallow: /a$*\n')).toBe('aprovado');
   });
 
   it('robots: entradas grandes patológicas têm teto de trabalho', () => {
