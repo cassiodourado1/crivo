@@ -241,18 +241,21 @@ interface AttrSpan {
   /** Intervalo do valor (com aspas, se houver) dentro da tag. */
   start: number;
   end: number;
-  /** Valor sem aspas: só branco ASCII do HTML ou `>` o encerra. */
-  semAspas: boolean;
 }
 
-/** Espaço unicode (`\s` do JS) que não é branco ASCII do HTML. */
-const ESPACO_UNICODE_RE = /[^\S \t\r\n\f]/;
+/** Branco ASCII do HTML: espaço, tabulação, LF, FF e CR. */
+const BRANCO_ASCII_RE = /[ \t\r\n\f]/;
 
 function parseAttrs(tag: string): AttrSpan[] {
   const attrs: AttrSpan[] = [];
+  // Fim do intervalo já lido de um `value` sem aspas: um `value=` dentro
+  // dele é texto do valor, não um segundo atributo com intervalo próprio.
+  let fimDoValueSemAspas = -1;
   let i = '<input'.length;
   while (i < tag.length) {
-    // Separadores entre atributos (espaço, `/` de fechamento).
+    // Separadores entre atributos (espaço, `/` de fechamento). A leitura
+    // é ampla (`\s` do JS, espaço unicode incluído) para continuar
+    // achando `type`/`autocomplete`/`value` depois de espaço unicode.
     while (i < tag.length && /[\s/]/.test(tag[i] as string)) i += 1;
     if (i >= tag.length || tag[i] === '>') break;
     const nameStart = i;
@@ -260,11 +263,19 @@ function parseAttrs(tag: string): AttrSpan[] {
     const name = tag.slice(nameStart, i).toLowerCase();
     while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
     if (tag[i] !== '=') {
-      if (name) attrs.push({ name, value: '', start: i, end: i, semAspas: false });
+      if (name) attrs.push({ name, value: '', start: i, end: i });
       continue;
     }
     i += 1;
-    while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
+    // Antes do valor, só branco ASCII é separador para o `value`: espaço
+    // unicode logo depois do `=` é o primeiro caractere do valor sem
+    // aspas, não separador. Para os demais atributos a leitura ampla
+    // continua valendo (`type=<U+202F>password` ainda é detectado).
+    if (name === 'value') {
+      while (i < tag.length && BRANCO_ASCII_RE.test(tag[i] as string)) i += 1;
+    } else {
+      while (i < tag.length && /\s/.test(tag[i] as string)) i += 1;
+    }
     const start = i;
     const q = tag[i];
     if (q === '"' || q === "'") {
@@ -272,10 +283,31 @@ function parseAttrs(tag: string): AttrSpan[] {
       while (i < tag.length && tag[i] !== q) i += 1;
       const value = tag.slice(start + 1, i);
       i = Math.min(i + 1, tag.length);
-      attrs.push({ name, value, start, end: i, semAspas: false });
+      if (name !== 'value' || nameStart >= fimDoValueSemAspas) {
+        attrs.push({ name, value, start, end: i });
+      }
+    } else if (name === 'value') {
+      // O `value` sem aspas é um único intervalo desde a leitura da tag:
+      // só branco ASCII do HTML ou `>` o encerra. Espaço unicode interno
+      // (U+202F, U+2003...) é caractere do valor, então o sufixo depois
+      // dele, inclusive um `value=...` colado, sai redigido junto, e o
+      // atributo seguinte separado por branco ASCII (`title=Ajuda`)
+      // fica preservado. A leitura ampla continua a partir do primeiro
+      // espaço unicode só para detectar `type`/`autocomplete` dentro do
+      // intervalo; um `value=` interno não vira segundo intervalo, que
+      // sobreposto ao primeiro corrompia a substituição.
+      let end = start;
+      while (end < tag.length && tag[end] !== '>' && !BRANCO_ASCII_RE.test(tag[end] as string)) {
+        end += 1;
+      }
+      if (nameStart >= fimDoValueSemAspas) {
+        attrs.push({ name, value: tag.slice(start, end), start, end });
+        fimDoValueSemAspas = Math.max(fimDoValueSemAspas, end);
+      }
+      while (i < tag.length && !/[\s>]/.test(tag[i] as string)) i += 1;
     } else {
       while (i < tag.length && !/[\s>]/.test(tag[i] as string)) i += 1;
-      attrs.push({ name, value: tag.slice(start, i), start, end: i, semAspas: true });
+      attrs.push({ name, value: tag.slice(start, i), start, end: i });
     }
   }
   return attrs;
@@ -292,30 +324,9 @@ function redactInputTag(tag: string): string {
   if (!sensitive) return tag;
   let out = tag;
   // De trás para frente, para os intervalos anteriores não se deslocarem.
+  // Os intervalos vêm prontos da leitura da tag e não se sobrepõem.
   for (const attr of attrs.filter((a) => a.name === 'value').reverse()) {
-    let { start, end } = attr;
-    if (attr.semAspas) {
-      // Valor sem aspas só termina em branco ASCII do HTML ou `>`:
-      // espaço unicode interno (U+202F, U+2003...) é caractere do valor,
-      // então o sufixo depois dele é redigido junto, preservando o
-      // atributo seguinte separado por branco ASCII (`title=Ajuda`).
-      // Espaço unicode sem valor depois dele fica, como o NBSP na URL.
-      while (end < tag.length && ESPACO_UNICODE_RE.test(tag[end] as string)) {
-        let proximo = end;
-        while (proximo < tag.length && ESPACO_UNICODE_RE.test(tag[proximo] as string)) {
-          proximo += 1;
-        }
-        if (proximo >= tag.length || /[ \t\r\n\f>]/.test(tag[proximo] as string)) break;
-        while (proximo < tag.length && !/[ \t\r\n\f>]/.test(tag[proximo] as string)) {
-          proximo += 1;
-        }
-        end = proximo;
-      }
-      // Espaço unicode logo depois do `=` também é início do valor sem
-      // aspas, não separador: entra no intervalo redigido.
-      while (start > 0 && ESPACO_UNICODE_RE.test(tag[start - 1] as string)) start -= 1;
-    }
-    out = `${out.slice(0, start)}"[redigido]"${out.slice(end)}`;
+    out = `${out.slice(0, attr.start)}"[redigido]"${out.slice(attr.end)}`;
   }
   return out;
 }

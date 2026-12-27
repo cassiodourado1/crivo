@@ -91,9 +91,23 @@ describe('redação de valor sem aspas com espaço unicode', () => {
     expect(redactSensitiveHtml('<input type=password value=\u202fSEGREDO title=Ajuda>')).toBe(
       '<input type=password value="[redigido]" title=Ajuda>',
     );
-    // Espaço unicode sem valor depois dele fica, e o title também.
+    // Um `value=` depois do espaço unicode é texto do primeiro valor sem
+    // aspas, não um segundo atributo: um único intervalo até o branco
+    // ASCII antes do title, que fica preservado por inteiro.
+    expect(
+      redactSensitiveHtml(
+        '<input type=password value=abc\u202fvalue=SEGREDOMUITOLONGO title=Ajuda>',
+      ),
+    ).toBe('<input type=password value="[redigido]" title=Ajuda>');
+    // O intervalo sem aspas só encerra em branco ASCII ou `>`: espaço
+    // unicode no fim do valor também é caractere dele e sai junto.
     expect(redactSensitiveHtml('<input type=password value=abc\u202f title=Ajuda>')).toBe(
-      '<input type=password value="[redigido]"\u202f title=Ajuda>',
+      '<input type=password value="[redigido]" title=Ajuda>',
+    );
+    // Detecção ampla continua: `type` depois de espaço unicode dentro do
+    // intervalo do value ainda torna o campo sensível.
+    expect(redactSensitiveHtml('<input value=abc\u202ftype=password>')).toBe(
+      '<input value="[redigido]">',
     );
     // Leitura ampla de separadores continua achando o value depois de
     // espaço unicode, sem vazar o segredo.
