@@ -30,7 +30,9 @@ export const targetSizeCheck: AssertionCheck = {
   ),
   async run(ctx) {
     const rows = await ctx.page
-      .locator('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link]')
+      .locator(
+        'a[href],button,input:not([type=hidden]),select,textarea,[role="button" i],[role="link" i]',
+      )
       .evaluateAll((els) =>
         els
           .filter((e) => {

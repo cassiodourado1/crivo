@@ -203,6 +203,13 @@ describe('M2 entrega 3: medições reais no Chromium', () => {
       'needs-review',
     );
   });
+  it('role interativo em caixa alta entra em alvo e contraste como o Chromium expoe', () => {
+    const target = result('pointer-target-size', 'ruim.html')!;
+    const html = target.occurrences.map((o) => o.evidence.htmlSnippet ?? '').join(' ');
+    expect(html).toContain('role="BUTTON"');
+    expect(html).toContain('role="LINK"');
+    expect(result('layout-nontext-contrast', 'ruim.html')?.reason).toMatch(/4 controle/);
+  });
   it('cursor de arrastar herdado: um candidato pelo carrossel, não um por item', () => {
     const r = result('pointer-drag-alternative', 'arraste-herdado.html')!;
     expect(r.status).toBe('needs-review');
