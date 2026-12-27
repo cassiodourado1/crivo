@@ -23,7 +23,13 @@ const sonda: AssertionCheck = {
         {
           cause: 'sonda',
           message: 'Ocorrência da sonda.',
-          evidence: { reproductionStep: 'Observar a ocorrência.' },
+          evidence: {
+            reproductionStep: 'Observar a ocorrência.',
+            // Token com apóstrofo dentro de atributo com aspas duplas: o
+            // sufixo depois do apóstrofo faz parte do valor e não pode
+            // sobrar no htmlSnippet nem no JSON serializado.
+            html: '<a href="/?token=abc\'sufixo-segredo&lang=pt">x</a>',
+          },
         },
       ],
     }),
@@ -87,4 +93,38 @@ describe('findings: segredo na URL auditada sai redigido da evidência', () => {
     expect(run.target.requestedUrls[0]).toContain('segredo-sintetico-123');
     expect(run.sampledPages[0]?.requestedUrl).toContain('segredo-sintetico-123');
   });
+
+  it('htmlSnippet com token com apóstrofo: sufixo fora do JSON completo', () => {
+    const snippets = run.results.flatMap((r) =>
+      r.occurrences.map((o) => o.evidence.htmlSnippet ?? ''),
+    );
+    expect(snippets.length).toBeGreaterThan(0);
+    for (const snippet of snippets) {
+      expect(snippet).not.toContain('sufixo-segredo');
+      expect(snippet).toContain('token=[redigido]');
+      expect(snippet).toContain('lang=pt');
+    }
+    expect(serializeAuditRun(run)).not.toContain('sufixo-segredo');
+  });
+
+  it('falha de navegação: loads[].error sem o token sintético da URL', async () => {
+    const fechado = await startFixtureServer();
+    const url = fechado.url;
+    await fechado.close();
+    const r = await runAudit({
+      urls: [`${url}?token=segredo-navegacao-456`],
+      checks: [sonda],
+      limits: { navigationTimeoutMs: 5_000 },
+    });
+    const loads = r.sampledPages.flatMap((pagina) => pagina.loads);
+    expect(loads.length).toBeGreaterThan(0);
+    for (const load of loads) {
+      expect(load.status).toBe('failed');
+      expect(load.error).not.toContain('segredo-navegacao-456');
+      expect(load.error).toContain('token=[redigido]');
+    }
+    for (const resultado of r.results)
+      expect(resultado.reason).not.toContain('segredo-navegacao-456');
+    expect(serializeAuditRun(r)).not.toContain('segredo-navegacao-456');
+  }, 120_000);
 });

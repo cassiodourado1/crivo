@@ -86,6 +86,23 @@ describe('redação de URL: // na query não é autoridade', () => {
     expect(out).toContain('next=https://[redigido]@exemplo.test/conta');
   });
 
+  it('href= dentro do valor da query não abre autoridade: query preservada', () => {
+    const html = '<a href="/busca?next=href=//abc@def">x</a>';
+    expect(redactUrlSecrets(html)).toBe(html);
+  });
+
+  it('atributo de verdade sem aspas continua redigido', () => {
+    expect(redactUrlSecrets('<a href=//usuario:senha@exemplo.test/x>x</a>')).toBe(
+      '<a href=//[redigido]@exemplo.test/x>x</a>',
+    );
+  });
+
+  it('token com apóstrofo dentro de aspas duplas: sufixo não vaza', () => {
+    const out = redactUrlSecrets('<a href="/?token=abc\'SEGREDO&lang=pt">x</a>');
+    expect(out).not.toContain('SEGREDO');
+    expect(out).toBe('<a href="/?token=[redigido]&lang=pt">x</a>');
+  });
+
   it('protocol-relative no início da URL continua redigida', () => {
     expect(redactUrlSecrets('<a href="//user:pass@exemplo.test/x">x</a>')).toBe(
       '<a href="//[redigido]@exemplo.test/x">x</a>',

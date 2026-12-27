@@ -234,7 +234,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 function errorMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   // Mensagens do Playwright podem trazer logs longos; mantém a primeira linha.
-  return truncateText(raw.split('\n')[0] ?? raw, 300).text;
+  // A mensagem pode ecoar a URL navegada (falha de navegação vai para
+  // loads[].error e para o motivo das unidades): redige segredo de URL
+  // antes de truncar, senão o corte pode deixar um prefixo do segredo sem
+  // o restante que o padrão de redação reconhece.
+  return truncateText(redactUrlSecrets(raw.split('\n')[0] ?? raw), 300).text;
 }
 
 function isHtmlContentType(contentType: string | null): boolean {
