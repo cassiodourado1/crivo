@@ -186,7 +186,7 @@ if [ "${CRIVO_DEPLOY_FASE2:-0}" != 1 ]; then
     echo "Revisao sem infra/: mantendo a infraestrutura operacional instalada."
   fi
   shopt -s execfail
-  CRIVO_DEPLOY_FASE2=1 CRIVO_LOCK_JA_TENHO=1 exec "$INFRA_DIR/deploy.sh" "$REF" || recuperar_fase1
+  CRIVO_DEPLOY_FASE2=1 CRIVO_LOCK_JA_TENHO=1 CRIVO_CHECKOUT_ANTES="$CHECKOUT_ANTES" exec "$INFRA_DIR/deploy.sh" "$REF" || recuperar_fase1
 fi
 
 SHA_NOVO="$(git rev-parse HEAD)"
@@ -196,6 +196,27 @@ ANTERIOR_REF=""
 if [ -s "$INFRA_DIR/versao-saudavel" ]; then
   read -r ANTERIOR ANTERIOR_ID ANTERIOR_REF <"$INFRA_DIR/versao-saudavel" || true
 fi
+# Falha na fase 2 antes de tocar no servico restaura checkout e infra.
+TRANSICAO_OK=0
+recuperar_transicao() {
+  local rc=$?
+  if [ "$rc" != 0 ] && [ "$TRANSICAO_OK" = 0 ] && [ -d "$INFRA_DIR.anterior" ]; then
+    local imagem_atual
+    imagem_atual="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+    if [ -z "$ANTERIOR_ID" ] || [ "$imagem_atual" = "$ANTERIOR_ID" ]; then
+      echo "Falha na transicao; restaurando checkout e infra anteriores." >&2
+      if [ -n "${CRIVO_CHECKOUT_ANTES:-}" ]; then
+        git checkout --detach "$CRIVO_CHECKOUT_ANTES" >/dev/null 2>&1 || true
+      fi
+      rm -rf "$INFRA_DIR.falhou"
+      mv "$INFRA_DIR" "$INFRA_DIR.falhou" || true
+      mv "$INFRA_DIR.anterior" "$INFRA_DIR" || true
+    fi
+  fi
+  exit "$rc"
+}
+trap recuperar_transicao EXIT
+
 if [ -n "$ANTERIOR" ]; then
   echo "Ultima versao saudavel registrada: $ANTERIOR ($ANTERIOR_ID)"
 else
@@ -210,13 +231,14 @@ rollback() {
     fi
     if [ -d "$INFRA_DIR.anterior" ]; then
       echo "Rollback com a infra nova falhou; restaurando a infra anterior e tentando de novo." >&2
-      rm -rf "$INFRA_DIR.quebrada"
-      mv "$INFRA_DIR" "$INFRA_DIR.quebrada"
-      mv "$INFRA_DIR.anterior" "$INFRA_DIR"
+      rm -rf "$INFRA_DIR.quebrada" || return 1
+      mv "$INFRA_DIR" "$INFRA_DIR.quebrada" || return 1
+      mv "$INFRA_DIR.anterior" "$INFRA_DIR" || return 1
       # Registros de versao acompanham a infra restaurada.
       for registro in versao-saudavel versoes-saudaveis; do
-        [ -f "$INFRA_DIR.quebrada/$registro" ] &&
-          cp "$INFRA_DIR.quebrada/$registro" "$INFRA_DIR/$registro"
+        if [ -f "$INFRA_DIR.quebrada/$registro" ]; then
+          cp "$INFRA_DIR.quebrada/$registro" "$INFRA_DIR/$registro" || return 1
+        fi
       done
       if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
         echo "Rollback concluido para $ANTERIOR com a infra anterior." >&2
@@ -249,9 +271,14 @@ if [ -n "$HIST_REF" ]; then
   echo "Rollback manual para $SHA_NOVO: executando a imagem retida $HIST_REF."
   if voltar "$SHA_NOVO" "$HIST_ID" "$HIST_REF" &&
     esperar_saude "$SHA_NOVO" "$HIST_ID"; then
-    printf '%s %s %s\n' "$SHA_NOVO" "$HIST_ID" "$HIST_REF" >"$INFRA_DIR/.versao-saudavel.tmp"
-    mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
-  rm -rf "$INFRA_DIR.anterior" "$INFRA_DIR.recente" "$INFRA_DIR.recente"
+    printf '%s %s %s\n' "$SHA_NOVO" "$HIST_ID" "$HIST_REF" >"$INFRA_DIR/.versao-saudavel.tmp" &&
+      mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel" || {
+      echo "ERRO ao registrar rollback manual; recuperando servico." >&2
+      rollback || true
+      exit 1
+    }
+  rm -rf "$INFRA_DIR.anterior" "$INFRA_DIR.recente"
+  TRANSICAO_OK=1
     echo "Rollback manual concluido: $SHA_NOVO"
     exit 0
   fi
@@ -276,11 +303,12 @@ if esperar_saude "$SHA_NOVO" "$IMAGEM_NOVA_ID"; then
   fi
   printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
     >>"$INFRA_DIR/.versoes-saudaveis.tmp"
-  mv "$INFRA_DIR/.versoes-saudaveis.tmp" "$INFRA_DIR/versoes-saudaveis"
   printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
     >"$INFRA_DIR/.versao-saudavel.tmp"
-  chmod 644 "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versoes-saudaveis"
+  chmod 644 "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/.versoes-saudaveis.tmp"
   mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
+  mv "$INFRA_DIR/.versoes-saudaveis.tmp" "$INFRA_DIR/versoes-saudaveis"
+  TRANSICAO_OK=1
   rm -rf "$INFRA_DIR.anterior" "$INFRA_DIR.recente"
   echo "Aplicacao pronta: $(git log --oneline -1)"
   "${COMPOSE[@]}" ps

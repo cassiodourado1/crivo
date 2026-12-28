@@ -181,9 +181,12 @@ if [ -z "$CADEIA_ATIVA" ]; then
   falha "nenhuma cadeia CRIVO-SAIDA referenciada pelo salto da ponte em DOCKER-USER"
   PORTAS_EFETIVAS="indefinida"
 else
+  # So conta liberacao de verdade: regra RETURN, depois dos DROP privados.
   PORTAS_EFETIVAS="$(iptables -S "$CADEIA_ATIVA" 2>/dev/null |
-    grep -oE 'multiport --dports [0-9,]+' | awk '{print $3}' | tr ',' '\n' |
-    grep -vxE '80|443' | sort -u | paste -sd, - || true)"
+    awk '/-d 169.254.0.0\/16.*-j DROP/ {privado = NR}
+         /multiport --dports/ && /-j RETURN/ && privado && NR > privado {
+           for (i = 1; i <= NF; i++) if ($i == "--dports") print $(i + 1)
+         }' | tr ',' '\n' | grep -vxE '80|443' | sort -u | paste -sd, - || true)"
 fi
 # A configuracao que vale e a persistente, a mesma lida no boot. Variavel de
 # ambiente nao substitui o arquivo; se divergir dele, tambem reprova.

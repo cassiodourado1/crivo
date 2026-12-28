@@ -96,7 +96,7 @@ mv "$DIR/.$BASE.ok" "$SAIDA.ok"
 # shellcheck disable=SC2012
 ls -1t "$DIR"/crivo-dados-*.tar.gz.gpg 2>/dev/null | while read -r arquivo; do
   [ -f "$arquivo.sha256" ] && [ -f "$arquivo.ok" ] && printf '%s\n' "$arquivo"
-done | tail -n "+$((RETENCAO + 1))" | while read -r velho; do
+done | tail -n "+$((10#$RETENCAO + 1))" | while read -r velho; do
   rm -f "$velho" "$velho.sha256" "$velho.ok"
   echo "Removido backup antigo: $velho"
 done

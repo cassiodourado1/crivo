@@ -56,10 +56,11 @@ reter_snapshots() {
   # Mantem os snapshots de pre-restauracao mais recentes (padrao 3).
   local manter="${CRIVO_RETENCAO_SNAPSHOTS:-3}"
   case "$manter" in
-    '' | *[!0-9]* | 0) manter=3 ;;
+    '' | *[!0-9]*) manter=3 ;;
+    *) [ "$((10#$manter))" -ge 1 ] || manter=3 ;;
   esac
   # shellcheck disable=SC2012
-  ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n "+$((manter + 1))" |
+  ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n "+$((10#$manter + 1))" |
     while read -r velho; do rm -f "$velho"; done || true
 }
 
