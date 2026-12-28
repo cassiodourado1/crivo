@@ -1333,13 +1333,23 @@ interface GuardState {
    * resolve cada uma na URL inicial e só ela é remapeada para o destino.
    * Pedido independente, mesmo do mesmo tipo e diretório, não é trocado. */
   integrityDeps: { from: string; to: string; kind: string; parent: string }[];
+  /** Iniciadores observados via CDP Network (url pedida, url de quem
+   * originou): vínculo que não depende do Referer, suprimido ou reduzido
+   * por referrerpolicy. */
+  initiators: { url: string; initiatorUrl: string | null; at: number }[];
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
 
 function guardState(context: BrowserContext): GuardState {
   let state = GUARD_STATE.get(context);
   if (!state) {
-    state = { pinnedOrigin: null, chain: null, allowAutoPost: false, integrityDeps: [] };
+    state = {
+      pinnedOrigin: null,
+      chain: null,
+      allowAutoPost: false,
+      integrityDeps: [],
+      initiators: [],
+    };
     GUARD_STATE.set(context, state);
   }
   return state;
@@ -1386,6 +1396,10 @@ function registerIntegrityDeps(
       if (from.href === to.href) continue;
       const parent = new URL(originalUrl);
       parent.hash = '';
+      // Pedido anterior ao registro não pode ser esta dependência, que só
+      // nasce depois de o pai ser entregue: entrada antiga da mesma URL
+      // não pode ser consumida como iniciador dela.
+      state.initiators = state.initiators.filter((e) => e.url !== from.href);
       if (
         !state.integrityDeps.some(
           (d) => d.from === from.href && d.to === to.href && d.parent === parent.href,
@@ -1484,6 +1498,36 @@ async function guardContext(
   const base = new URL(origin);
   const state = guardState(context);
   state.allowAutoPost = allowLandingAutoPost;
+  // Iniciador de cada pedido via CDP Network: import traz a URL do módulo
+  // e fonte/imagem traz a URL do CSS, mesmo com referrerpolicy
+  // no-referrer suprimindo o Referer. É o vínculo usado no remapeamento
+  // de dependência SRI; sem ele, só o Referer provaria a origem.
+  const attachInitiatorTracking = (page: Page): void => {
+    void (async () => {
+      try {
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Network.enable');
+        cdp.on(
+          'Network.requestWillBeSent',
+          (event: {
+            request: { url: string };
+            initiator?: { url?: string; stack?: { callFrames?: { url?: string }[] } };
+          }) => {
+            const url = event.request.url;
+            if (!url.startsWith('http:') && !url.startsWith('https:')) return;
+            const initiatorUrl =
+              event.initiator?.url ?? event.initiator?.stack?.callFrames?.[0]?.url ?? null;
+            state.initiators.push({ url, initiatorUrl, at: Date.now() });
+            if (state.initiators.length > 500) state.initiators.splice(0, 100);
+          },
+        );
+      } catch {
+        // sem CDP, o vínculo cai para o Referer
+      }
+    })();
+  };
+  for (const page of context.pages()) attachInitiatorTracking(page);
+  context.on('page', attachInitiatorTracking);
   // O Playwright não expõe o redirect mode do fetch: sem saber, seguir o
   // salto na guarda entregaria 200 final para fetch(..., {redirect:'error'})
   // e para 'manual', mudando o caminho do site. Um wrapper mínimo registra
@@ -1982,20 +2026,38 @@ async function guardContext(
       ['script', 'stylesheet', 'font', 'image'].includes(request.resourceType()) &&
       state.integrityDeps.length > 0
     ) {
-      const mapping = state.integrityDeps.find(
+      const candidates = state.integrityDeps.filter(
         (m) =>
-          // Só a dependência exata declarada no corpo do recurso com
-          // integrity e originada nele: o Referer do import é o módulo
-          // SRI e o da fonte/imagem é o CSS SRI. Pedido independente do
-          // mesmo tipo e até da mesma URL, com Referer da página, não é
-          // trocado; referência em comentário, string ou ramo morto
-          // também não autoriza pedido de outro iniciador.
           m.from === target.href &&
-          request.headers()['referer'] === m.parent &&
           (m.kind === 'script'
             ? request.resourceType() === 'script'
             : ['font', 'image', 'stylesheet'].includes(request.resourceType())),
       );
+      // Só a dependência exata declarada no corpo do recurso com integrity
+      // e originada nele. Referer igual ao pai prova a origem; com
+      // referrerpolicy suprimindo ou reduzindo o Referer, quem prova é o
+      // iniciador do CDP. Pedido independente do mesmo tipo e até da
+      // mesma URL, originado na página, não é trocado; referência em
+      // comentário, string ou ramo morto também não autoriza pedido de
+      // outro iniciador.
+      let mapping = candidates.find((m) => request.headers()['referer'] === m.parent);
+      const takeInitiator = (): string | null | undefined => {
+        const now = Date.now();
+        state.initiators = state.initiators.filter((e) => now - e.at < 10_000);
+        const index = state.initiators.findIndex((e) => e.url === target.href);
+        if (index < 0) return undefined;
+        return state.initiators.splice(index, 1)[0]?.initiatorUrl ?? null;
+      };
+      if (mapping) {
+        takeInitiator();
+      } else if (candidates.length > 0) {
+        let initiatorUrl = takeInitiator();
+        for (let attempt = 0; attempt < 20 && initiatorUrl === undefined; attempt += 1) {
+          await new Promise((ok) => setTimeout(ok, 25));
+          initiatorUrl = takeInitiator();
+        }
+        if (initiatorUrl) mapping = candidates.find((m) => m.parent === initiatorUrl);
+      }
       if (mapping) {
         try {
           const mappedResp = await context.request.fetch(mapping.to, {
