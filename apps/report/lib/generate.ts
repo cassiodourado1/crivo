@@ -4,7 +4,7 @@ import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { chromium, type Browser } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { criarPastaDeSaida, parseFindingsJson } from '@validador/core';
 import { parseDesempenho } from '@validador/desempenho';
 import { buildDesempenhoView } from './desempenho-view.ts';
@@ -21,6 +21,7 @@ import {
   resolveBranding,
   resumoDoRelatorio,
   type ReportView,
+  type ViewIssue,
 } from './view-model.ts';
 
 const run = promisify(execFile);
@@ -137,7 +138,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   let capturesCopied = 0;
   const browser = await chromium.launch();
   try {
-    await cropEvidence(view, sourceDir, outDir, browser);
+    warnings.push(...(await cropEvidence(view.issues, sourceDir, outDir, browser)));
 
     // .gerado e .output são pastas compartilhadas do app Nuxt: a geração é serializada entre
     // processos (CLI, servidor, testes em paralelo) para um relatório nunca receber os dados de
@@ -298,33 +299,61 @@ async function printPdf(
 /** Tamanho mínimo do recorte (proporção 16:9) e margem em torno do elemento destacado. */
 const CROP_MIN = { width: 720, height: 405 };
 const CROP_PADDING = 96;
+/** Tempo máximo de cada etapa de um recorte (o padrão do Playwright, agora explícito). */
+const CROP_TIMEOUT_MS = 30_000;
+/**
+ * Orçamento total dos recortes. Na issue #101 o Chromium headless travou a produção de
+ * frames por dezenas de segundos até numa página branca, sem relação com o conteúdo do
+ * recorte; sem teto, cada recorte somaria um timeout ao relatório. Estourado o orçamento,
+ * os recortes restantes são pulados e a captura original continua sendo exibida.
+ */
+const CROP_BUDGET_MS = 60_000;
+
+export type CropIssue = Pick<ViewIssue, 'id' | 'screenshot'>;
+
+export interface CropEvidenceOptions {
+  timeoutMs?: number;
+  budgetMs?: number;
+}
 
 /**
  * Recorte legível em torno do elemento destacado, com o contorno desenhado na imagem. A captura
  * original é preservada e continua acessível por link. Sem destaque, não há recorte (a captura
- * inteira é exibida com altura limitada, sem cortes enganosos).
+ * inteira é exibida com altura limitada, sem cortes enganosos). Recorte é melhoria de leitura,
+ * nunca requisito do relatório: falha num recorte (timeout de screenshot inclusive) vira aviso
+ * com ID e etapa, mantém a captura original e não impede os próximos recortes nem a geração.
+ * `screenshot.crop` só é preenchido depois que o arquivo do recorte foi gravado.
  */
-async function cropEvidence(
-  view: ReportView,
+export async function cropEvidence(
+  issues: CropIssue[],
   sourceDir: string,
   outDir: string,
   browser: Browser,
-): Promise<void> {
+  options: CropEvidenceOptions = {},
+): Promise<string[]> {
+  const warnings: string[] = [];
   // Destaque útil: nem minúsculo (linha) nem quase a tela inteira; senão, sem recorte.
-  const shots = view.issues.filter((i) => {
+  const shots = issues.filter((i) => {
     const s = i.screenshot;
     const h = s?.highlight;
     if (!s || !h) return false;
     return h.width >= 8 && h.height >= 8 && h.width * h.height <= 0.5 * s.width * s.height;
   });
-  if (shots.length === 0) return;
+  if (shots.length === 0) return warnings;
+  const timeoutMs = options.timeoutMs ?? CROP_TIMEOUT_MS;
   const server = await serveDirectory(sourceDir);
+  let page: Page | null = null;
+  const skipped: string[] = [];
   try {
-    const page = await browser.newPage();
+    const deadline = Date.now() + (options.budgetMs ?? CROP_BUDGET_MS);
     for (const issue of shots) {
       const s = issue.screenshot;
       const h = s?.highlight;
       if (!s || !h) continue;
+      if (deadline - Date.now() <= 0) {
+        skipped.push(issue.id);
+        continue;
+      }
       // Inteiros: o navegador recusa viewport fracionário (destaques vêm em px com fração).
       const w = Math.round(Math.min(s.width, Math.max(CROP_MIN.width, h.width + 2 * CROP_PADDING)));
       const ht = Math.round(
@@ -336,20 +365,46 @@ async function cropEvidence(
       const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
       const x = Math.round(clamp(h.x + h.width / 2 - w / 2, s.width - w));
       const y = Math.round(clamp(h.y + h.height / 2 - ht / 2, s.height - ht));
-      await page.setViewportSize({ width: w, height: ht });
-      await page.setContent(
-        `<body style="margin:0;background:#fff"><div style="position:relative;width:${w}px;height:${ht}px;overflow:hidden"><img src="${server.url}${s.src}" style="position:absolute;left:${-x}px;top:${-y}px"><div style="position:absolute;left:${h.x - x - 4}px;top:${h.y - y - 4}px;width:${h.width + 2}px;height:${h.height + 2}px;border:3px solid #ff3d7f;box-shadow:0 0 0 3px #ffffff;border-radius:4px"></div></div></body>`,
-        { waitUntil: 'load' },
-      );
       const src = `capturas/recorte-${issue.id}.png`;
-      await page.screenshot({
-        path: join(outDir, src),
-        clip: { x: 0, y: 0, width: w, height: ht },
-      });
-      s.crop = { src, width: w, height: ht, x, y };
+      let stage = 'abrir página';
+      try {
+        page ??= await browser.newPage();
+        stage = 'viewport';
+        await page.setViewportSize({ width: w, height: ht });
+        stage = 'conteúdo';
+        await page.setContent(
+          `<body style="margin:0;background:#fff"><div style="position:relative;width:${w}px;height:${ht}px;overflow:hidden"><img src="${server.url}${s.src}" style="position:absolute;left:${-x}px;top:${-y}px"><div style="position:absolute;left:${h.x - x - 4}px;top:${h.y - y - 4}px;width:${h.width + 2}px;height:${h.height + 2}px;border:3px solid #ff3d7f;box-shadow:0 0 0 3px #ffffff;border-radius:4px"></div></div></body>`,
+          { waitUntil: 'load', timeout: Math.min(timeoutMs, Math.max(1, deadline - Date.now())) },
+        );
+        stage = 'screenshot';
+        await page.screenshot({
+          path: join(outDir, src),
+          clip: { x: 0, y: 0, width: w, height: ht },
+          timeout: Math.min(timeoutMs, Math.max(1, deadline - Date.now())),
+        });
+        s.crop = { src, width: w, height: ht, x, y };
+      } catch (error) {
+        s.crop = null;
+        // Sem arquivo parcial nem recorte de geração anterior apontando para esta evidência.
+        await rm(join(outDir, src), { force: true }).catch(() => undefined);
+        const detail =
+          error instanceof Error ? `${error.name}: ${error.message.split('\n')[0]}` : String(error);
+        warnings.push(
+          `recorte da evidência ${issue.id} não gerado (${stage}: ${detail}); captura original preservada.`,
+        );
+        // A página que falhou pode estar travada: fecha e o próximo recorte abre outra.
+        await page?.close().catch(() => undefined);
+        page = null;
+      }
     }
-    await page.close();
   } finally {
+    await page?.close().catch(() => undefined);
     await server.close();
   }
+  if (skipped.length > 0) {
+    warnings.push(
+      `recortes de ${skipped.length} evidência(s) não gerados (orçamento de tempo dos recortes esgotado): ${skipped.join(', ')}; capturas originais preservadas.`,
+    );
+  }
+  return warnings;
 }
