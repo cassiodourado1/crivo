@@ -149,9 +149,12 @@ ESTADO_CONTEINER="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/n
   erro "nao deu para consultar o conteiner $CONTAINER; nada foi alterado."
 if [ "$ESTADO_CONTEINER" = "true" ]; then
   echo "Parando $CONTAINER..."
-  parar_confirmado || erro "conteiner nao parou; nada foi alterado."
   PAROU=1
 fi
+# Parada explicitamente confirmada antes do snapshot e da escrita, inclusive
+# quando o servico ja estava parado. Servico ja parado e religado ao final
+# para a conferencia de saude (comportamento definido, nao acidente).
+parar_confirmado || erro "conteiner nao esta parado confirmado; nada foi alterado."
 
 # Snapshot do estado atual antes de tocar no volume: e o caminho de volta.
 SNAPSHOT="$BACKUP_DIR/pre-restauracao-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
@@ -170,11 +173,9 @@ echo "Substituindo o conteudo do volume $VOLUME pelo backup validado..."
 MUTOU=1
 substituir_volume "$TRABALHO/extraido"
 
-if [ "$PAROU" = 1 ]; then
-  docker start "$CONTAINER" >/dev/null
-  PAROU=0
-  echo "Conteiner $CONTAINER religado."
-fi
+docker start "$CONTAINER" >/dev/null
+PAROU=0
+echo "Conteiner $CONTAINER religado para conferencia."
 
 if [ -n "$SAUDE_URL" ]; then
   echo "Conferindo $SAUDE_URL ..."
@@ -186,6 +187,9 @@ if [ -n "$SAUDE_URL" ]; then
         db.prepare("SELECT count(*) AS n FROM usuarios").get();
       ' >/dev/null 2>&1; then
       CONCLUIDO=1
+      # shellcheck disable=SC2012
+      ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n +4 |
+        while read -r velho; do rm -f "$velho"; done
       echo "Aplicacao respondendo e SQLite consultavel apos a restauracao."
       exit 0
     fi

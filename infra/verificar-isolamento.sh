@@ -178,18 +178,24 @@ if [ -z "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ] && [ -r /etc/crivo/isolamento.env ]; 
 fi
 if [ -n "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ]; then
   for PORTA in $(printf '%s' "$CRIVO_PORTAS_EXTRAS_SAIDA" | tr ',' ' '); do
+    # Delta de contador por porta e caminho: recusa de servico ausente nao
+    # conta como bloqueio; o DROP precisa avancar nesta sonda.
+    ANTES="$(contadores_drop SAIDA)"
     RESULTADO="$(sonda_tcp 10.0.0.1 "$PORTA")"
-    if [ "$RESULTADO" = "falhou" ]; then
-      ok "porta extra $PORTA bloqueada para rede privada"
+    DEPOIS="$(contadores_drop SAIDA)"
+    if [ "$RESULTADO" = "falhou" ] && [ "$DEPOIS" -gt "$ANTES" ]; then
+      ok "porta extra $PORTA bloqueada para rede privada (DROP $ANTES -> $DEPOIS)"
     else
-      falha "porta extra $PORTA alcancavel em rede privada ($RESULTADO)"
+      falha "porta extra $PORTA sem bloqueio provado p/ rede privada ($RESULTADO, DROP $ANTES -> $DEPOIS)"
     fi
     if [ -n "$GATEWAY" ]; then
+      ANTES="$(contadores_drop HOST)"
       RESULTADO="$(sonda_tcp "$GATEWAY" "$PORTA")"
-      if [ "$RESULTADO" = "falhou" ]; then
-        ok "porta extra $PORTA bloqueada para o host"
+      DEPOIS="$(contadores_drop HOST)"
+      if [ "$RESULTADO" = "falhou" ] && [ "$DEPOIS" -gt "$ANTES" ]; then
+        ok "porta extra $PORTA bloqueada para o host (DROP $ANTES -> $DEPOIS)"
       else
-        falha "porta extra $PORTA alcancavel no host ($RESULTADO)"
+        falha "porta extra $PORTA sem bloqueio provado p/ host ($RESULTADO, DROP $ANTES -> $DEPOIS)"
       fi
     fi
   done

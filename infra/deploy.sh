@@ -69,33 +69,39 @@ aplicar_isolamento() {
 
 # Cada operacao critica propaga erro explicitamente: funcao chamada em
 # condicao suprime o set -e interno (SC2310), entao nada aqui confia nele.
-publicar() { # <sha ja em checkout> ; imprime "sha id-da-imagem"
-  local sha="$1" imagem_id
+publicar() { # <sha ja em checkout> ; imprime "sha id-da-imagem referencia"
+  local sha="$1" imagem_id referencia
   run "${COMPOSE[@]}" config -q >&2 || return 1
   run "${COMPOSE[@]}" build crivo >&2 || return 1
-  run docker tag crivo-crivo:latest "crivo-crivo:${sha:0:12}" >&2 || return 1
-  imagem_id="$(docker image inspect -f '{{.Id}}' "crivo-crivo:${sha:0:12}" 2>/dev/null || echo dry-run)"
+  if [ "$DRY" = 1 ]; then
+    imagem_id="sha256:dryrun"
+  else
+    imagem_id="$(docker image inspect -f '{{.Id}}' crivo-crivo:latest)" || return 1
+  fi
+  # Referencia unica por SHA + ID: reconstruir o mesmo SHA nunca sobrescreve
+  # a referencia da ultima imagem saudavel antes da promocao.
+  referencia="crivo-crivo:${sha:0:12}-${imagem_id:7:12}"
+  run docker tag crivo-crivo:latest "$referencia" >&2 || return 1
   # Rede e conteiner criados sem iniciar; isolamento antes de liberar.
-  run "${COMPOSE[@]}" up --no-start crivo >&2 || return 1
+  CRIVO_IMAGEM="$referencia" run "${COMPOSE[@]}" up --no-start crivo >&2 || return 1
   aplicar_isolamento >&2 || return 1
-  # Sobe a imagem exata desta versao, nao um latest que possa ter mudado.
-  CRIVO_IMAGEM="crivo-crivo:${sha:0:12}" run "${COMPOSE[@]}" up -d --no-build crivo >&2 || return 1
-  printf '%s %s' "$sha" "$imagem_id"
+  CRIVO_IMAGEM="$referencia" run "${COMPOSE[@]}" up -d --no-build crivo >&2 || return 1
+  printf '%s %s %s' "$sha" "$imagem_id" "$referencia"
 }
 
-voltar() { # <sha-saudavel> <id-imagem-saudavel>
-  echo "Voltando para a versao saudavel $1 com a imagem retida..." >&2
+voltar() { # <sha-saudavel> <id-imagem-saudavel> <referencia-retida>
+  echo "Voltando para a versao saudavel $1 com a imagem retida $3..." >&2
   # Recusa rollback sem a imagem exata registrada: nada de reaproveitar latest.
   local id_atual
-  id_atual="$(docker image inspect -f '{{.Id}}' "crivo-crivo:${1:0:12}" 2>/dev/null)" || return 1
+  id_atual="$(docker image inspect -f '{{.Id}}' "$3" 2>/dev/null)" || return 1
   [ "$id_atual" = "$2" ] || {
     echo "ERRO: imagem retida diverge do ID registrado; rollback recusado." >&2
     return 1
   }
   run git checkout --detach "$1" >&2 || return 1
-  run "${COMPOSE[@]}" up --no-start crivo >&2 || return 1
+  CRIVO_IMAGEM="$3" run "${COMPOSE[@]}" up --no-start crivo >&2 || return 1
   aplicar_isolamento >&2 || return 1
-  CRIVO_IMAGEM="crivo-crivo:${1:0:12}" run "${COMPOSE[@]}" up -d --no-build crivo >&2 || return 1
+  CRIVO_IMAGEM="$3" run "${COMPOSE[@]}" up -d --no-build crivo >&2 || return 1
 }
 
 if [ "$DRY" = 1 ]; then
@@ -130,23 +136,46 @@ fi
 # O rollback mantem a infra mais nova instalada (compativel para tras por
 # desenho); recuperar infra antiga e manual, a partir do SHA conhecido.
 if [ "${CRIVO_DEPLOY_FASE2:-0}" != 1 ]; then
-  git fetch origin
-  git checkout --detach "$REF"
-  install -d -o root -g root -m 0755 "$INFRA_DIR"
-  for arquivo in "$RAIZ"/infra/*; do
-    case "$arquivo" in
-      *.sh) install -o root -g root -m 0755 "$arquivo" "$INFRA_DIR/" ;;
-      *) install -o root -g root -m 0644 "$arquivo" "$INFRA_DIR/" ;;
-    esac
-  done
+  CHECKOUT_ANTES="$(git rev-parse HEAD)"
+  recuperar_fase1() {
+    echo "ERRO na selecao da revisao; restaurando checkout e infra anteriores." >&2
+    git checkout --detach "$CHECKOUT_ANTES" >/dev/null 2>&1 || true
+    if [ -d "$INFRA_DIR.anterior" ]; then
+      rm -rf "$INFRA_DIR"
+      mv "$INFRA_DIR.anterior" "$INFRA_DIR"
+    fi
+    exit 1
+  }
+  git fetch origin || recuperar_fase1
+  git checkout --detach "$REF" || recuperar_fase1
+  if [ -d "$RAIZ/infra" ]; then
+    # Instala ao lado e troca por rename: falha no meio nao mistura revisoes.
+    rm -rf "$INFRA_DIR.nova" "$INFRA_DIR.anterior"
+    install -d -o root -g root -m 0755 "$INFRA_DIR.nova"
+    for arquivo in "$RAIZ"/infra/*; do
+      case "$arquivo" in
+        *.sh) install -o root -g root -m 0755 "$arquivo" "$INFRA_DIR.nova/" || recuperar_fase1 ;;
+        *) install -o root -g root -m 0644 "$arquivo" "$INFRA_DIR.nova/" || recuperar_fase1 ;;
+      esac
+    done
+    # Registro da versao saudavel acompanha a troca.
+    [ -f "$INFRA_DIR/versao-saudavel" ] &&
+      install -o root -g root -m 0644 "$INFRA_DIR/versao-saudavel" "$INFRA_DIR.nova/"
+    [ -d "$INFRA_DIR" ] && mv "$INFRA_DIR" "$INFRA_DIR.anterior"
+    mv "$INFRA_DIR.nova" "$INFRA_DIR" || recuperar_fase1
+    rm -rf "$INFRA_DIR.anterior"
+  else
+    echo "Revisao sem infra/: mantendo a infraestrutura operacional instalada."
+  fi
   CRIVO_DEPLOY_FASE2=1 CRIVO_LOCK_JA_TENHO=1 exec "$INFRA_DIR/deploy.sh" "$REF"
 fi
 
 SHA_NOVO="$(git rev-parse HEAD)"
 ANTERIOR=""
 ANTERIOR_ID=""
+ANTERIOR_REF=""
 if [ -s "$INFRA_DIR/versao-saudavel" ]; then
-  read -r ANTERIOR ANTERIOR_ID <"$INFRA_DIR/versao-saudavel" || true
+  read -r ANTERIOR ANTERIOR_ID ANTERIOR_REF <"$INFRA_DIR/versao-saudavel" || true
 fi
 if [ -n "$ANTERIOR" ]; then
   echo "Ultima versao saudavel registrada: $ANTERIOR ($ANTERIOR_ID)"
@@ -155,30 +184,44 @@ else
 fi
 
 rollback() {
-  if [ -n "$ANTERIOR" ] && [ -n "$ANTERIOR_ID" ]; then
-    if voltar "$ANTERIOR" "$ANTERIOR_ID" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
+  if [ -n "$ANTERIOR" ] && [ -n "$ANTERIOR_ID" ] && [ -n "$ANTERIOR_REF" ]; then
+    if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
       echo "Rollback concluido para $ANTERIOR." >&2
       return 0
     fi
     echo "ERRO: rollback tambem falhou; veja docker compose logs crivo." >&2
     return 1
   fi
-  "${COMPOSE[@]}" stop crivo || true
-  echo "Sem versao anterior: servico parado, nada exposto." >&2
+  if "${COMPOSE[@]}" stop crivo &&
+    [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" = "false" ]; then
+    echo "Sem versao anterior: servico parado confirmado, nada exposto." >&2
+  else
+    echo "ERRO: nao deu para confirmar a parada do servico." >&2
+  fi
   return 1
 }
+
+if [ "$SHA_NOVO" = "$ANTERIOR" ] && [ -n "$ANTERIOR_REF" ]; then
+  echo "Rollback manual para a versao saudavel: executando a imagem retida."
+  if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" &&
+    esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
+    echo "Rollback manual concluido: $ANTERIOR"
+    exit 0
+  fi
+  echo "ERRO: rollback manual falhou." >&2
+  exit 1
+fi
 
 if ! PUBLICADO="$(publicar "$SHA_NOVO")"; then
   echo "ERRO: publicacao de $REF falhou." >&2
   rollback || true
   exit 1
 fi
-SHA_NOVO="${PUBLICADO%% *}"
-IMAGEM_NOVA_ID="${PUBLICADO##* }"
+read -r SHA_NOVO IMAGEM_NOVA_ID IMAGEM_NOVA_REF <<<"$PUBLICADO"
 
 echo "Aguardando prontidao (HTTP + SQLite + imagem $IMAGEM_NOVA_ID)..."
 if esperar_saude "$SHA_NOVO" "$IMAGEM_NOVA_ID"; then
-  printf '%s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" >"$INFRA_DIR/versao-saudavel"
+  printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" >"$INFRA_DIR/versao-saudavel"
   chmod 644 "$INFRA_DIR/versao-saudavel"
   echo "Aplicacao pronta: $(git log --oneline -1)"
   "${COMPOSE[@]}" ps

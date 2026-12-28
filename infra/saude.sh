@@ -28,7 +28,7 @@ if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER"; then
   fi
   VERSAO_ARQUIVO="${CRIVO_VERSAO_ARQUIVO:-/opt/crivo-infra/versao-saudavel}"
   if [ -s "$VERSAO_ARQUIVO" ]; then
-    read -r SHA_SAUDAVEL ID_ESPERADO <"$VERSAO_ARQUIVO" || true
+    read -r SHA_SAUDAVEL ID_ESPERADO _REF <"$VERSAO_ARQUIVO" || true
     ID_REAL="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
     if [ -n "${ID_ESPERADO:-}" ] && [ "$ID_REAL" = "$ID_ESPERADO" ]; then
       echo "imagem em execucao e a da versao saudavel $SHA_SAUDAVEL"

@@ -204,8 +204,10 @@ aplicar() {
 
   # DOCKER-USER pode nao existir se o Docker ainda nao subiu (boot): cria a
   # cadeia e o salto em FORWARD; o Docker preserva o conteudo de DOCKER-USER.
-  if ! existe_cadeia iptables DOCKER-USER; then
-    run iptables -N DOCKER-USER
+  # Cadeia e salto reconciliados separadamente: interrupcao entre criar a
+  # cadeia e inserir o salto nao pode anunciar sucesso desconectado.
+  existe_cadeia iptables DOCKER-USER || run iptables -N DOCKER-USER
+  if [ "$DRY" = 1 ] || ! iptables -C FORWARD -j DOCKER-USER 2>/dev/null; then
     run iptables -I FORWARD 1 -j DOCKER-USER
   fi
   trocar_salto iptables DOCKER-USER CRIVO-SAIDA "$gen_saida"
