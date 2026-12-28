@@ -1,4 +1,4 @@
-import type { Page } from 'playwright';
+import type { CDPSession, Page } from 'playwright';
 import type { Readiness } from '../contracts/findings.js';
 
 /**
@@ -37,6 +37,47 @@ export const READINESS_METHOD = [
   'continuous-updates: sem sinal e com conteúdo, mas instável até o prazo (ex.: feed ou relógio com mudança estrutural); a auditoria segue e a limitação é registrada. not-ready: sinal presente ou sem conteúdo no prazo; as unidades da página × viewport ficam not-verified com motivo e evidência.',
   'Limite: não existe detector universal de página pronta. Casca sem texto que persiste além do piso, ou casca com alguma palavra visível, ainda pode ser aceita antes do conteúdo real. Conteúdo que chega sem nenhum sinal observável depois de uma tela com conteúdo estável não é detectado; indicadores fora destes sinais (ex.: tela só com logotipo e animação, sem texto de carregamento nem ARIA no contêiner) não são reconhecidos e a página pode ser tratada como pronta.',
 ].join(' ');
+
+/**
+ * Avalia expressão na página sem conceder ativação do usuário.
+ * page.evaluate do Playwright marca userActivation como ativa; durante a
+ * carga isso libera autoplay com som que o navegador bloquearia sem
+ * gesto, distorcendo a observação de mídia. Runtime.evaluate com
+ * userGesture false lê o DOM sem esse efeito (medido em protótipo).
+ * Sessão nova por leitura, descartada ao fim: sessão reaproveitada após
+ * navegação entre origens avalia no contexto de execução anterior e lê
+ * a página errada (documento vazio da transição). Sem CDP disponível,
+ * cai para page.evaluate.
+ */
+export async function evaluateWithoutGesture<T>(page: Page, expression: string): Promise<T> {
+  let cdp: CDPSession;
+  try {
+    cdp = await page.context().newCDPSession(page);
+  } catch {
+    return page.evaluate(expression) as Promise<T>;
+  }
+  try {
+    const response = (await cdp.send('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+      userGesture: false,
+    })) as {
+      result: { value?: T };
+      exceptionDetails?: { text?: string; exception?: { description?: string } };
+    };
+    if (response.exceptionDetails) {
+      throw new Error(
+        response.exceptionDetails.exception?.description ??
+          response.exceptionDetails.text ??
+          'erro ao avaliar a página',
+      );
+    }
+    return response.result.value as T;
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
+}
 
 export interface ReadinessSample {
   textLength: number;
@@ -215,11 +256,14 @@ export async function waitForReadiness(
   for (;;) {
     let s: ReadinessSample;
     try {
-      s = await page.evaluate(readinessSampleInPage, {
-        loading: LOADING_TEXT.source,
-        small: SMALL_PAGE_TEXT,
-        share: DOMINANT_TEXT_SHARE,
-      });
+      s = await evaluateWithoutGesture<ReadinessSample>(
+        page,
+        `(${readinessSampleInPage.toString()})(${JSON.stringify({
+          loading: LOADING_TEXT.source,
+          small: SMALL_PAGE_TEXT,
+          share: DOMINANT_TEXT_SHARE,
+        })})`,
+      );
     } catch (error) {
       // Navegação no meio da leitura (ex.: redirecionamento por script): nova leitura.
       s = {

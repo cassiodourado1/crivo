@@ -6,7 +6,7 @@ import { startFixtureServer, type FixtureServer } from '@validador/fixture-site'
 import { parseFindingsJson } from '@validador/core';
 import { loadConfig } from '../lib/config.ts';
 import { childRunner } from '../lib/fila.ts';
-import { startEgressProxy, type EgressProxy } from '../lib/proxy.ts';
+import { startEgressProxy } from '../lib/proxy.ts';
 import { DEFAULT_POLICY } from '../lib/ssrf.ts';
 
 /**
@@ -15,16 +15,16 @@ import { DEFAULT_POLICY } from '../lib/ssrf.ts';
  * allowPrivate — configuração exclusiva de teste local.
  */
 let fixture: FixtureServer;
-let proxy: EgressProxy;
+let policy: typeof DEFAULT_POLICY;
 const out = mkdtempSync(join(tmpdir(), 'e2e-servidor-'));
 
 beforeAll(async () => {
   fixture = await startFixtureServer();
   const port = Number(new URL(fixture.url).port);
-  proxy = await startEgressProxy({ ...DEFAULT_POLICY, allowPrivate: true, ports: [port] });
+  // Política base; o proxy é criado por execução dentro do childRunner.
+  policy = { ...DEFAULT_POLICY, allowPrivate: true, ports: [port] };
 });
 afterAll(async () => {
-  await proxy.close();
   await fixture.close();
   rmSync(out, { recursive: true, force: true });
 });
@@ -34,7 +34,7 @@ describe('worker real com proxy de saída', () => {
     const cfg = { ...loadConfig({}), timeoutAuditoriaMs: 240_000 };
     const r = await childRunner(
       cfg,
-      proxy.url,
+      policy,
     )({
       id: 'e2e',
       url: `${fixture.url}m6/tabelas.html`,
@@ -47,6 +47,7 @@ describe('worker real com proxy de saída', () => {
         desempenho: false,
         diagnostico: false,
         diagnosticoModulos: [],
+        permitirAutoPostPouso: false,
       },
     });
     expect(r).toEqual({ ok: true });
@@ -55,8 +56,6 @@ describe('worker real com proxy de saída', () => {
     expect(existsSync(join(out, 'relatorio', 'index.html'))).toBe(true);
     expect(existsSync(join(out, 'relatorio', 'relatorio-executivo.pdf'))).toBe(true);
     expect(existsSync(join(out, 'relatorio', 'relatorio-tecnico.pdf'))).toBe(true);
-    // O tráfego passou pelo proxy.
-    expect(proxy.stats.allowed).toBeGreaterThan(0);
   }, 300_000);
 });
 
@@ -64,11 +63,10 @@ describe('worker com pacote educacional, PDF e desempenho pelo proxy', () => {
   it('inspeciona PDFs e mede desempenho pelo proxy; relatório ganha a seção separada', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'e2e-opcoes-'));
     const cfg = { ...loadConfig({}), timeoutAuditoriaMs: 280_000 };
-    const before = proxy.stats.allowed;
     try {
       const r = await childRunner(
         cfg,
-        proxy.url,
+        policy,
       )({
         id: 'e2e-opcoes',
         url: `${fixture.url}m6/documentos.html`,
@@ -81,6 +79,7 @@ describe('worker com pacote educacional, PDF e desempenho pelo proxy', () => {
           desempenho: true,
           diagnostico: true,
           diagnosticoModulos: ['seguranca', 'email', 'privacidade', 'seo', 'tracking', 'ecommerce'],
+          permitirAutoPostPouso: false,
         },
       });
       expect(r).toEqual({ ok: true });
@@ -95,7 +94,6 @@ describe('worker com pacote educacional, PDF e desempenho pelo proxy', () => {
       expect(html).toContain('id="desempenho"');
       expect(existsSync(join(dir, 'diagnostico', 'diagnostico.json'))).toBe(true);
       expect(html).toContain('id="diagnostico"');
-      expect(proxy.stats.allowed).toBeGreaterThan(before);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -187,7 +185,7 @@ describe('página que não responde com conteúdo: análise falha, sem relatóri
       const cfg = { ...loadConfig({}), timeoutAuditoriaMs: 240_000 };
       const r = await childRunner(
         cfg,
-        proxy.url,
+        policy,
       )({
         id: 'pagina-404',
         url: `${fixture.url}nao-existe.html`,
@@ -200,6 +198,7 @@ describe('página que não responde com conteúdo: análise falha, sem relatóri
           desempenho: false,
           diagnostico: false,
           diagnosticoModulos: [],
+          permitirAutoPostPouso: false,
         },
       });
       expect(r.ok).toBe(false);
@@ -224,7 +223,7 @@ describe('falha de navegador no worker: a análise falha, sem relatório conclu�
       const cfg = loadConfig({});
       const r = await childRunner(
         cfg,
-        proxy.url,
+        policy,
       )({
         id: 'sem-chromium',
         url: `${fixture.url}m6/tabelas.html`,
@@ -237,6 +236,7 @@ describe('falha de navegador no worker: a análise falha, sem relatório conclu�
           desempenho: false,
           diagnostico: false,
           diagnosticoModulos: [],
+          permitirAutoPostPouso: false,
         },
       });
       expect(r.ok).toBe(false);

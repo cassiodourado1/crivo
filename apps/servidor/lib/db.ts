@@ -34,6 +34,8 @@ export interface AuditOpcoes {
   desempenho: boolean;
   diagnostico: boolean;
   diagnosticoModulos: Modulo[];
+  /** Autorização explícita do auto-post de pouso (ex.: IntraWeb em outra porta). */
+  permitirAutoPostPouso: boolean;
 }
 
 const MODULOS_DIAGNOSTICO: Modulo[] = [
@@ -170,5 +172,6 @@ export function parseOpcoes(raw: string | null | undefined): AuditOpcoes {
     desempenho: o.desempenho === true,
     diagnostico: diagnosticoModulos.length > 0,
     diagnosticoModulos,
+    permitirAutoPostPouso: o.permitirAutoPostPouso === true,
   };
 }

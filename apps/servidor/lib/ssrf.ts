@@ -113,6 +113,30 @@ export interface NetworkPolicy {
   resolve: Resolver;
   /** Classificador de endereço (padrão: isBlockedIp). Substituível só em testes locais. */
   isBlocked?: (ip: string, port: number) => boolean;
+  /**
+   * Host do destino autorizado nesta execução (só na política do proxy criado
+   * para aquela auditoria; nunca na política compartilhada de validação). Só
+   * para ele outra porta é aceita, para seguir redirect/meta refresh do próprio
+   * destino. IP público continua obrigatório.
+   */
+  authorizedHost?: string;
+  /**
+   * Primeira porta não padrão alcançada do host autorizado nesta execução,
+   * fixada pelo proxy: uma segunda porta diferente é recusada. Mutável só
+   * dentro da política da execução; nasce null a cada auditoria.
+   */
+  authorizedPort?: number | null;
+  /**
+   * Destinos de POST já encaminhados nesta execução (host:porta+caminho+
+   * query), registrados pelo proxy com teto: cada página auditada pode ter o
+   * seu auto-post de pouso no próprio caminho (um por carregamento, como a
+   * guarda do core autoriza), mas a lista não cresce sem limite.
+   */
+  authorizedPostTargets?: Set<string>;
+  /** POST só é encaminhado com autorização explícita do auto-post de pouso. */
+  allowPost?: boolean;
+  /** Destino pedido em https: HTTP claro para o host autorizado é recusado. */
+  forbidHttpAuthorizedHost?: boolean;
 }
 
 export const DEFAULT_POLICY: NetworkPolicy = {
@@ -129,12 +153,30 @@ export async function resolveAllowed(
   host: string,
   port: number,
   policy: NetworkPolicy,
+  options: { allowAuthorizedPort?: boolean } = {},
 ): Promise<{ ok: true; address: string } | { ok: false; reason: string }> {
   const h = host
     .replace(/^\[|\]$/g, '')
     .replace(/\.$/, '')
     .toLowerCase();
-  if (!policy.ports.includes(port)) return { ok: false, reason: `porta ${port} não permitida` };
+  if (!policy.ports.includes(port)) {
+    // Outra porta só no proxy da execução, só para o host autorizado nela e só
+    // a primeira alcançada (fixada aqui, de forma síncrona antes de qualquer
+    // await, para conexões concorrentes não fixarem portas diferentes). A
+    // validação da solicitação nunca usa esta exceção: a URL pedida continua
+    // tendo de estar em porta padrão.
+    const authorizedHost = policy.authorizedHost
+      ?.replace(/^\[|\]$/g, '')
+      .replace(/\.$/, '')
+      .toLowerCase();
+    if (!options.allowAuthorizedPort || !authorizedHost || h !== authorizedHost) {
+      return { ok: false, reason: `porta ${port} não permitida` };
+    }
+    if (policy.authorizedPort == null) policy.authorizedPort = port;
+    else if (policy.authorizedPort !== port) {
+      return { ok: false, reason: `porta ${port} não permitida` };
+    }
+  }
   if (!h) return { ok: false, reason: 'host vazio' };
   if (!policy.allowPrivate && BLOCKED_HOSTNAMES.test(h))
     return { ok: false, reason: `host interno (${h})` };

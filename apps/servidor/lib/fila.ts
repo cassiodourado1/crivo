@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import type { Config } from './config.ts';
 import { parseOpcoes, type AuditOpcoes, type AuditRow } from './db.ts';
 import { log } from './log.ts';
+import { startEgressProxy } from './proxy.ts';
 import { applyRetention, auditDir } from './servico.ts';
+import type { NetworkPolicy } from './ssrf.ts';
 
 export interface Job {
   id: string;
@@ -22,53 +24,87 @@ export const WORKER = fileURLToPath(new URL('../scripts/worker.ts', import.meta.
  * Executor padrão: processo filho com memória limitada, tempo máximo (mata o grupo de processos,
  * inclusive o Chromium) e ambiente mínimo (sem herdar segredos do servidor).
  */
-export function childRunner(cfg: Config, egressProxy: string): Runner {
-  return (job) =>
-    new Promise((ok) => {
-      const child = spawn(
-        process.execPath,
-        [`--max-old-space-size=${cfg.memoriaWorkerMb}`, WORKER, JSON.stringify(job)],
-        {
-          detached: true,
-          stdio: ['ignore', 'ignore', 'pipe'],
-          env: {
-            PATH: process.env.PATH ?? '',
-            HOME: process.env.HOME ?? '',
-            PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? '',
-            VALIDADOR_PROXY_SAIDA: egressProxy,
-            VALIDADOR_PERMITIR_ROOT: cfg.permitirRoot ? '1' : '0',
-            NODE_NO_WARNINGS: '1',
-          },
-        },
-      );
-      let stderr = '';
-      child.stderr?.on('data', (c: Buffer) => {
-        stderr = (stderr + String(c)).slice(-2000);
-      });
-      const timer = setTimeout(() => {
-        try {
-          if (child.pid) process.kill(-child.pid, 'SIGKILL');
-        } catch {
-          child.kill('SIGKILL');
-        }
-      }, cfg.timeoutAuditoriaMs);
-      child.on('exit', (code, signal) => {
-        clearTimeout(timer);
-        if (code === 0) ok({ ok: true });
-        else
-          ok({
-            ok: false,
-            erro:
-              signal === 'SIGKILL'
-                ? 'Tempo máximo da auditoria excedido.'
-                : (stderr
-                    .split('\n')
-                    .find((l) => l.startsWith('ERRO:'))
-                    ?.slice(5)
-                    .trim() ?? `Worker terminou com código ${code}.`),
-          });
-      });
+export function childRunner(cfg: Config, policy: NetworkPolicy): Runner {
+  return async (job) => {
+    // Proxy próprio desta execução, com o host autorizado sendo só o destino
+    // desta auditoria: a exceção de outra porta nasce aqui, fica fixada na
+    // primeira porta alcançada e morre com o proxy ao fim do job. Nenhuma
+    // outra auditoria (antes, depois ou em paralelo) herda a autorização.
+    let hostname: string;
+    let https: boolean;
+    try {
+      const parsed = new URL(job.url);
+      hostname = parsed.hostname;
+      https = parsed.protocol === 'https:';
+    } catch {
+      return { ok: false, erro: 'URL da auditoria inválida.' };
+    }
+    const {
+      authorizedHost: _ignorado,
+      authorizedPort: _ignorada,
+      authorizedPostTargets: _ignoradosPost,
+      allowPost: _ignoradoAllowPost,
+      forbidHttpAuthorizedHost: _ignoradoHttp,
+      ...basePolicy
+    } = policy;
+    const proxy = await startEgressProxy({
+      ...basePolicy,
+      authorizedHost: hostname,
+      authorizedPort: null,
+      authorizedPostTargets: new Set<string>(),
+      allowPost: job.opcoes.permitirAutoPostPouso === true,
+      forbidHttpAuthorizedHost: https,
     });
+    try {
+      return await new Promise<{ ok: true } | { ok: false; erro: string }>((ok) => {
+        const child = spawn(
+          process.execPath,
+          [`--max-old-space-size=${cfg.memoriaWorkerMb}`, WORKER, JSON.stringify(job)],
+          {
+            detached: true,
+            stdio: ['ignore', 'ignore', 'pipe'],
+            env: {
+              PATH: process.env.PATH ?? '',
+              HOME: process.env.HOME ?? '',
+              PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? '',
+              VALIDADOR_PROXY_SAIDA: proxy.url,
+              VALIDADOR_PERMITIR_ROOT: cfg.permitirRoot ? '1' : '0',
+              NODE_NO_WARNINGS: '1',
+            },
+          },
+        );
+        let stderr = '';
+        child.stderr?.on('data', (c: Buffer) => {
+          stderr = (stderr + String(c)).slice(-2000);
+        });
+        const timer = setTimeout(() => {
+          try {
+            if (child.pid) process.kill(-child.pid, 'SIGKILL');
+          } catch {
+            child.kill('SIGKILL');
+          }
+        }, cfg.timeoutAuditoriaMs);
+        child.on('exit', (code, signal) => {
+          clearTimeout(timer);
+          if (code === 0) ok({ ok: true });
+          else
+            ok({
+              ok: false,
+              erro:
+                signal === 'SIGKILL'
+                  ? 'Tempo máximo da auditoria excedido.'
+                  : (stderr
+                      .split('\n')
+                      .find((l) => l.startsWith('ERRO:'))
+                      ?.slice(5)
+                      .trim() ?? `Worker terminou com código ${code}.`),
+            });
+        });
+      });
+    } finally {
+      await proxy.close();
+    }
+  };
 }
 
 /** Fila com concorrência 1 (o gerador de relatório usa uma pasta compartilhada). */

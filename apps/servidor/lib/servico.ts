@@ -91,6 +91,7 @@ export async function requestAudit(
     desempenho: o.desempenho === true,
     diagnostico: diagnosticoModulos.length > 0,
     diagnosticoModulos,
+    permitirAutoPostPouso: o.permitirAutoPostPouso === true,
   };
   const valid = await validateTargetUrl(input.url, policy);
   if (!valid.ok) return { ok: false, reason: mensagemDeUrlRecusada(valid.reason) };
@@ -127,6 +128,9 @@ export async function requestAudit(
     `INSERT INTO auditorias (id, user_id, url, origem, paginas, declaracao, status, versao, criada, opcoes)
      VALUES (?, ?, ?, ?, ?, 1, 'fila', ?, ?, ?)`,
   ).run(id, userId, url, origem, paginas, prev.v + 1, now.toISOString(), JSON.stringify(opcoes));
+  // Nenhuma autorização de porta é registrada aqui: ela nasce e morre com a
+  // execução (proxy próprio da auditoria, ver fila.ts), sem vazar para outras
+  // auditorias nem valer por prazo compartilhado.
   return { ok: true, id };
 }
 
