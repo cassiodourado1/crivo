@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, normalize, resolve, sep } from 'node:path';
@@ -12,11 +13,17 @@ import {
   sessionFromToken,
 } from './auth.ts';
 import type { Config } from './config.ts';
+import { assuntoValido, chaveSessaoContato, registrarContato, validarContato } from './contato.ts';
 import { h, type VNodeChild } from 'vue';
 import { Link, Mensagem } from './ui/componentes.ts';
 import { DIAGNOSTICO_MODULOS } from './ui/dados.ts';
 import { DetalhePagina } from './ui/paginas/detalhe.ts';
-import { LandingPagina, NavegacaoLanding } from './ui/paginas/landing.ts';
+import {
+  LandingPagina,
+  NavegacaoLanding,
+  VALORES_CONTATO_VAZIOS,
+  type EstadoContato,
+} from './ui/paginas/landing.ts';
 import { LoginPagina } from './ui/paginas/login.ts';
 import { MensagemPagina } from './ui/paginas/mensagem.ts';
 import { PainelPagina } from './ui/paginas/painel.ts';
@@ -102,12 +109,17 @@ function baseHeaders(res: ServerResponse, csp: string): void {
   res.setHeader('Cache-Control', 'no-store');
 }
 
-/** Compara a origem com o Host após normalizar caixa e portas padrão. */
-function mesmaOrigem(origin: string, host: string | undefined): boolean {
+/**
+ * Compara a origem com o Host após normalizar caixa e portas padrão. Em produção
+ * (cookie Secure, HTTPS na frente) a origem precisa ser https, sem aceitar o
+ * protocolo que o próprio pedido declarar para rebaixar a checagem.
+ */
+function mesmaOrigem(origin: string, host: string | undefined, exigirHttps: boolean): boolean {
   if (!host) return false;
   try {
     const origem = new URL(origin);
     if (origem.protocol !== 'http:' && origem.protocol !== 'https:') return false;
+    if (exigirHttps && origem.protocol !== 'https:') return false;
     return new URL(`${origem.protocol}//${host}`).origin === origem.origin;
   } catch {
     return false;
@@ -155,15 +167,37 @@ function cookies(req: IncomingMessage): Record<string, string> {
   return out;
 }
 
+/** Teto do corpo de formulário: contato com mensagem de 2.000 caracteres cabe com folga. */
+export const LIMITE_CORPO_BYTES = 16 * 1024;
+
+export class CorpoGrandeError extends Error {
+  readonly codigo = 'corpo-grande';
+}
+
 async function form(req: IncomingMessage): Promise<Record<string, string>> {
   const type = req.headers['content-type'] ?? '';
   if (!type.startsWith('application/x-www-form-urlencoded')) return {};
-  let body = '';
+  const partes: Buffer[] = [];
+  let total = 0;
   for await (const chunk of req) {
-    body += String(chunk);
-    if (body.length > 10_000) throw new Error('corpo grande demais');
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+    total += buf.length;
+    if (total > LIMITE_CORPO_BYTES) throw new CorpoGrandeError('corpo grande demais');
+    partes.push(buf);
   }
-  return Object.fromEntries(new URLSearchParams(body));
+  return Object.fromEntries(new URLSearchParams(Buffer.concat(partes).toString('utf8')));
+}
+
+const UUID_ENVIO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function estadoContatoPadrao(assunto = ''): EstadoContato {
+  return {
+    envioId: randomUUID(),
+    valores: { ...VALORES_CONTATO_VAZIOS, assunto },
+    erros: {},
+    erroGeral: null,
+    sucesso: false,
+  };
 }
 
 export interface AppDeps {
@@ -216,23 +250,69 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       const path = url.pathname;
       const method = req.method ?? 'GET';
       // POST de outra origem (inclui login CSRF): recusado quando o navegador informa Origin.
-      if (method === 'POST' && req.headers.origin) {
-        if (path !== '/analisar' && !mesmaOrigem(req.headers.origin, req.headers.host)) {
+      // Origin "null" e o que o navegador manda com Referrer-Policy: no-referrer:
+      // nao e origem divergente, e ausencia de informacao. CSRF e cookie Strict protegem.
+      if (method === 'POST' && req.headers.origin && req.headers.origin !== 'null') {
+        if (
+          path !== '/analisar' &&
+          !mesmaOrigem(req.headers.origin, req.headers.host, cfg.cookieSecure)
+        ) {
           res.writeHead(403).end();
           return;
         }
       }
       const sid = cookies(req).sid;
       const session = sessionFromToken(db, sid);
-      const mensagemSessaoExpirada = () =>
+      const mensagemSessaoExpirada = (formulario: 'analise' | 'contato' = 'analise') =>
         MensagemPagina({
-          titulo: 'Não foi possível validar a análise',
+          titulo:
+            formulario === 'contato'
+              ? 'Não foi possível validar a mensagem'
+              : 'Não foi possível validar a análise',
           children: h('p', { class: 'leading-relaxed' }, [
             'A sessão do formulário expirou ou não está mais disponível. ',
-            Link({ href: '/#analisar', children: 'Recarregue o formulário de análise' }),
+            Link({
+              href: formulario === 'contato' ? '/#contato' : '/#analisar',
+              children:
+                formulario === 'contato'
+                  ? 'Recarregue o formulário de contato'
+                  : 'Recarregue o formulário de análise',
+            }),
             ' e tente novamente.',
           ]),
         });
+      // Landing em um lugar só: GET, erro de análise e erro ou limite de contato.
+      const paginaLanding = (opcoes: {
+        status: number;
+        sessao: typeof session;
+        msg?: string | null;
+        erro?: string | null;
+        urlInicial?: string;
+        areaInicial?: string;
+        contato: EstadoContato;
+      }) =>
+        page(
+          res,
+          opcoes.status,
+          'Auditoria técnica de sites',
+          LandingPagina({
+            msg: opcoes.msg ?? null,
+            sessao: opcoes.sessao,
+            auditoriasRecentes: opcoes.sessao?.anonimo
+              ? auditoriasRecentesLanding(db, opcoes.sessao.userId)
+              : [],
+            erro: opcoes.erro ?? null,
+            limitePorDia: cfg.limiteUsuarioDia,
+            limitePorDominio: cfg.limiteDominioDia,
+            ...(opcoes.urlInicial !== undefined ? { urlInicial: opcoes.urlInicial } : {}),
+            ...(opcoes.areaInicial !== undefined ? { areaInicial: opcoes.areaInicial } : {}),
+            contato: opcoes.contato,
+          }),
+          NavegacaoLanding(Boolean(opcoes.sessao && !opcoes.sessao.anonimo)),
+          'index,follow',
+          undefined,
+          'seletor',
+        );
 
       if (path === '/estilo.css' && method === 'GET') {
         baseHeaders(res, PANEL_CSP);
@@ -317,7 +397,12 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       }
 
       if (path === '/' && method === 'GET') {
-        if (session && !session.anonimo) return redirect(res, '/painel');
+        const assuntoPedido = url.searchParams.get('assunto') ?? '';
+        const querContato =
+          url.searchParams.get('msg') === 'contato' ||
+          url.searchParams.get('contato') === '1' ||
+          assuntoValido(assuntoPedido);
+        if (session && !session.anonimo && !querContato) return redirect(res, '/painel');
         // Visitante sem sessão recebe uma sessão anônima (limitada por hora) para usar o formulário.
         let sessao = session;
         if (!sessao) {
@@ -327,27 +412,14 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             res.setHeader('Set-Cookie', sidCookie(nova.token, cfg, ANONYMOUS_SESSION_HOURS));
           }
         }
-        const auditoriasRecentes = sessao?.anonimo
-          ? auditoriasRecentesLanding(db, sessao.userId)
-          : [];
-        const msg = MSG[url.searchParams.get('msg') ?? ''] ?? null;
-        return page(
-          res,
-          200,
-          'Auditoria técnica de sites',
-          LandingPagina({
-            msg,
-            sessao,
-            auditoriasRecentes,
-            erro: null,
-            limitePorDia: cfg.limiteUsuarioDia,
-            limitePorDominio: cfg.limiteDominioDia,
-          }),
-          NavegacaoLanding(),
-          'index,follow',
-          undefined,
-          'seletor',
-        );
+        const contato = estadoContatoPadrao(assuntoValido(assuntoPedido) ? assuntoPedido : '');
+        contato.sucesso = url.searchParams.get('msg') === 'contato';
+        return paginaLanding({
+          status: 200,
+          sessao,
+          msg: MSG[url.searchParams.get('msg') ?? ''] ?? null,
+          contato,
+        });
       }
 
       if (path === '/entrar' && method === 'GET') {
@@ -368,12 +440,12 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
 
       // Daqui em diante, só com sessão.
       if (!session) {
-        if (method === 'POST' && path === '/analisar') {
+        if (method === 'POST' && (path === '/analisar' || path === '/contato')) {
           return page(
             res,
             403,
             'Sessão expirada',
-            mensagemSessaoExpirada(),
+            mensagemSessaoExpirada(path === '/contato' ? 'contato' : 'analise'),
             NavegacaoLanding(),
             'noindex',
           );
@@ -383,6 +455,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         // Ações sem sessão: 403. Caminhos desconhecidos: 404 (não revela o que existe).
         const known =
           path === '/sair' ||
+          path === '/contato' ||
           path === '/auditorias' ||
           path.startsWith('/auditorias/') ||
           path.startsWith('/compartilhamentos/');
@@ -393,13 +466,13 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       if (method === 'POST') {
         const f = await form(req);
         if (!csrfOk(session, f.csrf)) {
-          if (path === '/analisar') {
+          if (path === '/analisar' || path === '/contato') {
             return page(
               res,
               403,
               'Sessão expirada',
-              mensagemSessaoExpirada(),
-              NavegacaoLanding(),
+              mensagemSessaoExpirada(path === '/contato' ? 'contato' : 'analise'),
+              NavegacaoLanding(Boolean(session && !session.anonimo)),
               'noindex',
             );
           }
@@ -413,6 +486,58 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             `sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${cfg.cookieSecure ? '; Secure' : ''}`,
           );
           return redirect(res, '/?msg=saiu');
+        }
+        if (path === '/contato') {
+          // Honeypot preenchido: robô. Não grava e responde como sucesso.
+          if ((f.confirmacaoExtra ?? '').trim() !== '') {
+            log('contato_descartado');
+            return redirect(res, '/?msg=contato');
+          }
+          const envioId = UUID_ENVIO.test(f.envioId ?? '') ? (f.envioId as string) : randomUUID();
+          const { valores, erros } = validarContato({
+            nome: f.nome ?? '',
+            email: f.email ?? '',
+            empresaSite: f.empresaSite ?? '',
+            assunto: f.assunto ?? '',
+            mensagem: f.mensagem ?? '',
+          });
+          if (Object.keys(erros).length > 0) {
+            return paginaLanding({
+              status: 400,
+              sessao: session,
+              contato: { envioId, valores, erros, erroGeral: null, sucesso: false },
+            });
+          }
+          const r = registrarContato(db, {
+            valores,
+            envioId,
+            chaveSessao: chaveSessaoContato(session.csrf),
+            limites: {
+              porSessaoHora: cfg.limiteContatoSessaoHora,
+              globalHora: cfg.limiteContatoGlobalHora,
+              intervaloSegundos: cfg.intervaloContatoSegundos,
+            },
+          });
+          if (!r.ok) {
+            res.setHeader('Retry-After', String(r.tentarEmSegundos));
+            const minutos = Math.ceil(r.tentarEmSegundos / 60);
+            return paginaLanding({
+              status: 429,
+              sessao: session,
+              contato: {
+                envioId: randomUUID(),
+                valores,
+                erros: {},
+                erroGeral:
+                  r.motivo === 'intervalo'
+                    ? `Aguarde ${r.tentarEmSegundos} segundos para enviar outra mensagem. Sua mensagem anterior já foi recebida.`
+                    : `Limite de mensagens atingido por agora. Tente de novo em cerca de ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} ou fale com o Cassio pelo WhatsApp ou pelo LinkedIn.`,
+                sucesso: false,
+              },
+            });
+          }
+          if (!r.duplicado) log('contato_recebido', { contato: r.id });
+          return redirect(res, '/?msg=contato');
         }
         // Visitante anônimo: só solicita análises públicas (página única, acessibilidade).
         if (path === '/analisar') {
@@ -434,26 +559,14 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             },
           });
           if (!r.ok) {
-            const auditoriasRecentes = auditoriasRecentesLanding(db, session.userId);
-            return page(
-              res,
-              400,
-              'Auditoria técnica de sites',
-              LandingPagina({
-                msg: null,
-                sessao: session,
-                auditoriasRecentes,
-                erro: r.reason,
-                limitePorDia: cfg.limiteUsuarioDia,
-                limitePorDominio: cfg.limiteDominioDia,
-                urlInicial: f.url ?? '',
-                areaInicial: AREAS_PUBLICAS.has(f.areaGratuita ?? '') ? (f.areaGratuita ?? '') : '',
-              }),
-              NavegacaoLanding(),
-              'index,follow',
-              undefined,
-              'seletor',
-            );
+            return paginaLanding({
+              status: 400,
+              sessao: session,
+              erro: r.reason,
+              urlInicial: f.url ?? '',
+              areaInicial: AREAS_PUBLICAS.has(f.areaGratuita ?? '') ? (f.areaGratuita ?? '') : '',
+              contato: estadoContatoPadrao(),
+            });
           }
           log('analise_publica_solicitada', { auditoria: r.id, usuario: session.userId });
           return redirect(res, `/auditorias/${r.id}`);
@@ -658,8 +771,16 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       }
 
       res.writeHead(404).end();
-    })().catch(() => {
-      if (!res.headersSent) res.writeHead(500);
+    })().catch((error: unknown) => {
+      if (!res.headersSent) {
+        if (error instanceof CorpoGrandeError) {
+          baseHeaders(res, PANEL_CSP);
+          res.writeHead(413, { 'content-type': 'text/plain; charset=utf-8' });
+          res.end('Mensagem grande demais. Reduza o texto e envie de novo.');
+          return;
+        }
+        res.writeHead(500);
+      }
       res.end();
     });
   });

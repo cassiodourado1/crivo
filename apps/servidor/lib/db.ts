@@ -91,6 +91,21 @@ export function openDb(path: string): DatabaseSync {
       erro TEXT
     );
     CREATE INDEX IF NOT EXISTS auditorias_status ON auditorias (status, criada);
+    CREATE TABLE IF NOT EXISTS contatos (
+      id TEXT PRIMARY KEY,
+      envio_id TEXT NOT NULL UNIQUE,
+      chave_sessao TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      email TEXT NOT NULL,
+      empresa_site TEXT NOT NULL DEFAULT '',
+      assunto TEXT NOT NULL,
+      mensagem TEXT NOT NULL,
+      criada TEXT NOT NULL,
+      resolvido_em TEXT
+    );
+    CREATE INDEX IF NOT EXISTS contatos_criada ON contatos (criada);
+    CREATE INDEX IF NOT EXISTS contatos_pendentes ON contatos (resolvido_em, criada);
+    CREATE INDEX IF NOT EXISTS contatos_sessao ON contatos (chave_sessao, criada);
     CREATE TABLE IF NOT EXISTS compartilhamentos (
       id TEXT PRIMARY KEY,
       token_hash TEXT NOT NULL UNIQUE,

@@ -13,11 +13,39 @@ import {
   type SituacaoChave,
   Titulo,
 } from '../componentes.ts';
-import { LEDE, NOTA, TITULO_SECAO } from '../tokens.ts';
+import { AJUDA, CAMPO, LEDE, MSG_ERRO, MSG_OK, NOTA, TITULO_SECAO } from '../tokens.ts';
+import {
+  ASSUNTOS_CONTATO,
+  CONTATO_RETENCAO_DIAS,
+  type ErrosContato,
+  type ValoresContato,
+} from '../../contato.ts';
 import { SeletorAnalise } from './seletor.ts';
 
+/** Destinos de contato autorizados. O número e o e-mail não aparecem em texto na página. */
+export const LINK_WHATSAPP =
+  'https://wa.me/5571996090599?text=Oi%20Cassio%2C%20quero%20falar%20sobre%20consultoria%20do%20Crivo.';
+export const LINK_LINKEDIN = 'https://www.linkedin.com/in/cassio-dourado';
+
+/** Estado do formulário de contato ao renderizar a landing (erro, sucesso e valores). */
+export interface EstadoContato {
+  envioId: string;
+  valores: ValoresContato;
+  erros: ErrosContato;
+  erroGeral: string | null;
+  sucesso: boolean;
+}
+
+export const VALORES_CONTATO_VAZIOS: ValoresContato = {
+  nome: '',
+  email: '',
+  empresaSite: '',
+  assunto: '',
+  mensagem: '',
+};
+
 /** Atalhos para as ações principais da landing. */
-export function NavegacaoLanding(): VNodeChild {
+export function NavegacaoLanding(logado = false): VNodeChild {
   const item = 'text-tinta hover:text-primaria hover:underline';
   return h(
     'nav',
@@ -28,7 +56,8 @@ export function NavegacaoLanding(): VNodeChild {
     [
       h('a', { class: item, href: '#analisar' }, 'Análise gratuita'),
       h('a', { class: item, href: '#ofertas' }, 'Como contratar'),
-      h('a', { class: item, href: '/entrar' }, 'Entrar'),
+      h('a', { class: item, href: '#contato' }, 'Contato'),
+      h('a', { class: item, href: logado ? '/painel' : '/entrar' }, logado ? 'Painel' : 'Entrar'),
       h(
         'a',
         {
@@ -134,7 +163,7 @@ function Apresentacao(auditoriasRecentes: AuditoriaRecente[]): VNodeChild {
         h(
           'p',
           { class: 'max-w-[52ch] text-lg leading-relaxed text-claro' },
-          'O Crivo analisa uma página pública e mostra evidências para sua equipe revisar. Comece sem custo e escolha se vale aprofundar o diagnóstico ou planejar correções.',
+          'Você pode testar o Crivo nesta página, sem custo. Ele analisa uma página pública e mostra evidências para sua equipe revisar. Se quiser uma avaliação completa, contrate a consultoria do Cassio.',
         ),
         h('div', { class: 'mt-7 flex flex-wrap gap-3' }, [
           Botao({
@@ -142,6 +171,7 @@ function Apresentacao(auditoriasRecentes: AuditoriaRecente[]): VNodeChild {
             href: '#analisar',
             children: 'Analisar uma página grátis',
           }),
+          Botao({ variante: 'claro', href: '#contato', children: 'Contratar consultoria' }),
           Botao({ variante: 'claro', href: '#exemplo', children: 'Ver exemplo de teste' }),
         ]),
         h(
@@ -262,20 +292,27 @@ function ChamadaFinal(): VNodeChild {
         Titulo({
           nivel: 2,
           classes: 'mb-3 text-3xl font-bold tracking-tight md:text-4xl',
-          children: 'Quer transformar os achados em um plano de trabalho?',
+          children: 'Quer que o Cassio faça esse trabalho por você?',
         }),
         h(
           'p',
           { class: 'text-claro' },
-          'Converse sobre uma revisão humana ou apoio técnico para as próximas correções.',
+          'A consultoria do Cassio inclui auditoria completa, plano de correção e reauditoria com evidências. Envie pelo formulário ou fale direto com ele.',
         ),
       ]),
-      Botao({
-        variante: 'menta',
-        href: 'https://wa.me/5511964222209',
-        externo: true,
-        children: 'Conversar com um especialista',
-      }),
+      h('div', { class: 'flex flex-wrap gap-3' }, [
+        Botao({
+          variante: 'menta',
+          href: '#contato',
+          children: 'Enviar mensagem ao Cassio',
+        }),
+        Botao({
+          variante: 'claro',
+          href: LINK_WHATSAPP,
+          externo: true,
+          children: 'Conversar com Cassio pelo WhatsApp',
+        }),
+      ]),
     ]),
   });
 }
@@ -351,7 +388,6 @@ function ExemploAchado(): VNodeChild {
 
 /** Caminho de contratação em três passos: a análise gratuita é o ponto de partida. */
 function Ofertas(): VNodeChild {
-  const linkedin = 'https://www.linkedin.com/in/cassio-dourado/';
   const passo = (props: {
     numero: string;
     rotulo: string;
@@ -388,16 +424,15 @@ function Ofertas(): VNodeChild {
         h('div', { class: 'mt-auto pt-2' }, [props.acao]),
       ],
     );
-  const linkSecundario = (texto: string) =>
+  const linkSecundario = (texto: string, href: string) =>
     h(
       'a',
       {
         class:
           'inline-flex min-h-11 items-center gap-2 font-bold text-primaria underline underline-offset-4 hover:text-primaria-forte',
-        href: linkedin,
-        ...ATRIBUTOS_EXTERNOS,
+        href,
       },
-      [texto, IconeLucide({ nome: 'seta', tamanho: 18 }), AvisoNovaAba()],
+      [texto, IconeLucide({ nome: 'seta', tamanho: 18 })],
     );
   return Faixa({
     id: 'ofertas',
@@ -411,37 +446,42 @@ function Ofertas(): VNodeChild {
         id: 't-ofertas',
         foco: true,
         classes: TITULO_SECAO,
-        children: 'Comece pelo diagnóstico.',
+        children: 'Teste o Crivo. Contrate o Cassio se precisar.',
       }),
       h(
         'p',
         { class: `${LEDE} mb-10` },
-        'Você decide o próximo passo depois de ver a primeira leitura.',
+        'A ferramenta você testa aqui mesmo. A consultoria é um trabalho contratado com o Cassio, com auditoria completa, plano de correção e reauditoria com evidências.',
       ),
       h('ol', { class: 'grid gap-4 md:grid-cols-3', 'aria-label': 'Caminho de contratação' }, [
         passo({
           numero: '01',
           rotulo: 'Gratuito · agora',
-          titulo: 'Leitura automática',
-          texto: 'Uma página pública, sem cadastro, com evidências para a equipe revisar.',
+          titulo: 'Teste o Crivo',
+          texto:
+            'Faça uma análise gratuita de uma página pública, sem cadastro. Corrija os problemas encontrados e compare os resultados de uma nova análise.',
           destaque: true,
-          acao: Botao({ variante: 'menta', href: '#analisar', children: 'Analisar uma página' }),
+          acao: Botao({
+            variante: 'menta',
+            href: '#analisar',
+            children: 'Analisar meu site gratuitamente',
+          }),
         }),
         passo({
           numero: '02',
           rotulo: 'Diagnóstico humano',
-          titulo: 'Plano por prioridade',
+          titulo: 'Contrate o Cassio',
           texto:
-            'Revisão humana do contexto do site, conferência dos achados e um plano ordenado por prioridade.',
-          acao: linkSecundario('Falar sobre o diagnóstico'),
+            'Precisa de uma avaliação mais completa? Cassio oferece consultoria em acessibilidade com auditoria, plano de correção e reauditoria com evidências dos resultados.',
+          acao: linkSecundario('Solicitar uma proposta ao Cassio', '/?assunto=consultoria#contato'),
         }),
         passo({
           numero: '03',
           rotulo: 'Correções por hora',
           titulo: 'Implementação com apoio',
           texto:
-            'Apoio na implementação e na conferência das correções combinadas, com horas acordadas.',
-          acao: linkSecundario('Falar sobre correções'),
+            'Apoio na implementação e na conferência das correções combinadas, com horas acordadas. Você acompanha o que foi resolvido na reauditoria.',
+          acao: linkSecundario('Falar com Cassio sobre correções', '/?assunto=correcoes#contato'),
         }),
       ]),
     ],
@@ -503,6 +543,311 @@ function AnaliseRapida(props: {
   });
 }
 
+/** Links alternativos de contato, com destino e pessoa no nome acessível. */
+function LinksAlternativosContato(claro = false): VNodeChild {
+  const classe = claro
+    ? 'inline-flex min-h-11 items-center font-bold text-menta underline underline-offset-4 focus-visible:outline-menta'
+    : 'inline-flex min-h-11 items-center font-bold text-primaria underline underline-offset-4 hover:text-primaria-forte';
+  return h(
+    'ul',
+    { class: 'mt-4 grid gap-1', 'aria-label': 'Outras formas de falar com o Cassio' },
+    [
+      h('li', null, [
+        h('a', { class: classe, href: LINK_WHATSAPP, ...ATRIBUTOS_EXTERNOS }, [
+          'Conversar com Cassio pelo WhatsApp',
+          AvisoNovaAba(),
+        ]),
+      ]),
+      h('li', null, [
+        h('a', { class: classe, href: LINK_LINKEDIN, ...ATRIBUTOS_EXTERNOS }, [
+          'Ver o perfil de Cassio no LinkedIn',
+          AvisoNovaAba(),
+        ]),
+      ]),
+    ],
+  );
+}
+
+/**
+ * Formulário de contato, canal principal: a mensagem fica gravada no servidor e
+ * Cassio lê pelo admin CLI. Sem JavaScript, com erro por campo e resumo focado.
+ */
+function Contato(props: { sessao: Session | null; contato: EstadoContato }): VNodeChild {
+  const { contato } = props;
+  const rotulo = (id: string, texto: string, obrigatorio = true) =>
+    h('label', { class: 'font-semibold', for: id }, [
+      texto,
+      obrigatorio
+        ? h('span', { class: 'text-erro', 'aria-hidden': 'true' }, ' *')
+        : h('span', { class: 'font-normal text-suave' }, ' (opcional)'),
+      obrigatorio ? h('span', { class: 'sr-only' }, ' (obrigatório)') : null,
+    ]);
+  const erroCampo = (campo: keyof ValoresContato) =>
+    contato.erros[campo]
+      ? h(
+          'p',
+          { id: `erro-contato-${campo}`, class: 'mt-1 text-sm font-semibold text-erro' },
+          contato.erros[campo],
+        )
+      : null;
+  const descritoPor = (campo: keyof ValoresContato, ajudaId?: string) =>
+    [ajudaId, contato.erros[campo] ? `erro-contato-${campo}` : null].filter(Boolean).join(' ') ||
+    undefined;
+  const campoTexto = (config: {
+    campo: 'nome' | 'email' | 'empresaSite';
+    id: string;
+    texto: string;
+    tipo: string;
+    autocomplete: string;
+    maxlength: number;
+    obrigatorio?: boolean;
+    ajuda?: string;
+  }) =>
+    h('div', null, [
+      rotulo(config.id, config.texto, config.obrigatorio ?? true),
+      h('input', {
+        id: config.id,
+        class: CAMPO,
+        name: config.campo,
+        type: config.tipo,
+        value: contato.valores[config.campo],
+        autocomplete: config.autocomplete,
+        maxlength: config.maxlength,
+        required: config.obrigatorio ?? true,
+        'aria-invalid': contato.erros[config.campo] ? 'true' : undefined,
+        'aria-describedby': descritoPor(
+          config.campo,
+          config.ajuda ? `ajuda-${config.id}` : undefined,
+        ),
+      }),
+      config.ajuda ? h('p', { id: `ajuda-${config.id}`, class: AJUDA }, config.ajuda) : null,
+      erroCampo(config.campo),
+    ]);
+
+  const listaErros = (Object.keys(contato.erros) as (keyof ValoresContato)[]).filter(
+    (campo) => contato.erros[campo],
+  );
+  const idsCampo: Record<keyof ValoresContato, string> = {
+    nome: 'contato-nome',
+    email: 'contato-email',
+    empresaSite: 'contato-empresa-site',
+    assunto: 'contato-assunto',
+    mensagem: 'contato-mensagem',
+  };
+
+  const formulario = props.sessao
+    ? h(
+        'form',
+        {
+          id: 'form-contato',
+          method: 'post',
+          action: '/contato',
+          novalidate: true,
+          class: 'grid gap-4 border border-borda bg-superficie p-5 md:p-6',
+          'aria-label': 'Formulário de contato com o Cassio',
+        },
+        [
+          h('input', { type: 'hidden', name: 'csrf', value: props.sessao.csrf }),
+          h('input', { type: 'hidden', name: 'envioId', value: contato.envioId }),
+          contato.sucesso
+            ? h(
+                'p',
+                {
+                  id: 'contato-sucesso',
+                  class: MSG_OK,
+                  role: 'status',
+                  tabindex: '-1',
+                  autofocus: true,
+                },
+                'Sua mensagem foi recebida e será lida pelo Cassio.',
+              )
+            : null,
+          contato.erroGeral || listaErros.length
+            ? h(
+                'div',
+                {
+                  id: 'erro-contato',
+                  class: MSG_ERRO,
+                  role: 'alert',
+                  tabindex: '-1',
+                  autofocus: true,
+                },
+                [
+                  h(
+                    'p',
+                    { class: 'font-bold' },
+                    contato.erroGeral ?? 'Confira os campos marcados e envie de novo.',
+                  ),
+                  listaErros.length
+                    ? h(
+                        'ul',
+                        { class: 'mt-2 list-disc pl-6' },
+                        listaErros.map((campo) =>
+                          h('li', null, [
+                            h(
+                              'a',
+                              {
+                                class: 'font-semibold underline underline-offset-4',
+                                href: `#${idsCampo[campo]}`,
+                              },
+                              contato.erros[campo] as string,
+                            ),
+                          ]),
+                        ),
+                      )
+                    : null,
+                ],
+              )
+            : null,
+          h('p', { class: NOTA }, 'Campos marcados com * são obrigatórios.'),
+          h('div', { class: 'grid gap-4 sm:grid-cols-2' }, [
+            campoTexto({
+              campo: 'nome',
+              id: 'contato-nome',
+              texto: 'Seu nome',
+              tipo: 'text',
+              autocomplete: 'name',
+              maxlength: 100,
+            }),
+            campoTexto({
+              campo: 'email',
+              id: 'contato-email',
+              texto: 'Seu e-mail para resposta',
+              tipo: 'email',
+              autocomplete: 'email',
+              maxlength: 254,
+            }),
+          ]),
+          campoTexto({
+            campo: 'empresaSite',
+            id: 'contato-empresa-site',
+            texto: 'Empresa ou site',
+            tipo: 'text',
+            autocomplete: 'organization',
+            maxlength: 200,
+            obrigatorio: false,
+            ajuda:
+              'Se for sobre um site, informe o endereço. Não acessamos o endereço automaticamente.',
+          }),
+          h('div', null, [
+            rotulo('contato-assunto', 'Assunto'),
+            h(
+              'select',
+              {
+                id: 'contato-assunto',
+                class: CAMPO,
+                name: 'assunto',
+                required: true,
+                'aria-invalid': contato.erros.assunto ? 'true' : undefined,
+                'aria-describedby': descritoPor('assunto'),
+              },
+              [
+                h(
+                  'option',
+                  { value: '', selected: contato.valores.assunto === '' },
+                  'Selecione um assunto',
+                ),
+                ...ASSUNTOS_CONTATO.map((assunto) =>
+                  h(
+                    'option',
+                    {
+                      value: assunto.id,
+                      selected: contato.valores.assunto === assunto.id,
+                    },
+                    assunto.rotulo,
+                  ),
+                ),
+              ],
+            ),
+            erroCampo('assunto'),
+          ]),
+          h('div', null, [
+            rotulo('contato-mensagem', 'Mensagem'),
+            h(
+              'textarea',
+              {
+                id: 'contato-mensagem',
+                class: `${CAMPO} min-h-32`,
+                name: 'mensagem',
+                rows: 6,
+                maxlength: 2000,
+                required: true,
+                'aria-describedby': descritoPor('mensagem', 'ajuda-contato-mensagem'),
+                'aria-invalid': contato.erros.mensagem ? 'true' : undefined,
+              },
+              contato.valores.mensagem,
+            ),
+            h(
+              'p',
+              { id: 'ajuda-contato-mensagem', class: AJUDA },
+              'Conte o que você precisa. Não envie senhas nem informações sensíveis.',
+            ),
+            erroCampo('mensagem'),
+          ]),
+          // Honeypot: invisível, sem foco e fora do preenchimento automático de pessoas.
+          h('div', { hidden: true, 'aria-hidden': 'true' }, [
+            h('label', { for: 'contato-confirmacao-extra' }, 'Não preencha este campo'),
+            h('input', {
+              id: 'contato-confirmacao-extra',
+              name: 'confirmacaoExtra',
+              type: 'text',
+              tabindex: '-1',
+              autocomplete: 'off',
+            }),
+          ]),
+          h('p', { class: NOTA }, [
+            `Cassio usará seus dados para responder à sua mensagem. Os dados serão armazenados por até ${CONTATO_RETENCAO_DIAS} dias. `,
+            'O formulário é o canal principal porque o e-mail dele não fica exposto na página.',
+          ]),
+          Botao({
+            variante: 'primario',
+            tipo: 'submit',
+            classes: 'w-full sm:w-auto',
+            children: 'Enviar mensagem ao Cassio',
+          }),
+        ],
+      )
+    : h('div', { class: 'border border-borda bg-superficie p-5 md:p-6' }, [
+        h(
+          'p',
+          { class: 'leading-relaxed text-suave' },
+          'O formulário está indisponível no momento. Você ainda pode falar com o Cassio pelo WhatsApp ou pelo LinkedIn.',
+        ),
+        LinksAlternativosContato(),
+      ]);
+
+  return Faixa({
+    id: 'contato',
+    rotuloId: 't-contato',
+    espaco: 'py-14 md:py-20',
+    children: h('div', { class: 'grid items-start gap-10 md:grid-cols-[0.9fr_1.1fr] md:gap-14' }, [
+      h('div', null, [
+        Etiqueta({ children: 'Contato direto' }),
+        Titulo({
+          nivel: 2,
+          id: 't-contato',
+          foco: true,
+          classes: TITULO_SECAO,
+          children: 'Fale com o Cassio',
+        }),
+        h(
+          'p',
+          { class: LEDE },
+          'Quer testar o Crivo, tirar uma dúvida ou contratar uma consultoria de acessibilidade? Envie sua mensagem diretamente ao Cassio pelo formulário.',
+        ),
+        h(
+          'p',
+          { class: `mt-4 ${NOTA}` },
+          'O Crivo está em beta. A análise gratuita está disponível nesta página. O acesso à versão completa é por convite. Os testes automáticos não certificam conformidade com as WCAG.',
+        ),
+        h('h3', { class: 'mt-8 text-lg font-bold' }, 'Prefere outro canal?'),
+        LinksAlternativosContato(),
+      ]),
+      formulario,
+    ]),
+  });
+}
+
 export function LandingPagina(props: {
   msg: string | null;
   sessao: Session | null;
@@ -512,6 +857,7 @@ export function LandingPagina(props: {
   limitePorDominio: number;
   urlInicial?: string;
   areaInicial?: string;
+  contato: EstadoContato;
 }): VNodeChild[] {
   return [
     props.msg
@@ -522,6 +868,7 @@ export function LandingPagina(props: {
     ExemploAchado(),
     AnaliseRapida(props),
     Ofertas(),
+    Contato({ sessao: props.sessao, contato: props.contato }),
     ChamadaFinal(),
   ];
 }

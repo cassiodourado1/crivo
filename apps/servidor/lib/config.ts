@@ -10,6 +10,12 @@ export interface Config {
   limiteDominioDia: number;
   /** Sessões anônimas criadas por hora (limite global de abuso). */
   limiteAnonimosHora: number;
+  /** Mensagens de contato por sessão a cada hora. */
+  limiteContatoSessaoHora: number;
+  /** Mensagens de contato no total a cada hora. */
+  limiteContatoGlobalHora: number;
+  /** Intervalo mínimo entre mensagens de contato da mesma sessão, em segundos. */
+  intervaloContatoSegundos: number;
   maxPaginas: number;
   filaMax: number;
   concorrencia: number;
@@ -39,6 +45,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     limiteUsuarioDia: int(env.VALIDADOR_LIMITE_USUARIO_DIA, 10, 1, 1000),
     limiteDominioDia: int(env.VALIDADOR_LIMITE_DOMINIO_DIA, 3, 1, 1000),
     limiteAnonimosHora: int(env.VALIDADOR_LIMITE_ANONIMOS_HORA, 30, 1, 100_000),
+    limiteContatoSessaoHora: int(env.VALIDADOR_LIMITE_CONTATO_SESSAO_HORA, 3, 1, 1000),
+    limiteContatoGlobalHora: int(env.VALIDADOR_LIMITE_CONTATO_GLOBAL_HORA, 30, 1, 100_000),
+    intervaloContatoSegundos: int(env.VALIDADOR_INTERVALO_CONTATO_SEGUNDOS, 30, 0, 3600),
     maxPaginas: int(env.VALIDADOR_MAX_PAGINAS, 3, 1, 8),
     filaMax: int(env.VALIDADOR_FILA_MAX, 50, 1, 10_000),
     concorrencia: 1,
