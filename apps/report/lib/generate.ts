@@ -320,6 +320,8 @@ export interface CropEvidenceOptions {
   now?: () => number;
   /** Servidor das capturas injetável para teste de falha de abertura/fechamento. */
   serveDirectory?: (dir: string) => Promise<{ url: string; close(): Promise<void> }>;
+  /** Escrita do recorte injetável para teste de orçamento esgotando na gravação. */
+  writeFile?: (path: string, data: Buffer) => Promise<void>;
 }
 
 /** Erro de orçamento: nenhuma etapa nova começa depois do prazo. */
@@ -498,8 +500,20 @@ export async function cropEvidence(
         const writeTimeout = prazoEtapa();
         const tempPath = join(outDir, `${src}.tmp`);
         try {
-          await comPrazo(writeFile(tempPath, image), writeTimeout, stage);
-          await comPrazo(rename(tempPath, join(outDir, src)), prazoEtapa(), stage);
+          await comPrazo((options.writeFile ?? writeFile)(tempPath, image), writeTimeout, stage);
+          const renameTimeout = prazoEtapa();
+          const renaming = rename(tempPath, join(outDir, src));
+          try {
+            await comPrazo(renaming, renameTimeout, stage);
+          } catch (error) {
+            // Rename que concluir depois do prazo não deixa o destino final para trás.
+            renaming
+              .then(() =>
+                comPrazo(rm(join(outDir, src), { force: true }), prazoLimpeza(), 'remover recorte'),
+              )
+              .catch(() => undefined);
+            throw error;
+          }
         } catch (error) {
           await comPrazo(rm(tempPath, { force: true }), prazoLimpeza(), 'remover recorte').catch(
             () => undefined,

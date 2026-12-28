@@ -169,6 +169,30 @@ describe('recortes de evidência (issue #101)', () => {
     expect(warnings[1]).toContain('i-2');
   });
 
+  it('orçamento esgotando na escrita do temporário não renomeia para o destino final', async () => {
+    const issues = [issue('i-1', 'capturas/original-1.png')];
+    let agora = 0;
+    const { browser } = fakeBrowser([0]);
+
+    const warnings = await cropEvidence(issues, sourceDir, outDir, browser, {
+      timeoutMs: 1_000,
+      budgetMs: 50,
+      now: () => agora,
+      serveDirectory: async () => ({ url: 'http://127.0.0.1:1/', close: async () => undefined }),
+      writeFile: async (path, data) => {
+        await writeFile(path, data);
+        agora += 80;
+      },
+    });
+
+    expect(issues[0]!.screenshot?.crop).toBeNull();
+    expect(existsSync(join(outDir, 'capturas/recorte-i-1.png'))).toBe(false);
+    expect(existsSync(join(outDir, 'capturas/recorte-i-1.png.tmp'))).toBe(false);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('gravar recorte');
+    expect(warnings[0]).toContain('orçamento de tempo esgotado');
+  });
+
   it('falha ao abrir o servidor de capturas vira aviso e preserva a captura original', async () => {
     const issues = [issue('i-1', 'capturas/original-1.png')];
     const { browser, pages } = fakeBrowser([0]);
