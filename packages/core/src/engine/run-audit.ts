@@ -61,6 +61,7 @@ import { discoverPages, MAX_DISCOVERED_PAGES, readMenuLinks } from './discovery.
 import { groupFindings } from './grouping.js';
 import {
   DEFAULT_READINESS_TIMEOUT_MS,
+  evaluateWithoutGesture,
   READINESS_METHOD,
   readinessReason,
   waitForReadiness,
@@ -1343,10 +1344,22 @@ interface GuardState {
       initiatorUrl: string | null;
       documentUrl: string | null;
       url: string;
+      previousUrl: string | null;
       at: number;
       hops: number;
     }
   >;
+  /** Páginas cuja sessão CDP já tem Fetch ativo para mídia/eventsource:
+   * só nelas a guarda de rota pode deixar o navegador buscar o stream,
+   * porque cada salto de redirect pausa no Fetch e é conferido antes de
+   * ser solicitado. Sem isso, mídia/eventsource caem na busca bufferizada
+   * da guarda. */
+  streamFetchPages: WeakSet<Page>;
+  /** Promessa do attach CDP de cada página, para loadPage esperar o Fetch
+   * de mídia/eventsource estar ativo antes de navegar. Sem a espera, a
+   * corrida entre attach e goto derruba a primeira mídia da página para a
+   * busca bufferizada, que trava o elemento e distorce o autoplay. */
+  streamFetchReady: WeakMap<Page, Promise<void>>;
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
 
@@ -1359,6 +1372,8 @@ function guardState(context: BrowserContext): GuardState {
       allowAutoPost: false,
       integrityDeps: [],
       initiators: new Map(),
+      streamFetchPages: new WeakSet(),
+      streamFetchReady: new WeakMap(),
     };
     GUARD_STATE.set(context, state);
   }
@@ -1514,18 +1529,38 @@ async function guardContext(
   // para a guarda de rota normal.
   const cdpSessions = new Set<CDPSession>();
   let cdpSessionSeq = 0;
-  const syncFetchPatterns = async (): Promise<void> => {
-    const patterns = [...new Set(state.integrityDeps.map((d) => d.from))].map((urlPattern) => ({
-      urlPattern,
-      requestStage: 'Request' as const,
-    }));
-    if (patterns.length === 0) return;
-    await Promise.all(
-      [...cdpSessions].map((cdp) => cdp.send('Fetch.enable', { patterns }).catch(() => undefined)),
+  // Mídia/eventsource pausam sempre no Fetch: entregar stream bufferizado
+  // via fulfill trava o elemento e distorce o autoplay (o Chromium só
+  // carrega depois de ativação do usuário, que a sondagem da auditoria
+  // concede ao avaliar a página, e aí o áudio com som toca). Com o pause
+  // por salto, o navegador busca o stream normalmente, com Range e
+  // cookies próprios, e a guarda confere cada destino antes da solicitação.
+  const syncFetchPatterns = async (only?: CDPSession): Promise<boolean> => {
+    const patterns: {
+      urlPattern: string;
+      requestStage: 'Request';
+      resourceType?: 'Media' | 'EventSource';
+    }[] = [
+      { urlPattern: '*', resourceType: 'Media', requestStage: 'Request' },
+      { urlPattern: '*', resourceType: 'EventSource', requestStage: 'Request' },
+      ...[...new Set(state.integrityDeps.map((d) => d.from))].map((urlPattern) => ({
+        urlPattern,
+        requestStage: 'Request' as const,
+      })),
+    ];
+    const sessions = only ? [only] : [...cdpSessions];
+    const results = await Promise.all(
+      sessions.map((cdp) =>
+        cdp
+          .send('Fetch.enable', { patterns })
+          .then(() => true)
+          .catch(() => false),
+      ),
     );
+    return results.every(Boolean);
   };
   const attachInitiatorTracking = (page: Page): void => {
-    void (async () => {
+    const task = (async () => {
       try {
         const cdp = await context.newCDPSession(page);
         cdpSessionSeq += 1;
@@ -1552,6 +1587,7 @@ async function guardContext(
               initiatorUrl,
               documentUrl: event.documentURL ?? null,
               url: event.request.url,
+              previousUrl: previous?.url ?? null,
               at: Date.now(),
               hops: (previous?.hops ?? 0) + 1,
             });
@@ -1578,6 +1614,100 @@ async function guardContext(
               try {
                 const method = event.request.method;
                 const type = (event.resourceType ?? '').toLowerCase();
+                if (type === 'media' || type === 'eventsource') {
+                  const failRequest = async (): Promise<void> => {
+                    await cdp
+                      .send('Fetch.failRequest', {
+                        requestId: event.requestId,
+                        errorReason: 'BlockedByClient',
+                      })
+                      .catch(() => undefined);
+                  };
+                  if (method !== 'GET' && method !== 'HEAD') return failRequest();
+                  let target: URL;
+                  try {
+                    target = new URL(event.request.url);
+                  } catch {
+                    return failRequest();
+                  }
+                  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+                    return continueRequest();
+                  }
+                  const hopIndex = Number(event.requestId.split('.').pop());
+                  let entry: {
+                    documentUrl: string | null;
+                    previousUrl: string | null;
+                  } | null = null;
+                  if (event.networkId && Number.isInteger(hopIndex) && hopIndex >= 0) {
+                    for (let attempt = 0; attempt < 20; attempt += 1) {
+                      const found = state.initiators.get(`${sessionId}:${event.networkId}`);
+                      if (found && found.url === event.request.url && found.hops > hopIndex) {
+                        entry = found;
+                        break;
+                      }
+                      await new Promise((ok) => setTimeout(ok, 25));
+                    }
+                  }
+                  // Primeiro salto sem evidência ainda passa pela guarda de
+                  // rota, que decide o alvo inicial; salto de redirect sem
+                  // evidência não tem quem confira o destino, então falha
+                  // antes de solicitar.
+                  if (!entry) return hopIndex > 0 ? failRequest() : continueRequest();
+                  const parseHttp = (raw: string | null): URL | null => {
+                    if (!raw) return null;
+                    try {
+                      const u = new URL(raw);
+                      return u.protocol === 'http:' || u.protocol === 'https:' ? u : null;
+                    } catch {
+                      return null;
+                    }
+                  };
+                  const document = parseHttp(entry.documentUrl);
+                  if (target.username || target.password) return failRequest();
+                  if (sameHostDowngradeBlocked(base, document, target)) return failRequest();
+                  if (hopIndex === 0) {
+                    const otherPortBlocked =
+                      target.hostname === base.hostname &&
+                      target.origin !== origin &&
+                      effectivePort(target) !== 80 &&
+                      effectivePort(target) !== 443 &&
+                      (document?.origin !== target.origin || state.pinnedOrigin !== target.origin);
+                    return otherPortBlocked ? failRequest() : continueRequest();
+                  }
+                  const at = parseHttp(entry.previousUrl);
+                  if (!at || hopIndex > 20) return failRequest();
+                  // Mesma decisão do redirect de sub-recurso na guarda de
+                  // rota, aplicada ao destino antes de ele ser solicitado.
+                  const destAllowed = ((): boolean => {
+                    if (sameHostDowngradeBlocked(base, at, target)) return false;
+                    if (
+                      target.hostname === at.hostname &&
+                      at.protocol === 'https:' &&
+                      target.protocol === 'http:'
+                    ) {
+                      return false;
+                    }
+                    if (target.origin === at.origin) return true;
+                    if (target.hostname !== base.hostname) {
+                      return effectivePort(target) === 80 || effectivePort(target) === 443;
+                    }
+                    const downgrade =
+                      target.protocol === 'http:' &&
+                      (base.protocol === 'https:' || document?.protocol === 'https:');
+                    if (downgrade) return false;
+                    if (
+                      target.origin !== origin &&
+                      effectivePort(target) !== 80 &&
+                      effectivePort(target) !== 443
+                    ) {
+                      return (
+                        document?.origin === target.origin && state.pinnedOrigin === target.origin
+                      );
+                    }
+                    return true;
+                  })();
+                  return destAllowed ? continueRequest() : failRequest();
+                }
                 const candidates = state.integrityDeps.filter(
                   (m) =>
                     m.from === event.request.url &&
@@ -1688,11 +1818,13 @@ async function guardContext(
             })();
           },
         );
-        await syncFetchPatterns();
+        if (await syncFetchPatterns(cdp)) state.streamFetchPages.add(page);
       } catch {
-        // sem CDP, o vínculo cai para o Referer na guarda de rota
+        // sem CDP, o vínculo cai para o Referer na guarda de rota e
+        // mídia/eventsource seguem pela busca bufferizada da guarda
       }
     })();
+    state.streamFetchReady.set(page, task);
   };
   for (const page of context.pages()) attachInitiatorTracking(page);
   context.on('page', attachInitiatorTracking);
@@ -2172,6 +2304,21 @@ async function guardContext(
         return route.abort('blockedbyclient');
       }
     }
+    // Mídia/eventsource com Fetch ativo na página: o navegador busca o
+    // stream (Range, cookies e CORS próprios) e cada salto de redirect
+    // pausa no Fetch para conferência antes da solicitação. Bufferizar e
+    // entregar via fulfill travava o elemento e distorcia o autoplay.
+    // Sem Fetch ativo (worker, janela nova, CDP indisponível), segue a
+    // busca da guarda abaixo, com teto para stream longo.
+    if (
+      (method === 'GET' || method === 'HEAD') &&
+      !request.isNavigationRequest() &&
+      (request.resourceType() === 'media' || request.resourceType() === 'eventsource') &&
+      framePage !== null &&
+      state.streamFetchPages.has(framePage)
+    ) {
+      return route.continue();
+    }
     // Redirect HTTP escapa do handler de rota nos saltos seguintes (conferido
     // em protótipo: fetch, imagem e documento só chamam o handler na primeira
     // URL). Por isso todo GET/HEAD é buscado sem seguir redirect e cada salto
@@ -2181,9 +2328,9 @@ async function guardContext(
     // salto, e só a resposta final é entregue ao navegador. Entregar o 3xx
     // ao Chromium reabriria o segundo salto sem conferência (ex.: imagem da
     // origem base -> 302 permitido -> 302 para a outra porta; fetch da página
-    // base -> 302 para a outra porta). Mídia/eventsource têm teto de busca:
-    // a resposta é bufferizada pela guarda, então stream longo é abortado em
-    // vez de travar a auditoria.
+    // base -> 302 para a outra porta). Mídia/eventsource sem Fetch ativo têm
+    // teto de busca: a resposta é bufferizada pela guarda, então stream
+    // longo é abortado em vez de travar a auditoria.
     const isDocument = request.isNavigationRequest();
     if (
       (method === 'GET' || method === 'HEAD') &&
@@ -2746,6 +2893,47 @@ async function guardContext(
             );
           finalBody = Buffer.from(rebased, 'utf8');
         }
+        // Mídia pede Range (bytes=0-) e o Chromium espera 206 ou uma
+        // resposta de rede comum: entregar o corpo bufferizado como 200
+        // sem content-length trava o carregamento da mídia e distorce o
+        // autoplay observado. Se o servidor ignorou o Range e mandou 200
+        // com o corpo inteiro, a guarda recorta o intervalo pedido e
+        // entrega 206 coerente; se o servidor já mandou 206, só repõe o
+        // content-length do corpo entregue. A validação salto a salto
+        // acima não muda: nada é solicitado fora da guarda.
+        let finalStatus = resp.status();
+        if (request.resourceType() === 'media' && method === 'GET') {
+          const range = request.headers()['range']?.trim();
+          const single = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
+          if (finalStatus === 200 && single && (single[1] || single[2])) {
+            const total = finalBody.length;
+            let start: number;
+            let end: number;
+            if (!single[1]) {
+              const suffix = Number(single[2]);
+              start = Math.max(0, total - suffix);
+              end = total - 1;
+            } else {
+              start = Number(single[1]);
+              end = single[2] ? Math.min(Number(single[2]), total - 1) : total - 1;
+            }
+            finalHeaders['accept-ranges'] = 'bytes';
+            if (total === 0 || start >= total || end < start) {
+              finalStatus = 416;
+              finalHeaders['content-range'] = `bytes */${total}`;
+              finalHeaders['content-length'] = '0';
+              finalBody = Buffer.alloc(0);
+            } else {
+              finalStatus = 206;
+              finalHeaders['content-range'] = `bytes ${start}-${end}/${total}`;
+              finalBody = finalBody.subarray(start, end + 1);
+              finalHeaders['content-length'] = String(finalBody.length);
+            }
+          } else if (finalStatus === 200 || finalStatus === 206) {
+            finalHeaders['accept-ranges'] = 'bytes';
+            finalHeaders['content-length'] = String(finalBody.length);
+          }
+        }
         if (cacheable && cache) {
           const body = finalBody;
           // Resposta com Set-Cookie em algum salto não entra no cache: o
@@ -2773,7 +2961,7 @@ async function guardContext(
         if (isDocument) return route.fulfill({ response: resp });
         await isolated?.dispose().catch(() => undefined);
         return route.fulfill({
-          status: resp.status(),
+          status: finalStatus,
           headers: finalHeaders,
           body: finalBody,
         });
@@ -2829,6 +3017,20 @@ async function loadPage(
   const page = await context.newPage();
   page.setDefaultTimeout(limits.checkTimeoutMs);
   const state = guardState(context);
+  // Espera curta pelo attach CDP (Fetch de mídia/eventsource) antes de
+  // navegar: mídia da primeira carga precisa nascer pausada no Fetch,
+  // senão cai na busca bufferizada da guarda. O evento de página pode
+  // chegar logo depois de newPage resolver, por isso a espera pela
+  // promessa aparecer também é limitada e sem avaliar a página.
+  for (let attempt = 0; attempt < 20 && !state.streamFetchReady.has(page); attempt += 1) {
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+  const streamReady = state.streamFetchReady.get(page);
+  if (streamReady) {
+    await Promise.race([streamReady, new Promise((ok) => setTimeout(ok, 2_000))]).catch(
+      () => undefined,
+    );
+  }
   const chain: LoadChain = {
     page,
     postUsed: false,
@@ -2881,25 +3083,42 @@ async function loadPage(
     // Espera o load com teto, mas sai antes se o documento já está completo
     // (ex.: auto-post 204 segura o evento load sem trocar o documento).
     const loadDeadline = Date.now() + Math.min(LOAD_GRACE_MS, limits.navigationTimeoutMs);
+    let streamInteractiveSince: number | null = null;
     while (Date.now() < loadDeadline) {
-      const ready = await page.evaluate(() => document.readyState).catch(() => null);
-      if (ready === 'complete') break;
+      const probe = await evaluateWithoutGesture<{ ready: string; stream: boolean }>(
+        page,
+        `({ ready: document.readyState, stream: !!document.querySelector('audio, video') })`,
+      ).catch(() => null);
+      if (probe?.ready === 'complete') break;
+      // Stream de mídia sem content-length segura o evento load mesmo com
+      // o documento interativo e a mídia já decidida pelo navegador:
+      // esperar o teto inteiro atrasaria cada carga com mídia. Um segundo
+      // interativo com mídia basta; a prontidão amostral segue depois.
+      if (probe?.ready === 'interactive' && probe.stream) {
+        streamInteractiveSince ??= Date.now();
+        if (Date.now() - streamInteractiveSince >= 1_000) break;
+      } else {
+        streamInteractiveSince = null;
+      }
       await page.waitForLoadState('load', { timeout: 500 }).catch(() => undefined);
     }
     // Meta refresh (ex.: destino que só responde em outra porta) e o documento
     // mínimo de redirect HTTP validado pela guarda: o goto retorna na página
     // inicial e a prontidão amostaria a transição. Aguarda a navegação do
     // refresh assentar antes de declarar a página carregada.
-    for (let i = 0; i < 20; i += 1) {
-      const refreshing = await page
-        .evaluate(() => !!document.querySelector('meta[http-equiv="refresh" i]'))
-        .catch(() => null);
+    const refreshDeadline = Date.now() + 10_000;
+    for (let i = 0; i < 20 && Date.now() < refreshDeadline; i += 1) {
+      const refreshing = await evaluateWithoutGesture<boolean>(
+        page,
+        '!!document.querySelector(\'meta[http-equiv="refresh" i]\')',
+      ).catch(() => null);
       if (refreshing === false) break;
       // Documento sintético da guarda + resposta 204/205 do destino: a
       // navegação não troca o documento e esperar mais não resolve.
-      const syntheticStuck = await page
-        .evaluate(() => !!document.querySelector('meta[name="crivo-redirect-sintetico"]'))
-        .catch(() => false);
+      const syntheticStuck = await evaluateWithoutGesture<boolean>(
+        page,
+        '!!document.querySelector(\'meta[name="crivo-redirect-sintetico"]\')',
+      ).catch(() => false);
       if (
         syntheticStuck &&
         navigationResponses.some((r) => r.status() === 204 || r.status() === 205)
@@ -2912,9 +3131,10 @@ async function loadPage(
     // Se o documento sintético de redirect continua instalado (destino
     // respondeu 204/205 ou nunca navegou), auditar esse HTML como página
     // final seria falso: a carga falha e as unidades ficam not-verified.
-    const syntheticInstalled = await page
-      .evaluate(() => !!document.querySelector('meta[name="crivo-redirect-sintetico"]'))
-      .catch(() => false);
+    const syntheticInstalled = await evaluateWithoutGesture<boolean>(
+      page,
+      '!!document.querySelector(\'meta[name="crivo-redirect-sintetico"]\')',
+    ).catch(() => false);
     if (syntheticInstalled) {
       return fail(
         'o redirect não instalou documento final (destino sem conteúdo, ex.: 204); ' +
@@ -2963,21 +3183,25 @@ async function loadPage(
   // por isso o casamento é com a URL do documento, na mesma origem da URL final.
   // Sem casamento, o status é desconhecido: a carga falha e as unidades ficam
   // not-verified, em vez de herdar o status de outra resposta da cadeia.
-  const documentInfo = await page
-    .evaluate(() => {
-      const nav = performance.getEntriesByType('navigation')[0] as
-        PerformanceNavigationTiming | undefined;
+  const documentInfo = await evaluateWithoutGesture<{
+    documentUrl: string | null;
+    responseStatus: number;
+    contentType: string | null;
+  }>(
+    page,
+    `(() => {
+      const nav = performance.getEntriesByType('navigation')[0];
       return {
         documentUrl: nav?.name ?? null,
         responseStatus: nav?.responseStatus ?? 0,
         contentType: document.contentType,
       };
-    })
-    .catch(() => ({
-      documentUrl: null as string | null,
-      responseStatus: 0,
-      contentType: null as string | null,
-    }));
+    })()`,
+  ).catch(() => ({
+    documentUrl: null as string | null,
+    responseStatus: 0,
+    contentType: null as string | null,
+  }));
   const semHash = (raw: string): string => {
     try {
       const u = new URL(raw);

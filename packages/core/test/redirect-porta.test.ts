@@ -42,6 +42,32 @@ let logoHits: string[] = [];
 let independenteHits: string[] = [];
 let menuHits: string[] = [];
 
+// WAV curto gerado no teste: o servidor ignora Range e não manda
+// content-length, como o fixture de mídia, para exercitar a entrega da
+// guarda ao elemento <audio>/<video>.
+const toneWav = (seconds: number): Buffer => {
+  const rate = 8000;
+  const n = rate * seconds;
+  const buf = Buffer.alloc(44 + n);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + n, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(8, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(n, 40);
+  for (let i = 0; i < n; i += 1) {
+    buf[44 + i] = 128 + Math.round(60 * Math.sin((2 * Math.PI * 440 * i) / rate));
+  }
+  return buf;
+};
+
 const listen = async (srv: Server): Promise<string> => {
   await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
   return `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
@@ -71,6 +97,11 @@ beforeEach(async () => {
     if (req.method === 'POST') otherPosts.push(path);
     if (path === '/px.png') {
       res.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from([0x89]));
+      return;
+    }
+    if (path === '/tom.wav') {
+      res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' });
+      res.end(req.method === 'HEAD' ? undefined : toneWav(8));
       return;
     }
     if (path === '/outra') {
@@ -216,6 +247,28 @@ beforeEach(async () => {
       return html(
         res,
         '<h1>Página</h1><p>conteúdo real da página auditada</p><img src="/img-redir" alt="">',
+      );
+    if (path === '/tom.wav') {
+      // Ignora Range e não manda content-length de propósito.
+      res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' });
+      res.end(req.method === 'HEAD' ? undefined : toneWav(8));
+      return;
+    }
+    if (path === '/midia-redir') {
+      res.writeHead(302, { location: '/tom.wav' }).end();
+      return;
+    }
+    if (path === '/midia-outra') {
+      res.writeHead(302, { location: `${otherBase}/tom.wav` }).end();
+      return;
+    }
+    if (path === '/pagina-midia')
+      return html(
+        res,
+        '<h1>Página</h1><p>conteúdo real da página auditada</p>' +
+          '<audio id="trilha" src="/midia-redir" autoplay></audio>' +
+          '<video id="mudo" src="/tom.wav" autoplay muted width="120" height="60"></video>' +
+          '<audio id="outra" src="/midia-outra" preload="auto"></audio>',
       );
     if (path === '/post204') {
       if (req.method === 'POST') {
@@ -985,6 +1038,42 @@ describe('redirect/meta refresh e POST restrito', () => {
   it('imagem da origem base redirecionando para outra porta não é solicitada lá', async () => {
     const run = await runAudit({ urls: [`${base}/pagina-img-redir`], checks: [sonda] });
     expect(run.results.some((r) => r.status === 'passed')).toBe(true);
+    expect(otherHits).toEqual([]);
+  }, 60_000);
+
+  it('mídia com Range carrega pela guarda, autoplay com som bloqueado e outra porta barrada', async () => {
+    const leitor: AssertionCheck = {
+      meta: { ...assertionMeta, id: 'teste-leitor-midia' },
+      states: ['loaded'],
+      async run(ctx) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        const value = await ctx.page.evaluate(() =>
+          Array.from(document.querySelectorAll('audio, video'))
+            .map((m) => {
+              const el = m as HTMLMediaElement;
+              return `${el.id}:${el.paused}:${el.currentTime.toFixed(2)}:${el.readyState}`;
+            })
+            .join('|'),
+        );
+        return {
+          status: 'passed',
+          reason: 'medido',
+          evidence: [{ measurement: { name: 'midia', value }, reproductionStep: 'Ler.' }],
+        };
+      },
+    };
+    const run = await runAudit({ urls: [`${base}/pagina-midia`], checks: [leitor] });
+    const values = run.results.map((r) => String(r.evidence[0]?.measurement?.value));
+    expect(values).toHaveLength(2);
+    for (const value of values) {
+      const [trilha, mudo] = value.split('|');
+      // Autoplay com som continua bloqueado pela política do navegador.
+      expect(trilha).toMatch(/^trilha:true:0\.00:[34]$/);
+      // Mídia muda carrega e reproduz: a entrega da guarda não trava o
+      // elemento esperando um corpo 200 sem content-length.
+      expect(mudo).toMatch(/^mudo:false:[1-9]/);
+    }
+    // Redirect de mídia para outra porta não é solicitado lá.
     expect(otherHits).toEqual([]);
   }, 60_000);
 
