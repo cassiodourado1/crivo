@@ -53,9 +53,10 @@ CONCLUIDO=0
 SNAPSHOT=""
 
 reter_snapshots() {
-  # Mantem os 3 snapshots de pre-restauracao mais recentes.
+  # Mantem os snapshots de pre-restauracao mais recentes (padrao 3).
+  local manter="${CRIVO_RETENCAO_SNAPSHOTS:-3}"
   # shellcheck disable=SC2012
-  ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n +4 |
+  ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n "+$((manter + 1))" |
     while read -r velho; do rm -f "$velho"; done || true
 }
 

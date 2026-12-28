@@ -139,7 +139,8 @@ if [ "${CRIVO_DEPLOY_FASE2:-0}" != 1 ]; then
   CHECKOUT_ANTES="$(git rev-parse HEAD)"
   recuperar_fase1() {
     echo "ERRO na selecao da revisao; restaurando checkout e infra anteriores." >&2
-    git checkout --detach "$CHECKOUT_ANTES" >/dev/null 2>&1 || true
+    git checkout --detach "$CHECKOUT_ANTES" ||
+      echo "ERRO GRAVE: checkout anterior nao restaurado ($CHECKOUT_ANTES)." >&2
     if [ -d "$INFRA_DIR.anterior" ]; then
       rm -rf "$INFRA_DIR"
       mv "$INFRA_DIR.anterior" "$INFRA_DIR"
@@ -173,10 +174,9 @@ if [ "${CRIVO_DEPLOY_FASE2:-0}" != 1 ]; then
   else
     echo "Revisao sem infra/: mantendo a infraestrutura operacional instalada."
   fi
-  CRIVO_DEPLOY_FASE2=1 CRIVO_LOCK_JA_TENHO=1 exec "$INFRA_DIR/deploy.sh" "$REF"
+  CRIVO_DEPLOY_FASE2=1 CRIVO_LOCK_JA_TENHO=1 exec "$INFRA_DIR/deploy.sh" "$REF" || recuperar_fase1
 fi
 
-rm -rf "$INFRA_DIR.anterior"
 SHA_NOVO="$(git rev-parse HEAD)"
 ANTERIOR=""
 ANTERIOR_ID=""
@@ -224,6 +224,7 @@ if [ -n "$HIST_REF" ]; then
     esperar_saude "$SHA_NOVO" "$HIST_ID"; then
     printf '%s %s %s\n' "$SHA_NOVO" "$HIST_ID" "$HIST_REF" >"$INFRA_DIR/.versao-saudavel.tmp"
     mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
+  rm -rf "$INFRA_DIR.anterior"
     echo "Rollback manual concluido: $SHA_NOVO"
     exit 0
   fi
@@ -240,12 +241,15 @@ read -r SHA_NOVO IMAGEM_NOVA_ID IMAGEM_NOVA_REF <<<"$PUBLICADO"
 
 echo "Aguardando prontidao (HTTP + SQLite + imagem $IMAGEM_NOVA_ID)..."
 if esperar_saude "$SHA_NOVO" "$IMAGEM_NOVA_ID"; then
+  cp "$INFRA_DIR/versoes-saudaveis" "$INFRA_DIR/.versoes-saudaveis.tmp" 2>/dev/null || true
   printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
-    >>"$INFRA_DIR/versoes-saudaveis"
+    >>"$INFRA_DIR/.versoes-saudaveis.tmp"
+  mv "$INFRA_DIR/.versoes-saudaveis.tmp" "$INFRA_DIR/versoes-saudaveis"
   printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
     >"$INFRA_DIR/.versao-saudavel.tmp"
   chmod 644 "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versoes-saudaveis"
   mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
+  rm -rf "$INFRA_DIR.anterior"
   echo "Aplicacao pronta: $(git log --oneline -1)"
   "${COMPOSE[@]}" ps
 else

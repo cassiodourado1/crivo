@@ -177,13 +177,21 @@ done
 PORTAS_EFETIVAS="$(for g in A B; do iptables -S "CRIVO-SAIDA-$g" 2>/dev/null; done |
   grep -oE 'multiport --dports [0-9,]+' | awk '{print $3}' | tr ',' '\n' |
   grep -vxE '80|443' | sort -u | paste -sd, - || true)"
-PORTAS_CONFIGURADAS="$(printf '%s' "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" | tr ',' '\n' |
-  grep -v '^$' | sort -u | paste -sd, - || true)"
-if [ -z "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ] && [ -r /etc/crivo/isolamento.env ]; then
+# A configuracao que vale e a persistente, a mesma lida no boot. Variavel de
+# ambiente nao substitui o arquivo; se divergir dele, tambem reprova.
+PORTAS_CONFIGURADAS=""
+if [ -r /etc/crivo/isolamento.env ]; then
   PORTAS_CONFIGURADAS="$(sed -n 's/^CRIVO_PORTAS_EXTRAS_SAIDA=//p' /etc/crivo/isolamento.env |
     head -1 | tr ',' '\n' | grep -v '^$' | sort -u | paste -sd, - || true)"
-  CRIVO_PORTAS_EXTRAS_SAIDA="$PORTAS_CONFIGURADAS"
 fi
+if [ -n "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ]; then
+  PORTAS_AMBIENTE="$(printf '%s' "$CRIVO_PORTAS_EXTRAS_SAIDA" | tr ',' '\n' |
+    grep -v '^$' | sort -u | paste -sd, - || true)"
+  if [ "$PORTAS_AMBIENTE" != "$PORTAS_CONFIGURADAS" ]; then
+    falha "CRIVO_PORTAS_EXTRAS_SAIDA do ambiente ($PORTAS_AMBIENTE) diverge do arquivo persistente (${PORTAS_CONFIGURADAS:-nenhuma})"
+  fi
+fi
+CRIVO_PORTAS_EXTRAS_SAIDA="$PORTAS_CONFIGURADAS"
 if [ "$PORTAS_EFETIVAS" = "$PORTAS_CONFIGURADAS" ]; then
   ok "portas extras efetivas conferem com a configuracao (${PORTAS_EFETIVAS:-nenhuma})"
 else
