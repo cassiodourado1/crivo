@@ -1,6 +1,6 @@
 import { buildApresentacaoHtml } from './apresentacao.ts';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -411,11 +411,21 @@ export async function cropEvidence(
 
   let server: { url: string; close(): Promise<void> };
   try {
-    server = await comPrazo(
-      (options.serveDirectory ?? serveDirectory)(sourceDir),
-      prazoEtapa(),
-      'abrir servidor de capturas',
-    );
+    const serverTimeout = prazoEtapa();
+    const openingServer = (options.serveDirectory ?? serveDirectory)(sourceDir);
+    try {
+      server = await comPrazo(openingServer, serverTimeout, 'abrir servidor de capturas');
+    } catch (error) {
+      // Servidor que abrir depois do prazo é fechado ao chegar, com espera limitada.
+      openingServer
+        .then((late) =>
+          comPrazo(late.close(), prazoLimpeza(), 'fechar servidor de capturas').catch(
+            () => undefined,
+          ),
+        )
+        .catch(() => undefined);
+      throw error;
+    }
   } catch (error) {
     warnings.push(
       `recortes não gerados (servidor de capturas: ${categoriaErro(error)}); capturas originais preservadas.`,
@@ -449,9 +459,10 @@ export async function cropEvidence(
       let stage = 'abrir página';
       try {
         if (!page) {
+          const pageTimeout = prazoEtapa();
           const opening = browser.newPage();
           try {
-            page = await comPrazo(opening, prazoEtapa(), stage);
+            page = await comPrazo(opening, pageTimeout, stage);
           } catch (error) {
             // Página que abrir depois do prazo é descartada, nunca reaproveitada.
             opening.then((late) => fecharPagina(late)).catch(() => undefined);
@@ -459,7 +470,8 @@ export async function cropEvidence(
           }
         }
         stage = 'viewport';
-        await comPrazo(page.setViewportSize({ width: w, height: ht }), prazoEtapa(), stage);
+        const viewportTimeout = prazoEtapa();
+        await comPrazo(page.setViewportSize({ width: w, height: ht }), viewportTimeout, stage);
         stage = 'conteúdo';
         const contentTimeout = prazoEtapa();
         await comPrazo(
@@ -472,15 +484,28 @@ export async function cropEvidence(
         );
         stage = 'screenshot';
         const screenshotTimeout = prazoEtapa();
-        await comPrazo(
+        // Buffer, não path: captura que terminar depois do prazo é descartada e
+        // nunca grava no destino final depois da limpeza do catch.
+        const image = await comPrazo(
           page.screenshot({
-            path: join(outDir, src),
             clip: { x: 0, y: 0, width: w, height: ht },
             timeout: screenshotTimeout,
           }),
           screenshotTimeout,
           stage,
         );
+        stage = 'gravar recorte';
+        const writeTimeout = prazoEtapa();
+        const tempPath = join(outDir, `${src}.tmp`);
+        try {
+          await comPrazo(writeFile(tempPath, image), writeTimeout, stage);
+          await comPrazo(rename(tempPath, join(outDir, src)), prazoEtapa(), stage);
+        } catch (error) {
+          await comPrazo(rm(tempPath, { force: true }), prazoLimpeza(), 'remover recorte').catch(
+            () => undefined,
+          );
+          throw error;
+        }
         s.crop = { src, width: w, height: ht, x, y };
       } catch (error) {
         s.crop = null;

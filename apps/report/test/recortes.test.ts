@@ -54,9 +54,8 @@ function fakeBrowser(behaviors: ('falha' | number)[], aoScreenshot?: () => void)
           page.screenshots.push(call);
           aoScreenshot?.();
           if (behavior === 'falha') {
-            // Arquivo parcial gravado antes da falha, e mensagem bruta com caminho
-            // absoluto: nenhum dos dois pode sobrar no resultado nem no aviso.
-            if (call.path) await writeFile(call.path, 'parcial');
+            // Mensagem bruta com caminho absoluto: não pode sobrar no aviso.
+            // Screenshot é pedido em buffer (sem path): captura vencida não grava.
             const error = new Error(
               'page.screenshot: Timeout 30000ms exceeded. path=/home/alguem/segredo/recorte.png',
             );
@@ -64,7 +63,6 @@ function fakeBrowser(behaviors: ('falha' | number)[], aoScreenshot?: () => void)
             throw error;
           }
           if (behavior > 0) await new Promise((resolve) => setTimeout(resolve, behavior));
-          if (call.path) await writeFile(call.path, 'recorte');
           return Buffer.from('recorte');
         },
         async close() {
@@ -135,6 +133,7 @@ describe('recortes de evidência (issue #101)', () => {
     expect(pages[0]!.screenshots[0]!.timeout).toBeGreaterThan(0);
     expect(pages[0]!.screenshots[0]!.timeout).toBeLessThanOrEqual(30_000);
     expect(pages[1]!.screenshots[0]!.clip).toEqual({ x: 0, y: 0, width: 320, height: 256 });
+    expect(pages[1]!.screenshots[0]!.path).toBeUndefined();
   });
 
   it('orçamento total esgotado pula os recortes restantes com aviso, sem travar', async () => {
@@ -155,15 +154,19 @@ describe('recortes de evidência (issue #101)', () => {
       serveDirectory: async () => ({ url: 'http://127.0.0.1:1/', close: async () => undefined }),
     });
 
-    expect(issues[0]!.screenshot?.crop).not.toBeNull();
+    // Screenshot consumiu o orçamento: a gravação nem começa vencida.
+    expect(issues[0]!.screenshot?.crop).toBeNull();
     expect(issues[1]!.screenshot?.crop).toBeNull();
     expect(pages).toHaveLength(1);
     expect(pages[0]!.screenshots).toHaveLength(1);
     // Timeout do screenshot limitado ao saldo do orçamento, não ao teto por recorte.
     expect(pages[0]!.screenshots[0]!.timeout).toBe(50);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('orçamento de tempo dos recortes esgotado');
-    expect(warnings[0]).toContain('i-2');
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain('i-1');
+    expect(warnings[0]).toContain('gravar recorte');
+    expect(warnings[0]).toContain('orçamento de tempo esgotado');
+    expect(warnings[1]).toContain('orçamento de tempo dos recortes esgotado');
+    expect(warnings[1]).toContain('i-2');
   });
 
   it('falha ao abrir o servidor de capturas vira aviso e preserva a captura original', async () => {
