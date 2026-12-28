@@ -2,7 +2,7 @@
 // Uso: node scripts/admin.ts criar-usuario <email>   (a senha é lida da variável VALIDADOR_SENHA)
 //      node scripts/admin.ts desativar <email>
 //      node scripts/admin.ts listar
-//      node scripts/admin.ts contatos            (pendentes primeiro, com contagem)
+//      node scripts/admin.ts contatos [limite]   (pendentes primeiro, com contagem)
 //      node scripts/admin.ts contato <id>
 //      node scripts/admin.ts contato-resolvido <id>
 import { resolve } from 'node:path';
@@ -67,7 +67,8 @@ try {
         ? `Contatos pendentes: ${pendentes} (mais antigo de ${maisAntigo}).`
         : 'Nenhum contato pendente.',
     );
-    for (const contato of listarContatos(db)) console.log(linhaContato(contato));
+    const limite = Math.min(500, Math.max(1, Number(arg) || 50));
+    for (const contato of listarContatos(db, limite)) console.log(linhaContato(contato));
   } else if (cmd === 'contato' && arg) {
     const contato = obterContato(db, arg);
     if (!contato) {

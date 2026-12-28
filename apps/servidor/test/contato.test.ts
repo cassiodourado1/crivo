@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createUser } from '../lib/auth.ts';
@@ -46,12 +48,16 @@ async function req(
 
 async function novoVisitante(path = '/'): Promise<Visitante> {
   const res = await req(path);
-  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] as string;
+  const cookie = res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
   const html = await res.text();
+  const formulario = html.slice(html.indexOf('id="form-contato"'));
   return {
     cookie,
-    csrf: /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '',
-    envioId: /name="envioId" value="([^"]+)"/.exec(html)?.[1] ?? '',
+    csrf: /name="csrf" value="([^"]+)"/.exec(formulario)?.[1] ?? '',
+    envioId: /name="envioId" value="([^"]+)"/.exec(formulario)?.[1] ?? '',
     html,
   };
 }
@@ -185,6 +191,14 @@ describe('contato na landing', () => {
     expect(duplicado.status).toBe(303);
     expect(contarContatos()).toBe(antes + 1);
 
+    // Mesmo identificador com conteúdo alterado não confirma o que não gravou.
+    const alterado = await enviar(v, {
+      mensagem: 'Mensagem alterada depois de voltar pelo navegador, ainda nao gravada.',
+    });
+    expect(alterado.status).toBe(409);
+    expect(await alterado.text()).toContain('a alteração não foi gravada');
+    expect(contarContatos()).toBe(antes + 1);
+
     expect(resolverContato(db, gravado!.id)).toBe(true);
     expect(resolverContato(db, gravado!.id)).toBe(false);
     expect(obterContato(db, gravado!.id)?.resolvido_em).not.toBeNull();
@@ -245,7 +259,7 @@ describe('contato na landing', () => {
     const origemNula = await enviar(v2, { email: 'origem.nula@exemplo.com' }, { origin: 'null' });
     expect(origemNula.status).toBe(303);
 
-    const grande = await enviar(v, { mensagem: 'a'.repeat(20_000) });
+    const grande = await enviar(v, { mensagem: 'a'.repeat(40_000) });
     expect(grande.status).toBe(413);
   });
 
@@ -271,12 +285,20 @@ describe('contato na landing', () => {
   });
 
   it('conta logada acessa o contato, envia e vê a confirmação sem cair no painel', async () => {
+    const paginaLogin = await req('/entrar');
+    const cookieLogin = (paginaLogin.headers.get('set-cookie') ?? '').split(';')[0] as string;
+    const csrfLogin = /name="csrfLogin" value="([^"]+)"/.exec(await paginaLogin.text())?.[1] ?? '';
     const login = await req('/entrar', {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: base,
+        cookie: cookieLogin,
+      },
       body: new URLSearchParams({
         email: 'conta@exemplo.com',
         senha: 'senha-muito-segura-1',
+        csrfLogin,
       }).toString(),
     });
     expect(login.status).toBe(303);
@@ -290,8 +312,15 @@ describe('contato na landing', () => {
     expect(pagina.status).toBe(200);
     const html = await pagina.text();
     expect(html).toContain('<option value="correcoes" selected>');
-    visitante.csrf = /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '';
-    visitante.envioId = /name="envioId" value="([^"]+)"/.exec(html)?.[1] ?? '';
+    const formulario = html.slice(html.indexOf('id="form-contato"'));
+    visitante.csrf = /name="csrf" value="([^"]+)"/.exec(formulario)?.[1] ?? '';
+    visitante.envioId = /name="envioId" value="([^"]+)"/.exec(formulario)?.[1] ?? '';
+    visitante.cookie = [
+      visitante.cookie,
+      ...pagina.headers.getSetCookie().map((c) => c.split(';')[0]),
+    ]
+      .filter(Boolean)
+      .join('; ');
 
     const envio = await enviar(visitante, {
       email: 'logada@exemplo.com',
@@ -301,6 +330,84 @@ describe('contato na landing', () => {
     const confirmacao = await req('/?msg=contato', { visitante });
     expect(confirmacao.status).toBe(200);
     expect(await confirmacao.text()).toContain('Sua mensagem foi recebida');
+  });
+  it('cota de análise anônima esgotada não derruba o formulário de contato', async () => {
+    const dir2 = mkdtempSync(join(tmpdir(), 'contato-cota-'));
+    const cfg2 = loadConfig({
+      VALIDADOR_DADOS: dir2,
+      VALIDADOR_COOKIE_INSEGURO: '1',
+      VALIDADOR_LIMITE_ANONIMOS_HORA: '1',
+      VALIDADOR_INTERVALO_CONTATO_SEGUNDOS: '0',
+    });
+    const db2 = openDb(join(dir2, 'cota.db'));
+    const servidor2 = createApp({ db: db2, cfg: cfg2, policy: DEFAULT_POLICY });
+    await new Promise<void>((ok) => servidor2.listen(0, '127.0.0.1', ok));
+    const base2 = `http://127.0.0.1:${(servidor2.address() as AddressInfo).port}`;
+    try {
+      // Primeiro visitante consome a única sessão anônima de análise.
+      await fetch(`${base2}/`);
+      // Segundo visitante: sem análise gratuita, mas com formulário de contato.
+      const res = await fetch(`${base2}/`);
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ');
+      const html = await res.text();
+      expect(html).toContain('Análises gratuitas estão indisponíveis');
+      expect(html).toContain('id="form-contato"');
+      const formulario = html.slice(html.indexOf('id="form-contato"'));
+      const csrf = /name="csrf" value="([^"]+)"/.exec(formulario)?.[1] ?? '';
+      const envioId = /name="envioId" value="([^"]+)"/.exec(formulario)?.[1] ?? '';
+      expect(csrf).not.toBe('');
+      const envio = await fetch(`${base2}/contato`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          origin: 'null',
+          cookie,
+        },
+        body: new URLSearchParams({
+          csrf,
+          envioId,
+          confirmacaoExtra: '',
+          ...VALIDO,
+          email: 'cota.esgotada@exemplo.com',
+        }).toString(),
+        redirect: 'manual',
+      });
+      expect(envio.status).toBe(303);
+      expect(listarContatos(db2).map((c) => c.email)).toEqual(['cota.esgotada@exemplo.com']);
+      // Sem sessão de análise, a análise gratuita continua inacessível.
+      const analise = await fetch(`${base2}/analisar`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+        body: new URLSearchParams({ url: 'https://exemplo.com/', declaracao: '1' }).toString(),
+        redirect: 'manual',
+      });
+      expect(analise.status).toBe(403);
+    } finally {
+      await new Promise<void>((ok) => servidor2.close(() => ok()));
+      db2.close();
+      rmSync(dir2, { recursive: true, force: true });
+    }
+  });
+
+  it('admin CLI em processo real lista o contato gravado no mesmo banco', async () => {
+    const bancoAdmin = openDb(join(dir, 'servidor.db'));
+    registrarContato(bancoAdmin, {
+      valores: { ...VALIDO, email: 'cli.processo@exemplo.com' },
+      envioId: crypto.randomUUID(),
+      chaveSessao: chaveSessaoContato('cli'),
+      limites: { porSessaoHora: 3, globalHora: 30, intervaloSegundos: 0 },
+    });
+    bancoAdmin.close();
+    const executar = promisify(execFile);
+    const { stdout } = await executar(process.execPath, ['scripts/admin.ts', 'contatos', '5'], {
+      cwd: join(import.meta.dirname, '..'),
+      env: { ...process.env, VALIDADOR_DADOS: dir },
+    });
+    expect(stdout).toContain('Contatos pendentes:');
+    expect(stdout).toContain('cli.processo@exemplo.com');
   });
 });
 
@@ -343,6 +450,13 @@ describe('regras do contato', () => {
     expect(registrarContato(banco, entrada(id1, 'a', agora)).ok).toBe(true);
     const duplicado = registrarContato(banco, entrada(id1, 'a', agora));
     expect(duplicado).toMatchObject({ ok: true, duplicado: true });
+    const divergente = registrarContato(banco, {
+      ...entrada(id1, 'a', agora),
+      valores: { ...VALIDO, mensagem: 'Outra mensagem com o mesmo identificador de envio.' },
+    });
+    expect(divergente).toMatchObject({ ok: false, motivo: 'envio-divergente' });
+    const outraSessao = registrarContato(banco, entrada(id1, 'outra', agora));
+    expect(outraSessao).toMatchObject({ ok: false, motivo: 'envio-divergente' });
     expect(registrarContato(banco, entrada(crypto.randomUUID(), 'a', agora))).toMatchObject({
       ok: false,
       motivo: 'intervalo',

@@ -444,8 +444,12 @@ describe('sessão anônima', () => {
     cfg.limiteAnonimosHora = 0;
     try {
       const res = await req('/');
-      expect(res.headers.get('set-cookie')).toBeNull();
-      expect(await res.text()).toContain('indisponíveis no momento');
+      const cookies = res.headers.getSetCookie().join('; ');
+      expect(cookies).not.toMatch(/(^|; )sid=/);
+      expect(cookies).toContain('contato_sid=');
+      const html = await res.text();
+      expect(html).toContain('indisponíveis no momento');
+      expect(html).toContain('id="form-contato"');
     } finally {
       cfg.limiteAnonimosHora = antes;
     }

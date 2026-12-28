@@ -248,6 +248,7 @@ export async function applyRetention(
   }
   // Contatos da landing: retenção própria de 90 dias, sem ligação com a sessão anônima.
   limparContatosAntigos(db, now);
+  db.prepare('DELETE FROM sessoes_contato WHERE expira < ?').run(now.toISOString());
   db.prepare('DELETE FROM sessoes WHERE expira < ?').run(now.toISOString());
   db.prepare('DELETE FROM compartilhamentos WHERE expira IS NOT NULL AND expira < ?').run(
     now.toISOString(),

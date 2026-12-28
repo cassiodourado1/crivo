@@ -170,6 +170,49 @@ export function criarSessaoAnonima(
   return { token, session: { userId: id, email, csrf, anonimo: true } };
 }
 
+/** Sessão temporária só para o formulário de contato, fora da cota de análise anônima. */
+export const CONTATO_SESSION_HOURS = 2;
+
+export interface SessaoContato {
+  csrf: string;
+}
+
+export function criarSessaoContato(
+  db: DatabaseSync,
+  limitePorHora: number,
+  now = new Date(),
+): { token: string; sessao: SessaoContato } | null {
+  const desde = new Date(now.getTime() - 3_600_000).toISOString();
+  const { n } = db
+    .prepare('SELECT COUNT(*) AS n FROM sessoes_contato WHERE criada >= ?')
+    .get(desde) as { n: number };
+  if (n >= limitePorHora) return null;
+  const { token, hash } = newToken();
+  const csrf = randomBytes(24).toString('base64url');
+  db.prepare(
+    'INSERT INTO sessoes_contato (token_hash, csrf, criada, expira) VALUES (?, ?, ?, ?)',
+  ).run(
+    hash,
+    csrf,
+    now.toISOString(),
+    new Date(now.getTime() + CONTATO_SESSION_HOURS * 3_600_000).toISOString(),
+  );
+  return { token, sessao: { csrf } };
+}
+
+export function sessaoContatoFromToken(
+  db: DatabaseSync,
+  token: string | undefined,
+  now = new Date(),
+): SessaoContato | null {
+  if (!token || token.length > 100) return null;
+  const row = db
+    .prepare('SELECT csrf, expira FROM sessoes_contato WHERE token_hash = ?')
+    .get(hashToken(token)) as { csrf: string; expira: string } | undefined;
+  if (!row || row.expira < now.toISOString()) return null;
+  return { csrf: row.csrf };
+}
+
 export function logout(db: DatabaseSync, token: string | undefined): void {
   if (token) db.prepare('DELETE FROM sessoes WHERE token_hash = ?').run(hashToken(token));
 }

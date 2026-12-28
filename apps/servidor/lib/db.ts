@@ -106,6 +106,13 @@ export function openDb(path: string): DatabaseSync {
     CREATE INDEX IF NOT EXISTS contatos_criada ON contatos (criada);
     CREATE INDEX IF NOT EXISTS contatos_pendentes ON contatos (resolvido_em, criada);
     CREATE INDEX IF NOT EXISTS contatos_sessao ON contatos (chave_sessao, criada);
+    CREATE TABLE IF NOT EXISTS sessoes_contato (
+      token_hash TEXT PRIMARY KEY,
+      csrf TEXT NOT NULL,
+      criada TEXT NOT NULL,
+      expira TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sessoes_contato_criada ON sessoes_contato (criada);
     CREATE TABLE IF NOT EXISTS compartilhamentos (
       id TEXT PRIMARY KEY,
       token_hash TEXT NOT NULL UNIQUE,

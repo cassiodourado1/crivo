@@ -2,7 +2,7 @@ import { h, type VNodeChild } from 'vue';
 import { LEDE, NOTA } from '../tokens.ts';
 import { Botao, Campo, Faixa, Link, Mensagem, Titulo } from '../componentes.ts';
 
-export function LoginPagina(props: { erro: string | null }): VNodeChild {
+export function LoginPagina(props: { erro: string | null; csrfLogin: string }): VNodeChild {
   return Faixa({
     espaco: 'py-16',
     children: h('div', { class: 'max-w-md' }, [
@@ -20,6 +20,7 @@ export function LoginPagina(props: { erro: string | null }): VNodeChild {
         ? h('div', { class: 'mt-6' }, [Mensagem({ tipo: 'erro', children: props.erro })])
         : null,
       h('form', { method: 'post', action: '/entrar', class: 'mt-6 grid gap-1' }, [
+        h('input', { type: 'hidden', name: 'csrfLogin', value: props.csrfLogin }),
         ...Campo({
           id: 'email',
           rotulo: 'E-mail',

@@ -572,7 +572,7 @@ function LinksAlternativosContato(claro = false): VNodeChild {
  * Formulário de contato, canal principal: a mensagem fica gravada no servidor e
  * Cassio lê pelo admin CLI. Sem JavaScript, com erro por campo e resumo focado.
  */
-function Contato(props: { sessao: Session | null; contato: EstadoContato }): VNodeChild {
+function Contato(props: { csrfContato: string | null; contato: EstadoContato }): VNodeChild {
   const { contato } = props;
   const rotulo = (id: string, texto: string, obrigatorio = true) =>
     h('label', { class: 'font-semibold', for: id }, [
@@ -635,7 +635,7 @@ function Contato(props: { sessao: Session | null; contato: EstadoContato }): VNo
     mensagem: 'contato-mensagem',
   };
 
-  const formulario = props.sessao
+  const formulario = props.csrfContato
     ? h(
         'form',
         {
@@ -647,7 +647,7 @@ function Contato(props: { sessao: Session | null; contato: EstadoContato }): VNo
           'aria-label': 'Formulário de contato com o Cassio',
         },
         [
-          h('input', { type: 'hidden', name: 'csrf', value: props.sessao.csrf }),
+          h('input', { type: 'hidden', name: 'csrf', value: props.csrfContato }),
           h('input', { type: 'hidden', name: 'envioId', value: contato.envioId }),
           contato.sucesso
             ? h(
@@ -811,9 +811,8 @@ function Contato(props: { sessao: Session | null; contato: EstadoContato }): VNo
         h(
           'p',
           { class: 'leading-relaxed text-suave' },
-          'O formulário está indisponível no momento. Você ainda pode falar com o Cassio pelo WhatsApp ou pelo LinkedIn.',
+          'O formulário está indisponível no momento. Você ainda pode falar com o Cassio pelo WhatsApp ou pelo LinkedIn, nos links ao lado.',
         ),
-        LinksAlternativosContato(),
       ]);
 
   return Faixa({
@@ -858,6 +857,7 @@ export function LandingPagina(props: {
   urlInicial?: string;
   areaInicial?: string;
   contato: EstadoContato;
+  csrfContato: string | null;
 }): VNodeChild[] {
   return [
     props.msg
@@ -868,7 +868,7 @@ export function LandingPagina(props: {
     ExemploAchado(),
     AnaliseRapida(props),
     Ofertas(),
-    Contato({ sessao: props.sessao, contato: props.contato }),
+    Contato({ csrfContato: props.csrfContato, contato: props.contato }),
     ChamadaFinal(),
   ];
 }

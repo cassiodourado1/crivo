@@ -1,15 +1,18 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, normalize, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  CONTATO_SESSION_HOURS,
   criarSessaoAnonima,
+  criarSessaoContato,
   ANONYMOUS_SESSION_HOURS,
   csrfOk,
   login,
   logout,
   SESSION_HOURS,
+  sessaoContatoFromToken,
   sessionFromToken,
 } from './auth.ts';
 import type { Config } from './config.ts';
@@ -167,8 +170,8 @@ function cookies(req: IncomingMessage): Record<string, string> {
   return out;
 }
 
-/** Teto do corpo de formulário: contato com mensagem de 2.000 caracteres cabe com folga. */
-export const LIMITE_CORPO_BYTES = 16 * 1024;
+/** Teto do corpo codificado: mensagem de 2.000 caracteres Unicode cabe com folga. */
+export const LIMITE_CORPO_BYTES = 32 * 1024;
 
 export class CorpoGrandeError extends Error {
   readonly codigo = 'corpo-grande';
@@ -251,7 +254,9 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       const method = req.method ?? 'GET';
       // POST de outra origem (inclui login CSRF): recusado quando o navegador informa Origin.
       // Origin "null" e o que o navegador manda com Referrer-Policy: no-referrer:
-      // nao e origem divergente, e ausencia de informacao. CSRF e cookie Strict protegem.
+      // nao e origem divergente, e ausencia de informacao. So passa em rota com
+      // protecao propria: CSRF de sessao no contato e nas acoes, token de
+      // pre-sessao no login. Origem divergente explicita continua recusada.
       if (method === 'POST' && req.headers.origin && req.headers.origin !== 'null') {
         if (
           path !== '/analisar' &&
@@ -263,6 +268,13 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       }
       const sid = cookies(req).sid;
       const session = sessionFromToken(db, sid);
+      const sessaoContato = sessaoContatoFromToken(db, cookies(req).contato_sid);
+      const segredoConfere = (esperado: string | undefined, enviado: string | undefined) => {
+        if (!esperado || !enviado) return false;
+        const a = Buffer.from(esperado);
+        const b = Buffer.from(enviado);
+        return a.length === b.length && timingSafeEqual(a, b);
+      };
       const mensagemSessaoExpirada = (formulario: 'analise' | 'contato' = 'analise') =>
         MensagemPagina({
           titulo:
@@ -290,8 +302,25 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         urlInicial?: string;
         areaInicial?: string;
         contato: EstadoContato;
-      }) =>
-        page(
+      }) => {
+        // Sessão de contato separada: esgotar a cota de análise anônima não
+        // derruba o formulário, que é o canal principal.
+        let csrfContato = sessaoContato?.csrf ?? null;
+        if (!csrfContato) {
+          const nova = criarSessaoContato(db, cfg.limiteSessoesContatoHora);
+          if (nova) {
+            csrfContato = nova.sessao.csrf;
+            const cookie = `contato_sid=${nova.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${CONTATO_SESSION_HOURS * 3600}${cfg.cookieSecure ? '; Secure' : ''}`;
+            const existentes = res.getHeader('Set-Cookie');
+            res.setHeader(
+              'Set-Cookie',
+              existentes
+                ? [...(Array.isArray(existentes) ? existentes : [String(existentes)]), cookie]
+                : cookie,
+            );
+          }
+        }
+        return page(
           res,
           opcoes.status,
           'Auditoria técnica de sites',
@@ -307,12 +336,14 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             ...(opcoes.urlInicial !== undefined ? { urlInicial: opcoes.urlInicial } : {}),
             ...(opcoes.areaInicial !== undefined ? { areaInicial: opcoes.areaInicial } : {}),
             contato: opcoes.contato,
+            csrfContato,
           }),
           NavegacaoLanding(Boolean(opcoes.sessao && !opcoes.sessao.anonimo)),
           'index,follow',
           undefined,
           'seletor',
         );
+      };
 
       if (path === '/estilo.css' && method === 'GET') {
         baseHeaders(res, PANEL_CSP);
@@ -422,30 +453,128 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         });
       }
 
+      const paginaLogin = (status: number, erro: string | null) => {
+        const token = randomBytes(24).toString('base64url');
+        res.setHeader(
+          'Set-Cookie',
+          `csrf_login=${token}; HttpOnly; SameSite=Strict; Path=/entrar; Max-Age=3600${cfg.cookieSecure ? '; Secure' : ''}`,
+        );
+        return page(res, status, 'Entrar', LoginPagina({ erro, csrfLogin: token }));
+      };
+
       if (path === '/entrar' && method === 'GET') {
         if (session && !session.anonimo) return redirect(res, '/painel');
-        return page(res, 200, 'Entrar', LoginPagina({ erro: null }));
+        return paginaLogin(200, null);
       }
 
       if (path === '/entrar' && method === 'POST') {
         const f = await form(req);
-        const r = await login(db, f.email ?? '', f.senha ?? '');
-        if (!r.ok) {
-          return page(res, 401, 'Entrar', LoginPagina({ erro: r.reason }));
+        // Token de pré-sessão contra login CSRF, inclusive com Origin null.
+        if (!segredoConfere(cookies(req).csrf_login, f.csrfLogin)) {
+          return paginaLogin(
+            403,
+            'Não foi possível validar o acesso. Recarregue a página de entrada e tente de novo.',
+          );
         }
+        const r = await login(db, f.email ?? '', f.senha ?? '');
+        if (!r.ok) return paginaLogin(401, r.reason);
         log('login', { usuario: r.session.userId });
         res.setHeader('Set-Cookie', sidCookie(r.token, cfg));
         return redirect(res, '/painel');
       }
 
-      // Daqui em diante, só com sessão.
-      if (!session) {
-        if (method === 'POST' && (path === '/analisar' || path === '/contato')) {
+      if (path === '/contato' && method === 'POST') {
+        const f = await form(req);
+        const csrfUsado =
+          sessaoContato && segredoConfere(sessaoContato.csrf, f.csrf)
+            ? sessaoContato.csrf
+            : session && csrfOk(session, f.csrf)
+              ? session.csrf
+              : null;
+        if (!csrfUsado) {
           return page(
             res,
             403,
             'Sessão expirada',
-            mensagemSessaoExpirada(path === '/contato' ? 'contato' : 'analise'),
+            mensagemSessaoExpirada('contato'),
+            NavegacaoLanding(Boolean(session && !session.anonimo)),
+            'noindex',
+          );
+        }
+        // Honeypot preenchido: robô. Não grava e responde como sucesso.
+        if ((f.confirmacaoExtra ?? '').trim() !== '') {
+          log('contato_descartado');
+          return redirect(res, '/?msg=contato');
+        }
+        const envioId = UUID_ENVIO.test(f.envioId ?? '') ? (f.envioId as string) : randomUUID();
+        const { valores, erros } = validarContato({
+          nome: f.nome ?? '',
+          email: f.email ?? '',
+          empresaSite: f.empresaSite ?? '',
+          assunto: f.assunto ?? '',
+          mensagem: f.mensagem ?? '',
+        });
+        if (Object.keys(erros).length > 0) {
+          return paginaLanding({
+            status: 400,
+            sessao: session ?? null,
+            contato: { envioId, valores, erros, erroGeral: null, sucesso: false },
+          });
+        }
+        const r = registrarContato(db, {
+          valores,
+          envioId,
+          chaveSessao: chaveSessaoContato(csrfUsado),
+          limites: {
+            porSessaoHora: cfg.limiteContatoSessaoHora,
+            globalHora: cfg.limiteContatoGlobalHora,
+            intervaloSegundos: cfg.intervaloContatoSegundos,
+          },
+        });
+        if (!r.ok && r.motivo === 'envio-divergente') {
+          return paginaLanding({
+            status: 409,
+            sessao: session ?? null,
+            contato: {
+              envioId: randomUUID(),
+              valores,
+              erros: {},
+              erroGeral:
+                'Esta mensagem já foi enviada com outro conteúdo e a alteração não foi gravada. Confira o texto e envie de novo.',
+              sucesso: false,
+            },
+          });
+        }
+        if (!r.ok) {
+          res.setHeader('Retry-After', String(r.tentarEmSegundos));
+          const minutos = Math.ceil(r.tentarEmSegundos / 60);
+          return paginaLanding({
+            status: 429,
+            sessao: session ?? null,
+            contato: {
+              envioId: randomUUID(),
+              valores,
+              erros: {},
+              erroGeral:
+                r.motivo === 'intervalo'
+                  ? `Aguarde ${r.tentarEmSegundos} segundos para enviar outra mensagem. Sua mensagem anterior já foi recebida.`
+                  : `Limite de mensagens atingido por agora. Tente de novo em cerca de ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} ou fale com o Cassio pelo WhatsApp ou pelo LinkedIn.`,
+              sucesso: false,
+            },
+          });
+        }
+        if (!r.duplicado) log('contato_recebido', { contato: r.id });
+        return redirect(res, '/?msg=contato');
+      }
+
+      // Daqui em diante, só com sessão.
+      if (!session) {
+        if (method === 'POST' && path === '/analisar') {
+          return page(
+            res,
+            403,
+            'Sessão expirada',
+            mensagemSessaoExpirada('analise'),
             NavegacaoLanding(),
             'noindex',
           );
@@ -455,7 +584,6 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         // Ações sem sessão: 403. Caminhos desconhecidos: 404 (não revela o que existe).
         const known =
           path === '/sair' ||
-          path === '/contato' ||
           path === '/auditorias' ||
           path.startsWith('/auditorias/') ||
           path.startsWith('/compartilhamentos/');
@@ -466,12 +594,12 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       if (method === 'POST') {
         const f = await form(req);
         if (!csrfOk(session, f.csrf)) {
-          if (path === '/analisar' || path === '/contato') {
+          if (path === '/analisar') {
             return page(
               res,
               403,
               'Sessão expirada',
-              mensagemSessaoExpirada(path === '/contato' ? 'contato' : 'analise'),
+              mensagemSessaoExpirada('analise'),
               NavegacaoLanding(Boolean(session && !session.anonimo)),
               'noindex',
             );
@@ -486,58 +614,6 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             `sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${cfg.cookieSecure ? '; Secure' : ''}`,
           );
           return redirect(res, '/?msg=saiu');
-        }
-        if (path === '/contato') {
-          // Honeypot preenchido: robô. Não grava e responde como sucesso.
-          if ((f.confirmacaoExtra ?? '').trim() !== '') {
-            log('contato_descartado');
-            return redirect(res, '/?msg=contato');
-          }
-          const envioId = UUID_ENVIO.test(f.envioId ?? '') ? (f.envioId as string) : randomUUID();
-          const { valores, erros } = validarContato({
-            nome: f.nome ?? '',
-            email: f.email ?? '',
-            empresaSite: f.empresaSite ?? '',
-            assunto: f.assunto ?? '',
-            mensagem: f.mensagem ?? '',
-          });
-          if (Object.keys(erros).length > 0) {
-            return paginaLanding({
-              status: 400,
-              sessao: session,
-              contato: { envioId, valores, erros, erroGeral: null, sucesso: false },
-            });
-          }
-          const r = registrarContato(db, {
-            valores,
-            envioId,
-            chaveSessao: chaveSessaoContato(session.csrf),
-            limites: {
-              porSessaoHora: cfg.limiteContatoSessaoHora,
-              globalHora: cfg.limiteContatoGlobalHora,
-              intervaloSegundos: cfg.intervaloContatoSegundos,
-            },
-          });
-          if (!r.ok) {
-            res.setHeader('Retry-After', String(r.tentarEmSegundos));
-            const minutos = Math.ceil(r.tentarEmSegundos / 60);
-            return paginaLanding({
-              status: 429,
-              sessao: session,
-              contato: {
-                envioId: randomUUID(),
-                valores,
-                erros: {},
-                erroGeral:
-                  r.motivo === 'intervalo'
-                    ? `Aguarde ${r.tentarEmSegundos} segundos para enviar outra mensagem. Sua mensagem anterior já foi recebida.`
-                    : `Limite de mensagens atingido por agora. Tente de novo em cerca de ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} ou fale com o Cassio pelo WhatsApp ou pelo LinkedIn.`,
-                sucesso: false,
-              },
-            });
-          }
-          if (!r.duplicado) log('contato_recebido', { contato: r.id });
-          return redirect(res, '/?msg=contato');
         }
         // Visitante anônimo: só solicita análises públicas (página única, acessibilidade).
         if (path === '/analisar') {

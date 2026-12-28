@@ -62,8 +62,22 @@ async function post(path: string, fields: Record<string, string>, client?: Clien
     ...(client ? { client } : {}),
   });
 }
+/** Login pelo fluxo real: GET emite token de pré-sessão, POST devolve cookie e campo. */
+async function entrar(
+  fields: Record<string, string>,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  const pagina = await req('/entrar');
+  const cookie = (pagina.headers.get('set-cookie') ?? '').split(';')[0] as string;
+  const csrfLogin = /name="csrfLogin" value="([^"]+)"/.exec(await pagina.text())?.[1] ?? '';
+  return req('/entrar', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie, ...headers },
+    body: new URLSearchParams({ ...fields, csrfLogin }).toString(),
+  });
+}
 async function signIn(email: string, senha: string): Promise<Client> {
-  const res = await post('/entrar', { email, senha });
+  const res = await entrar({ email, senha });
   expect(res.status).toBe(303);
   const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] as string;
   const painel = await (await req('/painel', { client: { cookie, csrf: '' } })).text();
@@ -126,21 +140,32 @@ describe('autenticação', () => {
     });
     expect(cross.status).toBe(403);
     expect(cross.headers.get('set-cookie')).toBeNull();
-    const same = await req('/entrar', {
+    const same = await entrar(
+      { email: 'ana@exemplo.com', senha: 'senha-muito-segura-1' },
+      { origin: base },
+    );
+    expect(same.status).toBe(303);
+    // Origin null sem token de pré-sessão não entra; com token, entra.
+    const nulaSemToken = await req('/entrar', {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'null' },
       body: 'email=ana%40exemplo.com&senha=senha-muito-segura-1',
     });
-    expect(same.status).toBe(303);
+    expect(nulaSemToken.status).toBe(403);
+    const nulaComToken = await entrar(
+      { email: 'ana@exemplo.com', senha: 'senha-muito-segura-1' },
+      { origin: 'null' },
+    );
+    expect(nulaComToken.status).toBe(303);
   });
 
   it('login: mensagem genérica, cookie HttpOnly e SameSite=Strict, limite de tentativas', async () => {
-    const wrong = await post('/entrar', { email: 'ana@exemplo.com', senha: 'errada' });
+    const wrong = await entrar({ email: 'ana@exemplo.com', senha: 'errada' });
     expect(wrong.status).toBe(401);
     expect(await wrong.text()).toContain('E-mail ou senha incorretos.');
-    const missing = await post('/entrar', { email: 'ninguem@exemplo.com', senha: 'x' });
+    const missing = await entrar({ email: 'ninguem@exemplo.com', senha: 'x' });
     expect(await missing.text()).toContain('E-mail ou senha incorretos.');
-    const ok = await post('/entrar', { email: 'ana@exemplo.com', senha: 'senha-muito-segura-1' });
+    const ok = await entrar({ email: 'ana@exemplo.com', senha: 'senha-muito-segura-1' });
     expect(ok.headers.get('set-cookie')).toMatch(
       /sid=[A-Za-z0-9_-]{43}; HttpOnly; SameSite=Strict; Path=\//,
     );

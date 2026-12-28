@@ -6,7 +6,9 @@ import type { DatabaseSync } from 'node:sqlite';
  * proteção 0600 das auditorias) e Cassio lê pelo admin CLI. Sem e-mail de saída,
  * sem mailto e sem endereço exposto na página, para não virar alvo de spam.
  * A mensagem não é ligada ao usuário nem ao histórico de auditorias: para o
- * limite por sessão guardamos só um hash da sessão, que não identifica ninguém.
+ * limite por sessão guardamos só um hash do CSRF da sessão. Enquanto a sessão
+ * existir, quem tem acesso ao banco consegue correlacionar; por isso a sessão de
+ * contato é temporária e separada da conta e das auditorias.
  */
 export const CONTATO_RETENCAO_DIAS = 90;
 
@@ -94,7 +96,7 @@ export type ResultadoContato =
   | { ok: true; id: string; duplicado: boolean }
   | {
       ok: false;
-      motivo: 'limite-sessao' | 'limite-global' | 'intervalo';
+      motivo: 'limite-sessao' | 'limite-global' | 'intervalo' | 'envio-divergente';
       tentarEmSegundos: number;
     };
 
@@ -118,11 +120,34 @@ export function registrarContato(
   db.exec('BEGIN IMMEDIATE');
   try {
     const existente = db
-      .prepare('SELECT id FROM contatos WHERE envio_id = ?')
-      .get(entrada.envioId) as { id: string } | undefined;
+      .prepare(
+        'SELECT id, chave_sessao, nome, email, empresa_site, assunto, mensagem FROM contatos WHERE envio_id = ?',
+      )
+      .get(entrada.envioId) as
+      | {
+          id: string;
+          chave_sessao: string;
+          nome: string;
+          email: string;
+          empresa_site: string;
+          assunto: string;
+          mensagem: string;
+        }
+      | undefined;
     if (existente) {
-      db.exec('COMMIT');
-      return { ok: true, id: existente.id, duplicado: true };
+      // Duplicado só quando é a mesma sessão repetindo o mesmo conteúdo. Mesmo
+      // identificador com conteúdo diferente nunca confirma o que não foi gravado.
+      const mesmoConteudo =
+        existente.chave_sessao === entrada.chaveSessao &&
+        existente.nome === entrada.valores.nome &&
+        existente.email === entrada.valores.email &&
+        existente.empresa_site === entrada.valores.empresaSite &&
+        existente.assunto === entrada.valores.assunto &&
+        existente.mensagem === entrada.valores.mensagem;
+      db.exec(mesmoConteudo ? 'COMMIT' : 'ROLLBACK');
+      return mesmoConteudo
+        ? { ok: true, id: existente.id, duplicado: true }
+        : { ok: false, motivo: 'envio-divergente', tentarEmSegundos: 0 };
     }
     const daSessao = db
       .prepare(
