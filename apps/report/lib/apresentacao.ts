@@ -176,7 +176,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
           : 'perfis de uso relacionados às barreiras',
       tom: porPublico.size ? 'critico' : 'ok',
     },
-    { v: revisao.length, t: 'pontos para um especialista conferir', tom: 'atencao' },
+    { v: revisao.length, t: 'pontos para revisão humana', tom: 'atencao' },
     {
       v: view.site.pages.length,
       t: view.site.pages.length === 1 ? 'página analisada' : 'páginas analisadas',
@@ -240,12 +240,12 @@ export function buildApresentacaoHtml(view: ReportView): string {
     );
   }
 
-  // 5. Para conferir com especialista (uma lista, não um slide por indício).
+  // 5. Para revisão humana (uma lista, não um slide por indício).
   if (revisao.length > 0) {
     out.push(
       slide(
         '',
-        `<p class="rotulo">Em aberto</p><h2>O que um especialista precisa conferir</h2><p class="lead" style="margin-bottom:22px">O teste encontrou indícios, não certezas. Antes de virar tarefa, uma pessoa confere.</p><ul class="riscos">${revisao
+        `<p class="rotulo">Em aberto</p><h2>O que a revisão humana precisa conferir</h2><p class="lead" style="margin-bottom:22px">O teste encontrou indícios, não certezas. Antes de virar tarefa, uma pessoa confere.</p><ul class="riscos">${revisao
           .slice(0, 4)
           .map(
             (r) =>
@@ -310,7 +310,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
     },
     {
       t: 'Conferir',
-      s: 'Indícios que um especialista confirma antes de virar tarefa.',
+      s: 'Indícios que precisam de confirmação humana antes de se tornarem tarefas.',
       i: revisao.map((x) => x.title),
     },
   ];
@@ -361,7 +361,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
     revisao.length > 0
       ? [
           'Conferir os pontos em aberto',
-          `${qtd(revisao.length, 'ponto precisa', 'pontos precisam')} de um especialista antes de virar tarefa. Isso evita gastar com o que não é problema.`,
+          `${qtd(revisao.length, 'ponto precisa', 'pontos precisam')} de revisão humana antes de virar tarefa. Isso evita gastar com o que não é problema.`,
         ]
       : null,
     [

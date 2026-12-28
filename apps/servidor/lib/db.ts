@@ -91,6 +91,36 @@ export function openDb(path: string): DatabaseSync {
       erro TEXT
     );
     CREATE INDEX IF NOT EXISTS auditorias_status ON auditorias (status, criada);
+    CREATE TABLE IF NOT EXISTS contatos (
+      id TEXT PRIMARY KEY,
+      envio_id TEXT NOT NULL UNIQUE,
+      chave_sessao TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      email TEXT NOT NULL,
+      empresa_site TEXT NOT NULL DEFAULT '',
+      assunto TEXT NOT NULL,
+      mensagem TEXT NOT NULL,
+      criada TEXT NOT NULL,
+      resolvido_em TEXT
+    );
+    CREATE INDEX IF NOT EXISTS contatos_criada ON contatos (criada);
+    CREATE INDEX IF NOT EXISTS contatos_pendentes ON contatos (resolvido_em, criada);
+    CREATE INDEX IF NOT EXISTS contatos_sessao ON contatos (chave_sessao, criada);
+    CREATE TABLE IF NOT EXISTS sessoes_contato (
+      token_hash TEXT PRIMARY KEY,
+      csrf TEXT NOT NULL,
+      criada TEXT NOT NULL,
+      expira TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sessoes_contato_criada ON sessoes_contato (criada);
+    CREATE TABLE IF NOT EXISTS notificacoes_contato (
+      contato_id TEXT PRIMARY KEY REFERENCES contatos(id) ON DELETE CASCADE,
+      tentativas INTEGER NOT NULL DEFAULT 0,
+      proxima_tentativa TEXT,
+      enviada_em TEXT,
+      ultimo_erro TEXT,
+      reservada_ate TEXT
+    );
     CREATE TABLE IF NOT EXISTS compartilhamentos (
       id TEXT PRIMARY KEY,
       token_hash TEXT NOT NULL UNIQUE,
@@ -101,6 +131,11 @@ export function openDb(path: string): DatabaseSync {
     );
   `);
   // Migração: coluna de opções (bancos criados antes das opções).
+  const colsNotif = db.prepare('PRAGMA table_info(notificacoes_contato)').all() as {
+    name: string;
+  }[];
+  if (!colsNotif.some((c) => c.name === 'reservada_ate'))
+    db.exec('ALTER TABLE notificacoes_contato ADD COLUMN reservada_ate TEXT');
   const cols = db.prepare('PRAGMA table_info(auditorias)').all() as { name: string }[];
   if (!cols.some((c) => c.name === 'opcoes')) {
     db.exec("ALTER TABLE auditorias ADD COLUMN opcoes TEXT NOT NULL DEFAULT '{}'");

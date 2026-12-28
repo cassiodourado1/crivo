@@ -191,7 +191,7 @@ describe('modelo de visualização (findings.json do contrato atual)', () => {
     expect(rev.length).toBeGreaterThan(0);
     expect(rev.every((b) => b.inventario)).toBe(true);
     const html = buildApresentacaoHtml(view);
-    expect(html).not.toContain('O que um especialista precisa conferir');
+    expect(html).not.toContain('O que a revisão humana precisa conferir');
   });
 
   it('separa falhas, revisão e boa prática; principais barreiras só com falhas; itens da NBR quando relacionados', async () => {

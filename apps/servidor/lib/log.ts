@@ -8,6 +8,7 @@ const ALLOWED = new Set([
   'auditoria',
   'usuario',
   'compartilhamento',
+  'contato',
   'removidas',
   'status',
   'rota',

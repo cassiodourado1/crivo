@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { hashToken, newToken } from './auth.ts';
 import type { Config } from './config.ts';
+import { limparContatosAntigos } from './contato.ts';
 import type { AuditOpcoes, AuditRow, ShareRow } from './db.ts';
 import type { Modulo } from '@validador/diagnostico';
 import { validateTargetUrl, type NetworkPolicy } from './ssrf.ts';
@@ -245,6 +246,9 @@ export async function applyRetention(
     for (const a of dos) await rm(auditDir(cfg, a.id), { recursive: true, force: true });
     db.prepare('DELETE FROM usuarios WHERE id = ?').run(id);
   }
+  // Contatos da landing: retenção própria de 90 dias, sem ligação com a sessão anônima.
+  limparContatosAntigos(db, now);
+  db.prepare('DELETE FROM sessoes_contato WHERE expira < ?').run(now.toISOString());
   db.prepare('DELETE FROM sessoes WHERE expira < ?').run(now.toISOString());
   db.prepare('DELETE FROM compartilhamentos WHERE expira IS NOT NULL AND expira < ?').run(
     now.toISOString(),

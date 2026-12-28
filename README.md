@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/cassiodourado1/crivo/actions/workflows/ci.yml/badge.svg)](https://github.com/cassiodourado1/crivo/actions/workflows/ci.yml)
 
-Validador open source de acessibilidade para sites de qualquer tecnologia. Ele roda verificações
+O Crivo é uma ferramenta de código aberto para auditar a acessibilidade de sites de qualquer tecnologia. Ele roda verificações
 determinísticas no Chromium (Playwright) e grava cada achado com evidência reproduzível em
 `findings.json`. Um relatório HTML e PDF mostra o que corrigir, por onde começar e onde está cada
 problema.
@@ -228,12 +228,12 @@ arquitetura em [docs/arquitetura-comparacao-auditorias.md](docs/arquitetura-comp
 Cada módulo tem a própria documentação. Desempenho e diagnóstico ficam em seções separadas do
 relatório. O pacote educacional adiciona regras de acessibilidade, só para sites de ensino.
 
-| Módulo                 | Comando                                                                     | Para quê                                                                                  | Detalhes                                                                               |
-| ---------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Pacote educacional     | `auditar ... --pacote educacao [--inspecionar-pdf] [--instituicao-federal]` | Seis regras para instituições de ensino, com referências ao eMAG 3.1                      | [docs/mapeamento-emag.md](docs/mapeamento-emag.md), [entrega-m6](docs/entrega-m6.md)   |
-| Desempenho             | `pnpm desempenho <url...> [--execucoes 3] [--pagespeed]`                    | LCP, CLS, FCP, TTFB e bytes em laboratório. Core Web Vitals não são requisitos WCAG       | [entrega-m5](docs/entrega-m5.md)                                                       |
-| Diagnóstico ampliado   | `pnpm diagnostico <url...>`                                                 | Segurança, e-mail, privacidade, SEO técnico, tracking e e-commerce. Sem nota e sem horas  | [catalogo-diagnostico](docs/catalogo-diagnostico.md), [entrega-m8](docs/entrega-m8.md) |
-| Servidor de relatórios | `apps/servidor`                                                             | Landing com análise pública de uma página, painel por convite, fila e relatórios privados | [operacao-m7](docs/operacao-m7.md)                                                     |
+| Módulo                 | Comando                                                                     | Para quê                                                                                                         | Detalhes                                                                               |
+| ---------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Pacote educacional     | `auditar ... --pacote educacao [--inspecionar-pdf] [--instituicao-federal]` | Seis regras para instituições de ensino, com referências ao eMAG 3.1                                             | [docs/mapeamento-emag.md](docs/mapeamento-emag.md), [entrega-m6](docs/entrega-m6.md)   |
+| Desempenho             | `pnpm desempenho <url...> [--execucoes 3] [--pagespeed]`                    | LCP, CLS, FCP, TTFB e bytes em laboratório. Core Web Vitals não são requisitos WCAG                              | [entrega-m5](docs/entrega-m5.md)                                                       |
+| Diagnóstico ampliado   | `pnpm diagnostico <url...>`                                                 | Segurança, e-mail, privacidade, SEO técnico, tracking e e-commerce. Sem nota e sem horas                         | [catalogo-diagnostico](docs/catalogo-diagnostico.md), [entrega-m8](docs/entrega-m8.md) |
+| Servidor de relatórios | `apps/servidor`                                                             | Landing com análise pública de uma página, formulário de contato, painel por convite, fila e relatórios privados | [operacao-m7](docs/operacao-m7.md)                                                     |
 
 - O pacote educacional só audita páginas públicas, sem login e sem envio. `--inspecionar-pdf` autoriza
   baixar, em memória, PDFs da mesma origem; só sinais estruturais são gravados.

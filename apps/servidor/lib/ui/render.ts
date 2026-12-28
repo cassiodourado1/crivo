@@ -7,7 +7,7 @@ import { filhos } from './componentes.ts';
  * Versão dos recursos da interface, usada nas URLs de /estilo.css, /seletor.js e
  * /progresso.js para invalidar o cache do navegador. Atualize ao mudar qualquer um deles.
  */
-export const CSS_VERSAO = '20261227-1';
+export const CSS_VERSAO = '20261227-2';
 
 export interface Pagina {
   titulo: string;
