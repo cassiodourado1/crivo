@@ -212,6 +212,11 @@ if [ -n "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ]; then
   fi
 fi
 CRIVO_PORTAS_EXTRAS_SAIDA="$PORTAS_CONFIGURADAS"
+if iptables -S "$CADEIA_ATIVA" 2>/dev/null | grep -E '^-A .* -j DROP$' | grep -qv -- '-d '; then
+  ok "DROP incondicional final presente na cadeia ativa"
+else
+  falha "sem DROP incondicional final na cadeia ativa"
+fi
 if [ "$PORTAS_EFETIVAS" = "$PORTAS_CONFIGURADAS" ]; then
   ok "portas extras efetivas conferem com a configuracao (${PORTAS_EFETIVAS:-nenhuma})"
 else

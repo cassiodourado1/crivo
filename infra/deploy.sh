@@ -227,8 +227,12 @@ recuperar_transicao() {
       fi
       if [ -d "$INFRA_DIR.anterior" ]; then
         rm -rf "$INFRA_DIR.falhou"
-        mv "$INFRA_DIR" "$INFRA_DIR.falhou" || true
-        mv "$INFRA_DIR.anterior" "$INFRA_DIR" || true
+        if mv "$INFRA_DIR" "$INFRA_DIR.falhou"; then
+          if ! mv "$INFRA_DIR.anterior" "$INFRA_DIR"; then
+            mv "$INFRA_DIR.falhou" "$INFRA_DIR" ||
+              echo "ERRO GRAVE: infra ficou fora do caminho canonico; restaure $INFRA_DIR manualmente." >&2
+          fi
+        fi
       fi
     fi
   fi
@@ -251,6 +255,7 @@ rollback() {
         echo "ERRO GRAVE: servico voltou para $ANTERIOR mas o registro nao foi regravado; corrija $INFRA_DIR/versao-saudavel manualmente." >&2
         return 1
       fi
+      TRANSICAO_OK=1
       echo "Rollback concluido para $ANTERIOR." >&2
       return 0
     fi
@@ -277,6 +282,7 @@ rollback() {
           echo "ERRO GRAVE: servico voltou para $ANTERIOR mas o registro nao foi regravado; corrija $INFRA_DIR/versao-saudavel manualmente." >&2
           return 1
         fi
+        TRANSICAO_OK=1
         echo "Rollback concluido para $ANTERIOR com a infra anterior." >&2
         return 0
       fi
