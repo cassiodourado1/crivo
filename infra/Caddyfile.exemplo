@@ -1,0 +1,28 @@
+# Proxy HTTPS do beta hospedado. Instalar em /etc/caddy/Caddyfile na VM,
+# validar com `caddy validate --config /etc/caddy/Caddyfile` e recarregar com
+# `systemctl reload caddy`. O certificado so e emitido depois que o DNS
+# crivo.cassiodourado.tech apontar para a VM e as portas 80/443 chegarem nela.
+crivo.cassiodourado.tech {
+	# Beta somente para convidados: gere o hash NA VM com `caddy hash-password`
+	# e descomente o bloco abaixo. O hash nunca entra no Git. Ao abrir ao
+	# publico, remova o bloco (a analise anonima passa a valer, com os limites
+	# do infra/compose.beta.yaml).
+	# basic_auth {
+	# 	convidado <hash-bcrypt-gerado-na-vm>
+	# }
+
+	reverse_proxy 127.0.0.1:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	log {
+		output file /var/log/caddy/crivo.log {
+			roll_size 10mb
+			roll_keep 3
+		}
+	}
+}
