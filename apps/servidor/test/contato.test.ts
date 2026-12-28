@@ -196,7 +196,13 @@ describe('contato na landing', () => {
       mensagem: 'Mensagem alterada depois de voltar pelo navegador, ainda nao gravada.',
     });
     expect(alterado.status).toBe(409);
-    expect(await alterado.text()).toContain('a alteração não foi gravada');
+    const htmlAlterado = await alterado.text();
+    expect(htmlAlterado).toContain('a alteração não foi gravada');
+    const novoEnvioId = /name="envioId" value="([^"]+)"/.exec(
+      htmlAlterado.slice(htmlAlterado.indexOf('id="form-contato"')),
+    )?.[1];
+    expect(novoEnvioId).toBeDefined();
+    expect(novoEnvioId).not.toBe(v.envioId);
     expect(contarContatos()).toBe(antes + 1);
 
     expect(resolverContato(db, gravado!.id)).toBe(true);
@@ -252,6 +258,11 @@ describe('contato na landing', () => {
 
     const origemRuim = await enviar(v, {}, { origin: 'https://outro.exemplo.com' });
     expect(origemRuim.status).toBe(403);
+
+    const antesNula = contarContatos();
+    const nulaCsrfInvalido = await enviar(v, { csrf: 'errado' }, { origin: 'null' });
+    expect(nulaCsrfInvalido.status).toBe(403);
+    expect(contarContatos()).toBe(antesNula);
 
     // Navegador real com Referrer-Policy: no-referrer manda Origin: null no POST
     // do formulário. Isso não é origem divergente: com CSRF válido, aceita.
@@ -331,6 +342,34 @@ describe('contato na landing', () => {
     expect(confirmacao.status).toBe(200);
     expect(await confirmacao.text()).toContain('Sua mensagem foi recebida');
   });
+  it('sessão anônima de análise sozinha não autoriza contato', async () => {
+    const v = await novoVisitante();
+    const csrfAnalise = /name="csrf" value="([^"]+)"/.exec(v.html)?.[1] ?? '';
+    expect(csrfAnalise).not.toBe('');
+    expect(csrfAnalise).not.toBe(v.csrf);
+    const antes = contarContatos();
+    const res = await req('/contato', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'null' },
+      body: new URLSearchParams({
+        csrf: csrfAnalise,
+        envioId: crypto.randomUUID(),
+        confirmacaoExtra: '',
+        ...VALIDO,
+        email: 'so.analise@exemplo.com',
+      }).toString(),
+      visitante: {
+        ...v,
+        cookie: v.cookie
+          .split('; ')
+          .filter((c) => c.startsWith('sid='))
+          .join('; '),
+      },
+    });
+    expect(res.status).toBe(403);
+    expect(contarContatos()).toBe(antes);
+  });
+
   it('cota de análise anônima esgotada não derruba o formulário de contato', async () => {
     const dir2 = mkdtempSync(join(tmpdir(), 'contato-cota-'));
     const cfg2 = loadConfig({

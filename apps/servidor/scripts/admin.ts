@@ -67,7 +67,10 @@ try {
         ? `Contatos pendentes: ${pendentes} (mais antigo de ${maisAntigo}).`
         : 'Nenhum contato pendente.',
     );
-    const limite = Math.min(500, Math.max(1, Number(arg) || 50));
+    const limitePedido = arg === undefined ? 50 : Number(arg);
+    if (!Number.isInteger(limitePedido) || limitePedido < 1)
+      throw new Error('Uso: admin.ts contatos [limite inteiro positivo]');
+    const limite = Math.min(500, limitePedido);
     for (const contato of listarContatos(db, limite)) console.log(linhaContato(contato));
   } else if (cmd === 'contato' && arg) {
     const contato = obterContato(db, arg);

@@ -488,7 +488,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         const csrfUsado =
           sessaoContato && segredoConfere(sessaoContato.csrf, f.csrf)
             ? sessaoContato.csrf
-            : session && csrfOk(session, f.csrf)
+            : session && !session.anonimo && csrfOk(session, f.csrf)
               ? session.csrf
               : null;
         if (!csrfUsado) {
