@@ -1337,7 +1337,10 @@ interface GuardState {
   /** Iniciador de cada pedido pelo requestId do CDP Network: identidade
    * comum com o networkId do Fetch.requestPaused da mesma requisição,
    * vínculo que não depende do Referer nem da ordem dos eventos. */
-  initiators: Map<string, { initiatorUrl: string | null; at: number }>;
+  initiators: Map<
+    string,
+    { initiatorUrl: string | null; documentUrl: string | null; url: string; at: number }
+  >;
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
 
@@ -1504,6 +1507,7 @@ async function guardContext(
   // trocado. Sem pai igual ao iniciador ou ao Referer, o pedido segue
   // para a guarda de rota normal.
   const cdpSessions = new Set<CDPSession>();
+  let cdpSessionSeq = 0;
   const syncFetchPatterns = async (): Promise<void> => {
     const patterns = [...new Set(state.integrityDeps.map((d) => d.from))].map((urlPattern) => ({
       urlPattern,
@@ -1518,6 +1522,8 @@ async function guardContext(
     void (async () => {
       try {
         const cdp = await context.newCDPSession(page);
+        cdpSessionSeq += 1;
+        const sessionId = cdpSessionSeq;
         cdpSessions.add(cdp);
         page.on('close', () => cdpSessions.delete(cdp));
         await cdp.send('Network.enable');
@@ -1525,11 +1531,21 @@ async function guardContext(
           'Network.requestWillBeSent',
           (event: {
             requestId: string;
+            documentURL?: string;
+            request: { url: string };
             initiator?: { url?: string; stack?: { callFrames?: { url?: string }[] } };
           }) => {
             const initiatorUrl =
               event.initiator?.url ?? event.initiator?.stack?.callFrames?.[0]?.url ?? null;
-            state.initiators.set(event.requestId, { initiatorUrl, at: Date.now() });
+            // Chave por sessão e requestId, com a URL do salto atual: o
+            // requestId é reutilizado ao longo da cadeia de redirect e
+            // pode colidir entre sessões de páginas diferentes.
+            state.initiators.set(`${sessionId}:${event.requestId}`, {
+              initiatorUrl,
+              documentUrl: event.documentURL ?? null,
+              url: event.request.url,
+              at: Date.now(),
+            });
             if (state.initiators.size > 500) {
               const oldest = state.initiators.keys().next().value;
               if (oldest) state.initiators.delete(oldest);
@@ -1562,24 +1578,63 @@ async function guardContext(
                       : ['font', 'image', 'stylesheet'].includes(type)),
                 );
                 if (candidates.length === 0) return continueRequest();
-                let initiatorUrl: string | null = null;
+                // Vínculo inequívoco com o salto atual: mesma sessão,
+                // mesmo networkId e entrada cuja URL é a deste salto. Sem
+                // isso, segue pela guarda de rota normal.
+                let entry: { initiatorUrl: string | null; documentUrl: string | null } | null =
+                  null;
                 if (event.networkId) {
                   for (let attempt = 0; attempt < 20; attempt += 1) {
-                    const entry = state.initiators.get(event.networkId);
-                    if (entry) {
-                      initiatorUrl = entry.initiatorUrl;
+                    const found = state.initiators.get(`${sessionId}:${event.networkId}`);
+                    if (found && found.url === event.request.url) {
+                      entry = found;
                       break;
                     }
                     await new Promise((ok) => setTimeout(ok, 25));
                   }
                 }
+                if (!entry) return continueRequest();
                 const referer = Object.entries(event.request.headers).find(
                   ([name]) => name.toLowerCase() === 'referer',
                 )?.[1];
                 const mapping = candidates.find(
-                  (m) => m.parent === initiatorUrl || m.parent === referer,
+                  (m) => m.parent === entry.initiatorUrl || m.parent === referer,
                 );
                 if (!mapping) return continueRequest();
+                // Decisões da guarda de rota antes de buscar ou cumprir:
+                // cumprir no Fetch pula o handler, então protocolo,
+                // credenciais na URL, downgrade e outra porta são
+                // conferidos aqui; qualquer reprovação segue para a
+                // guarda normal decidir, inclusive abortar.
+                const target = new URL(event.request.url);
+                const dest = new URL(mapping.to);
+                const document = entry.documentUrl ? new URL(entry.documentUrl) : null;
+                const otherPortBlocked = (u: URL): boolean =>
+                  u.hostname === base.hostname &&
+                  u.origin !== origin &&
+                  effectivePort(u) !== 80 &&
+                  effectivePort(u) !== 443 &&
+                  (document?.origin !== u.origin || state.pinnedOrigin !== u.origin);
+                const destBlocked =
+                  dest.username ||
+                  dest.password ||
+                  (dest.protocol !== 'http:' && dest.protocol !== 'https:') ||
+                  sameHostDowngradeBlocked(base, document, dest) ||
+                  (dest.origin !== target.origin &&
+                    dest.hostname !== base.hostname &&
+                    effectivePort(dest) !== 80 &&
+                    effectivePort(dest) !== 443) ||
+                  (dest.origin !== target.origin && otherPortBlocked(dest));
+                if (
+                  target.username ||
+                  target.password ||
+                  (target.protocol !== 'http:' && target.protocol !== 'https:') ||
+                  sameHostDowngradeBlocked(base, document, target) ||
+                  otherPortBlocked(target) ||
+                  destBlocked
+                ) {
+                  return continueRequest();
+                }
                 const mappedResp = await context.request.fetch(mapping.to, {
                   method,
                   maxRedirects: 0,

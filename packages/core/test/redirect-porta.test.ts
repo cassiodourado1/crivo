@@ -741,6 +741,10 @@ beforeEach(async () => {
         );
       return;
     }
+    if (path === '/redir-menu.js') {
+      res.writeHead(302, { location: '/menu.js' }).end();
+      return;
+    }
     if (path === '/independente.js' || path === '/assets/independente.js') {
       independenteHits.push(path);
       res.writeHead(200, { 'content-type': 'text/javascript' }).end('void 0;');
@@ -755,7 +759,7 @@ beforeEach(async () => {
       const cssHash = createHash('sha384').update(css).digest('base64');
       return html(
         res,
-        `<link rel="stylesheet" href="/tema-sri.css" integrity="sha384-${cssHash}" referrerpolicy="no-referrer"><script type="module" src="/app-sri.js" integrity="sha384-${hash}" referrerpolicy="no-referrer"></script><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300); const espera = setInterval(() => { if (!document.body.dataset.iniciou) return; clearInterval(espera); const img = document.createElement('img'); img.src = '/logo.png'; img.alt = ''; document.body.append(img); const sc = document.createElement('script'); sc.src = '/independente.js'; document.body.append(sc); const mesmo = document.createElement('script'); mesmo.src = '/menu.js'; document.body.append(mesmo); const imgFonte = document.createElement('img'); imgFonte.src = '/fonte.woff2'; imgFonte.alt = ''; document.body.append(imgFonte); }, 50)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
+        `<link rel="stylesheet" href="/tema-sri.css" integrity="sha384-${cssHash}" referrerpolicy="no-referrer"><script type="module" src="/app-sri.js" integrity="sha384-${hash}" referrerpolicy="no-referrer"></script><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300); const espera = setInterval(() => { if (!document.body.dataset.iniciou) return; clearInterval(espera); const img = document.createElement('img'); img.src = '/logo.png'; img.alt = ''; document.body.append(img); const sc = document.createElement('script'); sc.src = '/independente.js'; document.body.append(sc); const mesmo = document.createElement('script'); mesmo.src = '/menu.js'; document.body.append(mesmo); const redir = document.createElement('script'); redir.src = '/redir-menu.js'; document.body.append(redir); const imgFonte = document.createElement('img'); imgFonte.src = '/fonte.woff2'; imgFonte.alt = ''; document.body.append(imgFonte); }, 50)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
       );
     }
     if (path === '/app-literal.js') {
@@ -1600,7 +1604,7 @@ describe('redirect/meta refresh e POST restrito', () => {
     // só o import do módulo SRI vai para /assets/menu.js; o script da
     // página continua em /menu.js.
     expect(menuHits.filter((h) => h === '/assets/menu.js').length).toBe(2);
-    expect(menuHits.filter((h) => h === '/menu.js').length).toBe(2);
+    expect(menuHits.filter((h) => h === '/menu.js').length).toBe(4);
     // Fonte declarada no CSS SRI resolve no destino final; imagem
     // independente com a mesma URL da fonte não é remapeada.
     expect(fonteHits.filter((h) => h === '/assets/fonte.woff2').length).toBe(2);
