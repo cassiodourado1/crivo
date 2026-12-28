@@ -24,7 +24,7 @@ import { SeletorAnalise } from './seletor.ts';
 
 /** Destinos de contato autorizados. O número e o e-mail não aparecem em texto na página. */
 export const LINK_WHATSAPP =
-  'https://wa.me/5571996090599?text=Oi%20Cassio%2C%20quero%20falar%20sobre%20consultoria%20do%20Crivo.';
+  'https://wa.me/5571996090599?text=Oi%2C%20quero%20falar%20com%20o%20especialista%20sobre%20consultoria%20do%20Crivo.';
 export const LINK_LINKEDIN = 'https://www.linkedin.com/in/cassio-dourado';
 
 /** Estado do formulário de contato ao renderizar a landing (erro, sucesso e valores). */
@@ -163,7 +163,7 @@ function Apresentacao(auditoriasRecentes: AuditoriaRecente[]): VNodeChild {
         h(
           'p',
           { class: 'max-w-[52ch] text-lg leading-relaxed text-claro' },
-          'Você pode testar o Crivo nesta página, sem custo. Ele analisa uma página pública e mostra evidências para sua equipe revisar. Se quiser uma avaliação completa, contrate a consultoria do Cassio.',
+          'Você pode testar o Crivo nesta página, sem custo. Ele analisa uma página pública e mostra evidências para sua equipe revisar. Se quiser uma avaliação completa, contrate a consultoria do especialista.',
         ),
         h('div', { class: 'mt-7 flex flex-wrap gap-3' }, [
           Botao({
@@ -292,25 +292,25 @@ function ChamadaFinal(): VNodeChild {
         Titulo({
           nivel: 2,
           classes: 'mb-3 text-3xl font-bold tracking-tight md:text-4xl',
-          children: 'Quer que o Cassio faça esse trabalho por você?',
+          children: 'Quer que o especialista faça esse trabalho por você?',
         }),
         h(
           'p',
           { class: 'text-claro' },
-          'A consultoria do Cassio inclui auditoria completa, plano de correção e reauditoria com evidências. Envie pelo formulário ou fale direto com ele.',
+          'A consultoria do especialista inclui auditoria completa, plano de correção e reauditoria com evidências. Envie pelo formulário ou fale direto com o especialista.',
         ),
       ]),
       h('div', { class: 'flex flex-wrap gap-3' }, [
         Botao({
           variante: 'menta',
           href: '#contato',
-          children: 'Enviar mensagem ao Cassio',
+          children: 'Enviar mensagem ao especialista',
         }),
         Botao({
           variante: 'claro',
           href: LINK_WHATSAPP,
           externo: true,
-          children: 'Conversar com Cassio pelo WhatsApp',
+          children: 'Conversar com o especialista pelo WhatsApp',
         }),
       ]),
     ]),
@@ -446,12 +446,12 @@ function Ofertas(): VNodeChild {
         id: 't-ofertas',
         foco: true,
         classes: TITULO_SECAO,
-        children: 'Teste o Crivo. Contrate o Cassio se precisar.',
+        children: 'Teste o Crivo. Contrate o especialista se precisar.',
       }),
       h(
         'p',
         { class: `${LEDE} mb-10` },
-        'A ferramenta você testa aqui mesmo. A consultoria é um trabalho contratado com o Cassio, com auditoria completa, plano de correção e reauditoria com evidências.',
+        'A ferramenta você testa aqui mesmo. A consultoria é um trabalho contratado com o especialista, com auditoria completa, plano de correção e reauditoria com evidências.',
       ),
       h('ol', { class: 'grid gap-4 md:grid-cols-3', 'aria-label': 'Caminho de contratação' }, [
         passo({
@@ -470,10 +470,13 @@ function Ofertas(): VNodeChild {
         passo({
           numero: '02',
           rotulo: 'Diagnóstico humano',
-          titulo: 'Contrate o Cassio',
+          titulo: 'Contrate o especialista',
           texto:
-            'Precisa de uma avaliação mais completa? Cassio oferece consultoria em acessibilidade com auditoria, plano de correção e reauditoria com evidências dos resultados.',
-          acao: linkSecundario('Solicitar uma proposta ao Cassio', '/?assunto=consultoria#contato'),
+            'Precisa de uma avaliação mais completa? O especialista oferece consultoria em acessibilidade com auditoria, plano de correção e reauditoria com evidências dos resultados.',
+          acao: linkSecundario(
+            'Solicitar uma proposta ao especialista',
+            '/?assunto=consultoria#contato',
+          ),
         }),
         passo({
           numero: '03',
@@ -481,7 +484,10 @@ function Ofertas(): VNodeChild {
           titulo: 'Implementação com apoio',
           texto:
             'Apoio na implementação e na conferência das correções combinadas, com horas acordadas. Você acompanha o que foi resolvido na reauditoria.',
-          acao: linkSecundario('Falar com Cassio sobre correções', '/?assunto=correcoes#contato'),
+          acao: linkSecundario(
+            'Falar com o especialista sobre correções',
+            '/?assunto=correcoes#contato',
+          ),
         }),
       ]),
     ],
@@ -550,17 +556,17 @@ function LinksAlternativosContato(claro = false): VNodeChild {
     : 'inline-flex min-h-11 items-center font-bold text-primaria underline underline-offset-4 hover:text-primaria-forte';
   return h(
     'ul',
-    { class: 'mt-4 grid gap-1', 'aria-label': 'Outras formas de falar com o Cassio' },
+    { class: 'mt-4 grid gap-1', 'aria-label': 'Outras formas de falar com o especialista' },
     [
       h('li', null, [
         h('a', { class: classe, href: LINK_WHATSAPP, ...ATRIBUTOS_EXTERNOS }, [
-          'Conversar com Cassio pelo WhatsApp',
+          'Conversar com o especialista pelo WhatsApp',
           AvisoNovaAba(),
         ]),
       ]),
       h('li', null, [
         h('a', { class: classe, href: LINK_LINKEDIN, ...ATRIBUTOS_EXTERNOS }, [
-          'Ver o perfil de Cassio no LinkedIn',
+          'Ver o perfil do especialista no LinkedIn',
           AvisoNovaAba(),
         ]),
       ]),
@@ -644,7 +650,7 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
           action: '/contato',
           novalidate: true,
           class: 'grid gap-4 border border-borda bg-superficie p-5 md:p-6',
-          'aria-label': 'Formulário de contato com o Cassio',
+          'aria-label': 'Formulário de contato com o especialista',
         },
         [
           h('input', { type: 'hidden', name: 'csrf', value: props.csrfContato }),
@@ -659,7 +665,7 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
                   tabindex: '-1',
                   autofocus: true,
                 },
-                'Sua mensagem foi recebida e será lida pelo Cassio.',
+                'Sua mensagem foi recebida e será lida pelo especialista.',
               )
             : null,
           contato.erroGeral || listaErros.length
@@ -796,14 +802,14 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
             }),
           ]),
           h('p', { class: NOTA }, [
-            `Cassio usará seus dados para responder à sua mensagem. Os dados serão armazenados por até ${CONTATO_RETENCAO_DIAS} dias. `,
-            'O formulário é o canal principal porque o e-mail dele não fica exposto na página.',
+            `O especialista usará seus dados para responder à sua mensagem. Os dados serão armazenados por até ${CONTATO_RETENCAO_DIAS} dias. `,
+            'O formulário é o canal principal porque o e-mail do especialista não fica exposto na página.',
           ]),
           Botao({
             variante: 'primario',
             tipo: 'submit',
             classes: 'w-full sm:w-auto',
-            children: 'Enviar mensagem ao Cassio',
+            children: 'Enviar mensagem ao especialista',
           }),
         ],
       )
@@ -811,7 +817,7 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
         h(
           'p',
           { class: 'leading-relaxed text-suave' },
-          'O formulário está indisponível no momento. Você ainda pode falar com o Cassio pelo WhatsApp ou pelo LinkedIn, nos links ao lado.',
+          'O formulário está indisponível no momento. Você ainda pode falar com o especialista pelo WhatsApp ou pelo LinkedIn, nos links ao lado.',
         ),
       ]);
 
@@ -827,12 +833,12 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
           id: 't-contato',
           foco: true,
           classes: TITULO_SECAO,
-          children: 'Fale com o Cassio',
+          children: 'Fale com o especialista',
         }),
         h(
           'p',
           { class: LEDE },
-          'Quer testar o Crivo, tirar uma dúvida ou contratar uma consultoria de acessibilidade? Envie sua mensagem diretamente ao Cassio pelo formulário.',
+          'Quer testar o Crivo, tirar uma dúvida ou contratar uma consultoria de acessibilidade? Envie sua mensagem diretamente ao especialista pelo formulário.',
         ),
         h(
           'p',
@@ -868,7 +874,7 @@ export function LandingPagina(props: {
     ExemploAchado(),
     AnaliseRapida(props),
     Ofertas(),
-    Contato({ csrfContato: props.csrfContato, contato: props.contato }),
     ChamadaFinal(),
+    Contato({ csrfContato: props.csrfContato, contato: props.contato }),
   ];
 }

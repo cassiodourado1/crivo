@@ -117,9 +117,9 @@ describe('contato na landing', () => {
     const v = await novoVisitante();
     const html = v.html;
     expect(html).toContain('id="contato"');
-    expect(html).toContain('Fale com o Cassio');
-    expect(html).toContain('Teste o Crivo. Contrate o Cassio se precisar.');
-    expect(html).toContain('consultoria do Cassio');
+    expect(html).toContain('Fale com o especialista');
+    expect(html).toContain('Teste o Crivo. Contrate o especialista se precisar.');
+    expect(html).toContain('consultoria do especialista');
     expect(html).toContain('id="form-contato"');
     expect(html).toContain('action="/contato"');
     for (const id of [
@@ -136,13 +136,27 @@ describe('contato na landing', () => {
     expect(html).toContain('autocomplete="email"');
     expect(html).toContain('(obrigatório)');
     expect(html).toContain('(opcional)');
-    expect(html).toContain('Consultoria com o Cassio');
+    expect(html).toContain('Consultoria com o especialista');
     expect(html).toContain('armazenados por até 90 dias');
-    expect(html).toContain('Enviar mensagem ao Cassio');
+    expect(html).toContain('Enviar mensagem ao especialista');
     expect(html).toContain('href="https://wa.me/5571996090599?text=');
-    expect(html).toContain('Conversar com Cassio pelo WhatsApp');
+    expect(html).toContain('Conversar com o especialista pelo WhatsApp');
     expect(html).toContain('href="https://www.linkedin.com/in/cassio-dourado"');
-    expect(html).toContain('Ver o perfil de Cassio no LinkedIn');
+    expect(html).toContain('Ver o perfil do especialista no LinkedIn');
+    expect(html).toContain('aria-label="Outras formas de falar com o especialista"');
+    expect(html).toContain('aria-label="Formulário de contato com o especialista"');
+    expect(html).toContain('O especialista usará seus dados para responder');
+    expect(html).toContain(
+      'text=Oi%2C%20quero%20falar%20com%20o%20especialista%20sobre%20consultoria%20do%20Crivo.',
+    );
+    // Copy pública usa o papel profissional, sem o nome pessoal.
+    // A URL do LinkedIn segue sendo o destino autorizado, em minúsculas.
+    expect(html).not.toContain('Cassio');
+    // Contato é a última seção: a chamada final conduz para ele, sem seção depois do formulário.
+    expect(html.indexOf('Quer que o especialista faça esse trabalho por você?')).toBeLessThan(
+      html.indexOf('id="contato"'),
+    );
+    expect(html.indexOf('id="ofertas"')).toBeLessThan(html.indexOf('id="contato"'));
     expect(html).toContain('(abre em nova aba)');
     // Desenho anti-spam: canal principal é o formulário, sem endereço exposto.
     expect(html).not.toContain('@gmail.com');
@@ -181,7 +195,7 @@ describe('contato na landing', () => {
     expect(resumoPendentes(db).maisAntigo).not.toBeNull();
 
     const confirmacao = await (await req('/?msg=contato', { visitante: v })).text();
-    expect(confirmacao).toContain('Sua mensagem foi recebida e será lida pelo Cassio.');
+    expect(confirmacao).toContain('Sua mensagem foi recebida e será lida pelo especialista.');
     expect(confirmacao).toContain('id="contato-sucesso"');
     expect(confirmacao).toMatch(/id="contato-sucesso"[^>]*role="status"/);
     expect(confirmacao).toMatch(/id="contato-sucesso"[^>]*tabindex="-1"/);

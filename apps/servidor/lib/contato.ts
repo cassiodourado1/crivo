@@ -13,7 +13,7 @@ import type { DatabaseSync } from 'node:sqlite';
 export const CONTATO_RETENCAO_DIAS = 90;
 
 export const ASSUNTOS_CONTATO = [
-  { id: 'consultoria', rotulo: 'Consultoria com o Cassio' },
+  { id: 'consultoria', rotulo: 'Consultoria com o especialista' },
   { id: 'testar', rotulo: 'Testar o Crivo' },
   { id: 'correcoes', rotulo: 'Correções no meu site' },
   { id: 'outro', rotulo: 'Outro assunto' },

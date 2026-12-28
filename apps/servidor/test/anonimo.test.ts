@@ -125,7 +125,7 @@ describe('sessão anônima', () => {
     expect(html).toContain('Este é um exemplo de teste do repositório');
     expect(html).toContain('m2/teclado/foco-encoberto.html');
     expect(html).toContain('a barra fixa da parte inferior o cobre');
-    expect(html).toContain('Conversar com Cassio pelo WhatsApp');
+    expect(html).toContain('Conversar com o especialista pelo WhatsApp');
   });
 
   it('o seletor explica o que a área selecionada verifica', async () => {
