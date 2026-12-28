@@ -1332,7 +1332,7 @@ interface GuardState {
    * redirecionado (import de módulo, url/@import de CSS): o navegador
    * resolve cada uma na URL inicial e só ela é remapeada para o destino.
    * Pedido independente, mesmo do mesmo tipo e diretório, não é trocado. */
-  integrityDeps: { from: string; to: string; kind: string }[];
+  integrityDeps: { from: string; to: string; kind: string; parent: string }[];
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
 
@@ -1384,8 +1384,14 @@ function registerIntegrityDeps(
       from.hash = '';
       to.hash = '';
       if (from.href === to.href) continue;
-      if (!state.integrityDeps.some((d) => d.from === from.href && d.to === to.href)) {
-        state.integrityDeps.push({ from: from.href, to: to.href, kind });
+      const parent = new URL(originalUrl);
+      parent.hash = '';
+      if (
+        !state.integrityDeps.some(
+          (d) => d.from === from.href && d.to === to.href && d.parent === parent.href,
+        )
+      ) {
+        state.integrityDeps.push({ from: from.href, to: to.href, kind, parent: parent.href });
       }
     } catch {
       // referência inválida: o navegador também não a resolve
@@ -1979,9 +1985,13 @@ async function guardContext(
       const mapping = state.integrityDeps.find(
         (m) =>
           // Só a dependência exata declarada no corpo do recurso com
-          // integrity: pedido independente do mesmo tipo e diretório,
-          // mesmo após o registro, não é trocado.
+          // integrity e originada nele: o Referer do import é o módulo
+          // SRI e o da fonte/imagem é o CSS SRI. Pedido independente do
+          // mesmo tipo e até da mesma URL, com Referer da página, não é
+          // trocado; referência em comentário, string ou ramo morto
+          // também não autoriza pedido de outro iniciador.
           m.from === target.href &&
+          request.headers()['referer'] === m.parent &&
           (m.kind === 'script'
             ? request.resourceType() === 'script'
             : ['font', 'image', 'stylesheet'].includes(request.resourceType())),

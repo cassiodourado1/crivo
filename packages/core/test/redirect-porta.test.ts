@@ -40,6 +40,7 @@ let temaHits = 0;
 let fonteHits: string[] = [];
 let logoHits: string[] = [];
 let independenteHits: string[] = [];
+let menuHits: string[] = [];
 
 const listen = async (srv: Server): Promise<string> => {
   await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
@@ -58,6 +59,7 @@ beforeEach(async () => {
   fonteHits = [];
   logoHits = [];
   independenteHits = [];
+  menuHits = [];
   const html = (res: ServerResponse, body: string, status = 200) => {
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><html lang="pt-BR"><title>Teste</title><main>${body}</main></html>`);
@@ -670,12 +672,14 @@ beforeEach(async () => {
       return;
     }
     if (path === '/assets/menu.js') {
+      menuHits.push(path);
       res
         .writeHead(200, { 'content-type': 'text/javascript' })
         .end("export const valor = 'menu-ok';");
       return;
     }
     if (path === '/menu.js') {
+      menuHits.push(path);
       res.writeHead(404).end();
       return;
     }
@@ -747,7 +751,7 @@ beforeEach(async () => {
       const cssHash = createHash('sha384').update(css).digest('base64');
       return html(
         res,
-        `<link rel="stylesheet" href="/tema-sri.css" integrity="sha384-${cssHash}"><script type="module" src="/app-sri.js" integrity="sha384-${hash}"></script><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300); const espera = setInterval(() => { if (!document.body.dataset.r) return; clearInterval(espera); const img = document.createElement('img'); img.src = '/logo.png'; img.alt = ''; document.body.append(img); const sc = document.createElement('script'); sc.src = '/independente.js'; document.body.append(sc); }, 50)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
+        `<link rel="stylesheet" href="/tema-sri.css" integrity="sha384-${cssHash}"><script type="module" src="/app-sri.js" integrity="sha384-${hash}"></script><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300); const espera = setInterval(() => { if (!document.body.dataset.r) return; clearInterval(espera); const img = document.createElement('img'); img.src = '/logo.png'; img.alt = ''; document.body.append(img); const sc = document.createElement('script'); sc.src = '/independente.js'; document.body.append(sc); const mesmo = document.createElement('script'); mesmo.src = '/menu.js'; document.body.append(mesmo); const imgFonte = document.createElement('img'); imgFonte.src = '/fonte.woff2'; imgFonte.alt = ''; document.body.append(imgFonte); }, 50)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
       );
     }
     if (path === '/app-literal.js') {
@@ -1588,9 +1592,15 @@ describe('redirect/meta refresh e POST restrito', () => {
     // executou (mapeamento já registrado), não é remapeado para /assets.
     expect(independenteHits.length).toBeGreaterThan(0);
     expect(independenteHits.every((h) => h === '/independente.js')).toBe(true);
-    // Fonte declarada no CSS SRI continua resolvendo no destino final.
-    expect(fonteHits.length).toBeGreaterThan(0);
-    expect(fonteHits.every((h) => h === '/assets/fonte.woff2')).toBe(true);
+    // Mesma URL da dependência, pedido independente depois do registro:
+    // só o import do módulo SRI vai para /assets/menu.js; o script da
+    // página continua em /menu.js.
+    expect(menuHits.filter((h) => h === '/assets/menu.js').length).toBe(2);
+    expect(menuHits.filter((h) => h === '/menu.js').length).toBe(2);
+    // Fonte declarada no CSS SRI resolve no destino final; imagem
+    // independente com a mesma URL da fonte não é remapeada.
+    expect(fonteHits.filter((h) => h === '/assets/fonte.woff2').length).toBe(2);
+    expect(fonteHits.filter((h) => h === '/fonte.woff2').length).toBeGreaterThan(0);
   }, 60_000);
 
   it('literal import.meta.url em string não é reescrito', async () => {
