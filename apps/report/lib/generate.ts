@@ -299,7 +299,7 @@ async function printPdf(
 /** Tamanho mínimo do recorte (proporção 16:9) e margem em torno do elemento destacado. */
 const CROP_MIN = { width: 720, height: 405 };
 const CROP_PADDING = 96;
-/** Tempo máximo de cada etapa de um recorte (o padrão do Playwright, agora explícito). */
+/** Tempo máximo de cada etapa de um recorte (o padrão do Playwright, sem aumentar). */
 const CROP_TIMEOUT_MS = 30_000;
 /**
  * Orçamento total dos recortes. Na issue #101 o Chromium headless travou a produção de
@@ -308,12 +308,62 @@ const CROP_TIMEOUT_MS = 30_000;
  * os recortes restantes são pulados e a captura original continua sendo exibida.
  */
 const CROP_BUDGET_MS = 60_000;
+/** Espera máxima pela limpeza (fechar página, remover parcial, fechar servidor). */
+const CROP_CLEANUP_MS = 5_000;
 
 export type CropIssue = Pick<ViewIssue, 'id' | 'screenshot'>;
 
 export interface CropEvidenceOptions {
   timeoutMs?: number;
   budgetMs?: number;
+  /** Relógio injetável para teste determinístico do orçamento. */
+  now?: () => number;
+  /** Servidor das capturas injetável para teste de falha de abertura/fechamento. */
+  serveDirectory?: (dir: string) => Promise<{ url: string; close(): Promise<void> }>;
+}
+
+/** Erro de orçamento: nenhuma etapa nova começa depois do prazo. */
+class CropBudgetError extends Error {
+  constructor() {
+    super('orçamento de tempo dos recortes esgotado');
+    this.name = 'CropBudgetError';
+  }
+}
+
+function cropTimeoutError(stage: string, ms: number): Error {
+  const error = new Error(`${stage}: tempo esgotado após ${ms}ms`);
+  error.name = 'TimeoutError';
+  return error;
+}
+
+/** Espera no máximo `ms` por uma etapa; a promessa tardia é descartada por quem chama. */
+async function comPrazo<T>(promise: Promise<T>, ms: number, stage: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(cropTimeoutError(stage, ms)), ms);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Categoria controlada do erro para o aviso: nunca a mensagem bruta, que pode
+ * conter caminho absoluto ou outro dado da máquina de quem gera o relatório.
+ */
+function categoriaErro(error: unknown): string {
+  if (error instanceof CropBudgetError) return 'orçamento de tempo esgotado';
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'TimeoutError') return 'timeout';
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && ['ENOENT', 'EACCES', 'EPERM', 'ENOSPC', 'EROFS'].includes(code))
+    return 'falha de acesso a arquivo';
+  return 'erro inesperado';
 }
 
 /**
@@ -322,7 +372,9 @@ export interface CropEvidenceOptions {
  * inteira é exibida com altura limitada, sem cortes enganosos). Recorte é melhoria de leitura,
  * nunca requisito do relatório: falha num recorte (timeout de screenshot inclusive) vira aviso
  * com ID e etapa, mantém a captura original e não impede os próximos recortes nem a geração.
- * `screenshot.crop` só é preenchido depois que o arquivo do recorte foi gravado.
+ * `screenshot.crop` só é preenchido depois que o arquivo do recorte foi gravado. Todas as
+ * esperas (abrir página, viewport, conteúdo, screenshot, limpeza e servidor) têm prazo:
+ * nenhuma etapa começa depois do orçamento e nenhuma limpeza espera sem limite.
  */
 export async function cropEvidence(
   issues: CropIssue[],
@@ -341,16 +393,44 @@ export async function cropEvidence(
   });
   if (shots.length === 0) return warnings;
   const timeoutMs = options.timeoutMs ?? CROP_TIMEOUT_MS;
-  const server = await serveDirectory(sourceDir);
+  const now = options.now ?? Date.now;
+  const deadline = now() + (options.budgetMs ?? CROP_BUDGET_MS);
+  const restante = () => deadline - now();
+  /** Prazo da próxima etapa; zero ou menos significa não começar. */
+  const prazoEtapa = () => {
+    const ms = Math.min(timeoutMs, restante());
+    if (ms <= 0) throw new CropBudgetError();
+    return ms;
+  };
+  /** Prazo da limpeza: limitado mesmo com o orçamento já estourado. */
+  const prazoLimpeza = () => Math.max(250, Math.min(CROP_CLEANUP_MS, restante()));
+  const fecharPagina = async (page: Page | null) => {
+    if (!page) return;
+    await comPrazo(page.close(), prazoLimpeza(), 'fechar página').catch(() => undefined);
+  };
+
+  let server: { url: string; close(): Promise<void> };
+  try {
+    server = await comPrazo(
+      (options.serveDirectory ?? serveDirectory)(sourceDir),
+      prazoEtapa(),
+      'abrir servidor de capturas',
+    );
+  } catch (error) {
+    warnings.push(
+      `recortes não gerados (servidor de capturas: ${categoriaErro(error)}); capturas originais preservadas.`,
+    );
+    return warnings;
+  }
+
   let page: Page | null = null;
   const skipped: string[] = [];
   try {
-    const deadline = Date.now() + (options.budgetMs ?? CROP_BUDGET_MS);
     for (const issue of shots) {
       const s = issue.screenshot;
       const h = s?.highlight;
       if (!s || !h) continue;
-      if (deadline - Date.now() <= 0) {
+      if (restante() <= 0) {
         skipped.push(issue.id);
         continue;
       }
@@ -368,38 +448,65 @@ export async function cropEvidence(
       const src = `capturas/recorte-${issue.id}.png`;
       let stage = 'abrir página';
       try {
-        page ??= await browser.newPage();
+        if (!page) {
+          const opening = browser.newPage();
+          try {
+            page = await comPrazo(opening, prazoEtapa(), stage);
+          } catch (error) {
+            // Página que abrir depois do prazo é descartada, nunca reaproveitada.
+            opening.then((late) => fecharPagina(late)).catch(() => undefined);
+            throw error;
+          }
+        }
         stage = 'viewport';
-        await page.setViewportSize({ width: w, height: ht });
+        await comPrazo(page.setViewportSize({ width: w, height: ht }), prazoEtapa(), stage);
         stage = 'conteúdo';
-        await page.setContent(
-          `<body style="margin:0;background:#fff"><div style="position:relative;width:${w}px;height:${ht}px;overflow:hidden"><img src="${server.url}${s.src}" style="position:absolute;left:${-x}px;top:${-y}px"><div style="position:absolute;left:${h.x - x - 4}px;top:${h.y - y - 4}px;width:${h.width + 2}px;height:${h.height + 2}px;border:3px solid #ff3d7f;box-shadow:0 0 0 3px #ffffff;border-radius:4px"></div></div></body>`,
-          { waitUntil: 'load', timeout: Math.min(timeoutMs, Math.max(1, deadline - Date.now())) },
+        const contentTimeout = prazoEtapa();
+        await comPrazo(
+          page.setContent(
+            `<body style="margin:0;background:#fff"><div style="position:relative;width:${w}px;height:${ht}px;overflow:hidden"><img src="${server.url}${s.src}" style="position:absolute;left:${-x}px;top:${-y}px"><div style="position:absolute;left:${h.x - x - 4}px;top:${h.y - y - 4}px;width:${h.width + 2}px;height:${h.height + 2}px;border:3px solid #ff3d7f;box-shadow:0 0 0 3px #ffffff;border-radius:4px"></div></div></body>`,
+            { waitUntil: 'load', timeout: contentTimeout },
+          ),
+          contentTimeout,
+          stage,
         );
         stage = 'screenshot';
-        await page.screenshot({
-          path: join(outDir, src),
-          clip: { x: 0, y: 0, width: w, height: ht },
-          timeout: Math.min(timeoutMs, Math.max(1, deadline - Date.now())),
-        });
+        const screenshotTimeout = prazoEtapa();
+        await comPrazo(
+          page.screenshot({
+            path: join(outDir, src),
+            clip: { x: 0, y: 0, width: w, height: ht },
+            timeout: screenshotTimeout,
+          }),
+          screenshotTimeout,
+          stage,
+        );
         s.crop = { src, width: w, height: ht, x, y };
       } catch (error) {
         s.crop = null;
         // Sem arquivo parcial nem recorte de geração anterior apontando para esta evidência.
-        await rm(join(outDir, src), { force: true }).catch(() => undefined);
-        const detail =
-          error instanceof Error ? `${error.name}: ${error.message.split('\n')[0]}` : String(error);
+        await comPrazo(
+          rm(join(outDir, src), { force: true }),
+          prazoLimpeza(),
+          'remover recorte',
+        ).catch(() => undefined);
         warnings.push(
-          `recorte da evidência ${issue.id} não gerado (${stage}: ${detail}); captura original preservada.`,
+          `recorte da evidência ${issue.id} não gerado (${stage}: ${categoriaErro(error)}); captura original preservada.`,
         );
         // A página que falhou pode estar travada: fecha e o próximo recorte abre outra.
-        await page?.close().catch(() => undefined);
+        await fecharPagina(page);
         page = null;
       }
     }
   } finally {
-    await page?.close().catch(() => undefined);
-    await server.close();
+    await fecharPagina(page);
+    await comPrazo(server.close(), prazoLimpeza(), 'fechar servidor de capturas').catch(
+      (error: unknown) => {
+        warnings.push(
+          `servidor de capturas dos recortes não fechou (${categoriaErro(error)}); capturas originais preservadas.`,
+        );
+      },
+    );
   }
   if (skipped.length > 0) {
     warnings.push(

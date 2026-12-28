@@ -35,7 +35,7 @@ interface ScreenshotCall {
  * Navegador falso: cada página nova consome o próximo comportamento da fila
  * ('falha' lança timeout no screenshot, número = demora em ms antes de gravar).
  */
-function fakeBrowser(behaviors: ('falha' | number)[]) {
+function fakeBrowser(behaviors: ('falha' | number)[], aoScreenshot?: () => void) {
   const pages: { closed: boolean; screenshots: ScreenshotCall[] }[] = [];
   let next = 0;
   const browser = {
@@ -52,8 +52,14 @@ function fakeBrowser(behaviors: ('falha' | number)[]) {
         },
         async screenshot(call: ScreenshotCall) {
           page.screenshots.push(call);
+          aoScreenshot?.();
           if (behavior === 'falha') {
-            const error = new Error('page.screenshot: Timeout 30000ms exceeded.');
+            // Arquivo parcial gravado antes da falha, e mensagem bruta com caminho
+            // absoluto: nenhum dos dois pode sobrar no resultado nem no aviso.
+            if (call.path) await writeFile(call.path, 'parcial');
+            const error = new Error(
+              'page.screenshot: Timeout 30000ms exceeded. path=/home/alguem/segredo/recorte.png',
+            );
             error.name = 'TimeoutError';
             throw error;
           }
@@ -105,7 +111,9 @@ describe('recortes de evidência (issue #101)', () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('i-1');
     expect(warnings[0]).toContain('screenshot');
-    expect(warnings[0]).toContain('TimeoutError');
+    expect(warnings[0]).toContain('timeout');
+    expect(warnings[0]).not.toContain('segredo');
+    expect(warnings[0]).not.toContain('/home/');
     expect(warnings[0]).toContain('captura original preservada');
     // Primeiro recorte: sem crop, sem arquivo parcial/antigo, original intacta.
     expect(issues[0]!.screenshot?.crop).toBeNull();
@@ -134,20 +142,64 @@ describe('recortes de evidência (issue #101)', () => {
       issue('i-1', 'capturas/original-1.png'),
       issue('i-2', 'capturas/original-2.png'),
     ];
-    const { browser, pages } = fakeBrowser([80, 0]);
+    // Relógio determinístico: o primeiro screenshot consome 80ms do orçamento de 50ms.
+    let agora = 0;
+    const { browser, pages } = fakeBrowser([0, 0], () => {
+      agora += 80;
+    });
 
     const warnings = await cropEvidence(issues, sourceDir, outDir, browser, {
       timeoutMs: 1_000,
       budgetMs: 50,
+      now: () => agora,
+      serveDirectory: async () => ({ url: 'http://127.0.0.1:1/', close: async () => undefined }),
     });
 
     expect(issues[0]!.screenshot?.crop).not.toBeNull();
     expect(issues[1]!.screenshot?.crop).toBeNull();
     expect(pages).toHaveLength(1);
     expect(pages[0]!.screenshots).toHaveLength(1);
+    // Timeout do screenshot limitado ao saldo do orçamento, não ao teto por recorte.
+    expect(pages[0]!.screenshots[0]!.timeout).toBe(50);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('orçamento de tempo dos recortes esgotado');
     expect(warnings[0]).toContain('i-2');
+  });
+
+  it('falha ao abrir o servidor de capturas vira aviso e preserva a captura original', async () => {
+    const issues = [issue('i-1', 'capturas/original-1.png')];
+    const { browser, pages } = fakeBrowser([0]);
+
+    const warnings = await cropEvidence(issues, sourceDir, outDir, browser, {
+      serveDirectory: async () => {
+        throw new Error('listen EACCES /home/alguem/segredo');
+      },
+    });
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('servidor de capturas');
+    expect(warnings[0]).not.toContain('segredo');
+    expect(issues[0]!.screenshot?.crop).toBeNull();
+    expect(pages).toHaveLength(0);
+  });
+
+  it('falha ao fechar o servidor de capturas não derruba o recorte já gerado', async () => {
+    const issues = [issue('i-1', 'capturas/original-1.png')];
+    const { browser } = fakeBrowser([0]);
+
+    const warnings = await cropEvidence(issues, sourceDir, outDir, browser, {
+      serveDirectory: async () => ({
+        url: 'http://127.0.0.1:1/',
+        close: async () => {
+          throw new Error('close falhou em /home/alguem/segredo');
+        },
+      }),
+    });
+
+    expect(issues[0]!.screenshot?.crop).not.toBeNull();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('servidor de capturas dos recortes não fechou');
+    expect(warnings[0]).not.toContain('segredo');
   });
 
   it('sem evidência elegível, não abre página nem gera aviso', async () => {
