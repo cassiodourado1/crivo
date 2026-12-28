@@ -456,7 +456,7 @@ function ProximosPassos(): VNodeChild {
       h(
         'p',
         { class: 'max-w-3xl text-suave' },
-        'A análise automática é um primeiro levantamento. A consultoria da Golden Tech faz um diagnóstico detalhado com revisão humana e apoia, por hora, a correção e a conferência das pendências. O escopo e o valor são combinados depois de entender o site.',
+        'A análise automática é um primeiro levantamento. Um especialista pode realizar um diagnóstico detalhado com revisão humana e apoiar, por hora, a correção e a conferência das pendências. O escopo e o valor são combinados depois de entender o site.',
       ),
       h('div', { class: 'mt-4 flex flex-wrap gap-x-6 gap-y-3' }, [
         Link({

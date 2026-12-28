@@ -117,10 +117,10 @@ describe('contato na landing', () => {
     const v = await novoVisitante();
     const html = v.html;
     expect(html).toContain('id="contato"');
-    expect(html).toContain('Fale com a Golden Tech');
+    expect(html).toContain('Fale com especialista');
     expect(html).toContain('Teste o Crivo. Contrate a consultoria se precisar.');
-    expect(html).toContain('consultoria da Golden Tech');
-    expect(html).toContain('solução da Golden Tech');
+    expect(html).toContain('consultoria em acessibilidade');
+    expect(html).toContain('fale com um especialista');
     expect(html).toContain('id="form-contato"');
     expect(html).toContain('action="/contato"');
     for (const id of [
@@ -137,20 +137,22 @@ describe('contato na landing', () => {
     expect(html).toContain('autocomplete="email"');
     expect(html).toContain('(obrigatório)');
     expect(html).toContain('(opcional)');
-    expect(html).toContain('Consultoria da Golden Tech');
+    expect(html).toContain('Consultoria em acessibilidade');
     expect(html).toContain('armazenados por até 90 dias');
     expect(html).toContain('Enviar mensagem');
     expect(html).toContain('href="https://wa.me/5571996090599?text=');
-    expect(html).toContain('Conversar com a Golden Tech pelo WhatsApp');
-    expect(html).toContain('aria-label="Outras formas de contato com a Golden Tech"');
-    expect(html).toContain('aria-label="Formulário de contato com a Golden Tech"');
-    expect(html).toContain('Seus dados serão usados pela Golden Tech para responder');
+    expect(html).toContain('Fale com especialista pelo WhatsApp');
+    expect(html).toContain('aria-label="Outras formas de contato com especialista"');
+    expect(html).toContain('aria-label="Formulário de contato com especialista"');
+    expect(html).toContain('Seus dados serão usados para responder');
     expect(html).toContain(
-      'text=Oi%2C%20quero%20falar%20sobre%20a%20consultoria%20da%20Golden%20Tech%20com%20o%20Crivo.',
+      'text=Oi%2C%20quero%20falar%20com%20um%20especialista%20sobre%20a%20consultoria%20em%20acessibilidade%20do%20Crivo.',
     );
-    // Copy pública vende a solução da Golden Tech, sem nome pessoal nem especialista.
+    // Copy pública usa especialista, sem nome pessoal nem identificação empresarial.
     expect(html.toLowerCase()).not.toContain('cassio');
-    expect(html.toLowerCase()).not.toContain('especialista');
+    expect(html.toLowerCase()).not.toContain('cássio');
+    expect(html.toLowerCase()).not.toContain('golden tech');
+    expect(html.toLowerCase()).toContain('especialista');
     expect(html.toLowerCase()).not.toContain('linkedin');
     // Contato é a última seção: a chamada final conduz para ele, sem seção depois do formulário.
     expect(html.indexOf('Quer uma avaliação completa, com prova de correção?')).toBeLessThan(
@@ -196,7 +198,7 @@ describe('contato na landing', () => {
 
     const confirmacao = await (await req('/?msg=contato', { visitante: v })).text();
     expect(confirmacao).toContain(
-      'Sua mensagem foi recebida e será lida pela equipe da Golden Tech.',
+      'Sua mensagem foi recebida e será analisada por um especialista.',
     );
     expect(confirmacao).toContain('id="contato-sucesso"');
     expect(confirmacao).toMatch(/id="contato-sucesso"[^>]*role="status"/);

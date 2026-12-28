@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 /**
  * Contato da landing: a mensagem fica no banco do servidor (mesmo volume e mesma
- * proteção 0600 das auditorias) e a equipe lê pelo admin CLI. Sem e-mail de saída,
+ * proteção 0600 das auditorias) e o especialista lê pelo admin CLI. Sem e-mail de saída,
  * sem mailto e sem endereço exposto na página, para não virar alvo de spam.
  * A mensagem não é ligada ao usuário nem ao histórico de auditorias: para o
  * limite por sessão guardamos só um hash do CSRF da sessão. Enquanto a sessão
@@ -13,7 +13,7 @@ import type { DatabaseSync } from 'node:sqlite';
 export const CONTATO_RETENCAO_DIAS = 90;
 
 export const ASSUNTOS_CONTATO = [
-  { id: 'consultoria', rotulo: 'Consultoria da Golden Tech' },
+  { id: 'consultoria', rotulo: 'Consultoria em acessibilidade' },
   { id: 'testar', rotulo: 'Testar o Crivo' },
   { id: 'correcoes', rotulo: 'Correções no meu site' },
   { id: 'outro', rotulo: 'Outro assunto' },
