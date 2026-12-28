@@ -186,7 +186,7 @@ else
   # (ultimo marco: 255.255.255.255) e antes do DROP final sem destino.
   PORTAS_EFETIVAS="$(iptables -S "$CADEIA_ATIVA" 2>/dev/null |
     awk '/-d 255.255.255.255\/32.*-j DROP/ {privado = NR}
-         /-j DROP/ && !/-d / {final = NR}
+         /-j DROP/ && !/-d / && !final {final = NR}
          /multiport --dports/ && /-j RETURN/ {linha[NR] = $0}
          END {
            for (n in linha) {

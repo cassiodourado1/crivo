@@ -90,6 +90,11 @@ publicar() { # <sha ja em checkout> ; imprime "sha id-da-imagem referencia"
 }
 
 voltar() { # <sha-saudavel> <id-imagem-saudavel> <referencia-retida>
+  # Se a troca de infra falhou no meio e o caminho original sumiu, usa a
+  # copia presente em .quebrada em vez de depender de restaurar o caminho.
+  local infra_ativa="$INFRA_DIR"
+  [ -f "$infra_ativa/compose.beta.yaml" ] || infra_ativa="$INFRA_DIR.quebrada"
+  local -a compose_voltar=(docker compose -f compose.yaml -f "$infra_ativa/compose.beta.yaml")
   echo "Voltando para a versao saudavel $1 com a imagem retida $3..." >&2
   # Recusa rollback sem a imagem exata registrada: nada de reaproveitar latest.
   local id_atual
@@ -99,9 +104,13 @@ voltar() { # <sha-saudavel> <id-imagem-saudavel> <referencia-retida>
     return 1
   }
   run git checkout --detach "$1" >&2 || return 1
-  CRIVO_IMAGEM="$3" run "${COMPOSE[@]}" up --no-start crivo >&2 || return 1
-  aplicar_isolamento >&2 || return 1
-  CRIVO_IMAGEM="$3" run "${COMPOSE[@]}" up -d --no-build crivo >&2 || return 1
+  CRIVO_IMAGEM="$3" run "${compose_voltar[@]}" up --no-start crivo >&2 || return 1
+  if [ "$infra_ativa" = "$INFRA_DIR" ]; then
+    aplicar_isolamento >&2 || return 1
+  else
+    "$infra_ativa/isolamento-saida.sh" aplicar >&2 || return 1
+  fi
+  CRIVO_IMAGEM="$3" run "${compose_voltar[@]}" up -d --no-build crivo >&2 || return 1
 }
 
 if [ "$DRY" = 1 ]; then
@@ -228,6 +237,10 @@ fi
 rollback() {
   if [ -n "$ANTERIOR" ] && [ -n "$ANTERIOR_ID" ] && [ -n "$ANTERIOR_REF" ]; then
     if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
+      printf '%s %s %s\n' "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" \
+        >"$INFRA_DIR/.versao-saudavel.tmp" &&
+        mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel" ||
+        echo "AVISO: registro da versao saudavel nao regravado apos rollback" >&2
       echo "Rollback concluido para $ANTERIOR." >&2
       return 0
     fi
@@ -248,6 +261,10 @@ rollback() {
         [ -d "$INFRA_DIR" ] || mv "$INFRA_DIR.quebrada" "$INFRA_DIR" || true
       fi
       if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
+        printf '%s %s %s\n' "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" \
+          >"$INFRA_DIR/.versao-saudavel.tmp" &&
+          mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel" ||
+          echo "AVISO: registro da versao saudavel nao regravado apos rollback" >&2
         echo "Rollback concluido para $ANTERIOR com a infra anterior." >&2
         return 0
       fi
