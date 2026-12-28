@@ -310,7 +310,7 @@ export function buildApresentacaoHtml(view: ReportView): string {
     },
     {
       t: 'Conferir',
-      s: 'Indícios para revisão humana confirmar antes de virar tarefa.',
+      s: 'Indícios que precisam de confirmação humana antes de se tornarem tarefas.',
       i: revisao.map((x) => x.title),
     },
   ];

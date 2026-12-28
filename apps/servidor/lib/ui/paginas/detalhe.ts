@@ -355,7 +355,7 @@ function CabecalhoDetalhe(props: {
                 : 'Voltar ao painel e iniciar outra análise',
             }),
             Link({
-              href: '/#contato',
+              href: '/?contato=1#contato',
               children: 'Pedir ajuda com este resultado',
             }),
           ])

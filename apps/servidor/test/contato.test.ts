@@ -335,6 +335,11 @@ describe('contato na landing', () => {
     const raiz = await req('/', { visitante });
     expect(raiz.headers.get('location')).toBe('/painel');
 
+    // Link de ajuda do detalhe: contato explícito não cai no painel.
+    const ajuda = await req('/?contato=1', { visitante });
+    expect(ajuda.status).toBe(200);
+    expect(await ajuda.text()).toContain('id="form-contato"');
+
     const pagina = await req('/?assunto=correcoes', { visitante });
     expect(pagina.status).toBe(200);
     const html = await pagina.text();
