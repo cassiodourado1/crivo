@@ -249,13 +249,13 @@ fi
 rollback() {
   if [ -n "$ANTERIOR" ] && [ -n "$ANTERIOR_ID" ] && [ -n "$ANTERIOR_REF" ]; then
     if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
+      TRANSICAO_OK=1
       if ! { printf '%s %s %s\n' "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" \
         >"$INFRA_DIR/.versao-saudavel.tmp" &&
         mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"; }; then
         echo "ERRO GRAVE: servico voltou para $ANTERIOR mas o registro nao foi regravado; corrija $INFRA_DIR/versao-saudavel manualmente." >&2
         return 1
       fi
-      TRANSICAO_OK=1
       echo "Rollback concluido para $ANTERIOR." >&2
       return 0
     fi
@@ -276,13 +276,13 @@ rollback() {
         [ -d "$INFRA_DIR" ] || mv "$INFRA_DIR.quebrada" "$INFRA_DIR" || true
       fi
       if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
+        TRANSICAO_OK=1
         if ! { printf '%s %s %s\n' "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" \
           >"$INFRA_DIR/.versao-saudavel.tmp" &&
           mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"; }; then
           echo "ERRO GRAVE: servico voltou para $ANTERIOR mas o registro nao foi regravado; corrija $INFRA_DIR/versao-saudavel manualmente." >&2
           return 1
         fi
-        TRANSICAO_OK=1
         echo "Rollback concluido para $ANTERIOR com a infra anterior." >&2
         return 0
       fi

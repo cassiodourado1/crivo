@@ -212,7 +212,7 @@ if [ -n "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ]; then
   fi
 fi
 CRIVO_PORTAS_EXTRAS_SAIDA="$PORTAS_CONFIGURADAS"
-if iptables -S "$CADEIA_ATIVA" 2>/dev/null | grep -E '^-A .* -j DROP$' | grep -qv -- '-d '; then
+if [ "$(iptables -S "$CADEIA_ATIVA" 2>/dev/null | tail -1)" = "-A $CADEIA_ATIVA -s 172.30.0.0/24 -j DROP" ]; then
   ok "DROP incondicional final presente na cadeia ativa"
 else
   falha "sem DROP incondicional final na cadeia ativa"
