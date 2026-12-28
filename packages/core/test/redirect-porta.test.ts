@@ -38,6 +38,7 @@ let imgCookies: string[] = [];
 let voltaHits = 0;
 let temaHits = 0;
 let fonteHits: string[] = [];
+let logoHits: string[] = [];
 
 const listen = async (srv: Server): Promise<string> => {
   await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
@@ -54,6 +55,7 @@ beforeEach(async () => {
   voltaHits = 0;
   temaHits = 0;
   fonteHits = [];
+  logoHits = [];
   const html = (res: ServerResponse, body: string, status = 200) => {
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><html lang="pt-BR"><title>Teste</title><main>${body}</main></html>`);
@@ -723,7 +725,7 @@ beforeEach(async () => {
       const hash = createHash('sha384').update(body).digest('base64');
       return html(
         res,
-        `<script type="module" src="/app-sri.js" integrity="sha384-${hash}"></script><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
+        `<script type="module" src="/app-sri.js" integrity="sha384-${hash}"></script><img src="/logo.png" alt=""><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
       );
     }
     if (path === '/app-literal.js') {
@@ -741,6 +743,11 @@ beforeEach(async () => {
         res,
         '<script type="module" src="/app-literal.js"></script><h1>Página</h1><p>conteúdo real da página auditada</p>',
       );
+    if (path === '/logo.png' || path === '/assets/logo.png') {
+      logoHits.push(path);
+      res.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from([0x89]));
+      return;
+    }
     if (path === '/redir204') {
       res.writeHead(302, { location: '/destino204' }).end();
       return;
@@ -1553,6 +1560,8 @@ describe('redirect/meta refresh e POST restrito', () => {
     const run = await runAudit({ urls: [`${base}/pagina-sri`], checks: [leitor] });
     const values = run.results.map((r) => String(r.evidence[0]?.measurement?.value));
     expect(values).toEqual(['sri-ok:menu-ok:/app-sri.js|404', 'sri-ok:menu-ok:/app-sri.js|404']);
+    expect(logoHits.length).toBeGreaterThan(0);
+    expect(logoHits.every((h) => h === '/logo.png')).toBe(true);
   }, 60_000);
 
   it('literal import.meta.url em string não é reescrito', async () => {

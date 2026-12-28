@@ -1330,7 +1330,7 @@ interface GuardState {
   allowAutoPost: boolean;
   /** Diretórios de recursos com integrity redirecionados: pedidos relativos
    * seguintes resolvem na URL inicial e são remapeados para o destino. */
-  integrityBases: { fromDir: string; toDir: string }[];
+  integrityBases: { fromDir: string; toDir: string; kind: string }[];
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
 
@@ -1927,7 +1927,15 @@ async function guardContext(
       state.integrityBases.length > 0
     ) {
       const mapping = state.integrityBases.find(
-        (m) => target.href.startsWith(m.fromDir) && !target.href.startsWith(m.toDir),
+        (m) =>
+          target.href.startsWith(m.fromDir) &&
+          !target.href.startsWith(m.toDir) &&
+          // Só dependências do recurso redirecionado: import de módulo SRI
+          // (script) ou fonte/imagem/@import de CSS SRI. Imagem independente
+          // da página após um script SRI não é trocada.
+          (m.kind === 'script'
+            ? request.resourceType() === 'script'
+            : ['font', 'image', 'stylesheet'].includes(request.resourceType())),
       );
       if (mapping) {
         const mapped = mapping.toDir + target.href.slice(mapping.fromDir.length);
@@ -1969,11 +1977,9 @@ async function guardContext(
           // um salto posterior (cookie Path=/sessao): com qualquer cookie
           // do host no jar, o hit é ignorado e a cadeia é refeita.
           const jarCookies = await context.cookies().catch(() => []);
-          const hasHostCookie = jarCookies.some((cookie) => {
-            const domain = cookie.domain.replace(/^\./, '').toLowerCase();
-            const host = target.hostname.toLowerCase();
-            return host === domain || host.endsWith(`.${domain}`);
-          });
+          // Qualquer cookie no jar pode personalizar um salto (inclusive
+          // para CDN de outro host): com sessão presente, sem hit.
+          const hasHostCookie = jarCookies.length > 0;
           if (!hasHostCookie) {
             cache.hits += 1;
             return route.fulfill({ status: hit.status, headers: hit.headers, body: hit.body });
@@ -2292,7 +2298,9 @@ async function guardContext(
           // (import, fonte) chegam pelo diretório inicial e são remapeados.
           const fromDir = target.href.slice(0, target.href.lastIndexOf('/') + 1);
           const toDir = at.href.slice(0, at.href.lastIndexOf('/') + 1);
-          if (fromDir !== toDir) state.integrityBases.push({ fromDir, toDir });
+          if (fromDir !== toDir) {
+            state.integrityBases.push({ fromDir, toDir, kind: request.resourceType() });
+          }
         }
         if (
           !hasIntegrity &&
