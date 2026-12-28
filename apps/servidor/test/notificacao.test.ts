@@ -172,3 +172,61 @@ describe('recuperação de reserva', () => {
     db.close();
   });
 });
+
+describe('reserva por item e queda após aceite', () => {
+  it('segundo item reserva a partir do seu próprio início', async () => {
+    const { db, id: id1 } = bancoComContato();
+    const r2 = registrarContato(db, {
+      valores: {
+        nome: 'Outra Pessoa',
+        email: 'outra@exemplo.com',
+        empresaSite: '',
+        assunto: 'testar',
+        mensagem: 'Segunda mensagem de teste.',
+      },
+      envioId: crypto.randomUUID(),
+      chaveSessao: chaveSessaoContato('outra-sessao'),
+      limites: { porSessaoHora: 3, globalHora: 30, intervaloSegundos: 0 },
+      notificar: true,
+    });
+    if (!r2.ok) throw new Error('segundo registro falhou');
+    const reservas: (string | null)[] = [];
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      const chave = new Headers(init.headers).get('idempotency-key') ?? '';
+      const alvo = chave.replace('contato-', '');
+      const linha = db
+        .prepare('SELECT reservada_ate FROM notificacoes_contato WHERE contato_id = ?')
+        .get(alvo) as { reservada_ate: string | null };
+      reservas.push(linha.reservada_ate);
+      await new Promise((r) => setTimeout(r, 1100));
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    const inicio = Date.now();
+    expect(await processarNotificacoes(db, cfgComEmail(), new Date(), fetchFn)).toBe(2);
+    const [primeira, segunda] = reservas.map((r) => Date.parse(r ?? ''));
+    expect(primeira).toBeGreaterThanOrEqual(inicio + 119_000);
+    expect((segunda ?? 0) - (primeira ?? 0)).toBeGreaterThanOrEqual(1000);
+    expect(id1).not.toBe(r2.id);
+    db.close();
+  });
+
+  it('retomada após aceite não duplica entrega no provedor', async () => {
+    const { db, id } = bancoComContato();
+    const entregas = new Set<string>();
+    const provedor = (async (_url: string, init: RequestInit) => {
+      const chave = new Headers(init.headers).get('idempotency-key') ?? '';
+      entregas.add(chave);
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    // Provedor já aceitou antes da queda; banco ficou sem enviada_em, reserva vencida.
+    entregas.add(`contato-${id}`);
+    const agora = new Date();
+    db.prepare('UPDATE notificacoes_contato SET reservada_ate = ? WHERE contato_id = ?').run(
+      new Date(agora.getTime() - 1000).toISOString(),
+      id,
+    );
+    expect(await processarNotificacoes(db, cfgComEmail(), agora, provedor)).toBe(1);
+    expect(entregas.size).toBe(1);
+    db.close();
+  });
+});
