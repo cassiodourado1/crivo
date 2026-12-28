@@ -190,7 +190,7 @@ else
          /multiport --dports/ && /-j RETURN/ {linha[NR] = $0}
          END {
            for (n in linha) {
-             if (privado && n > privado && (!final || n < final)) {
+             if (privado && final && n > privado && n < final) {
                split(linha[n], campos, " ")
                for (i in campos) if (campos[i] == "--dports") print campos[i + 1]
              }
