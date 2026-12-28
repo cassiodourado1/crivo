@@ -47,21 +47,35 @@ const int = (v: string | undefined, d: number, min: number, max: number) => {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function emailNotificacao(env: NodeJS.ProcessEnv): Config['emailNotificacao'] {
-  const token = env.VALIDADOR_EMAIL_TOKEN;
-  const remetente = env.VALIDADOR_EMAIL_REMETENTE;
-  const destino = env.VALIDADOR_EMAIL_DESTINO;
-  if (!token && !remetente && !destino) return null;
-  if (!token || !remetente || !destino)
-    throw new Error(
-      'Configuração de e-mail incompleta: defina VALIDADOR_EMAIL_TOKEN, VALIDADOR_EMAIL_REMETENTE e VALIDADOR_EMAIL_DESTINO.',
-    );
+  const nomes = [
+    'VALIDADOR_EMAIL_TOKEN',
+    'VALIDADOR_EMAIL_REMETENTE',
+    'VALIDADOR_EMAIL_DESTINO',
+    'VALIDADOR_EMAIL_API_URL',
+  ] as const;
+  const presentes = nomes.filter((n) => env[n] !== undefined);
+  if (presentes.length === 0) return null;
+  const valor = (nome: (typeof nomes)[number]) => {
+    const v = env[nome]?.trim();
+    if (!v) throw new Error(`Configuração de e-mail incompleta: ${nome} ausente ou vazio.`);
+    return v;
+  };
+  const token = valor('VALIDADOR_EMAIL_TOKEN');
+  const remetente = valor('VALIDADOR_EMAIL_REMETENTE');
+  const destino = valor('VALIDADOR_EMAIL_DESTINO');
   if (!EMAIL_RE.test(remetente) || !EMAIL_RE.test(destino))
     throw new Error('Configuração de e-mail inválida: remetente ou destino não é e-mail.');
-  const apiUrl = env.VALIDADOR_EMAIL_API_URL ?? 'https://api.resend.com/emails';
-  const url = new URL(apiUrl);
-  const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
-  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
-    throw new Error('Configuração de e-mail inválida: API precisa ser HTTPS.');
+  const apiUrl = env.VALIDADOR_EMAIL_API_URL?.trim() ?? 'https://api.resend.com/emails';
+  let url: URL;
+  try {
+    url = new URL(apiUrl);
+  } catch {
+    throw new Error('Configuração de e-mail inválida: VALIDADOR_EMAIL_API_URL não é URL.');
+  }
+  if (url.protocol !== 'https:' || url.username || url.password)
+    throw new Error(
+      'Configuração de e-mail inválida: VALIDADOR_EMAIL_API_URL precisa ser HTTPS sem credenciais.',
+    );
   return { apiUrl, token, remetente, destino };
 }
 

@@ -5,6 +5,7 @@
 //      node scripts/admin.ts contatos [limite]   (pendentes primeiro, com contagem)
 //      node scripts/admin.ts contato <id>
 //      node scripts/admin.ts contato-resolvido <id>
+//      node scripts/admin.ts notificacoes-reativar   (após corrigir token/provedor)
 import { resolve } from 'node:path';
 import { createUser } from '../lib/auth.ts';
 import { loadConfig } from '../lib/config.ts';
@@ -18,6 +19,7 @@ import {
   type ContatoRow,
 } from '../lib/contato.ts';
 import { openDb } from '../lib/db.ts';
+import { reativarNotificacoes } from '../lib/notificacao.ts';
 
 const [cmd, arg] = process.argv.slice(2);
 const cfg = loadConfig();
@@ -99,9 +101,11 @@ try {
       console.error(contato ? 'Contato já estava resolvido.' : 'Contato não encontrado.');
       process.exitCode = 1;
     }
+  } else if (cmd === 'notificacoes-reativar') {
+    console.log(`Avisos reativados: ${reativarNotificacoes(db)}.`);
   } else {
     console.error(
-      'Uso: admin.ts criar-usuario <email> | desativar <email> | listar | contatos | contato <id> | contato-resolvido <id>',
+      'Uso: admin.ts criar-usuario <email> | desativar <email> | listar | contatos | contato <id> | contato-resolvido <id> | notificacoes-reativar',
     );
     process.exitCode = 2;
   }

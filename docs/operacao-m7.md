@@ -62,13 +62,15 @@ node scripts/servidor.ts
   nenhum endereço fica exposto na página. O contato com especialista pelo WhatsApp é a
   alternativa com link direto. **Aviso de chegada:** com `VALIDADOR_EMAIL_TOKEN`,
   `VALIDADOR_EMAIL_REMETENTE` e `VALIDADOR_EMAIL_DESTINO` definidos, cada contato novo
-  dispara um e-mail de aviso só com o ID e o assunto, sem nome, e-mail ou mensagem do
+  dispara um e-mail de aviso só com o ID, sem nome, e-mail, assunto ou mensagem do
   visitante. A fila fica no SQLite, tenta de novo com backoff em falha transitória e
   desiste após 5 tentativas; o formulário nunca espera o envio. Para ativar: criar conta
   no provedor transacional, verificar o domínio remetente e guardar o token como segredo
-  do servidor. Sem as três variáveis, nenhum aviso sai e vale a rotina manual: rodar
+  do servidor. Configuração parcial ou vazia é erro de inicialização, não desligamento
+  silencioso; sem nenhuma variável, nenhum aviso sai e vale a rotina manual: rodar
   `admin.ts contatos`, ler cada pendente com `admin.ts contato <id>`, responder pelo
-  e-mail informado e marcar `admin.ts contato-resolvido <id>`.
+  e-mail informado e marcar `admin.ts contato-resolvido <id>`. Se o aviso desistir
+  após falha de credencial, corrigir o token e rodar `admin.ts notificacoes-reativar`.
 - **Link de compartilhamento:**
   - é exibido **uma única vez**, porque o banco guarda só o hash;
   - expira em 7, 30 ou 90 dias, ou não expira;

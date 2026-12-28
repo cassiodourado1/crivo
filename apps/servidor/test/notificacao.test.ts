@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../lib/config.ts';
 import { chaveSessaoContato, registrarContato } from '../lib/contato.ts';
 import { openDb } from '../lib/db.ts';
-import { processarNotificacoes } from '../lib/notificacao.ts';
+import { processarNotificacoes, reativarNotificacoes } from '../lib/notificacao.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'notificacao-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -42,6 +42,16 @@ describe('configuração do aviso por e-mail', () => {
   });
   it('configuração parcial é erro, não silêncio', () => {
     expect(() => loadConfig({ VALIDADOR_EMAIL_TOKEN: 'x' })).toThrow(/incompleta/);
+    expect(() => loadConfig({ VALIDADOR_EMAIL_API_URL: 'https://api.exemplo.com' })).toThrow(
+      /incompleta/,
+    );
+    expect(() =>
+      loadConfig({
+        VALIDADOR_EMAIL_TOKEN: '   ',
+        VALIDADOR_EMAIL_REMETENTE: 'a@exemplo.com',
+        VALIDADOR_EMAIL_DESTINO: 'b@exemplo.com',
+      }),
+    ).toThrow(/incompleta/);
   });
   it('API fora de HTTPS é recusada', () => {
     expect(() =>
@@ -68,6 +78,8 @@ describe('processarNotificacoes', () => {
     const corpo = JSON.parse(String(chamadas[0]?.init.body)) as Record<string, unknown>;
     expect(corpo.to).toEqual(['destino@exemplo.com.br']);
     expect(String(corpo.text)).toContain(id);
+    expect(String(corpo.text)).not.toContain('Consultoria');
+    expect(chamadas[0]?.init.redirect).toBe('error');
     expect(String(corpo.text)).not.toContain('visitante@exemplo.com');
     expect(String(corpo.text)).not.toContain('Mensagem secreta');
     expect(corpo).not.toHaveProperty('reply_to');
@@ -103,6 +115,36 @@ describe('processarNotificacoes', () => {
     const n = db.prepare('SELECT COUNT(*) AS n FROM notificacoes_contato').get() as { n: number };
     expect(n.n).toBe(0);
     expect(await processarNotificacoes(db, loadConfig({}))).toBe(0);
+    db.close();
+  });
+});
+
+describe('concorrência e recuperação', () => {
+  it('processamentos simultâneos enviam um aviso só', async () => {
+    const { db } = bancoComContato();
+    let chamadas = 0;
+    const lento = (async () => {
+      chamadas++;
+      await new Promise((r) => setTimeout(r, 50));
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    const agora = new Date();
+    const resultados = await Promise.all([
+      processarNotificacoes(db, cfgComEmail(), agora, lento),
+      processarNotificacoes(db, cfgComEmail(), agora, lento),
+    ]);
+    expect(chamadas).toBe(1);
+    expect(resultados.reduce((a, b) => a + b, 0)).toBe(1);
+    db.close();
+  });
+
+  it('falha definitiva pode ser reativada pelo admin', async () => {
+    const { db } = bancoComContato();
+    const negado = (async () => new Response('erro', { status: 401 })) as typeof fetch;
+    expect(await processarNotificacoes(db, cfgComEmail(), new Date(), negado)).toBe(0);
+    expect(reativarNotificacoes(db)).toBe(1);
+    const ok = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+    expect(await processarNotificacoes(db, cfgComEmail(), new Date(), ok)).toBe(1);
     db.close();
   });
 });

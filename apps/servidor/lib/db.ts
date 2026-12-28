@@ -118,7 +118,8 @@ export function openDb(path: string): DatabaseSync {
       tentativas INTEGER NOT NULL DEFAULT 0,
       proxima_tentativa TEXT,
       enviada_em TEXT,
-      ultimo_erro TEXT
+      ultimo_erro TEXT,
+      reservada_ate TEXT
     );
     CREATE TABLE IF NOT EXISTS compartilhamentos (
       id TEXT PRIMARY KEY,
@@ -130,6 +131,11 @@ export function openDb(path: string): DatabaseSync {
     );
   `);
   // Migração: coluna de opções (bancos criados antes das opções).
+  const colsNotif = db.prepare('PRAGMA table_info(notificacoes_contato)').all() as {
+    name: string;
+  }[];
+  if (!colsNotif.some((c) => c.name === 'reservada_ate'))
+    db.exec('ALTER TABLE notificacoes_contato ADD COLUMN reservada_ate TEXT');
   const cols = db.prepare('PRAGMA table_info(auditorias)').all() as { name: string }[];
   if (!cols.some((c) => c.name === 'opcoes')) {
     db.exec("ALTER TABLE auditorias ADD COLUMN opcoes TEXT NOT NULL DEFAULT '{}'");

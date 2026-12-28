@@ -249,7 +249,8 @@ async function serveReport(
 export function createApp({ db, cfg, policy }: AppDeps): Server {
   const css = readFile(new URL('./painel.css', import.meta.url), 'utf8');
   // Aviso de contato: tenta na subida e a cada minuto; falha só agenda retry.
-  const tentarNotificar = () => void processarNotificacoes(db, cfg).catch(() => undefined);
+  const tentarNotificar = () =>
+    void processarNotificacoes(db, cfg).catch(() => log('contato_notificacao_erro'));
   if (cfg.emailNotificacao) {
     tentarNotificar();
     const timer = setInterval(tentarNotificar, 60_000);
