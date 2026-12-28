@@ -182,10 +182,19 @@ if [ -z "$CADEIA_ATIVA" ]; then
   PORTAS_EFETIVAS="indefinida"
 else
   # So conta liberacao de verdade: regra RETURN, depois dos DROP privados.
+  # RETURN so conta na posicao efetiva: depois de TODOS os DROP privados
+  # (ultimo marco: 255.255.255.255) e antes do DROP final sem destino.
   PORTAS_EFETIVAS="$(iptables -S "$CADEIA_ATIVA" 2>/dev/null |
-    awk '/-d 169.254.0.0\/16.*-j DROP/ {privado = NR}
-         /multiport --dports/ && /-j RETURN/ && privado && NR > privado {
-           for (i = 1; i <= NF; i++) if ($i == "--dports") print $(i + 1)
+    awk '/-d 255.255.255.255\/32.*-j DROP/ {privado = NR}
+         /-j DROP/ && !/-d / {final = NR}
+         /multiport --dports/ && /-j RETURN/ {linha[NR] = $0}
+         END {
+           for (n in linha) {
+             if (privado && n > privado && (!final || n < final)) {
+               split(linha[n], campos, " ")
+               for (i in campos) if (campos[i] == "--dports") print campos[i + 1]
+             }
+           }
          }' | tr ',' '\n' | grep -vxE '80|443' | sort -u | paste -sd, - || true)"
 fi
 # A configuracao que vale e a persistente, a mesma lida no boot. Variavel de

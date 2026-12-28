@@ -57,7 +57,7 @@ reter_snapshots() {
   local manter="${CRIVO_RETENCAO_SNAPSHOTS:-3}"
   case "$manter" in
     '' | *[!0-9]*) manter=3 ;;
-    *) [ "$((10#$manter))" -ge 1 ] || manter=3 ;;
+    *) { [ "${#manter}" -le 3 ] && [ "$((10#$manter))" -ge 1 ]; } || manter=3 ;;
   esac
   # shellcheck disable=SC2012
   ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n "+$((10#$manter + 1))" |

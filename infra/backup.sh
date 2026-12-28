@@ -33,7 +33,7 @@ command -v flock >/dev/null || erro "flock nao encontrado."
 case "$RETENCAO" in
   '' | *[!0-9]*) erro "CRIVO_RETENCAO invalida: $RETENCAO" ;;
 esac
-[ "$RETENCAO" -ge 1 ] || erro "CRIVO_RETENCAO precisa ser pelo menos 1."
+[ "${#RETENCAO}" -le 3 ] && [ "$((10#$RETENCAO))" -ge 1 ] || erro "CRIVO_RETENCAO invalida: $RETENCAO"
 docker volume inspect "$VOLUME" >/dev/null 2>&1 || erro "volume $VOLUME nao existe."
 
 # Uma operacao por vez: backup, restauracao e deploy compartilham o lock.

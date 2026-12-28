@@ -200,7 +200,7 @@ fi
 TRANSICAO_OK=0
 recuperar_transicao() {
   local rc=$?
-  if [ "$rc" != 0 ] && [ "$TRANSICAO_OK" = 0 ] && [ -d "$INFRA_DIR.anterior" ]; then
+  if [ "$rc" != 0 ] && [ "$TRANSICAO_OK" = 0 ]; then
     local imagem_atual
     imagem_atual="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
     if [ -z "$ANTERIOR_ID" ] || [ "$imagem_atual" = "$ANTERIOR_ID" ]; then
@@ -208,9 +208,11 @@ recuperar_transicao() {
       if [ -n "${CRIVO_CHECKOUT_ANTES:-}" ]; then
         git checkout --detach "$CRIVO_CHECKOUT_ANTES" >/dev/null 2>&1 || true
       fi
-      rm -rf "$INFRA_DIR.falhou"
-      mv "$INFRA_DIR" "$INFRA_DIR.falhou" || true
-      mv "$INFRA_DIR.anterior" "$INFRA_DIR" || true
+      if [ -d "$INFRA_DIR.anterior" ]; then
+        rm -rf "$INFRA_DIR.falhou"
+        mv "$INFRA_DIR" "$INFRA_DIR.falhou" || true
+        mv "$INFRA_DIR.anterior" "$INFRA_DIR" || true
+      fi
     fi
   fi
   exit "$rc"
@@ -231,15 +233,20 @@ rollback() {
     fi
     if [ -d "$INFRA_DIR.anterior" ]; then
       echo "Rollback com a infra nova falhou; restaurando a infra anterior e tentando de novo." >&2
-      rm -rf "$INFRA_DIR.quebrada" || return 1
-      mv "$INFRA_DIR" "$INFRA_DIR.quebrada" || return 1
-      mv "$INFRA_DIR.anterior" "$INFRA_DIR" || return 1
-      # Registros de versao acompanham a infra restaurada.
-      for registro in versao-saudavel versoes-saudaveis; do
-        if [ -f "$INFRA_DIR.quebrada/$registro" ]; then
-          cp "$INFRA_DIR.quebrada/$registro" "$INFRA_DIR/$registro" || return 1
-        fi
-      done
+      # Best-effort com registro de cada falha: mesmo se a troca de infra
+      # falhar no meio, a tentativa de subir o servico acontece.
+      rm -rf "$INFRA_DIR.quebrada" || echo "AVISO: nao removeu $INFRA_DIR.quebrada" >&2
+      if mv "$INFRA_DIR" "$INFRA_DIR.quebrada" && mv "$INFRA_DIR.anterior" "$INFRA_DIR"; then
+        for registro in versao-saudavel versoes-saudaveis; do
+          if [ -f "$INFRA_DIR.quebrada/$registro" ]; then
+            cp "$INFRA_DIR.quebrada/$registro" "$INFRA_DIR/$registro" ||
+              echo "AVISO: nao copiou $registro para a infra restaurada" >&2
+          fi
+        done
+      else
+        echo "AVISO: troca de infra falhou; tentando subir com a infra presente." >&2
+        [ -d "$INFRA_DIR" ] || mv "$INFRA_DIR.quebrada" "$INFRA_DIR" || true
+      fi
       if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
         echo "Rollback concluido para $ANTERIOR com a infra anterior." >&2
         return 0
@@ -263,9 +270,6 @@ HIST_ID=""
 HIST_REF=""
 if [ -s "$INFRA_DIR/versoes-saudaveis" ]; then
   read -r _ HIST_ID HIST_REF <<<"$(awk -v sha="$SHA_NOVO" '$1 == sha {linha = $0} END {print linha}' "$INFRA_DIR/versoes-saudaveis")" || true
-fi
-if [ -n "$HIST_REF" ] && [ "$SHA_NOVO" != "$(git rev-parse HEAD)" ]; then
-  :
 fi
 if [ -n "$HIST_REF" ]; then
   echo "Rollback manual para $SHA_NOVO: executando a imagem retida $HIST_REF."
@@ -294,20 +298,28 @@ if ! PUBLICADO="$(publicar "$SHA_NOVO")"; then
 fi
 read -r SHA_NOVO IMAGEM_NOVA_ID IMAGEM_NOVA_REF <<<"$PUBLICADO"
 
-echo "Aguardando prontidao (HTTP + SQLite + imagem $IMAGEM_NOVA_ID)..."
-if esperar_saude "$SHA_NOVO" "$IMAGEM_NOVA_ID"; then
+promover() {
   if [ -f "$INFRA_DIR/versoes-saudaveis" ]; then
-    cp "$INFRA_DIR/versoes-saudaveis" "$INFRA_DIR/.versoes-saudaveis.tmp"
+    cp "$INFRA_DIR/versoes-saudaveis" "$INFRA_DIR/.versoes-saudaveis.tmp" || return 1
   else
-    : >"$INFRA_DIR/.versoes-saudaveis.tmp"
+    : >"$INFRA_DIR/.versoes-saudaveis.tmp" || return 1
   fi
   printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
-    >>"$INFRA_DIR/.versoes-saudaveis.tmp"
+    >>"$INFRA_DIR/.versoes-saudaveis.tmp" || return 1
   printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
-    >"$INFRA_DIR/.versao-saudavel.tmp"
-  chmod 644 "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/.versoes-saudaveis.tmp"
-  mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
-  mv "$INFRA_DIR/.versoes-saudaveis.tmp" "$INFRA_DIR/versoes-saudaveis"
+    >"$INFRA_DIR/.versao-saudavel.tmp" || return 1
+  chmod 644 "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/.versoes-saudaveis.tmp" || return 1
+  mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel" || return 1
+  mv "$INFRA_DIR/.versoes-saudaveis.tmp" "$INFRA_DIR/versoes-saudaveis" || return 1
+}
+
+echo "Aguardando prontidao (HTTP + SQLite + imagem $IMAGEM_NOVA_ID)..."
+if esperar_saude "$SHA_NOVO" "$IMAGEM_NOVA_ID"; then
+  if ! promover; then
+    echo "ERRO ao registrar a promocao; voltando para a versao anterior." >&2
+    rollback || true
+    exit 1
+  fi
   TRANSICAO_OK=1
   rm -rf "$INFRA_DIR.anterior" "$INFRA_DIR.recente"
   echo "Aplicacao pronta: $(git log --oneline -1)"
