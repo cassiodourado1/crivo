@@ -9,7 +9,9 @@ import { log } from './log.ts';
  * saem do banco; o destinatário fica só na configuração do servidor, nunca na
  * landing. Cada aviso é reservado atomicamente antes do envio, então timer, subida
  * e novo contato não duplicam. Falha não derruba o formulário: retry com backoff,
- * teto de tentativas e reativação pelo admin após corrigir a credencial.
+ * teto de tentativas e reativação pelo admin após corrigir a credencial. A chave de
+ * idempotência estável por contato cobre queda após o provedor aceitar o envio,
+ * dentro do prazo de retenção da chave no provedor.
  */
 export const NOTIFICACAO_MAX_TENTATIVAS = 5;
 const BACKOFF_SEGUNDOS = [60, 300, 1800, 7200];
@@ -52,14 +54,15 @@ export async function processarNotificacoes(
     .all(agora.toISOString(), agora.toISOString()) as unknown as Pendente[];
   let enviadas = 0;
   for (const p of candidatos) {
-    const reservaAte = new Date(agora.getTime() + RESERVA_SEGUNDOS * 1000).toISOString();
+    const inicioItem = new Date(Math.max(agora.getTime(), Date.now()));
+    const reservaAte = new Date(inicioItem.getTime() + RESERVA_SEGUNDOS * 1000).toISOString();
     const reserva = db
       .prepare(
         `UPDATE notificacoes_contato SET reservada_ate = ?
          WHERE contato_id = ? AND enviada_em IS NULL AND proxima_tentativa IS NOT NULL
            AND proxima_tentativa <= ? AND (reservada_ate IS NULL OR reservada_ate <= ?)`,
       )
-      .run(reservaAte, p.contato_id, agora.toISOString(), agora.toISOString());
+      .run(reservaAte, p.contato_id, inicioItem.toISOString(), inicioItem.toISOString());
     if (Number(reserva.changes) === 0) continue;
     let erro: string | null = null;
     let definitivo = false;

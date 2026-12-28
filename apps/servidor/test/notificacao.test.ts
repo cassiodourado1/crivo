@@ -148,3 +148,27 @@ describe('concorrência e recuperação', () => {
     db.close();
   });
 });
+
+describe('recuperação de reserva', () => {
+  it('reserva expirada volta a ser processada com a mesma chave de idempotência', async () => {
+    const { db, id } = bancoComContato();
+    const chaves: (string | null)[] = [];
+    let vez = 0;
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      chaves.push(new Headers(init.headers).get('idempotency-key'));
+      vez++;
+      return vez === 1
+        ? new Response('erro', { status: 503 })
+        : new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    const agora = new Date();
+    expect(await processarNotificacoes(db, cfgComEmail(), agora, fetchFn)).toBe(0);
+    // Simula queda com reserva vencida e retry vencido.
+    db.prepare(
+      'UPDATE notificacoes_contato SET proxima_tentativa = ?, reservada_ate = ? WHERE contato_id = ?',
+    ).run(agora.toISOString(), new Date(agora.getTime() - 1000).toISOString(), id);
+    expect(await processarNotificacoes(db, cfgComEmail(), agora, fetchFn)).toBe(1);
+    expect(chaves).toEqual([`contato-${id}`, `contato-${id}`]);
+    db.close();
+  });
+});
