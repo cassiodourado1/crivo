@@ -39,6 +39,7 @@ let voltaHits = 0;
 let temaHits = 0;
 let fonteHits: string[] = [];
 let logoHits: string[] = [];
+let independenteHits: string[] = [];
 
 const listen = async (srv: Server): Promise<string> => {
   await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
@@ -56,6 +57,7 @@ beforeEach(async () => {
   temaHits = 0;
   fonteHits = [];
   logoHits = [];
+  independenteHits = [];
   const html = (res: ServerResponse, body: string, status = 200) => {
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><html lang="pt-BR"><title>Teste</title><main>${body}</main></html>`);
@@ -719,13 +721,33 @@ beforeEach(async () => {
         );
       return;
     }
+    if (path === '/tema-sri.css') {
+      res.writeHead(302, { location: '/assets/tema-sri.css' }).end();
+      return;
+    }
+    if (path === '/assets/tema-sri.css') {
+      res
+        .writeHead(200, { 'content-type': 'text/css' })
+        .end(
+          "@font-face { font-family: 'SRI'; src: url('./fonte.woff2'); } p { font-family: 'SRI'; }",
+        );
+      return;
+    }
+    if (path === '/independente.js' || path === '/assets/independente.js') {
+      independenteHits.push(path);
+      res.writeHead(200, { 'content-type': 'text/javascript' }).end('void 0;');
+      return;
+    }
     if (path === '/pagina-sri') {
       const body =
         "import { valor } from './menu.js'; document.body.dataset.r = 'sri-ok:' + valor + ':' + new URL(import.meta.url).pathname;";
       const hash = createHash('sha384').update(body).digest('base64');
+      const css =
+        "@font-face { font-family: 'SRI'; src: url('./fonte.woff2'); } p { font-family: 'SRI'; }";
+      const cssHash = createHash('sha384').update(css).digest('base64');
       return html(
         res,
-        `<script type="module" src="/app-sri.js" integrity="sha384-${hash}"></script><img src="/logo.png" alt=""><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
+        `<link rel="stylesheet" href="/tema-sri.css" integrity="sha384-${cssHash}"><script type="module" src="/app-sri.js" integrity="sha384-${hash}"></script><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300); const espera = setInterval(() => { if (!document.body.dataset.r) return; clearInterval(espera); const img = document.createElement('img'); img.src = '/logo.png'; img.alt = ''; document.body.append(img); const sc = document.createElement('script'); sc.src = '/independente.js'; document.body.append(sc); }, 50)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
       );
     }
     if (path === '/app-literal.js') {
@@ -1562,6 +1584,13 @@ describe('redirect/meta refresh e POST restrito', () => {
     expect(values).toEqual(['sri-ok:menu-ok:/app-sri.js|404', 'sri-ok:menu-ok:/app-sri.js|404']);
     expect(logoHits.length).toBeGreaterThan(0);
     expect(logoHits.every((h) => h === '/logo.png')).toBe(true);
+    // Script independente do mesmo tipo, pedido só depois que o módulo SRI
+    // executou (mapeamento já registrado), não é remapeado para /assets.
+    expect(independenteHits.length).toBeGreaterThan(0);
+    expect(independenteHits.every((h) => h === '/independente.js')).toBe(true);
+    // Fonte declarada no CSS SRI continua resolvendo no destino final.
+    expect(fonteHits.length).toBeGreaterThan(0);
+    expect(fonteHits.every((h) => h === '/assets/fonte.woff2')).toBe(true);
   }, 60_000);
 
   it('literal import.meta.url em string não é reescrito', async () => {

@@ -1328,19 +1328,69 @@ interface GuardState {
   pinnedOrigin: string | null;
   chain: LoadChain | null;
   allowAutoPost: boolean;
-  /** Diretórios de recursos com integrity redirecionados: pedidos relativos
-   * seguintes resolvem na URL inicial e são remapeados para o destino. */
-  integrityBases: { fromDir: string; toDir: string; kind: string }[];
+  /** Dependências exatas declaradas no corpo de recurso com integrity
+   * redirecionado (import de módulo, url/@import de CSS): o navegador
+   * resolve cada uma na URL inicial e só ela é remapeada para o destino.
+   * Pedido independente, mesmo do mesmo tipo e diretório, não é trocado. */
+  integrityDeps: { from: string; to: string; kind: string }[];
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
 
 function guardState(context: BrowserContext): GuardState {
   let state = GUARD_STATE.get(context);
   if (!state) {
-    state = { pinnedOrigin: null, chain: null, allowAutoPost: false, integrityBases: [] };
+    state = { pinnedOrigin: null, chain: null, allowAutoPost: false, integrityDeps: [] };
     GUARD_STATE.set(context, state);
   }
   return state;
+}
+
+/**
+ * Registra as dependências relativas declaradas no corpo de um recurso com
+ * integrity entregue sob a URL inicial: cada referência é resolvida na URL
+ * inicial (o pedido que o navegador fará) e na URL final do redirect (o
+ * destino do remapeamento). Só essas URLs exatas são remapeadas depois.
+ */
+function registerIntegrityDeps(
+  state: GuardState,
+  kind: string,
+  body: string,
+  originalUrl: string,
+  finalUrl: string,
+): void {
+  const refs: string[] = [];
+  if (kind === 'script') {
+    for (const re of [
+      /\bfrom\s*(['"])((?:\.|\/)[^'"]*)\1/g,
+      /\bimport\s*(['"])((?:\.|\/)[^'"]*)\1/g,
+      /\bimport\s*\(\s*(['"])((?:\.|\/)[^'"]*)\1/g,
+      /\b(?:Worker|SharedWorker|importScripts)\s*\(\s*(['"])((?:\.|\/)[^'"]*)\1/g,
+    ]) {
+      for (const m of body.matchAll(re)) refs.push(m[2] as string);
+    }
+  } else if (kind === 'stylesheet') {
+    for (const m of body.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi)) {
+      refs.push((m[2] as string).trim());
+    }
+    for (const m of body.matchAll(/@import\s+(['"])([^'"]+)\1/gi)) {
+      refs.push((m[2] as string).trim());
+    }
+  }
+  for (const ref of refs) {
+    if (/^(data:|blob:|https?:|\/\/|#)/i.test(ref)) continue;
+    try {
+      const from = new URL(ref, originalUrl);
+      const to = new URL(ref, finalUrl);
+      from.hash = '';
+      to.hash = '';
+      if (from.href === to.href) continue;
+      if (!state.integrityDeps.some((d) => d.from === from.href && d.to === to.href)) {
+        state.integrityDeps.push({ from: from.href, to: to.href, kind });
+      }
+    } catch {
+      // referência inválida: o navegador também não a resolve
+    }
+  }
 }
 
 /**
@@ -1924,23 +1974,21 @@ async function guardContext(
       // integrity (import de módulo, fonte/imagem de CSS): fetch/xhr
       // independente nunca é remapeado.
       ['script', 'stylesheet', 'font', 'image'].includes(request.resourceType()) &&
-      state.integrityBases.length > 0
+      state.integrityDeps.length > 0
     ) {
-      const mapping = state.integrityBases.find(
+      const mapping = state.integrityDeps.find(
         (m) =>
-          target.href.startsWith(m.fromDir) &&
-          !target.href.startsWith(m.toDir) &&
-          // Só dependências do recurso redirecionado: import de módulo SRI
-          // (script) ou fonte/imagem/@import de CSS SRI. Imagem independente
-          // da página após um script SRI não é trocada.
+          // Só a dependência exata declarada no corpo do recurso com
+          // integrity: pedido independente do mesmo tipo e diretório,
+          // mesmo após o registro, não é trocado.
+          m.from === target.href &&
           (m.kind === 'script'
             ? request.resourceType() === 'script'
             : ['font', 'image', 'stylesheet'].includes(request.resourceType())),
       );
       if (mapping) {
-        const mapped = mapping.toDir + target.href.slice(mapping.fromDir.length);
         try {
-          const mappedResp = await context.request.fetch(mapped, {
+          const mappedResp = await context.request.fetch(mapping.to, {
             method,
             maxRedirects: 0,
           });
@@ -1949,10 +1997,23 @@ async function guardContext(
             delete headers['set-cookie'];
             delete headers['content-encoding'];
             delete headers['content-length'];
+            const mappedBody = await mappedResp.body();
+            // Dependência aninhada (import do import, @import do @import):
+            // o corpo entregue sob a URL inicial declara as próximas, que
+            // também só são remapeadas se forem as exatas declaradas.
+            if (request.resourceType() === 'script' || request.resourceType() === 'stylesheet') {
+              registerIntegrityDeps(
+                state,
+                request.resourceType(),
+                mappedBody.toString('utf8'),
+                target.href,
+                mapping.to,
+              );
+            }
             return route.fulfill({
               status: mappedResp.status(),
               headers,
-              body: await mappedResp.body(),
+              body: mappedBody,
             });
           }
         } catch {
@@ -2282,25 +2343,38 @@ async function guardContext(
           (request.resourceType() === 'stylesheet' || request.resourceType() === 'script') &&
           requestFrame
         ) {
-          hasIntegrity = await requestFrame
-            .evaluate((url: string) => {
-              const elements = document.querySelectorAll('script[src], link[href]');
-              for (const el of Array.from(elements)) {
-                const ref = el instanceof HTMLScriptElement ? el.src : (el as HTMLLinkElement).href;
-                if (ref === url && el.getAttribute('integrity')) return true;
-              }
-              return false;
-            }, target.href)
-            .catch(() => false);
+          // O pedido pode chegar pelo preload scanner antes de o parser
+          // inserir o elemento: enquanto o documento carrega, espera curta
+          // pelo elemento em vez de concluir sem integrity e reescrever o
+          // corpo, o que quebraria o hash e bloquearia o recurso.
+          for (let attempt = 0; attempt < 20 && !hasIntegrity; attempt += 1) {
+            const found = await requestFrame
+              .evaluate((url: string) => {
+                const elements = document.querySelectorAll('script[src], link[href]');
+                for (const el of Array.from(elements)) {
+                  const ref =
+                    el instanceof HTMLScriptElement ? el.src : (el as HTMLLinkElement).href;
+                  if (ref === url) return el.getAttribute('integrity') ? 'integrity' : 'plain';
+                }
+                return document.readyState === 'loading' ? 'absent-loading' : 'absent';
+              }, target.href)
+              .catch(() => 'absent' as const);
+            if (found === 'integrity') hasIntegrity = true;
+            else if (found !== 'absent-loading') break;
+            else await new Promise((ok) => setTimeout(ok, 25));
+          }
         }
         if (hasIntegrity) {
-          // Bytes originais preservam o hash; pedidos relativos seguintes
-          // (import, fonte) chegam pelo diretório inicial e são remapeados.
-          const fromDir = target.href.slice(0, target.href.lastIndexOf('/') + 1);
-          const toDir = at.href.slice(0, at.href.lastIndexOf('/') + 1);
-          if (fromDir !== toDir) {
-            state.integrityBases.push({ fromDir, toDir, kind: request.resourceType() });
-          }
+          // Bytes originais preservam o hash; as dependências relativas
+          // declaradas no corpo chegam pela URL inicial e só elas, exatas,
+          // são remapeadas para o destino final.
+          registerIntegrityDeps(
+            state,
+            request.resourceType(),
+            finalBody.toString('utf8'),
+            target.href,
+            at.href,
+          );
         }
         if (
           !hasIntegrity &&
