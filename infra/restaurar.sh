@@ -53,10 +53,15 @@ CONCLUIDO=0
 SNAPSHOT=""
 
 parar_confirmado() {
-  docker stop "$CONTAINER" >/dev/null 2>&1 || true
-  local i
+  # Consulta precisa funcionar e o estado precisa ser explicitamente parado;
+  # erro de inspect/ps nunca conta como confirmacao.
+  local estado i
+  estado="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" || return 1
+  [ "$estado" = "false" ] && return 0
+  docker stop "$CONTAINER" >/dev/null || return 1
   for i in $(seq 1 20); do
-    [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" = "true" ] || return 0
+    estado="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" || return 1
+    [ "$estado" = "false" ] && return 0
     sleep 1
   done
   return 1
@@ -140,7 +145,9 @@ docker volume inspect "$VOLUME" >/dev/null 2>&1 || erro "volume $VOLUME nao exis
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR" 2>/dev/null || true
 
-if docker ps --format '{{.Names}}' | grep -qx "$CONTAINER"; then
+ESTADO_CONTEINER="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" ||
+  erro "nao deu para consultar o conteiner $CONTAINER; nada foi alterado."
+if [ "$ESTADO_CONTEINER" = "true" ]; then
   echo "Parando $CONTAINER..."
   parar_confirmado || erro "conteiner nao parou; nada foi alterado."
   PAROU=1
@@ -186,6 +193,11 @@ if [ -n "$SAUDE_URL" ]; then
   done
   erro "aplicacao nao respondeu apos a restauracao; volta automatica ao snapshot."
 fi
+
+# Retencao dos snapshots de pre-restauracao: mantem os 3 mais recentes.
+# shellcheck disable=SC2012
+ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n +4 |
+  while read -r velho; do rm -f "$velho"; done
 
 CONCLUIDO=1
 echo "Restauracao concluida."

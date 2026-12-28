@@ -109,6 +109,15 @@ for PAR in "DOCKER-USER CRIVO-SAIDA" "INPUT CRIVO-HOST"; do
   esac
 done
 
+IPV6_REDE="$(docker network inspect "$REDE_ESPERADA" --format '{{.EnableIPv6}}' 2>/dev/null || true)"
+[ "$IPV6_REDE" = "false" ] &&
+  ok "rede sem IPv6 (EnableIPv6=false)" || falha "EnableIPv6 da rede: '${IPV6_REDE:-desconhecido}'"
+if iptables -S FORWARD 2>/dev/null | grep -q -- '-j DOCKER-USER'; then
+  ok "FORWARD salta para DOCKER-USER"
+else
+  falha "FORWARD sem salto para DOCKER-USER"
+fi
+
 SAIDA_ANTES="$(contadores_drop SAIDA)"
 HOST_ANTES="$(contadores_drop HOST)"
 
@@ -162,6 +171,29 @@ for ALVO in "169.254.169.254 80" "10.0.0.1 80" "172.16.0.1 80" "192.168.0.1 80";
     falha "ALCANCAVEL de dentro do conteiner: $1:$2"
   fi
 done
+
+# Portas extras configuradas tambem precisam estar fechadas para privado/host.
+if [ -z "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ] && [ -r /etc/crivo/isolamento.env ]; then
+  CRIVO_PORTAS_EXTRAS_SAIDA="$(sed -n 's/^CRIVO_PORTAS_EXTRAS_SAIDA=//p' /etc/crivo/isolamento.env | head -1)"
+fi
+if [ -n "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ]; then
+  for PORTA in $(printf '%s' "$CRIVO_PORTAS_EXTRAS_SAIDA" | tr ',' ' '); do
+    RESULTADO="$(sonda_tcp 10.0.0.1 "$PORTA")"
+    if [ "$RESULTADO" = "falhou" ]; then
+      ok "porta extra $PORTA bloqueada para rede privada"
+    else
+      falha "porta extra $PORTA alcancavel em rede privada ($RESULTADO)"
+    fi
+    if [ -n "$GATEWAY" ]; then
+      RESULTADO="$(sonda_tcp "$GATEWAY" "$PORTA")"
+      if [ "$RESULTADO" = "falhou" ]; then
+        ok "porta extra $PORTA bloqueada para o host"
+      else
+        falha "porta extra $PORTA alcancavel no host ($RESULTADO)"
+      fi
+    fi
+  done
+fi
 
 if [ -n "$GATEWAY" ]; then
   for PORTA in 22 80 443; do

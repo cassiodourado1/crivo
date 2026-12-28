@@ -35,6 +35,11 @@ ACAO="${1:-aplicar}"
 SUBREDE="${CRIVO_SUBREDE:-172.30.0.0/24}"
 PONTE="${CRIVO_PONTE:-crivo-bridge}"
 DRY="${CRIVO_DRY_RUN:-0}"
+# Configuracao persistente do operador (sobrevive a deploy e boot); a
+# variavel de ambiente, quando presente, prevalece para um teste avulso.
+if [ -z "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ] && [ -r /etc/crivo/isolamento.env ]; then
+  CRIVO_PORTAS_EXTRAS_SAIDA="$(sed -n 's/^CRIVO_PORTAS_EXTRAS_SAIDA=//p' /etc/crivo/isolamento.env | head -1)"
+fi
 PORTAS_EXTRAS="${CRIVO_PORTAS_EXTRAS_SAIDA:-}"
 
 validar_portas_extras() {
@@ -135,8 +140,52 @@ proxima_geracao() { # <cmd> <pai> <prefixo>
   if [ "$(geracao_atual "$1" "$2" "$3")" = "A" ]; then printf 'B'; else printf 'A'; fi
 }
 
+# Recupera estado interrompido: se as duas geracoes estiverem referenciadas
+# (falha entre inserir o salto novo e remover o antigo), mantem o primeiro
+# salto, remove os duplicados e apaga a cadeia que ficou sem referencia.
+normalizar_saltos() { # <cmd> <pai> <prefixo>
+  local cmd="$1" pai="$2" prefixo="$3" saltos primeiro geracao
+  [ "$DRY" = 1 ] && return 0
+  existe_cadeia "$cmd" "$pai" || return 0
+  saltos="$("$cmd" -S "$pai" 2>/dev/null | grep -oE -- "-j $prefixo-[AB]" | sed 's/.*-//' || true)"
+  [ "$(printf '%s\n' "$saltos" | grep -c .)" -le 1 ] && return 0
+  # Mantem a geracao cuja cadeia tem regras (a vazia e o resto da interrupcao);
+  # se as duas tiverem, mantem a do primeiro salto. Apagar o salto descartado
+  # nunca abre janela: o salto mantido continua valendo durante a limpeza.
+  local regras_a regras_b
+  regras_a="$("$cmd" -S "$prefixo-A" 2>/dev/null | grep -c '^-A' || true)"
+  regras_b="$("$cmd" -S "$prefixo-B" 2>/dev/null | grep -c '^-A' || true)"
+  if [ "${regras_a:-0}" -gt 0 ] && [ "${regras_b:-0}" = 0 ]; then
+    primeiro="A"
+  elif [ "${regras_b:-0}" -gt 0 ] && [ "${regras_a:-0}" = 0 ]; then
+    primeiro="B"
+  else
+    primeiro="$(printf '%s\n' "$saltos" | head -1)"
+  fi
+  for geracao in A B; do
+    if [ "$geracao" != "$primeiro" ]; then
+      while "$cmd" -S "$pai" 2>/dev/null | grep -q -- "-j $prefixo-$geracao"; do
+        "$cmd" -D "$pai" -i "$PONTE" -j "$prefixo-$geracao"
+      done
+      if existe_cadeia "$cmd" "$prefixo-$geracao"; then
+        "$cmd" -F "$prefixo-$geracao"
+        "$cmd" -X "$prefixo-$geracao"
+      fi
+    fi
+  done
+  # Duplicados da propria geracao mantida tambem saem, sobra um salto.
+  while [ "$("$cmd" -S "$pai" 2>/dev/null | grep -c -- "-j $prefixo-$primeiro")" -gt 1 ]; do
+    "$cmd" -D "$pai" -i "$PONTE" -j "$prefixo-$primeiro"
+  done
+  echo "Estado interrompido normalizado em $pai ($prefixo-$primeiro mantido)."
+}
+
 aplicar() {
   echo "Aplicando isolamento: subrede $SUBREDE, ponte $PONTE, portas extras de saida: ${PORTAS_EXTRAS:-nenhuma}."
+  normalizar_saltos iptables DOCKER-USER CRIVO-SAIDA
+  normalizar_saltos iptables INPUT CRIVO-HOST
+  normalizar_saltos ip6tables DOCKER-USER CRIVO-SAIDA6
+  normalizar_saltos ip6tables INPUT CRIVO-HOST6
   local gen_saida gen_host gen_saida6 gen_host6
   gen_saida="$(proxima_geracao iptables DOCKER-USER CRIVO-SAIDA)"
   gen_host="$(proxima_geracao iptables INPUT CRIVO-HOST)"

@@ -28,14 +28,17 @@ if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER"; then
   fi
   VERSAO_ARQUIVO="${CRIVO_VERSAO_ARQUIVO:-/opt/crivo-infra/versao-saudavel}"
   if [ -s "$VERSAO_ARQUIVO" ]; then
-    ESPERADA="crivo-crivo:$(cut -c1-12 "$VERSAO_ARQUIVO")"
-    REAL="$(docker inspect -f '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)"
-    if [ "$REAL" = "$ESPERADA" ]; then
-      echo "imagem em execucao e a da versao saudavel ($REAL)"
+    read -r SHA_SAUDAVEL ID_ESPERADO <"$VERSAO_ARQUIVO" || true
+    ID_REAL="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+    if [ -n "${ID_ESPERADO:-}" ] && [ "$ID_REAL" = "$ID_ESPERADO" ]; then
+      echo "imagem em execucao e a da versao saudavel $SHA_SAUDAVEL"
     else
-      echo "FALHA: imagem $REAL, esperado $ESPERADA" >&2
+      echo "FALHA: imagem $ID_REAL, esperado $ID_ESPERADO (versao $SHA_SAUDAVEL)" >&2
       FALHAS=$((FALHAS + 1))
     fi
+  else
+    echo "FALHA: registro de versao saudavel ausente ($VERSAO_ARQUIVO)" >&2
+    FALHAS=$((FALHAS + 1))
   fi
 else
   echo "FALHA: conteiner $CONTAINER nao esta rodando" >&2

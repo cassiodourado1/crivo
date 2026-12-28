@@ -186,6 +186,7 @@ sudo cp "$ARQ" "$ARQ.sha256" "$ARQ.ok" /home/ubuntu/
 sudo chown ubuntu:ubuntu /home/ubuntu/crivo-dados-*
 # na maquina de operacao, baixar e devolver o mesmo trio:
 scp -i ~/.ssh/crivo-beta.key ubuntu@<ipv4-publico>:'crivo-dados-*' .
+ssh -i ~/.ssh/crivo-beta.key ubuntu@<ipv4-publico> 'mkdir -p /home/ubuntu/volta'
 scp -i ~/.ssh/crivo-beta.key crivo-dados-* ubuntu@<ipv4-publico>:/home/ubuntu/volta/
 # na VM, restaurar a partir da copia que voltou:
 sudo /opt/crivo-infra/restaurar.sh "/home/ubuntu/volta/$(basename "$ARQ")" --confirmar
@@ -229,7 +230,13 @@ isolamento ou acesso indevido a relatórios bloqueia a abertura.
   recuperação é operacional, pelo utilitário `admin.ts` no contêiner.
 - A análise anônima não tem interruptor na aplicação; no beta ela só é
   alcançável atrás do `basic_auth`, com cota de 1 sessão/hora.
-
+- Site auditado em porta pública não padrão (redirect/meta refresh para outra
+  porta do mesmo host) só é alcançável se o operador liberar a porta de forma
+  explícita e persistente em `/etc/crivo/isolamento.env`
+  (`CRIVO_PORTAS_EXTRAS_SAIDA=8888`, por exemplo) e reaplicar o isolamento.
+  Variável avulsa no shell desaparece na reaplicação do deploy e do boot. Os
+  bloqueios de rede privada vêm antes, então porta extra nunca alcança rede
+  privada nem metadados, e o verificador sonda a porta extra nesses destinos.
 
 ## Portas extras de saída (compatibilidade com a PR #97)
 
