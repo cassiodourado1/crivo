@@ -12,14 +12,18 @@ problema.
   automatizada parcial **não comprova** conformidade com WCAG, eMAG ou ABNT NBR 17225.
 
 > **Estado:** marcos M0 a M11 implementados, com comparativo entre auditorias e reauditoria de uma
-> página (revisão de 26/12/2026).
+> página (revisão de 28/12/2026).
 >
 > - 42 regras de produção: 15 conclusivas, 24 de revisão humana e 3 informativas.
 > - Contrato `findings.json` 0.4.0, axe-core 4.14.1.
 > - Comparativo de antes e depois com denominador declarado, investigação guiada das lacunas,
 >   resumo copiável da visão executiva e reauditoria de uma página em um comando.
-> - Checks de integração contínua verdes na `main`. Homologação com leitor de tela real
->   (NVDA/JAWS/VoiceOver) ainda pendente: a validação atual é automatizada.
+> - 55 correções de gargalos e robustez mergeadas em 27/12/2026 (PRs #90, #93 e #95),
+>   formulário de contato e consultoria na landing com aviso por e-mail (PR #98).
+> - Checks de integração contínua verdes na `main`. Em 27/12/2026, o relatório
+>   comparativo foi testado com NVDA no Windows: navegação por teclado, anúncio
+>   "Resumo copiado." e lista de elementos verificados, nenhuma barreira identificada
+>   nos cenários testados. JAWS e VoiceOver seguem pendentes.
 >
 > Pendências e aceites: [docs/estado.md](docs/estado.md).
 
@@ -215,8 +219,10 @@ comparativo lista como resolvido. Não é conformidade com a WCAG.
   que nenhum telefone sobrou.
 - **Leitura por leitor de tela:** o relatório comparativo segue a ordem do documento, associa cada
   tabela aos seus cabeçalhos, dá nome acessível aos links de evidência e avisa o resultado dos
-  filtros só quando ele muda. Testes automatizados com axe e Chromium cobrem isso. **Não houve
-  homologação com leitor de tela real (NVDA, JAWS ou VoiceOver); ela está pendente.**
+  filtros só quando ele muda. Testes automatizados com axe e Chromium cobrem isso, e a
+  teste com NVDA no Windows em 27/12/2026 verificou a navegação por teclado, o anúncio
+  "Resumo copiado." e a lista de elementos, sem barreira identificada nos cenários
+  testados. **JAWS e VoiceOver seguem pendentes.**
 - **Não é piloto em site real.** O piloto registrado (M10.4) usa a fixture do repositório.
   Detalhes em [docs/piloto-comparacao-m10-4.md](docs/piloto-comparacao-m10-4.md).
 
