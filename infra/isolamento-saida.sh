@@ -12,6 +12,11 @@
 #     - bloqueia loopback, RFC1918, link-local (inclui 169.254.169.254,
 #       metadados da Oracle), CGNAT, benchmark e faixas reservadas;
 #     - libera DNS (53/udp e 53/tcp) e HTTP/HTTPS publicos (80/443);
+#     - portas TCP extras publicas somente por configuracao explicita do
+#       operador (CRIVO_PORTAS_EXTRAS_SAIDA, ex.: 8888 para o caso da PR #97,
+#       redirect/meta refresh mesmo host em porta nao padrao); padrao fechado,
+#       sem abertura global, e os bloqueios de rede privada vem ANTES, entao
+#       porta extra nunca alcanca rede privada/metadata;
 #     - bloqueia qualquer outra porta de saida.
 #   CRIVO-HOST (conteiner falando com o proprio host):
 #     - bloqueia conexoes novas vindas da ponte (SSH, Caddy e qualquer
@@ -30,6 +35,29 @@ ACAO="${1:-aplicar}"
 SUBREDE="${CRIVO_SUBREDE:-172.30.0.0/24}"
 PONTE="${CRIVO_PONTE:-crivo-bridge}"
 DRY="${CRIVO_DRY_RUN:-0}"
+PORTAS_EXTRAS="${CRIVO_PORTAS_EXTRAS_SAIDA:-}"
+
+validar_portas_extras() {
+  [ -z "$PORTAS_EXTRAS" ] && return 0
+  case "$PORTAS_EXTRAS" in
+    ,*|*,|*,,*) echo "CRIVO_PORTAS_EXTRAS_SAIDA invalida: lista malformada '$PORTAS_EXTRAS'." >&2; exit 2 ;;
+  esac
+  local porta total=0
+  local IFS=','
+  for porta in $PORTAS_EXTRAS; do
+    total=$((total + 1))
+    case "$porta" in
+      ''|*[!0-9]*) echo "CRIVO_PORTAS_EXTRAS_SAIDA invalida: '$porta' nao e porta." >&2; exit 2 ;;
+    esac
+    if [ "$porta" -lt 1 ] || [ "$porta" -gt 65535 ] || [ "$porta" -eq 53 ] || [ "$porta" -eq 80 ] || [ "$porta" -eq 443 ]; then
+      echo "CRIVO_PORTAS_EXTRAS_SAIDA invalida: '$porta' fora de 1-65535 ou ja liberada." >&2; exit 2
+    fi
+  done
+  if [ "$total" -gt 15 ]; then
+    echo "CRIVO_PORTAS_EXTRAS_SAIDA invalida: no maximo 15 portas (limite multiport)." >&2; exit 2
+  fi
+}
+validar_portas_extras
 
 run() {
   if [ "$DRY" = 1 ]; then
@@ -74,6 +102,11 @@ montar_saida() { # <cadeia>
   run iptables -A "$cadeia" -s "$SUBREDE" -p udp --dport 53 -j RETURN
   run iptables -A "$cadeia" -s "$SUBREDE" -p tcp --dport 53 -j RETURN
   run iptables -A "$cadeia" -s "$SUBREDE" -p tcp -m multiport --dports 80,443 -j RETURN
+  # Portas extras autorizadas: depois dos DROP de rede privada acima, logo
+  # so alcancam destino publico; sem configuracao, nada muda (padrao fechado).
+  if [ -n "$PORTAS_EXTRAS" ]; then
+    run iptables -A "$cadeia" -s "$SUBREDE" -p tcp -m multiport --dports "$PORTAS_EXTRAS" -j RETURN
+  fi
   run iptables -A "$cadeia" -s "$SUBREDE" -j DROP
 }
 
@@ -83,32 +116,42 @@ montar_host() { # <cadeia>
 }
 
 # Liga <prefixo>-<nova> na posicao 1 de <pai> (restrito a ponte) e apaga a
-# geracao anterior. A troca do salto e uma operacao so (-R ou -I).
+# geracao anterior. O salto novo entra primeiro; o antigo so sai depois, entao
+# nao ha janela sem protecao nem salto atras de regra alheia.
 trocar_salto() { # <cmd> <pai> <prefixo> <nova-geracao>
-  local cmd="$1" pai="$2" prefixo="$3" nova="$4" atual posicao
+  local cmd="$1" pai="$2" prefixo="$3" nova="$4" atual
   atual="$(geracao_atual "$cmd" "$pai" "$prefixo")"
-  if [ -n "$atual" ] && [ "$DRY" = 0 ]; then
-    posicao="$("$cmd" -S "$pai" | grep -n -- "-j $prefixo-$atual" | head -1 | cut -d: -f1)"
-    # -S lista a politica na linha 1; a posicao da regra e linha-1.
-    run "$cmd" -R "$pai" "$((posicao - 1))" -i "$PONTE" -j "$prefixo-$nova"
+  run "$cmd" -I "$pai" 1 -i "$PONTE" -j "$prefixo-$nova"
+  if [ -n "$atual" ] && [ "$atual" != "$nova" ] && [ "$DRY" = 0 ]; then
+    run "$cmd" -D "$pai" -i "$PONTE" -j "$prefixo-$atual"
     run "$cmd" -F "$prefixo-$atual"
     run "$cmd" -X "$prefixo-$atual"
-  else
-    run "$cmd" -I "$pai" 1 -i "$PONTE" -j "$prefixo-$nova"
   fi
 }
 
-aplicar() {
-  echo "Aplicando isolamento: subrede $SUBREDE, ponte $PONTE."
-  local atual nova
-  atual="$(geracao_atual iptables DOCKER-USER CRIVO-SAIDA)"
-  if [ "$atual" = "A" ]; then nova="B"; else nova="A"; fi
+# Proxima geracao de UMA cadeia, olhando so o salto dela: uma execucao que
+# falhou no meio nunca faz a seguinte apagar a cadeia ainda ativa.
+proxima_geracao() { # <cmd> <pai> <prefixo>
+  if [ "$(geracao_atual "$1" "$2" "$3")" = "A" ]; then printf 'B'; else printf 'A'; fi
+}
 
-  # Cadeias novas montadas antes de qualquer troca de salto.
-  garantir_cadeia iptables "CRIVO-SAIDA-$nova"
-  garantir_cadeia iptables "CRIVO-HOST-$nova"
-  montar_saida "CRIVO-SAIDA-$nova"
-  montar_host "CRIVO-HOST-$nova"
+aplicar() {
+  echo "Aplicando isolamento: subrede $SUBREDE, ponte $PONTE, portas extras de saida: ${PORTAS_EXTRAS:-nenhuma}."
+  local gen_saida gen_host gen_saida6 gen_host6
+  gen_saida="$(proxima_geracao iptables DOCKER-USER CRIVO-SAIDA)"
+  gen_host="$(proxima_geracao iptables INPUT CRIVO-HOST)"
+  gen_saida6="$(proxima_geracao ip6tables DOCKER-USER CRIVO-SAIDA6)"
+  gen_host6="$(proxima_geracao ip6tables INPUT CRIVO-HOST6)"
+
+  # Cadeias novas montadas antes de qualquer troca de salto. Geracao e por
+  # cadeia: falha no meio nao deixa a proxima execucao apagar cadeia ativa.
+  garantir_cadeia iptables "CRIVO-SAIDA-$gen_saida"
+  garantir_cadeia iptables "CRIVO-HOST-$gen_host"
+  montar_saida "CRIVO-SAIDA-$gen_saida"
+  montar_host "CRIVO-HOST-$gen_host"
+  garantir_cadeia ip6tables "CRIVO-HOST6-$gen_host6"
+  run ip6tables -F "CRIVO-HOST6-$gen_host6"
+  run ip6tables -A "CRIVO-HOST6-$gen_host6" -m conntrack --ctstate NEW -j DROP
 
   # DOCKER-USER pode nao existir se o Docker ainda nao subiu (boot): cria a
   # cadeia e o salto em FORWARD; o Docker preserva o conteudo de DOCKER-USER.
@@ -116,25 +159,22 @@ aplicar() {
     run iptables -N DOCKER-USER
     run iptables -I FORWARD 1 -j DOCKER-USER
   fi
-  trocar_salto iptables DOCKER-USER CRIVO-SAIDA "$nova"
-  trocar_salto iptables INPUT CRIVO-HOST "$nova"
+  trocar_salto iptables DOCKER-USER CRIVO-SAIDA "$gen_saida"
+  trocar_salto iptables INPUT CRIVO-HOST "$gen_host"
+  # INPUT IPv6 independe do Docker: trafego da ponte para o host passa por
+  # INPUT mesmo sem cadeia DOCKER-USER IPv6.
+  trocar_salto ip6tables INPUT CRIVO-HOST6 "$gen_host6"
 
-  # IPv6 explicito: sem cadeia do Docker nao ha encaminhamento IPv6 dele;
-  # com cadeia, a ponte inteira fica bloqueada em IPv6.
   if existe_cadeia ip6tables DOCKER-USER; then
-    garantir_cadeia ip6tables "CRIVO-SAIDA6-$nova"
-    garantir_cadeia ip6tables "CRIVO-HOST6-$nova"
-    run ip6tables -F "CRIVO-SAIDA6-$nova"
-    run ip6tables -A "CRIVO-SAIDA6-$nova" -j DROP
-    run ip6tables -F "CRIVO-HOST6-$nova"
-    run ip6tables -A "CRIVO-HOST6-$nova" -m conntrack --ctstate NEW -j DROP
-    trocar_salto ip6tables DOCKER-USER CRIVO-SAIDA6 "$nova"
-    trocar_salto ip6tables INPUT CRIVO-HOST6 "$nova"
+    garantir_cadeia ip6tables "CRIVO-SAIDA6-$gen_saida6"
+    run ip6tables -F "CRIVO-SAIDA6-$gen_saida6"
+    run ip6tables -A "CRIVO-SAIDA6-$gen_saida6" -j DROP
+    trocar_salto ip6tables DOCKER-USER CRIVO-SAIDA6 "$gen_saida6"
   else
-    echo "IPv6: sem cadeia DOCKER-USER do Docker; nada a bloquear (rede sem IPv6)."
+    echo "IPv6: sem DOCKER-USER do Docker (sem encaminhamento IPv6 dele); INPUT ja protegido."
   fi
 
-  echo "Isolamento aplicado (geracao $nova). Prove com infra/verificar-isolamento.sh."
+  echo "Isolamento aplicado. Prove com infra/verificar-isolamento.sh."
 }
 
 remover() {

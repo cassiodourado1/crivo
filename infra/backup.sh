@@ -83,19 +83,23 @@ chmod 600 "$TMP_GPG"
 (cd "$DIR" && sha256sum ".$BASE.tar.gz.gpg" | sed "s|\.$BASE|$BASE|" >".$BASE.tar.gz.gpg.sha256")
 chmod 600 "$TMP_SHA"
 
-# Publicacao do par completo; so depois disso a retencao enxerga o backup.
+# Publicacao: par primeiro, marcador .ok por ultimo. Consumidor so aceita
+# backup com marcador; interrupcao no meio nao deixa copia com cara de valida.
 mv "$TMP_GPG" "$SAIDA"
 mv "$TMP_SHA" "$SAIDA.sha256"
 rm -f "$TMP_TAR"
+printf '%s\n' "$BASE" >"$DIR/.$BASE.ok"
+chmod 600 "$DIR/.$BASE.ok"
+mv "$DIR/.$BASE.ok" "$SAIDA.ok"
 
 # Retencao: mantem os $RETENCAO pares completos mais recentes.
 # shellcheck disable=SC2012
 ls -1t "$DIR"/crivo-dados-*.tar.gz.gpg 2>/dev/null | while read -r arquivo; do
-  [ -f "$arquivo.sha256" ] && printf '%s\n' "$arquivo"
+  [ -f "$arquivo.sha256" ] && [ -f "$arquivo.ok" ] && printf '%s\n' "$arquivo"
 done | tail -n "+$((RETENCAO + 1))" | while read -r velho; do
-  rm -f "$velho" "$velho.sha256"
+  rm -f "$velho" "$velho.sha256" "$velho.ok"
   echo "Removido backup antigo: $velho"
 done
 
 echo "Backup gravado: $SAIDA ($(du -h "$SAIDA" | cut -f1))"
-echo "Copie o par .gpg + .sha256 para fora da VM e teste a restauracao."
+echo "Copie o trio .gpg + .sha256 + .ok para fora da VM e teste a restauracao."

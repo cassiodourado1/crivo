@@ -36,20 +36,72 @@ command -v docker >/dev/null || erro "docker nao encontrado."
 command -v gpg >/dev/null || erro "gpg nao encontrado."
 command -v flock >/dev/null || erro "flock nao encontrado."
 [ -s "$SENHA_ARQUIVO" ] || erro "senha de backup ausente ou vazia em $SENHA_ARQUIVO."
-[ -f "$ARQUIVO.sha256" ] || erro "checksum ausente ($ARQUIVO.sha256); restauracao recusada."
-(cd "$(dirname "$ARQUIVO")" && sha256sum -c "$(basename "$ARQUIVO").sha256")
 
+# Lock antes de ler o par: nenhum backup/backup concorrente troca os arquivos
+# entre a conferencia e o uso.
 exec 9>"$LOCK"
 flock -w 600 9 || erro "outra operacao (backup/restauracao/deploy) em andamento."
+[ -f "$ARQUIVO.ok" ] || erro "marcador de conclusao ausente ($ARQUIVO.ok); backup incompleto recusado."
+[ -f "$ARQUIVO.sha256" ] || erro "checksum ausente ($ARQUIVO.sha256); restauracao recusada."
+(cd "$(dirname "$ARQUIVO")" && sha256sum -c "$(basename "$ARQUIVO").sha256")
 
 TRABALHO="$(mktemp -d)"
 chmod 700 "$TRABALHO"
 PAROU=0
+MUTOU=0
+CONCLUIDO=0
+SNAPSHOT=""
+
+parar_confirmado() {
+  docker stop "$CONTAINER" >/dev/null 2>&1 || true
+  local i
+  for i in $(seq 1 20); do
+    [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" = "true" ] || return 0
+    sleep 1
+  done
+  return 1
+}
+
+substituir_volume() { # <diretorio-origem-no-host>
+  docker run --rm --network none \
+    -v "$VOLUME:/dados" \
+    -v "$1:/origem:ro" \
+    --entrypoint sh "$IMAGEM" -c '
+      set -eu
+      find /dados -mindepth 1 -delete
+      cp -a /origem/. /dados/
+      chown -R 1001:1001 /dados
+    '
+}
+
+# Qualquer falha depois da primeira mutacao volta ao snapshot, com o
+# conteiner parado de forma confirmada antes de escrever no volume.
+voltar_snapshot() {
+  [ -n "$SNAPSHOT" ] && [ -f "$SNAPSHOT" ] || return 1
+  parar_confirmado || return 1
+  mkdir -p "$TRABALHO/volta"
+  gpg --batch --yes --pinentry-mode loopback \
+    --passphrase-file "$SENHA_ARQUIVO" \
+    -d -o "$TRABALHO/volta.tar.gz" "$SNAPSHOT" || return 1
+  tar -xzf "$TRABALHO/volta.tar.gz" -C "$TRABALHO/volta" || return 1
+  substituir_volume "$TRABALHO/volta" || return 1
+  docker start "$CONTAINER" >/dev/null || return 1
+}
+
 limpar() {
-  rm -rf "$TRABALHO"
-  if [ "$PAROU" = 1 ]; then
+  local rc=$?
+  if [ "$MUTOU" = 1 ] && [ "$CONCLUIDO" = 0 ]; then
+    echo "Falha apos mutacao do volume; voltando ao snapshot $SNAPSHOT ..." >&2
+    if voltar_snapshot; then
+      echo "Estado anterior restaurado." >&2
+    else
+      echo "ERRO GRAVE: volta ao snapshot falhou; snapshot em $SNAPSHOT, nao religue sem conferir." >&2
+    fi
+  elif [ "$PAROU" = 1 ]; then
     docker start "$CONTAINER" >/dev/null || true
   fi
+  rm -rf "$TRABALHO"
+  exit "$rc"
 }
 trap limpar EXIT
 
@@ -90,7 +142,7 @@ chmod 700 "$BACKUP_DIR" 2>/dev/null || true
 
 if docker ps --format '{{.Names}}' | grep -qx "$CONTAINER"; then
   echo "Parando $CONTAINER..."
-  docker stop "$CONTAINER" >/dev/null
+  parar_confirmado || erro "conteiner nao parou; nada foi alterado."
   PAROU=1
 fi
 
@@ -107,19 +159,8 @@ gpg --batch --yes --pinentry-mode loopback \
 chmod 600 "$SNAPSHOT"
 echo "Snapshot do estado atual: $SNAPSHOT"
 
-substituir_volume() { # <diretorio-origem-no-host>
-  docker run --rm --network none \
-    -v "$VOLUME:/dados" \
-    -v "$1:/origem:ro" \
-    --entrypoint sh "$IMAGEM" -c '
-      set -eu
-      find /dados -mindepth 1 -delete
-      cp -a /origem/. /dados/
-      chown -R 1001:1001 /dados
-    '
-}
-
 echo "Substituindo o conteudo do volume $VOLUME pelo backup validado..."
+MUTOU=1
 substituir_volume "$TRABALHO/extraido"
 
 if [ "$PAROU" = 1 ]; then
@@ -131,22 +172,20 @@ fi
 if [ -n "$SAUDE_URL" ]; then
   echo "Conferindo $SAUDE_URL ..."
   for _ in $(seq 1 20); do
-    if curl -fsS --max-time 5 "$SAUDE_URL" >/dev/null 2>&1; then
-      echo "Aplicacao respondendo apos a restauracao."
+    if curl -fsS --max-time 5 "$SAUDE_URL" >/dev/null 2>&1 &&
+      docker exec "$CONTAINER" node -e '
+        const { DatabaseSync } = require("node:sqlite");
+        const db = new DatabaseSync("/dados/servidor.db", { readOnly: true });
+        db.prepare("SELECT count(*) AS n FROM usuarios").get();
+      ' >/dev/null 2>&1; then
+      CONCLUIDO=1
+      echo "Aplicacao respondendo e SQLite consultavel apos a restauracao."
       exit 0
     fi
     sleep 3
   done
-  echo "Aplicacao nao respondeu; voltando ao snapshot $SNAPSHOT ..." >&2
-  docker stop "$CONTAINER" >/dev/null 2>&1 || true
-  mkdir -p "$TRABALHO/volta"
-  gpg --batch --yes --pinentry-mode loopback \
-    --passphrase-file "$SENHA_ARQUIVO" \
-    -d -o "$TRABALHO/volta.tar.gz" "$SNAPSHOT"
-  tar -xzf "$TRABALHO/volta.tar.gz" -C "$TRABALHO/volta"
-  substituir_volume "$TRABALHO/volta"
-  docker start "$CONTAINER" >/dev/null
-  erro "restauracao revertida para o estado anterior; investigue antes de tentar de novo."
+  erro "aplicacao nao respondeu apos a restauracao; volta automatica ao snapshot."
 fi
 
+CONCLUIDO=1
 echo "Restauracao concluida."

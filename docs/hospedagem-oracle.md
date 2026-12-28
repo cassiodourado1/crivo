@@ -25,8 +25,9 @@ Free consideradas ociosas pelos critérios de utilização publicados (janela de
 sete dias); backup externo é a proteção real contra isso.
 
 Antes de criar, confira no console, no dia: uso A1 já consumido no mês,
-volumes desvinculados e backups existentes somando nos 200 GB, região de
-origem da conta e tamanho efetivo do boot. O que geraria cobrança e deve ser
+volumes desvinculados somando nos 200 GB de bloco, backups de volume
+existentes contra a cota separada de 5, região de origem da conta e tamanho
+efetivo do boot. O que geraria cobrança e deve ser
 recusado: upgrade para Pay As You Go, shape maior que 2 OCPUs/12 GB no A1,
 disco total acima de 200 GB e qualquer recurso fora da lista Always Free. Se
 a estimativa do console mostrar valor maior que zero, pare e não crie.
@@ -49,11 +50,13 @@ Em **Compute → Instances → Create instance**:
    arquitetura na tela; imagem x86 não serve para o shape A1.
 3. Shape: **VM.Standard.A1.Flex**, 2 OCPUs e 12 GB de memória. O selo
    "Always Free eligible" precisa aparecer.
-4. Rede: sub-rede pública com rota para Internet Gateway, **atribuir IPv4
-   público**. Não edite uma security list compartilhada com outras VMs: crie
-   uma security list própria para a sub-rede do Crivo (ou um NSG só dele) com
-   entrada liberada apenas para TCP 22, 80 e 443. A porta 8080 não entra:
-   ela fica no loopback da VM.
+4. Rede: sub-rede pública com tabela de rotas contendo `0.0.0.0/0` para o
+   Internet Gateway, **atribuir IPv4 público**. Não edite uma security list
+   compartilhada com outras VMs: associe à sub-rede do Crivo uma security
+   list exclusiva com entrada liberada apenas para TCP 22, 80 e 443. Um NSG
+   sozinho não restringe nada, porque as permissões de NSG e security list
+   são aditivas; quem fecha a entrada é a lista exclusiva da sub-rede. A
+   porta 8080 não entra: ela fica no loopback da VM.
 5. Chave SSH: colar a chave pública gerada acima.
 6. Boot volume: **50 GB**. Não marque backup automático nem volume extra.
 7. Conferir a estimativa em zero e criar.
@@ -62,7 +65,9 @@ Capacidade A1 na região já faltou antes ("Out of host capacity"). Se
 acontecer de novo: nada foi criado nem cobrado; tente em outro horário. Não
 troque para shape pago nem aceite upgrade para "resolver" a capacidade.
 
-Guarde o IPv4 público exibido ao final e teste o acesso:
+Registre no registro privado de operação (fora do Git, na máquina de
+operação): conta, região, nome e shape da VM, boot, sub-rede, security list
+e IPv4 público. Esse inventário não vai para o repositório. Teste o acesso:
 
 ```sh
 ssh -i ~/.ssh/crivo-beta.key ubuntu@<ipv4-publico>
@@ -111,8 +116,7 @@ isolamento é aplicado antes de o contêiner subir; se a versão nova não
 responder, o deploy volta sozinho para a anterior:
 
 ```sh
-cd /opt/crivo
-infra/deploy.sh
+sudo /opt/crivo-infra/deploy.sh
 ```
 
 HTTPS com beta somente para convidados. O `basic_auth` do exemplo é
@@ -161,7 +165,8 @@ Backup e restauração testada, ainda sem dados reais de convidados:
 
 ```sh
 sudo /opt/crivo-infra/backup.sh
-ARQ=$(ls -t /var/backups/crivo/crivo-dados-*.tar.gz.gpg | head -1)
+ARQ=$(sudo bash -c 'ls -t /var/backups/crivo/crivo-dados-*.tar.gz.gpg.ok | head -1')
+ARQ=${ARQ%.ok}
 sudo /opt/crivo-infra/restaurar.sh "$ARQ"
 sudo /opt/crivo-infra/restaurar.sh "$ARQ" --confirmar
 ```
@@ -172,14 +177,18 @@ criptografado do estado atual antes de substituir o volume e volta sozinha a
 ele se a aplicação não responder. Depois, o login precisa funcionar.
 
 Cópia externa: os backups ficam em diretório `0700` de root, então o `scp`
-como `ubuntu` não lê direto. Exporte o par com dono trocado e restaure a
-partir da cópia externa pelo menos uma vez antes de abrir:
+como `ubuntu` não lê direto. Exporte o trio completo (`.gpg`, `.sha256`,
+`.ok`) com dono trocado, baixe, devolva o mesmo trio à VM e restaure a partir
+dele pelo menos uma vez antes de abrir:
 
 ```sh
-sudo cp "$ARQ" "$ARQ.sha256" /home/ubuntu/
+sudo cp "$ARQ" "$ARQ.sha256" "$ARQ.ok" /home/ubuntu/
 sudo chown ubuntu:ubuntu /home/ubuntu/crivo-dados-*
-# na maquina de operacao:
+# na maquina de operacao, baixar e devolver o mesmo trio:
 scp -i ~/.ssh/crivo-beta.key ubuntu@<ipv4-publico>:'crivo-dados-*' .
+scp -i ~/.ssh/crivo-beta.key crivo-dados-* ubuntu@<ipv4-publico>:/home/ubuntu/volta/
+# na VM, restaurar a partir da copia que voltou:
+sudo /opt/crivo-infra/restaurar.sh "/home/ubuntu/volta/$(basename "$ARQ")" --confirmar
 ```
 
 Auditoria completa de ponta a ponta na VM (página pública autorizada, até 3
@@ -193,10 +202,11 @@ isolamento ou acesso indevido a relatórios bloqueia a abertura.
 ## 5. Operação
 
 - Atualizar: backup antes (`sudo /opt/crivo-infra/backup.sh`), depois
-  `cd /opt/crivo && infra/deploy.sh`. Voltar versão:
-  `infra/deploy.sh <sha-anterior>`; a infraestrutura em `/opt/crivo-infra`
-  não é apagada pelo checkout antigo e a imagem anterior fica retida como
-  `crivo-crivo:anterior`. Mudança de esquema do banco entre versões pede
+  `sudo /opt/crivo-infra/deploy.sh`. Voltar versão:
+  `sudo /opt/crivo-infra/deploy.sh <sha-anterior>` (sempre pela cópia
+  persistente; um checkout antigo pode nem conter `infra/`). A imagem da
+  última versão saudável fica retida com a tag do SHA dela e a volta a
+  executa sem reconstruir. Mudança de esquema do banco entre versões pede
   conferir a compatibilidade antes de voltar; o snapshot de restauração é o
   caminho de dados.
 - Suspender novas auditorias numa falha crítica, preservando os dados:
@@ -219,3 +229,22 @@ isolamento ou acesso indevido a relatórios bloqueia a abertura.
   recuperação é operacional, pelo utilitário `admin.ts` no contêiner.
 - A análise anônima não tem interruptor na aplicação; no beta ela só é
   alcançável atrás do `basic_auth`, com cota de 1 sessão/hora.
+
+
+## Portas extras de saída (compatibilidade com a PR #97)
+
+A saída do contêiner é fechada por padrão: DNS e TCP 80/443 públicos, rede
+privada e metadados sempre bloqueados. Site auditado que redireciona no mesmo
+host para porta não padrão (caso Cine Eldorado, porta 8888, autorizado na
+aplicação pela PR #97) só funciona se o operador habilitar a porta
+explicitamente ao aplicar o isolamento:
+
+```sh
+sudo CRIVO_PORTAS_EXTRAS_SAIDA=8888 infra/isolamento-saida.sh aplicar
+```
+
+Sem a variável, nada muda. Porta extra nunca alcança rede privada nem
+metadados: os bloqueios vêm antes da liberação nas regras. Não abrir faixa
+global de portas. Depois de habilitar, provar com
+`infra/verificar-isolamento.sh` (sonda privada na porta extra continua
+bloqueada) e registrar a porta habilitada no inventário operacional.

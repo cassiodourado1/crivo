@@ -92,8 +92,15 @@ run systemctl enable --now fail2ban
 # Swap de 2 GB como folga para picos do Chromium (a VM tem 12 GB de RAM).
 # Convergente: execucao parcial anterior (arquivo sem assinatura, sem ativar
 # ou sem fstab) e completada, nao pulada.
-if [ ! -f /swapfile ]; then
-  run fallocate -l 2G /swapfile
+TAMANHO_SWAP=0
+[ -f /swapfile ] && TAMANHO_SWAP="$(stat -c %s /swapfile)"
+if [ "$TAMANHO_SWAP" -lt 2147483648 ]; then
+  if [ "$DRY" = 0 ] && grep -q '^/swapfile ' /proc/swaps; then
+    aviso "swapfile ativo com menos de 2 GB; nao mexido com ele em uso."
+  else
+    run rm -f /swapfile
+    run fallocate -l 2G /swapfile
+  fi
 fi
 run chmod 600 /swapfile
 if [ "$DRY" = 1 ] || [ "$(blkid -o value -s TYPE /swapfile 2>/dev/null)" != "swap" ]; then
@@ -170,8 +177,12 @@ RAIZ_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)"
 if [ "$DRY" = 1 ]; then
   printf '[dry-run] cp -a %s/infra/. /opt/crivo-infra/\n' "$RAIZ_SCRIPT"
 else
-  cp -a "$RAIZ_SCRIPT/infra/." /opt/crivo-infra/
-  chmod +x /opt/crivo-infra/*.sh
+  for arquivo in "$RAIZ_SCRIPT"/infra/*; do
+    case "$arquivo" in
+      *.sh) install -o root -g root -m 0755 "$arquivo" /opt/crivo-infra/ ;;
+      *) install -o root -g root -m 0644 "$arquivo" /opt/crivo-infra/ ;;
+    esac
+  done
 fi
 
 # --- Unidades systemd --------------------------------------------------------
@@ -237,6 +248,15 @@ OnUnitActiveSec=5min
 
 [Install]
 WantedBy=timers.target
+EOF
+
+# Fail-closed no boot: se o isolamento falhar, o Docker nao sobe e o
+# conteiner nao reinicia sem protecao.
+run install -d -m 0755 /etc/systemd/system/docker.service.d
+write_file /etc/systemd/system/docker.service.d/crivo-isolamento.conf 0644 <<'EOF'
+[Unit]
+Requires=crivo-isolamento.service
+After=crivo-isolamento.service
 EOF
 
 run systemctl daemon-reload

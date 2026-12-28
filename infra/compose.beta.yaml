@@ -9,6 +9,9 @@
 # o resolvedor embutido do Docker nao depender do resolvedor do host.
 services:
   crivo:
+    # O deploy fixa a imagem da versao (crivo-crivo:<sha>) para o rollback
+    # executar exatamente a imagem retida, sem reconstruir.
+    image: ${CRIVO_IMAGEM:-crivo-crivo:latest}
     environment:
       VALIDADOR_RETENCAO_DIAS: '30'
       VALIDADOR_FILA_MAX: '20'
@@ -30,6 +33,7 @@ services:
 networks:
   saida-publica:
     driver: bridge
+    enable_ipv6: false
     driver_opts:
       com.docker.network.bridge.name: crivo-bridge
     ipam:

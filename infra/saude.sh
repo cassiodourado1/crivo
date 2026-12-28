@@ -16,6 +16,27 @@ fi
 
 if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER"; then
   echo "conteiner $CONTAINER rodando"
+  if docker exec "$CONTAINER" node -e '
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync("/dados/servidor.db", { readOnly: true });
+      db.prepare("SELECT count(*) AS n FROM usuarios").get();
+    ' >/dev/null 2>&1; then
+    echo "SQLite abre e consulta dentro do conteiner"
+  else
+    echo "FALHA: SQLite nao consultavel dentro do conteiner" >&2
+    FALHAS=$((FALHAS + 1))
+  fi
+  VERSAO_ARQUIVO="${CRIVO_VERSAO_ARQUIVO:-/opt/crivo-infra/versao-saudavel}"
+  if [ -s "$VERSAO_ARQUIVO" ]; then
+    ESPERADA="crivo-crivo:$(cut -c1-12 "$VERSAO_ARQUIVO")"
+    REAL="$(docker inspect -f '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)"
+    if [ "$REAL" = "$ESPERADA" ]; then
+      echo "imagem em execucao e a da versao saudavel ($REAL)"
+    else
+      echo "FALHA: imagem $REAL, esperado $ESPERADA" >&2
+      FALHAS=$((FALHAS + 1))
+    fi
+  fi
 else
   echo "FALHA: conteiner $CONTAINER nao esta rodando" >&2
   FALHAS=$((FALHAS + 1))

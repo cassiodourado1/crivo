@@ -13,11 +13,15 @@
 # Topologia ausente (sem gateway, sem cadeias) e falha, nao passe livre.
 #
 # Uso:  sudo infra/verificar-isolamento.sh   (sudo le os contadores)
-# Variaveis: CRIVO_CONTAINER, CRIVO_URL_PUBLICA (padrao https://example.com/).
+# Variaveis: CRIVO_CONTAINER, CRIVO_URL_PUBLICA (padrao https://example.com/),
+#            CRIVO_REDE_ESPERADA, CRIVO_SUBREDE_ESPERADA, CRIVO_PONTE_ESPERADA.
 set -uo pipefail
 
 CONTAINER="${CRIVO_CONTAINER:-crivo-crivo-1}"
 URL_PUBLICA="${CRIVO_URL_PUBLICA:-https://example.com/}"
+REDE_ESPERADA="${CRIVO_REDE_ESPERADA:-crivo_saida-publica}"
+SUBREDE_ESPERADA="${CRIVO_SUBREDE_ESPERADA:-172.30.0.0/24}"
+PONTE_ESPERADA="${CRIVO_PONTE_ESPERADA:-crivo-bridge}"
 FALHAS=0
 
 ok() { printf 'OK    %s\n' "$*"; }
@@ -60,38 +64,67 @@ else
   falha "ss nao encontrado; nao deu para conferir o bind da 8080"
 fi
 
+# Topologia exata: uma rede, a esperada, com a sub-rede e a ponte fixas.
+REDES="$(docker inspect "$CONTAINER" \
+  --format '{{range $nome, $_ := .NetworkSettings.Networks}}{{$nome}} {{end}}' 2>/dev/null || true)"
+if [ "$(printf '%s' "$REDES" | wc -w)" = 1 ] && [ "$(printf '%s' "$REDES" | tr -d ' ')" = "$REDE_ESPERADA" ]; then
+  ok "conteiner so na rede $REDE_ESPERADA"
+else
+  falha "redes do conteiner inesperadas: '${REDES:-nenhuma}' (esperado so $REDE_ESPERADA)"
+fi
+SUBREDE_REAL="$(docker network inspect "$REDE_ESPERADA" \
+  --format '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null || true)"
+PONTE_REAL="$(docker network inspect "$REDE_ESPERADA" \
+  --format '{{index .Options "com.docker.network.bridge.name"}}' 2>/dev/null || true)"
+[ "$SUBREDE_REAL" = "$SUBREDE_ESPERADA" ] &&
+  ok "sub-rede $SUBREDE_REAL" || falha "sub-rede '$SUBREDE_REAL' (esperado $SUBREDE_ESPERADA)"
+[ "$PONTE_REAL" = "$PONTE_ESPERADA" ] &&
+  ok "ponte $PONTE_REAL" || falha "ponte '$PONTE_REAL' (esperado $PONTE_ESPERADA)"
+
 GATEWAY="$(docker inspect "$CONTAINER" \
-  --format '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' 2>/dev/null || true)"
+  --format "{{(index .NetworkSettings.Networks \"$REDE_ESPERADA\").Gateway}}" 2>/dev/null || true)"
 if [ -z "$GATEWAY" ]; then
-  falha "conteiner sem gateway de rede; topologia inesperada"
+  falha "conteiner sem gateway na rede esperada; topologia inesperada"
 fi
 
-# Soma dos contadores DROP das cadeias do Crivo (vazio se nao der para ler).
-contadores_drop() {
-  local total=0 cadeia valor
-  for cadeia in CRIVO-SAIDA-A CRIVO-SAIDA-B CRIVO-HOST-A CRIVO-HOST-B; do
-    valor="$(iptables -L "$cadeia" -v -n -x 2>/dev/null |
+# Contadores DROP de um caminho (SAIDA ou HOST), somando as duas geracoes.
+contadores_drop() { # <SAIDA|HOST>
+  local total=0 geracao valor
+  for geracao in A B; do
+    valor="$(iptables -L "CRIVO-$1-$geracao" -v -n -x 2>/dev/null |
       awk '$3 == "DROP" {s += $1} END {print s + 0}')"
     total=$((total + ${valor:-0}))
   done
   printf '%s' "$total"
 }
 
-CONTADORES_ANTES="$(contadores_drop)"
-if [ -z "$CONTADORES_ANTES" ] || ! iptables -S DOCKER-USER 2>/dev/null | grep -q 'CRIVO-SAIDA'; then
-  falha "cadeias CRIVO-* nao encontradas em DOCKER-USER (rode com sudo e aplique o isolamento)"
-fi
+# Saltos ativos na posicao 1, restritos a ponte esperada.
+for PAR in "DOCKER-USER CRIVO-SAIDA" "INPUT CRIVO-HOST"; do
+  # shellcheck disable=SC2086
+  set -- $PAR
+  PRIMEIRA="$(iptables -S "$1" 2>/dev/null | sed -n '2p')"
+  case "$PRIMEIRA" in
+    *"-i $PONTE_ESPERADA -j $2-"*) ok "salto $2 na posicao 1 de $1, restrito a $PONTE_ESPERADA" ;;
+    *) falha "salto $2 nao esta na posicao 1 de $1 restrito a ponte: '${PRIMEIRA:-ausente}'" ;;
+  esac
+done
 
-# Sonda TCP de dentro do conteiner: "conectou" ou "falhou".
+SAIDA_ANTES="$(contadores_drop SAIDA)"
+HOST_ANTES="$(contadores_drop HOST)"
+
+# Sonda TCP de dentro do conteiner: "conectou", "falhou" (TCP) ou "erro-exec"
+# (o docker exec em si quebrou; nunca conta como bloqueio).
 sonda_tcp() { # <host> <porta>
-  docker exec -e ALVO_HOST="$1" -e ALVO_PORTA="$2" "$CONTAINER" node -e '
+  local saida
+  saida="$(docker exec -e ALVO_HOST="$1" -e ALVO_PORTA="$2" "$CONTAINER" node -e '
     const net = require("node:net");
     const s = net.connect({ host: process.env.ALVO_HOST, port: Number(process.env.ALVO_PORTA) });
     s.setTimeout(3000);
     s.on("connect", () => { console.log("conectou"); s.destroy(); });
     s.on("timeout", () => { console.log("falhou"); s.destroy(); });
     s.on("error", () => console.log("falhou"));
-  ' 2>/dev/null || echo "falhou"
+  ' 2>/dev/null)" || { printf 'erro-exec'; return; }
+  printf '%s' "${saida:-erro-exec}"
 }
 
 # DNS + HTTPS publicos pelo mesmo caminho da auditoria.
@@ -120,8 +153,11 @@ fi
 for ALVO in "169.254.169.254 80" "10.0.0.1 80" "172.16.0.1 80" "192.168.0.1 80"; do
   # shellcheck disable=SC2086
   set -- $ALVO
-  if [ "$(sonda_tcp "$1" "$2")" = "falhou" ]; then
+  RESULTADO="$(sonda_tcp "$1" "$2")"
+  if [ "$RESULTADO" = "falhou" ]; then
     ok "bloqueado de dentro do conteiner: $1:$2"
+  elif [ "$RESULTADO" = "erro-exec" ]; then
+    falha "sonda nao executou para $1:$2 (erro do docker exec, nao prova bloqueio)"
   else
     falha "ALCANCAVEL de dentro do conteiner: $1:$2"
   fi
@@ -129,20 +165,28 @@ done
 
 if [ -n "$GATEWAY" ]; then
   for PORTA in 22 80 443; do
-    if [ "$(sonda_tcp "$GATEWAY" "$PORTA")" = "falhou" ]; then
+    RESULTADO="$(sonda_tcp "$GATEWAY" "$PORTA")"
+    if [ "$RESULTADO" = "falhou" ]; then
       ok "host inalcancavel do conteiner: $GATEWAY:$PORTA"
+    elif [ "$RESULTADO" = "erro-exec" ]; then
+      falha "sonda nao executou para $GATEWAY:$PORTA (erro do docker exec)"
     else
       falha "host ALCANCAVEL do conteiner: $GATEWAY:$PORTA"
     fi
   done
 fi
 
-CONTADORES_DEPOIS="$(contadores_drop)"
-if [ -n "$CONTADORES_ANTES" ] && [ -n "$CONTADORES_DEPOIS" ] &&
-  [ "$CONTADORES_DEPOIS" -gt "$CONTADORES_ANTES" ]; then
-  ok "contadores DROP avancaram com as sondas ($CONTADORES_ANTES -> $CONTADORES_DEPOIS)"
+SAIDA_DEPOIS="$(contadores_drop SAIDA)"
+HOST_DEPOIS="$(contadores_drop HOST)"
+if [ "$SAIDA_DEPOIS" -gt "$SAIDA_ANTES" ]; then
+  ok "contadores DROP de saida avancaram ($SAIDA_ANTES -> $SAIDA_DEPOIS)"
 else
-  falha "contadores DROP nao avancaram ($CONTADORES_ANTES -> $CONTADORES_DEPOIS); bloqueio nao provado"
+  falha "contadores DROP de saida nao avancaram ($SAIDA_ANTES -> $SAIDA_DEPOIS)"
+fi
+if [ "$HOST_DEPOIS" -gt "$HOST_ANTES" ]; then
+  ok "contadores DROP do host avancaram ($HOST_ANTES -> $HOST_DEPOIS)"
+else
+  falha "contadores DROP do host nao avancaram ($HOST_ANTES -> $HOST_DEPOIS); salto INPUT nao provado"
 fi
 
 echo
