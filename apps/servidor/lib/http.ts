@@ -558,7 +558,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
               erroGeral:
                 r.motivo === 'intervalo'
                   ? `Aguarde ${r.tentarEmSegundos} segundos para enviar outra mensagem. Sua mensagem anterior já foi recebida.`
-                  : `Limite de mensagens atingido por agora. Tente de novo em cerca de ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} ou fale com o especialista pelo WhatsApp ou pelo LinkedIn.`,
+                  : `Limite de mensagens atingido por agora. Tente de novo em cerca de ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} ou fale com a Golden Tech pelo WhatsApp.`,
               sucesso: false,
             },
           });

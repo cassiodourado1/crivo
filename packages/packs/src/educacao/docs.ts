@@ -36,7 +36,7 @@ export function renderEmagMarkdown(): string {
     '',
     'Não é nota nem percentual de conformidade com o eMAG; nenhuma linha declara a recomendação atendida.',
     '',
-    `**Revisão técnica (${EMAG_FONTE.revisaoTecnica}):** a classificação proposta no catálogo do M6 (D5) foi confrontada com o texto oficial e com os métodos reais das regras. As cinco recomendações antes classificadas como "real" (1.5, 3.1, 4.1, 6.1 e 6.2) passaram a "parcial", com o limite registrado em cada linha. Relação com regra não é conformidade. A classificação continua sujeita a revisão por especialista.`,
+    `**Revisão técnica (${EMAG_FONTE.revisaoTecnica}):** a classificação proposta no catálogo do M6 (D5) foi confrontada com o texto oficial e com os métodos reais das regras. As cinco recomendações antes classificadas como "real" (1.5, 3.1, 4.1, 6.1 e 6.2) passaram a "parcial", com o limite registrado em cada linha. Relação com regra não é conformidade. A classificação continua sujeita a revisão humana.`,
     '',
     '| Rec. | Título | WCAG 2.0 citada | Regras do catálogo | Cobertura | Com o pacote educacional |',
     '| --- | --- | --- | --- | --- | --- |',

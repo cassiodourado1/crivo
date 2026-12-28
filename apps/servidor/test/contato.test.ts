@@ -117,9 +117,10 @@ describe('contato na landing', () => {
     const v = await novoVisitante();
     const html = v.html;
     expect(html).toContain('id="contato"');
-    expect(html).toContain('Fale com o especialista');
-    expect(html).toContain('Teste o Crivo. Contrate o especialista se precisar.');
-    expect(html).toContain('consultoria do especialista');
+    expect(html).toContain('Fale com a Golden Tech');
+    expect(html).toContain('Teste o Crivo. Contrate a consultoria se precisar.');
+    expect(html).toContain('consultoria da Golden Tech');
+    expect(html).toContain('solução da Golden Tech');
     expect(html).toContain('id="form-contato"');
     expect(html).toContain('action="/contato"');
     for (const id of [
@@ -136,24 +137,23 @@ describe('contato na landing', () => {
     expect(html).toContain('autocomplete="email"');
     expect(html).toContain('(obrigatório)');
     expect(html).toContain('(opcional)');
-    expect(html).toContain('Consultoria com o especialista');
+    expect(html).toContain('Consultoria da Golden Tech');
     expect(html).toContain('armazenados por até 90 dias');
-    expect(html).toContain('Enviar mensagem ao especialista');
+    expect(html).toContain('Enviar mensagem');
     expect(html).toContain('href="https://wa.me/5571996090599?text=');
-    expect(html).toContain('Conversar com o especialista pelo WhatsApp');
-    expect(html).toContain('href="https://www.linkedin.com/in/cassio-dourado"');
-    expect(html).toContain('Ver o perfil do especialista no LinkedIn');
-    expect(html).toContain('aria-label="Outras formas de falar com o especialista"');
-    expect(html).toContain('aria-label="Formulário de contato com o especialista"');
-    expect(html).toContain('O especialista usará seus dados para responder');
+    expect(html).toContain('Conversar com a Golden Tech pelo WhatsApp');
+    expect(html).toContain('aria-label="Outras formas de contato com a Golden Tech"');
+    expect(html).toContain('aria-label="Formulário de contato com a Golden Tech"');
+    expect(html).toContain('Seus dados serão usados pela Golden Tech para responder');
     expect(html).toContain(
-      'text=Oi%2C%20quero%20falar%20com%20o%20especialista%20sobre%20consultoria%20do%20Crivo.',
+      'text=Oi%2C%20quero%20falar%20sobre%20a%20consultoria%20da%20Golden%20Tech%20com%20o%20Crivo.',
     );
-    // Copy pública usa o papel profissional, sem o nome pessoal.
-    // A URL do LinkedIn segue sendo o destino autorizado, em minúsculas.
-    expect(html).not.toContain('Cassio');
+    // Copy pública vende a solução da Golden Tech, sem nome pessoal nem especialista.
+    expect(html.toLowerCase()).not.toContain('cassio');
+    expect(html.toLowerCase()).not.toContain('especialista');
+    expect(html.toLowerCase()).not.toContain('linkedin');
     // Contato é a última seção: a chamada final conduz para ele, sem seção depois do formulário.
-    expect(html.indexOf('Quer que o especialista faça esse trabalho por você?')).toBeLessThan(
+    expect(html.indexOf('Quer uma avaliação completa, com prova de correção?')).toBeLessThan(
       html.indexOf('id="contato"'),
     );
     expect(html.indexOf('id="ofertas"')).toBeLessThan(html.indexOf('id="contato"'));
@@ -195,7 +195,9 @@ describe('contato na landing', () => {
     expect(resumoPendentes(db).maisAntigo).not.toBeNull();
 
     const confirmacao = await (await req('/?msg=contato', { visitante: v })).text();
-    expect(confirmacao).toContain('Sua mensagem foi recebida e será lida pelo especialista.');
+    expect(confirmacao).toContain(
+      'Sua mensagem foi recebida e será lida pela equipe da Golden Tech.',
+    );
     expect(confirmacao).toContain('id="contato-sucesso"');
     expect(confirmacao).toMatch(/id="contato-sucesso"[^>]*role="status"/);
     expect(confirmacao).toMatch(/id="contato-sucesso"[^>]*tabindex="-1"/);

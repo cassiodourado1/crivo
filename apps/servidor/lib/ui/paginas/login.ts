@@ -14,7 +14,7 @@ export function LoginPagina(props: { erro: string | null; csrfLogin: string }): 
       h(
         'p',
         { class: LEDE },
-        'Acesso por convite. Use o e-mail e a senha que o administrador do Crivo enviou para você.',
+        'Acesso por convite. Use o e-mail e a senha enviados pela equipe da Golden Tech.',
       ),
       props.erro
         ? h('div', { class: 'mt-6' }, [Mensagem({ tipo: 'erro', children: props.erro })])
@@ -41,7 +41,7 @@ export function LoginPagina(props: { erro: string | null; csrfLogin: string }): 
         ]),
       ]),
       h('p', { class: `mt-8 ${NOTA}` }, [
-        'Não tem acesso? Solicite um convite a quem administra o Crivo. Não há cadastro público nem recuperação de senha por e-mail nesta versão. ',
+        'Não tem acesso? Solicite um convite à equipe da Golden Tech. Não há cadastro público nem recuperação de senha por e-mail nesta versão. ',
         Link({ href: '/', children: 'Voltar à página inicial' }),
         '.',
       ]),

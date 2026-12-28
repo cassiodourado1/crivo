@@ -24,8 +24,7 @@ import { SeletorAnalise } from './seletor.ts';
 
 /** Destinos de contato autorizados. O número e o e-mail não aparecem em texto na página. */
 export const LINK_WHATSAPP =
-  'https://wa.me/5571996090599?text=Oi%2C%20quero%20falar%20com%20o%20especialista%20sobre%20consultoria%20do%20Crivo.';
-export const LINK_LINKEDIN = 'https://www.linkedin.com/in/cassio-dourado';
+  'https://wa.me/5571996090599?text=Oi%2C%20quero%20falar%20sobre%20a%20consultoria%20da%20Golden%20Tech%20com%20o%20Crivo.';
 
 /** Estado do formulário de contato ao renderizar a landing (erro, sucesso e valores). */
 export interface EstadoContato {
@@ -163,7 +162,7 @@ function Apresentacao(auditoriasRecentes: AuditoriaRecente[]): VNodeChild {
         h(
           'p',
           { class: 'max-w-[52ch] text-lg leading-relaxed text-claro' },
-          'Você pode testar o Crivo nesta página, sem custo. Ele analisa uma página pública e mostra evidências para sua equipe revisar. Se quiser uma avaliação completa, contrate a consultoria do especialista.',
+          'Você pode testar o Crivo nesta página, sem custo. A solução da Golden Tech analisa uma página pública e mostra evidências para sua equipe revisar. Se quiser uma avaliação completa, contrate a consultoria da Golden Tech.',
         ),
         h('div', { class: 'mt-7 flex flex-wrap gap-3' }, [
           Botao({
@@ -292,25 +291,25 @@ function ChamadaFinal(): VNodeChild {
         Titulo({
           nivel: 2,
           classes: 'mb-3 text-3xl font-bold tracking-tight md:text-4xl',
-          children: 'Quer que o especialista faça esse trabalho por você?',
+          children: 'Quer uma avaliação completa, com prova de correção?',
         }),
         h(
           'p',
           { class: 'text-claro' },
-          'A consultoria do especialista inclui auditoria completa, plano de correção e reauditoria com evidências. Envie pelo formulário ou fale direto com o especialista.',
+          'A consultoria da Golden Tech inclui auditoria completa, plano de correção e reauditoria com evidências. Envie pelo formulário ou fale com a equipe pelo WhatsApp.',
         ),
       ]),
       h('div', { class: 'flex flex-wrap gap-3' }, [
         Botao({
           variante: 'menta',
           href: '#contato',
-          children: 'Enviar mensagem ao especialista',
+          children: 'Solicitar uma proposta',
         }),
         Botao({
           variante: 'claro',
           href: LINK_WHATSAPP,
           externo: true,
-          children: 'Conversar com o especialista pelo WhatsApp',
+          children: 'Conversar com a Golden Tech pelo WhatsApp',
         }),
       ]),
     ]),
@@ -446,12 +445,12 @@ function Ofertas(): VNodeChild {
         id: 't-ofertas',
         foco: true,
         classes: TITULO_SECAO,
-        children: 'Teste o Crivo. Contrate o especialista se precisar.',
+        children: 'Teste o Crivo. Contrate a consultoria se precisar.',
       }),
       h(
         'p',
         { class: `${LEDE} mb-10` },
-        'A ferramenta você testa aqui mesmo. A consultoria é um trabalho contratado com o especialista, com auditoria completa, plano de correção e reauditoria com evidências.',
+        'A ferramenta você testa aqui mesmo. A consultoria da Golden Tech é um serviço contratado, com auditoria completa, plano de correção e reauditoria com evidências.',
       ),
       h('ol', { class: 'grid gap-4 md:grid-cols-3', 'aria-label': 'Caminho de contratação' }, [
         passo({
@@ -470,13 +469,10 @@ function Ofertas(): VNodeChild {
         passo({
           numero: '02',
           rotulo: 'Diagnóstico humano',
-          titulo: 'Contrate o especialista',
+          titulo: 'Contrate a consultoria',
           texto:
-            'Precisa de uma avaliação mais completa? O especialista oferece consultoria em acessibilidade com auditoria, plano de correção e reauditoria com evidências dos resultados.',
-          acao: linkSecundario(
-            'Solicitar uma proposta ao especialista',
-            '/?assunto=consultoria#contato',
-          ),
+            'Precisa de uma avaliação mais completa? A Golden Tech oferece consultoria em acessibilidade com auditoria, plano de correção e reauditoria com evidências dos resultados.',
+          acao: linkSecundario('Solicitar uma proposta', '/?assunto=consultoria#contato'),
         }),
         passo({
           numero: '03',
@@ -484,10 +480,7 @@ function Ofertas(): VNodeChild {
           titulo: 'Implementação com apoio',
           texto:
             'Apoio na implementação e na conferência das correções combinadas, com horas acordadas. Você acompanha o que foi resolvido na reauditoria.',
-          acao: linkSecundario(
-            'Falar com o especialista sobre correções',
-            '/?assunto=correcoes#contato',
-          ),
+          acao: linkSecundario('Falar sobre correções', '/?assunto=correcoes#contato'),
         }),
       ]),
     ],
@@ -549,24 +542,18 @@ function AnaliseRapida(props: {
   });
 }
 
-/** Links alternativos de contato, com destino e pessoa no nome acessível. */
+/** Link alternativo de contato, com destino no nome acessível. */
 function LinksAlternativosContato(claro = false): VNodeChild {
   const classe = claro
     ? 'inline-flex min-h-11 items-center font-bold text-menta underline underline-offset-4 focus-visible:outline-menta'
     : 'inline-flex min-h-11 items-center font-bold text-primaria underline underline-offset-4 hover:text-primaria-forte';
   return h(
     'ul',
-    { class: 'mt-4 grid gap-1', 'aria-label': 'Outras formas de falar com o especialista' },
+    { class: 'mt-4 grid gap-1', 'aria-label': 'Outras formas de contato com a Golden Tech' },
     [
       h('li', null, [
         h('a', { class: classe, href: LINK_WHATSAPP, ...ATRIBUTOS_EXTERNOS }, [
-          'Conversar com o especialista pelo WhatsApp',
-          AvisoNovaAba(),
-        ]),
-      ]),
-      h('li', null, [
-        h('a', { class: classe, href: LINK_LINKEDIN, ...ATRIBUTOS_EXTERNOS }, [
-          'Ver o perfil do especialista no LinkedIn',
+          'Conversar com a Golden Tech pelo WhatsApp',
           AvisoNovaAba(),
         ]),
       ]),
@@ -576,7 +563,7 @@ function LinksAlternativosContato(claro = false): VNodeChild {
 
 /**
  * Formulário de contato, canal principal: a mensagem fica gravada no servidor e
- * Cassio lê pelo admin CLI. Sem JavaScript, com erro por campo e resumo focado.
+ * A equipe lê pelo admin CLI. Sem JavaScript, com erro por campo e resumo focado.
  */
 function Contato(props: { csrfContato: string | null; contato: EstadoContato }): VNodeChild {
   const { contato } = props;
@@ -650,7 +637,7 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
           action: '/contato',
           novalidate: true,
           class: 'grid gap-4 border border-borda bg-superficie p-5 md:p-6',
-          'aria-label': 'Formulário de contato com o especialista',
+          'aria-label': 'Formulário de contato com a Golden Tech',
         },
         [
           h('input', { type: 'hidden', name: 'csrf', value: props.csrfContato }),
@@ -665,7 +652,7 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
                   tabindex: '-1',
                   autofocus: true,
                 },
-                'Sua mensagem foi recebida e será lida pelo especialista.',
+                'Sua mensagem foi recebida e será lida pela equipe da Golden Tech.',
               )
             : null,
           contato.erroGeral || listaErros.length
@@ -802,14 +789,14 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
             }),
           ]),
           h('p', { class: NOTA }, [
-            `O especialista usará seus dados para responder à sua mensagem. Os dados serão armazenados por até ${CONTATO_RETENCAO_DIAS} dias. `,
-            'O formulário é o canal principal porque o e-mail do especialista não fica exposto na página.',
+            `Seus dados serão usados pela Golden Tech para responder à sua mensagem e serão armazenados por até ${CONTATO_RETENCAO_DIAS} dias. `,
+            'O formulário é o canal principal e nenhum endereço de e-mail fica exposto na página.',
           ]),
           Botao({
             variante: 'primario',
             tipo: 'submit',
             classes: 'w-full sm:w-auto',
-            children: 'Enviar mensagem ao especialista',
+            children: 'Enviar mensagem',
           }),
         ],
       )
@@ -817,7 +804,7 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
         h(
           'p',
           { class: 'leading-relaxed text-suave' },
-          'O formulário está indisponível no momento. Você ainda pode falar com o especialista pelo WhatsApp ou pelo LinkedIn, nos links ao lado.',
+          'O formulário está indisponível no momento. Você ainda pode falar com a Golden Tech pelo WhatsApp, no link ao lado.',
         ),
       ]);
 
@@ -833,12 +820,12 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
           id: 't-contato',
           foco: true,
           classes: TITULO_SECAO,
-          children: 'Fale com o especialista',
+          children: 'Fale com a Golden Tech',
         }),
         h(
           'p',
           { class: LEDE },
-          'Quer testar o Crivo, tirar uma dúvida ou contratar uma consultoria de acessibilidade? Envie sua mensagem diretamente ao especialista pelo formulário.',
+          'Quer testar o Crivo, tirar uma dúvida ou contratar uma consultoria de acessibilidade? Envie sua mensagem para a equipe da Golden Tech pelo formulário.',
         ),
         h(
           'p',

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/cassiodourado1/crivo/actions/workflows/ci.yml/badge.svg)](https://github.com/cassiodourado1/crivo/actions/workflows/ci.yml)
 
-Validador open source de acessibilidade para sites de qualquer tecnologia. Ele roda verificações
+O Crivo é a solução da Golden Tech para auditar a acessibilidade de sites de qualquer tecnologia, com código aberto. Ele roda verificações
 determinísticas no Chromium (Playwright) e grava cada achado com evidência reproduzível em
 `findings.json`. Um relatório HTML e PDF mostra o que corrigir, por onde começar e onde está cada
 problema.

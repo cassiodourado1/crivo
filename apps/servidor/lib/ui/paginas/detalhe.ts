@@ -3,16 +3,7 @@ import type { Session } from '../../auth.ts';
 import type { Config } from '../../config.ts';
 import type { AuditRow, ShareRow } from '../../db.ts';
 import type { Progresso, ResumoResultado } from '../../servico.ts';
-import {
-  ATRIBUTOS_EXTERNOS,
-  AvisoNovaAba,
-  Botao,
-  CampoCsrf,
-  Faixa,
-  Link,
-  Situacao,
-  Titulo,
-} from '../componentes.ts';
+import { Botao, CampoCsrf, Faixa, Link, Situacao, Titulo } from '../componentes.ts';
 import { opcoesTexto, STATUS_COR, STATUS_ICONE, STATUS_LABEL } from '../dados.ts';
 import { CAMPO, NOTA, ROTULO, TITULO_SUBSECAO } from '../tokens.ts';
 
@@ -363,15 +354,10 @@ function CabecalhoDetalhe(props: {
                 ? 'Rever o endereço e iniciar outra análise'
                 : 'Voltar ao painel e iniciar outra análise',
             }),
-            h(
-              'a',
-              {
-                class: 'font-semibold text-primaria underline underline-offset-4',
-                href: 'https://www.linkedin.com/in/cassio-dourado/',
-                ...ATRIBUTOS_EXTERNOS,
-              },
-              ['Pedir ajuda com este resultado', AvisoNovaAba()],
-            ),
+            Link({
+              href: '/#contato',
+              children: 'Pedir ajuda com este resultado',
+            }),
           ])
         : null,
     ],
@@ -456,7 +442,6 @@ function Compartilhamento(props: {
 }
 
 function ProximosPassos(): VNodeChild {
-  const linkedin = 'https://www.linkedin.com/in/cassio-dourado/';
   return Faixa({
     tom: 'superficie',
     espaco: 'py-8',
@@ -471,27 +456,17 @@ function ProximosPassos(): VNodeChild {
       h(
         'p',
         { class: 'max-w-3xl text-suave' },
-        'A análise automática é um primeiro levantamento. Se quiser entender prioridades e contexto, posso fazer um diagnóstico detalhado com revisão humana. Também posso ajudar por hora na correção e conferência das pendências. O escopo e o valor são combinados depois de entender o site.',
+        'A análise automática é um primeiro levantamento. A consultoria da Golden Tech faz um diagnóstico detalhado com revisão humana e apoia, por hora, a correção e a conferência das pendências. O escopo e o valor são combinados depois de entender o site.',
       ),
       h('div', { class: 'mt-4 flex flex-wrap gap-x-6 gap-y-3' }, [
-        h(
-          'a',
-          {
-            class: 'font-semibold text-primaria underline underline-offset-4',
-            href: linkedin,
-            ...ATRIBUTOS_EXTERNOS,
-          },
-          ['Conversar sobre diagnóstico detalhado', AvisoNovaAba()],
-        ),
-        h(
-          'a',
-          {
-            class: 'font-semibold text-primaria underline underline-offset-4',
-            href: linkedin,
-            ...ATRIBUTOS_EXTERNOS,
-          },
-          ['Conversar sobre correções por hora', AvisoNovaAba()],
-        ),
+        Link({
+          href: '/?assunto=consultoria#contato',
+          children: 'Conversar sobre diagnóstico detalhado',
+        }),
+        Link({
+          href: '/?assunto=correcoes#contato',
+          children: 'Conversar sobre correções por hora',
+        }),
       ]),
     ],
   });

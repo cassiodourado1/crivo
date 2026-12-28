@@ -168,7 +168,7 @@ Qualquer página, no estado loaded.
 ### Exige revisão manual
 
 - not-observed não significa ausência de Libras nem violação: vídeos com intérprete e outros fornecedores não são detectados.
-- Widget presente não garante tradução adequada do conteúdo; conferir com especialista.
+- Widget presente não garante tradução adequada do conteúdo; conferir em revisão humana.
 
 ### Referências
 

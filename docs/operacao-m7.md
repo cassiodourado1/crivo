@@ -55,8 +55,8 @@ node scripts/servidor.ts
 - **Fluxo:** login, painel, nova auditoria com declaração de autorização, fila, relatório
   privado e, opcionalmente, link de compartilhamento.
 - **Contato da landing:** o formulário grava a mensagem no banco do servidor. Não há envio
-  de e-mail e o endereço do Cassio não fica exposto na página. WhatsApp e LinkedIn são
-  alternativas com link direto. **Rotina diária do Cassio:** rodar `admin.ts contatos`,
+  de e-mail e nenhum endereço fica exposto na página. O WhatsApp da Golden Tech é a
+  alternativa com link direto. **Rotina diária da equipe:** rodar `admin.ts contatos`,
   ler cada pendente com `admin.ts contato <id>`, responder pelo e-mail informado e marcar
   `admin.ts contato-resolvido <id>`. Sem essa rotina, contato gravado não vira conversa.
 - **Link de compartilhamento:**
