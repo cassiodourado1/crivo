@@ -1,15 +1,17 @@
-# Proxy HTTPS do beta hospedado. Instalar em /etc/caddy/Caddyfile na VM,
-# validar com `caddy validate --config /etc/caddy/Caddyfile` e recarregar com
+# Proxy HTTPS do beta hospedado, somente para convidados.
+# Instalar em /etc/caddy/Caddyfile na VM. O basic_auth abaixo e OBRIGATORIO
+# no beta: o hash de exemplo e invalido de proposito, entao o Caddy recusa a
+# configuracao ate voce gerar o hash real NA VM (`caddy hash-password`) e
+# substitui-lo. O hash nunca entra no Git. Para revogar um convidado sem
+# trocar a senha de todos, use uma linha por pessoa. A abertura publica e
+# decisao separada: so entao o bloco basic_auth sai.
+# Validar com `caddy validate --config /etc/caddy/Caddyfile` e recarregar com
 # `systemctl reload caddy`. O certificado so e emitido depois que o DNS
 # crivo.cassiodourado.tech apontar para a VM e as portas 80/443 chegarem nela.
 crivo.cassiodourado.tech {
-	# Beta somente para convidados: gere o hash NA VM com `caddy hash-password`
-	# e descomente o bloco abaixo. O hash nunca entra no Git. Ao abrir ao
-	# publico, remova o bloco (a analise anonima passa a valer, com os limites
-	# do infra/compose.beta.yaml).
-	# basic_auth {
-	# 	convidado <hash-bcrypt-gerado-na-vm>
-	# }
+	basic_auth {
+		convidado $2a$14$SUBSTITUA_PELO_HASH_GERADO_NA_VM
+	}
 
 	reverse_proxy 127.0.0.1:8080
 

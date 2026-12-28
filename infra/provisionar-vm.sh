@@ -90,14 +90,20 @@ run ufw --force enable
 run systemctl enable --now fail2ban
 
 # Swap de 2 GB como folga para picos do Chromium (a VM tem 12 GB de RAM).
+# Convergente: execucao parcial anterior (arquivo sem assinatura, sem ativar
+# ou sem fstab) e completada, nao pulada.
 if [ ! -f /swapfile ]; then
   run fallocate -l 2G /swapfile
-  run chmod 600 /swapfile
+fi
+run chmod 600 /swapfile
+if [ "$DRY" = 1 ] || [ "$(blkid -o value -s TYPE /swapfile 2>/dev/null)" != "swap" ]; then
   run mkswap /swapfile
+fi
+if [ "$DRY" = 1 ] || ! grep -q '^/swapfile ' /proc/swaps; then
   run swapon /swapfile
-  if [ "$DRY" = 0 ] && ! grep -q '^/swapfile ' /etc/fstab; then
-    printf '/swapfile none swap sw 0 0\n' >>/etc/fstab
-  fi
+fi
+if [ "$DRY" = 0 ] && ! grep -q '^/swapfile ' /etc/fstab; then
+  printf '/swapfile none swap sw 0 0\n' >>/etc/fstab
 fi
 write_file /etc/sysctl.d/60-crivo-swap.conf 0644 <<'EOF'
 vm.swappiness=10
@@ -115,7 +121,8 @@ run systemctl restart systemd-journald
 # --- Docker Engine + Compose (repositorio oficial) ---------------------------
 if [ "$DRY" = 0 ]; then
   install -d -m 0755 /etc/apt/keyrings
-  if [ ! -f /etc/apt/keyrings/docker.asc ]; then
+  if [ ! -s /etc/apt/keyrings/docker.asc ] ||
+    ! grep -q 'BEGIN PGP PUBLIC KEY BLOCK' /etc/apt/keyrings/docker.asc; then
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
     chmod a+r /etc/apt/keyrings/docker.asc
   fi
@@ -135,11 +142,11 @@ fi
 
 # --- Caddy (repositorio oficial) ---------------------------------------------
 if [ "$DRY" = 0 ]; then
-  if [ ! -f /usr/share/keyrings/caddy-stable-archive-keyring.gpg ]; then
+  if [ ! -s /usr/share/keyrings/caddy-stable-archive-keyring.gpg ]; then
     curl -fsSL 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' |
-      gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   fi
-  if [ ! -f /etc/apt/sources.list.d/caddy-stable.list ]; then
+  if [ ! -s /etc/apt/sources.list.d/caddy-stable.list ]; then
     curl -fsSL 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' |
       tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
   fi
@@ -154,8 +161,18 @@ run systemctl enable caddy
 
 # --- Diretorios --------------------------------------------------------------
 run install -d -m 0755 /opt/crivo
+run install -d -m 0755 /opt/crivo-infra
 run install -d -m 0700 /var/backups/crivo
 run install -d -m 0700 /etc/crivo
+# Infra operacional separada do checkout da aplicacao (rollback de versao nao
+# apaga os scripts do systemd). O deploy mantem esta copia atualizada.
+RAIZ_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ "$DRY" = 1 ]; then
+  printf '[dry-run] cp -a %s/infra/. /opt/crivo-infra/\n' "$RAIZ_SCRIPT"
+else
+  cp -a "$RAIZ_SCRIPT/infra/." /opt/crivo-infra/
+  chmod +x /opt/crivo-infra/*.sh
+fi
 
 # --- Unidades systemd --------------------------------------------------------
 # Isolamento de saida do contêiner: reaplica as regras a cada boot, depois
@@ -164,12 +181,13 @@ run install -d -m 0700 /etc/crivo
 write_file /etc/systemd/system/crivo-isolamento.service 0644 <<'EOF'
 [Unit]
 Description=Crivo: isolamento de rede de saida do conteiner
-After=docker.service network-online.target
-Wants=network-online.target
+After=network-pre.target
+Before=docker.service network.target
+Wants=network-pre.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/crivo/infra/isolamento-saida.sh aplicar
+ExecStart=/opt/crivo-infra/isolamento-saida.sh aplicar
 RemainAfterExit=yes
 
 [Install]
@@ -183,7 +201,7 @@ After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/crivo/infra/backup.sh
+ExecStart=/opt/crivo-infra/backup.sh
 EOF
 
 write_file /etc/systemd/system/crivo-backup.timer 0644 <<'EOF'
@@ -206,7 +224,7 @@ Description=Crivo: verificacao de saude local
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash -c 'curl -fsS --max-time 10 http://127.0.0.1:8080/estilo.css >/dev/null && echo "saude ok disco=$(df -h / | tail -1 | awk "{print \\$5}") mem_livre_mb=$(free -m | awk "/Mem:/{print \\$7}")"'
+ExecStart=/opt/crivo-infra/saude.sh
 EOF
 
 write_file /etc/systemd/system/crivo-saude.timer 0644 <<'EOF'
@@ -223,6 +241,9 @@ EOF
 
 run systemctl daemon-reload
 run systemctl enable crivo-isolamento.service
+# Aplica ja, antes de qualquer conteiner: a sub-rede e fixa, nao depende do
+# Docker estar de pe.
+run /opt/crivo-infra/isolamento-saida.sh aplicar
 run systemctl enable --now crivo-backup.timer crivo-saude.timer
 
 cat <<'EOF'
