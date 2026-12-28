@@ -149,9 +149,13 @@ if [ "${CRIVO_DEPLOY_FASE2:-0}" != 1 ]; then
   }
   git fetch origin || recuperar_fase1
   git checkout --detach "$REF" || recuperar_fase1
-  if [ -d "$RAIZ/infra" ]; then
+  SHA_ALVO="$(git rev-parse HEAD)"
+  if [ -s "$INFRA_DIR/versoes-saudaveis" ] &&
+    awk -v sha="$SHA_ALVO" '$1 == sha {achou = 1} END {exit !achou}' "$INFRA_DIR/versoes-saudaveis"; then
+    echo "Rollback manual para SHA ja promovido: mantendo a infra mais nova instalada."
+  elif [ -d "$RAIZ/infra" ]; then
     # Instala ao lado e troca por rename: falha no meio nao mistura revisoes.
-    rm -rf "$INFRA_DIR.nova" "$INFRA_DIR.anterior"
+    rm -rf "$INFRA_DIR.nova"
     install -d -o root -g root -m 0755 "$INFRA_DIR.nova" || recuperar_fase1
     for arquivo in "$RAIZ"/infra/*; do
       case "$arquivo" in
@@ -167,13 +171,21 @@ if [ "${CRIVO_DEPLOY_FASE2:-0}" != 1 ]; then
       fi
     done
     if [ -d "$INFRA_DIR" ]; then
-      mv "$INFRA_DIR" "$INFRA_DIR.anterior" || recuperar_fase1
+      if [ -d "$INFRA_DIR.anterior" ]; then
+        # Tentativa anterior nao promovida: a copia guardada continua sendo a
+        # ultima infra conhecida boa; a atual vai para o slot recente.
+        rm -rf "$INFRA_DIR.recente"
+        mv "$INFRA_DIR" "$INFRA_DIR.recente" || recuperar_fase1
+      else
+        mv "$INFRA_DIR" "$INFRA_DIR.anterior" || recuperar_fase1
+      fi
     fi
     mv "$INFRA_DIR.nova" "$INFRA_DIR" || recuperar_fase1
     # A infra anterior so e apagada na fase 2, com a transicao confirmada.
   else
     echo "Revisao sem infra/: mantendo a infraestrutura operacional instalada."
   fi
+  shopt -s execfail
   CRIVO_DEPLOY_FASE2=1 CRIVO_LOCK_JA_TENHO=1 exec "$INFRA_DIR/deploy.sh" "$REF" || recuperar_fase1
 fi
 
@@ -195,6 +207,21 @@ rollback() {
     if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
       echo "Rollback concluido para $ANTERIOR." >&2
       return 0
+    fi
+    if [ -d "$INFRA_DIR.anterior" ]; then
+      echo "Rollback com a infra nova falhou; restaurando a infra anterior e tentando de novo." >&2
+      rm -rf "$INFRA_DIR.quebrada"
+      mv "$INFRA_DIR" "$INFRA_DIR.quebrada"
+      mv "$INFRA_DIR.anterior" "$INFRA_DIR"
+      # Registros de versao acompanham a infra restaurada.
+      for registro in versao-saudavel versoes-saudaveis; do
+        [ -f "$INFRA_DIR.quebrada/$registro" ] &&
+          cp "$INFRA_DIR.quebrada/$registro" "$INFRA_DIR/$registro"
+      done
+      if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" && esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
+        echo "Rollback concluido para $ANTERIOR com a infra anterior." >&2
+        return 0
+      fi
     fi
     echo "ERRO: rollback tambem falhou; veja docker compose logs crivo." >&2
     return 1
@@ -224,11 +251,12 @@ if [ -n "$HIST_REF" ]; then
     esperar_saude "$SHA_NOVO" "$HIST_ID"; then
     printf '%s %s %s\n' "$SHA_NOVO" "$HIST_ID" "$HIST_REF" >"$INFRA_DIR/.versao-saudavel.tmp"
     mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
-  rm -rf "$INFRA_DIR.anterior"
+  rm -rf "$INFRA_DIR.anterior" "$INFRA_DIR.recente" "$INFRA_DIR.recente"
     echo "Rollback manual concluido: $SHA_NOVO"
     exit 0
   fi
-  echo "ERRO: rollback manual falhou." >&2
+  echo "ERRO: rollback manual falhou; recuperando a versao que estava no ar." >&2
+  rollback || true
   exit 1
 fi
 
@@ -241,7 +269,11 @@ read -r SHA_NOVO IMAGEM_NOVA_ID IMAGEM_NOVA_REF <<<"$PUBLICADO"
 
 echo "Aguardando prontidao (HTTP + SQLite + imagem $IMAGEM_NOVA_ID)..."
 if esperar_saude "$SHA_NOVO" "$IMAGEM_NOVA_ID"; then
-  cp "$INFRA_DIR/versoes-saudaveis" "$INFRA_DIR/.versoes-saudaveis.tmp" 2>/dev/null || true
+  if [ -f "$INFRA_DIR/versoes-saudaveis" ]; then
+    cp "$INFRA_DIR/versoes-saudaveis" "$INFRA_DIR/.versoes-saudaveis.tmp"
+  else
+    : >"$INFRA_DIR/.versoes-saudaveis.tmp"
+  fi
   printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
     >>"$INFRA_DIR/.versoes-saudaveis.tmp"
   mv "$INFRA_DIR/.versoes-saudaveis.tmp" "$INFRA_DIR/versoes-saudaveis"
@@ -249,7 +281,7 @@ if esperar_saude "$SHA_NOVO" "$IMAGEM_NOVA_ID"; then
     >"$INFRA_DIR/.versao-saudavel.tmp"
   chmod 644 "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versoes-saudaveis"
   mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
-  rm -rf "$INFRA_DIR.anterior"
+  rm -rf "$INFRA_DIR.anterior" "$INFRA_DIR.recente"
   echo "Aplicacao pronta: $(git log --oneline -1)"
   "${COMPOSE[@]}" ps
 else

@@ -174,9 +174,17 @@ done
 
 # Divergencia entre configurado e efetivamente liberado e falha: porta extra
 # ativa na cadeia sem configuracao persistente nao passa despercebida.
-PORTAS_EFETIVAS="$(for g in A B; do iptables -S "CRIVO-SAIDA-$g" 2>/dev/null; done |
-  grep -oE 'multiport --dports [0-9,]+' | awk '{print $3}' | tr ',' '\n' |
-  grep -vxE '80|443' | sort -u | paste -sd, - || true)"
+CADEIA_ATIVA="$(iptables -S DOCKER-USER 2>/dev/null |
+  grep -E -- "-i $PONTE_ESPERADA -j CRIVO-SAIDA-[AB]" | head -1 |
+  grep -oE 'CRIVO-SAIDA-[AB]' || true)"
+if [ -z "$CADEIA_ATIVA" ]; then
+  falha "nenhuma cadeia CRIVO-SAIDA referenciada pelo salto da ponte em DOCKER-USER"
+  PORTAS_EFETIVAS="indefinida"
+else
+  PORTAS_EFETIVAS="$(iptables -S "$CADEIA_ATIVA" 2>/dev/null |
+    grep -oE 'multiport --dports [0-9,]+' | awk '{print $3}' | tr ',' '\n' |
+    grep -vxE '80|443' | sort -u | paste -sd, - || true)"
+fi
 # A configuracao que vale e a persistente, a mesma lida no boot. Variavel de
 # ambiente nao substitui o arquivo; se divergir dele, tambem reprova.
 PORTAS_CONFIGURADAS=""
