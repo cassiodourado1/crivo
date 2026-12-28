@@ -172,10 +172,25 @@ for ALVO in "169.254.169.254 80" "10.0.0.1 80" "172.16.0.1 80" "192.168.0.1 80";
   fi
 done
 
-# Portas extras configuradas tambem precisam estar fechadas para privado/host.
+# Divergencia entre configurado e efetivamente liberado e falha: porta extra
+# ativa na cadeia sem configuracao persistente nao passa despercebida.
+PORTAS_EFETIVAS="$(for g in A B; do iptables -S "CRIVO-SAIDA-$g" 2>/dev/null; done |
+  grep -oE 'multiport --dports [0-9,]+' | awk '{print $3}' | tr ',' '\n' |
+  grep -vxE '80|443' | sort -u | paste -sd, - || true)"
+PORTAS_CONFIGURADAS="$(printf '%s' "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" | tr ',' '\n' |
+  grep -v '^$' | sort -u | paste -sd, - || true)"
 if [ -z "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ] && [ -r /etc/crivo/isolamento.env ]; then
-  CRIVO_PORTAS_EXTRAS_SAIDA="$(sed -n 's/^CRIVO_PORTAS_EXTRAS_SAIDA=//p' /etc/crivo/isolamento.env | head -1)"
+  PORTAS_CONFIGURADAS="$(sed -n 's/^CRIVO_PORTAS_EXTRAS_SAIDA=//p' /etc/crivo/isolamento.env |
+    head -1 | tr ',' '\n' | grep -v '^$' | sort -u | paste -sd, - || true)"
+  CRIVO_PORTAS_EXTRAS_SAIDA="$PORTAS_CONFIGURADAS"
 fi
+if [ "$PORTAS_EFETIVAS" = "$PORTAS_CONFIGURADAS" ]; then
+  ok "portas extras efetivas conferem com a configuracao (${PORTAS_EFETIVAS:-nenhuma})"
+else
+  falha "portas extras divergem: efetivas '${PORTAS_EFETIVAS:-nenhuma}', configuradas '${PORTAS_CONFIGURADAS:-nenhuma}'"
+fi
+
+# Portas extras configuradas tambem precisam estar fechadas para privado/host.
 if [ -n "${CRIVO_PORTAS_EXTRAS_SAIDA:-}" ]; then
   for PORTA in $(printf '%s' "$CRIVO_PORTAS_EXTRAS_SAIDA" | tr ',' ' '); do
     # Delta de contador por porta e caminho: recusa de servico ausente nao

@@ -151,7 +151,7 @@ if [ "${CRIVO_DEPLOY_FASE2:-0}" != 1 ]; then
   if [ -d "$RAIZ/infra" ]; then
     # Instala ao lado e troca por rename: falha no meio nao mistura revisoes.
     rm -rf "$INFRA_DIR.nova" "$INFRA_DIR.anterior"
-    install -d -o root -g root -m 0755 "$INFRA_DIR.nova"
+    install -d -o root -g root -m 0755 "$INFRA_DIR.nova" || recuperar_fase1
     for arquivo in "$RAIZ"/infra/*; do
       case "$arquivo" in
         *.sh) install -o root -g root -m 0755 "$arquivo" "$INFRA_DIR.nova/" || recuperar_fase1 ;;
@@ -159,17 +159,24 @@ if [ "${CRIVO_DEPLOY_FASE2:-0}" != 1 ]; then
       esac
     done
     # Registro da versao saudavel acompanha a troca.
-    [ -f "$INFRA_DIR/versao-saudavel" ] &&
-      install -o root -g root -m 0644 "$INFRA_DIR/versao-saudavel" "$INFRA_DIR.nova/"
-    [ -d "$INFRA_DIR" ] && mv "$INFRA_DIR" "$INFRA_DIR.anterior"
+    for registro in versao-saudavel versoes-saudaveis; do
+      if [ -f "$INFRA_DIR/$registro" ]; then
+        install -o root -g root -m 0644 "$INFRA_DIR/$registro" "$INFRA_DIR.nova/" ||
+          recuperar_fase1
+      fi
+    done
+    if [ -d "$INFRA_DIR" ]; then
+      mv "$INFRA_DIR" "$INFRA_DIR.anterior" || recuperar_fase1
+    fi
     mv "$INFRA_DIR.nova" "$INFRA_DIR" || recuperar_fase1
-    rm -rf "$INFRA_DIR.anterior"
+    # A infra anterior so e apagada na fase 2, com a transicao confirmada.
   else
     echo "Revisao sem infra/: mantendo a infraestrutura operacional instalada."
   fi
   CRIVO_DEPLOY_FASE2=1 CRIVO_LOCK_JA_TENHO=1 exec "$INFRA_DIR/deploy.sh" "$REF"
 fi
 
+rm -rf "$INFRA_DIR.anterior"
 SHA_NOVO="$(git rev-parse HEAD)"
 ANTERIOR=""
 ANTERIOR_ID=""
@@ -201,11 +208,23 @@ rollback() {
   return 1
 }
 
-if [ "$SHA_NOVO" = "$ANTERIOR" ] && [ -n "$ANTERIOR_REF" ]; then
-  echo "Rollback manual para a versao saudavel: executando a imagem retida."
-  if voltar "$ANTERIOR" "$ANTERIOR_ID" "$ANTERIOR_REF" &&
-    esperar_saude "$ANTERIOR" "$ANTERIOR_ID"; then
-    echo "Rollback manual concluido: $ANTERIOR"
+# Rollback manual para qualquer SHA ja promovido usa a imagem retida do
+# historico, sem reconstruir.
+HIST_ID=""
+HIST_REF=""
+if [ -s "$INFRA_DIR/versoes-saudaveis" ]; then
+  read -r _ HIST_ID HIST_REF <<<"$(awk -v sha="$SHA_NOVO" '$1 == sha {linha = $0} END {print linha}' "$INFRA_DIR/versoes-saudaveis")" || true
+fi
+if [ -n "$HIST_REF" ] && [ "$SHA_NOVO" != "$(git rev-parse HEAD)" ]; then
+  :
+fi
+if [ -n "$HIST_REF" ]; then
+  echo "Rollback manual para $SHA_NOVO: executando a imagem retida $HIST_REF."
+  if voltar "$SHA_NOVO" "$HIST_ID" "$HIST_REF" &&
+    esperar_saude "$SHA_NOVO" "$HIST_ID"; then
+    printf '%s %s %s\n' "$SHA_NOVO" "$HIST_ID" "$HIST_REF" >"$INFRA_DIR/.versao-saudavel.tmp"
+    mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
+    echo "Rollback manual concluido: $SHA_NOVO"
     exit 0
   fi
   echo "ERRO: rollback manual falhou." >&2
@@ -221,8 +240,12 @@ read -r SHA_NOVO IMAGEM_NOVA_ID IMAGEM_NOVA_REF <<<"$PUBLICADO"
 
 echo "Aguardando prontidao (HTTP + SQLite + imagem $IMAGEM_NOVA_ID)..."
 if esperar_saude "$SHA_NOVO" "$IMAGEM_NOVA_ID"; then
-  printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" >"$INFRA_DIR/versao-saudavel"
-  chmod 644 "$INFRA_DIR/versao-saudavel"
+  printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
+    >>"$INFRA_DIR/versoes-saudaveis"
+  printf '%s %s %s\n' "$SHA_NOVO" "$IMAGEM_NOVA_ID" "$IMAGEM_NOVA_REF" \
+    >"$INFRA_DIR/.versao-saudavel.tmp"
+  chmod 644 "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versoes-saudaveis"
+  mv "$INFRA_DIR/.versao-saudavel.tmp" "$INFRA_DIR/versao-saudavel"
   echo "Aplicacao pronta: $(git log --oneline -1)"
   "${COMPOSE[@]}" ps
 else

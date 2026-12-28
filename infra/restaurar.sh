@@ -52,6 +52,13 @@ MUTOU=0
 CONCLUIDO=0
 SNAPSHOT=""
 
+reter_snapshots() {
+  # Mantem os 3 snapshots de pre-restauracao mais recentes.
+  # shellcheck disable=SC2012
+  ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n +4 |
+    while read -r velho; do rm -f "$velho"; done || true
+}
+
 parar_confirmado() {
   # Consulta precisa funcionar e o estado precisa ser explicitamente parado;
   # erro de inspect/ps nunca conta como confirmacao.
@@ -187,9 +194,7 @@ if [ -n "$SAUDE_URL" ]; then
         db.prepare("SELECT count(*) AS n FROM usuarios").get();
       ' >/dev/null 2>&1; then
       CONCLUIDO=1
-      # shellcheck disable=SC2012
-      ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n +4 |
-        while read -r velho; do rm -f "$velho"; done
+      reter_snapshots
       echo "Aplicacao respondendo e SQLite consultavel apos a restauracao."
       exit 0
     fi
@@ -198,10 +203,6 @@ if [ -n "$SAUDE_URL" ]; then
   erro "aplicacao nao respondeu apos a restauracao; volta automatica ao snapshot."
 fi
 
-# Retencao dos snapshots de pre-restauracao: mantem os 3 mais recentes.
-# shellcheck disable=SC2012
-ls -1t "$BACKUP_DIR"/pre-restauracao-*.tar.gz.gpg 2>/dev/null | tail -n +4 |
-  while read -r velho; do rm -f "$velho"; done
-
 CONCLUIDO=1
+reter_snapshots
 echo "Restauracao concluida."

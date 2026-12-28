@@ -230,28 +230,30 @@ isolamento ou acesso indevido a relatórios bloqueia a abertura.
   recuperação é operacional, pelo utilitário `admin.ts` no contêiner.
 - A análise anônima não tem interruptor na aplicação; no beta ela só é
   alcançável atrás do `basic_auth`, com cota de 1 sessão/hora.
-- Site auditado em porta pública não padrão (redirect/meta refresh para outra
-  porta do mesmo host) só é alcançável se o operador liberar a porta de forma
-  explícita e persistente em `/etc/crivo/isolamento.env`
-  (`CRIVO_PORTAS_EXTRAS_SAIDA=8888`, por exemplo) e reaplicar o isolamento.
-  Variável avulsa no shell desaparece na reaplicação do deploy e do boot. Os
-  bloqueios de rede privada vêm antes, então porta extra nunca alcança rede
-  privada nem metadados, e o verificador sonda a porta extra nesses destinos.
+- Site auditado em porta pública não padrão só é alcançável com liberação
+  explícita e persistente do operador; veja "Portas extras de saída".
 
 ## Portas extras de saída (compatibilidade com a PR #97)
 
 A saída do contêiner é fechada por padrão: DNS e TCP 80/443 públicos, rede
 privada e metadados sempre bloqueados. Site auditado que redireciona no mesmo
 host para porta não padrão (caso Cine Eldorado, porta 8888, autorizado na
-aplicação pela PR #97) só funciona se o operador habilitar a porta
-explicitamente ao aplicar o isolamento:
+aplicação pela PR #97) só funciona com a porta liberada de forma explícita e
+persistente, num fluxo único:
 
 ```sh
-sudo CRIVO_PORTAS_EXTRAS_SAIDA=8888 infra/isolamento-saida.sh aplicar
+sudo install -d -m 700 /etc/crivo
+printf 'CRIVO_PORTAS_EXTRAS_SAIDA=8888\n' | sudo tee /etc/crivo/isolamento.env
+sudo chmod 600 /etc/crivo/isolamento.env
+sudo /opt/crivo-infra/isolamento-saida.sh aplicar
+sudo /opt/crivo-infra/verificar-isolamento.sh
 ```
 
-Sem a variável, nada muda. Porta extra nunca alcança rede privada nem
-metadados: os bloqueios vêm antes da liberação nas regras. Não abrir faixa
-global de portas. Depois de habilitar, provar com
-`infra/verificar-isolamento.sh` (sonda privada na porta extra continua
-bloqueada) e registrar a porta habilitada no inventário operacional.
+A configuração persistente é a que o isolamento lê no boot e a que o
+verificador confere: porta liberada na cadeia sem configuração, ou
+configuração diferente da liberada, reprova a verificação. Variável avulsa
+no shell não é o fluxo suportado, porque desaparece na reaplicação do deploy
+e do boot. Porta extra nunca alcança rede privada nem metadados: os
+bloqueios vêm antes da liberação nas regras, e o verificador sonda a porta
+extra nesses destinos com delta de contador. Não abrir faixa global de
+portas. Registre a porta habilitada no inventário operacional privado.
