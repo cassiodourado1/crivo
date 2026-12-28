@@ -126,8 +126,8 @@ citados, e aqui fica só o resumo.
 
 **Pendente nesta área:**
 
-- Homologação do relatório comparativo com leitor de tela real (NVDA, JAWS, VoiceOver). Os testes
-  automatizados não substituem essa homologação.
+- Homologação com JAWS e VoiceOver. A do NVDA real foi concluída em 27/12/2026 no
+  Windows, incluindo o anúncio "Resumo copiado." e a lista de elementos.
 - Piloto da comparação em site real. O protocolo está em [protocolo-pilotos.md](protocolo-pilotos.md)
   e não foi executado para a comparação.
 - A comparação só prova "resolvido" para regras documentais (hoje, idioma da página). As demais
@@ -273,9 +273,9 @@ abertos e não são presumidos.
 | Situação da NBR 17225                     | O lançamento em 11/03/2025 foi confirmado pela ABNT. A situação "Em Vigor" vem só de trecho indexado por busca; o catálogo da ABNT não abriu, por laço de redirecionamento. Ver [mapeamento-nbr.md](mapeamento-nbr.md#situação-da-edição).                                                                                                                    | Confirmar no catálogo quando acessível                                  |
 | Riscos técnicos do M1 ainda válidos       | `findings.json` grande (cerca de 2 MB por site). Requisições GET e WebSocket não são bloqueadas durante interações. `content-image-of-text` continua adiada pelo catálogo.                                                                                                                                                                                    | Limites documentados ([limitacoes-e-riscos.md](limitacoes-e-riscos.md)) |
 | Produção do servidor                      | Código do MVP público no `main` desde 01/12/2026 (#34). A publicação foi replanejada pelo responsável em 10/12/2026: o Crivo hospedado em um domínio entra numa segunda versão. HTTPS, firewall de entrada e saída, backup/restauração e conta administrativa precisam ser configurados e validados na VPS. A porta 8080 deve continuar restrita ao loopback. | Operação na VPS; ver [operacao-m7.md](operacao-m7.md)                   |
-| Leitor de tela no relatório comparativo   | Pendente. Há testes com axe e Chromium (M11.3), mas nenhuma homologação com NVDA, JAWS ou VoiceOver.                                                                                                                                                                                                                                                          | Pessoa ou equipe com leitor de tela real                                |
+| Leitor de tela no relatório comparativo   | NVDA testado em 27/12/2026 no Windows, nenhuma barreira identificada nos cenários testados. JAWS e VoiceOver pendentes.                                                                                                                                                                                                                                       | Pessoa ou equipe com leitor de tela real                                |
 | Piloto da comparação em site real         | Pendente. O piloto M10.4 usa a fixture do repositório; o protocolo de pilotos não foi executado para a comparação.                                                                                                                                                                                                                                            | Pilotos reais ([protocolo-pilotos.md](protocolo-pilotos.md))            |
-| Fora do escopo até o marco correspondente | E-commerce, SEO, orçamento comercial, e-mail e CRM.                                                                                                                                                                                                                                                                                                           | —                                                                       |
+| Fora do escopo até o marco correspondente | E-commerce, SEO, orçamento comercial e CRM. E-mail só como aviso de contato da landing.                                                                                                                                                                                                                                                                       | —                                                                       |
 
 ### Decisões do M6
 
