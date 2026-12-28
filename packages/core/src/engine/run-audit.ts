@@ -2315,7 +2315,13 @@ async function guardContext(
       !request.isNavigationRequest() &&
       (request.resourceType() === 'media' || request.resourceType() === 'eventsource') &&
       framePage !== null &&
-      state.streamFetchPages.has(framePage)
+      state.streamFetchPages.has(framePage) &&
+      // Só o quadro principal: iframe de outra origem em processo
+      // separado tem alvo CDP próprio e a sessão Fetch da página
+      // principal não pausa os redirects dele. Mídia/eventsource em
+      // iframe cai na busca bufferizada da guarda, que confere cada
+      // salto antes de solicitar o destino.
+      request.frame().parentFrame() === null
     ) {
       return route.continue();
     }

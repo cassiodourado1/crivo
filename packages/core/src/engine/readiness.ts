@@ -38,55 +38,45 @@ export const READINESS_METHOD = [
   'Limite: não existe detector universal de página pronta. Casca sem texto que persiste além do piso, ou casca com alguma palavra visível, ainda pode ser aceita antes do conteúdo real. Conteúdo que chega sem nenhum sinal observável depois de uma tela com conteúdo estável não é detectado; indicadores fora destes sinais (ex.: tela só com logotipo e animação, sem texto de carregamento nem ARIA no contêiner) não são reconhecidos e a página pode ser tratada como pronta.',
 ].join(' ');
 
-const cdpSessions = new WeakMap<Page, Promise<CDPSession>>();
-const cdpInvalidators = new WeakSet<Page>();
-
 /**
  * Avalia expressão na página sem conceder ativação do usuário.
  * page.evaluate do Playwright marca userActivation como ativa; durante a
  * carga isso libera autoplay com som que o navegador bloquearia sem
  * gesto, distorcendo a observação de mídia. Runtime.evaluate com
  * userGesture false lê o DOM sem esse efeito (medido em protótipo).
- * A sessão é reaproveitada no mesmo documento e descartada a cada
- * navegação do quadro principal: sessão antiga avalia no contexto de
- * execução anterior após navegação entre origens e lê a página errada.
- * Sem CDP disponível, cai para page.evaluate.
+ * Sessão nova por leitura, descartada ao fim: sessão reaproveitada após
+ * navegação entre origens avalia no contexto de execução anterior e lê
+ * a página errada (documento vazio da transição). Sem CDP disponível,
+ * cai para page.evaluate.
  */
 export async function evaluateWithoutGesture<T>(page: Page, expression: string): Promise<T> {
   let cdp: CDPSession;
   try {
-    if (!cdpInvalidators.has(page)) {
-      cdpInvalidators.add(page);
-      page.on('framenavigated', (frame) => {
-        if (frame === page.mainFrame()) cdpSessions.delete(page);
-      });
-    }
-    let session = cdpSessions.get(page);
-    if (!session) {
-      session = page.context().newCDPSession(page);
-      cdpSessions.set(page, session);
-    }
-    cdp = await session;
+    cdp = await page.context().newCDPSession(page);
   } catch {
     return page.evaluate(expression) as Promise<T>;
   }
-  const response = (await cdp.send('Runtime.evaluate', {
-    expression,
-    returnByValue: true,
-    awaitPromise: true,
-    userGesture: false,
-  })) as {
-    result: { value?: T };
-    exceptionDetails?: { text?: string; exception?: { description?: string } };
-  };
-  if (response.exceptionDetails) {
-    throw new Error(
-      response.exceptionDetails.exception?.description ??
-        response.exceptionDetails.text ??
-        'erro ao avaliar a página',
-    );
+  try {
+    const response = (await cdp.send('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+      userGesture: false,
+    })) as {
+      result: { value?: T };
+      exceptionDetails?: { text?: string; exception?: { description?: string } };
+    };
+    if (response.exceptionDetails) {
+      throw new Error(
+        response.exceptionDetails.exception?.description ??
+          response.exceptionDetails.text ??
+          'erro ao avaliar a página',
+      );
+    }
+    return response.result.value as T;
+  } finally {
+    await cdp.detach().catch(() => undefined);
   }
-  return response.result.value as T;
 }
 
 export interface ReadinessSample {

@@ -159,6 +159,19 @@ beforeEach(async () => {
   otherBase = await listen(otherServer);
   thirdServer = createServer((req, res) => {
     thirdHits.push(`${req.method} ${(req.url ?? '').split('?')[0]}`);
+    if ((req.url ?? '').startsWith('/iframe-stream')) {
+      res
+        .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        .end(
+          '<!doctype html><html lang="pt-BR"><title>Iframe</title><body>' +
+            '<script>new EventSource("/stream-redir-outra")</script></body></html>',
+        );
+      return;
+    }
+    if ((req.url ?? '').startsWith('/stream-redir-outra')) {
+      res.writeHead(302, { location: `${otherBase}/tom.wav` }).end();
+      return;
+    }
     if ((req.url ?? '').startsWith('/redir-acao')) {
       res.writeHead(302, { location: '/dados-acao', 'access-control-allow-origin': '*' }).end();
       return;
@@ -269,6 +282,12 @@ beforeEach(async () => {
           '<audio id="trilha" src="/midia-redir" autoplay></audio>' +
           '<video id="mudo" src="/tom.wav" autoplay muted width="120" height="60"></video>' +
           '<audio id="outra" src="/midia-outra" preload="auto"></audio>',
+      );
+    if (path === '/pagina-iframe-stream')
+      return html(
+        res,
+        '<h1>Página</h1><p>conteúdo real da página auditada</p>' +
+          `<iframe title="midia" src="${thirdBase.replace('127.0.0.1', 'localhost')}/iframe-stream"></iframe>`,
       );
     if (path === '/post204') {
       if (req.method === 'POST') {
@@ -1074,6 +1093,13 @@ describe('redirect/meta refresh e POST restrito', () => {
       expect(mudo).toMatch(/^mudo:false:[1-9]/);
     }
     // Redirect de mídia para outra porta não é solicitado lá.
+    expect(otherHits).toEqual([]);
+  }, 120_000);
+
+  it('stream em iframe de outra origem não escapa da conferência de redirect', async () => {
+    const run = await runAudit({ urls: [`${base}/pagina-iframe-stream`], checks: [sonda] });
+    expect(run.results.some((r) => r.status === 'passed')).toBe(true);
+    expect(thirdHits).toContain('GET /iframe-stream');
     expect(otherHits).toEqual([]);
   }, 60_000);
 
