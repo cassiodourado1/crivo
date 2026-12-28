@@ -1339,7 +1339,13 @@ interface GuardState {
    * vínculo que não depende do Referer nem da ordem dos eventos. */
   initiators: Map<
     string,
-    { initiatorUrl: string | null; documentUrl: string | null; url: string; at: number }
+    {
+      initiatorUrl: string | null;
+      documentUrl: string | null;
+      url: string;
+      at: number;
+      hops: number;
+    }
   >;
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
@@ -1540,11 +1546,14 @@ async function guardContext(
             // Chave por sessão e requestId, com a URL do salto atual: o
             // requestId é reutilizado ao longo da cadeia de redirect e
             // pode colidir entre sessões de páginas diferentes.
-            state.initiators.set(`${sessionId}:${event.requestId}`, {
+            const key = `${sessionId}:${event.requestId}`;
+            const previous = state.initiators.get(key);
+            state.initiators.set(key, {
               initiatorUrl,
               documentUrl: event.documentURL ?? null,
               url: event.request.url,
               at: Date.now(),
+              hops: (previous?.hops ?? 0) + 1,
             });
             if (state.initiators.size > 500) {
               const oldest = state.initiators.keys().next().value;
@@ -1579,14 +1588,21 @@ async function guardContext(
                 );
                 if (candidates.length === 0) return continueRequest();
                 // Vínculo inequívoco com o salto atual: mesma sessão,
-                // mesmo networkId e entrada cuja URL é a deste salto. Sem
-                // isso, segue pela guarda de rota normal.
+                // mesmo networkId, entrada cuja URL é a deste salto e
+                // contagem de eventos Network maior que o índice do
+                // salto no requestId do Fetch (interception-job-N.salto,
+                // medido em protótipo: .0 primeiro salto, .1 redirect,
+                // inclusive quando o padrão só pausa o segundo salto).
+                // Entrada de salto anterior com a mesma URL não satisfaz
+                // a contagem. Sem essa evidência, segue pela guarda de
+                // rota normal.
+                const hopIndex = Number(event.requestId.split('.').pop());
                 let entry: { initiatorUrl: string | null; documentUrl: string | null } | null =
                   null;
-                if (event.networkId) {
+                if (event.networkId && Number.isInteger(hopIndex) && hopIndex >= 0) {
                   for (let attempt = 0; attempt < 20; attempt += 1) {
                     const found = state.initiators.get(`${sessionId}:${event.networkId}`);
-                    if (found && found.url === event.request.url) {
+                    if (found && found.url === event.request.url && found.hops > hopIndex) {
                       entry = found;
                       break;
                     }
