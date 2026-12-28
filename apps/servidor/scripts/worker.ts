@@ -30,6 +30,7 @@ const job = JSON.parse(process.argv[2] ?? '{}') as {
     desempenho?: boolean;
     diagnostico?: boolean;
     diagnosticoModulos?: Modulo[];
+    permitirAutoPostPouso?: boolean;
   };
 };
 const proxy = process.env.VALIDADOR_PROXY_SAIDA;
@@ -91,6 +92,7 @@ async function main(): Promise<void> {
     artifactsDir: job.dir,
     egressProxy: proxy,
     requireBrowser: true,
+    allowLandingAutoPost: o.permitirAutoPostPouso === true,
     onTiming: (ev) => progresso.evento(ev),
   }).catch(async (error: unknown) => {
     if (error instanceof BrowserUnavailableError) {

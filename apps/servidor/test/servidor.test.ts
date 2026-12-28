@@ -215,6 +215,7 @@ describe('solicitação, fila e relatório', () => {
       desempenho: false,
       diagnostico: false,
       diagnosticoModulos: [],
+      permitirAutoPostPouso: false,
     });
   });
 
@@ -226,6 +227,7 @@ describe('solicitação, fila e relatório', () => {
       desempenho: false,
       diagnostico: false,
       diagnosticoModulos: [],
+      permitirAutoPostPouso: false,
     };
     expect(parseOpcoes('{}')).toEqual(off);
     expect(parseOpcoes('não é json')).toEqual(off);
@@ -249,6 +251,7 @@ describe('solicitação, fila e relatório', () => {
       desempenho: false,
       diagnostico: false,
       diagnosticoModulos: [],
+      permitirAutoPostPouso: false,
     });
     await post(
       '/auditorias',
@@ -377,14 +380,14 @@ describe('solicitação, fila e relatório', () => {
 });
 
 describe('worker real', () => {
-  it('recusa executar sem proxy de saída (nenhum acesso direto à rede)', async () => {
+  it('URL inválida não executa worker nem cria autorização', async () => {
     const out = mkdtempSync(join(tmpdir(), 'worker-'));
     const r = await childRunner(
       { ...cfg, timeoutAuditoriaMs: 60_000 },
-      '',
+      policy,
     )({
       id: 'x',
-      url: 'https://site.exemplo/',
+      url: 'não é uma url',
       paginas: 1,
       dir: out,
       opcoes: {
@@ -394,9 +397,10 @@ describe('worker real', () => {
         desempenho: false,
         diagnostico: false,
         diagnosticoModulos: [],
+        permitirAutoPostPouso: false,
       },
     });
-    expect(r).toEqual({ ok: false, erro: 'Proxy de saída ausente: auditoria recusada.' });
+    expect(r).toEqual({ ok: false, erro: 'URL da auditoria inválida.' });
     rmSync(out, { recursive: true, force: true });
   }, 90_000);
 });

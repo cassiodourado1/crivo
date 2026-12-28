@@ -69,6 +69,7 @@ export function opcoesTexto(raw: string): string {
     o.inspecionarPdf ? 'inspeção de PDF' : '',
     o.instituicaoFederal ? 'padrão federal' : '',
     o.desempenho ? 'desempenho' : '',
+    o.permitirAutoPostPouso ? 'auto-post de pouso autorizado' : '',
     ...DIAGNOSTICO_MODULOS.filter(({ id }) => o.diagnosticoModulos.includes(id)).map(
       ({ nome }) => nome,
     ),

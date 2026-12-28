@@ -253,31 +253,135 @@ describe('resolveAllowed com a política padrão', () => {
   });
 });
 
-describe('redirect do destino autorizado para outra porta', () => {
-  const policy = {
+describe('outra porta vinculada à execução (proxy próprio da auditoria)', () => {
+  const policyFor = (authorizedHost: string): NetworkPolicy => ({
     ...DEFAULT_POLICY,
     resolve: async () => ['93.184.216.34'],
-    authorizedHosts: new Map([['cine.example.com', Date.now() + 60_000]]),
-  };
-  it('mesmo host autorizado em outra porta é aceito', async () => {
-    expect((await resolveAllowed('cine.example.com', 8888, policy)).ok).toBe(true);
+    authorizedHost,
+    authorizedPort: null,
   });
-  it('outro host em outra porta continua barrado', async () => {
-    expect((await resolveAllowed('outro.example.com', 8888, policy)).ok).toBe(false);
-  });
-  it('host autorizado com IP privado continua barrado', async () => {
-    const priv = { ...policy, resolve: async () => ['192.168.0.10'] };
-    expect((await resolveAllowed('cine.example.com', 8888, priv)).ok).toBe(false);
-  });
-});
 
-describe('autorização de outra porta só do destino do usuário', () => {
-  it('autorização expirada não libera outra porta', async () => {
-    const policy = {
-      ...DEFAULT_POLICY,
-      resolve: async () => ['93.184.216.34'],
-      authorizedHosts: new Map([['cine.example.com', Date.now() - 1]]),
-    };
+  it('só o host autorizado, só no proxy da execução e só a primeira porta (fixada)', async () => {
+    const policy = policyFor('cine.example.com');
+    // Validação da solicitação (sem a exceção) continua recusando porta não padrão,
+    // mesmo com host autorizado na política.
     expect((await resolveAllowed('cine.example.com', 8888, policy)).ok).toBe(false);
+    expect((await validateTargetUrl('http://cine.example.com:8888/', policy)).ok).toBe(false);
+    // No proxy da execução: primeira outra porta passa e fica fixada.
+    expect(
+      (await resolveAllowed('cine.example.com', 8888, policy, { allowAuthorizedPort: true })).ok,
+    ).toBe(true);
+    expect(policy.authorizedPort).toBe(8888);
+    expect(
+      (await resolveAllowed('cine.example.com', 9999, policy, { allowAuthorizedPort: true })).ok,
+    ).toBe(false);
+    // Outro host na mesma porta continua barrado.
+    expect(
+      (await resolveAllowed('outro.example.com', 8888, policy, { allowAuthorizedPort: true })).ok,
+    ).toBe(false);
+  });
+
+  it('host autorizado com IP privado continua barrado', async () => {
+    const policy = { ...policyFor('cine.example.com'), resolve: async () => ['192.168.0.10'] };
+    expect(
+      (await resolveAllowed('cine.example.com', 8888, policy, { allowAuthorizedPort: true })).ok,
+    ).toBe(false);
+  });
+
+  it('isolamento entre auditorias: proxy de uma não autoriza o host da outra', async () => {
+    const hits: string[] = [];
+    const site = createServer((req, res) => {
+      hits.push(`${req.method} ${req.url}`);
+      if (req.method === 'POST') {
+        let body = '';
+        req.on('data', (c) => (body += String(c)));
+        req.on('end', () => res.writeHead(200).end(`post:${body}`));
+        return;
+      }
+      res.writeHead(200).end('ok');
+    });
+    const site2 = createServer((_req, res) => res.writeHead(200).end('ok2'));
+    await new Promise<void>((ok) => site.listen(0, '127.0.0.1', ok));
+    await new Promise<void>((ok) => site2.listen(0, '127.0.0.1', ok));
+    const portA = (site.address() as AddressInfo).port;
+    const portB = (site2.address() as AddressInfo).port;
+    const localPolicy = (authorizedHost: string): NetworkPolicy => ({
+      ports: [80, 443],
+      allowPrivate: false,
+      resolve: async () => ['127.0.0.1'],
+      isBlocked: () => false, // só neste teste local: o "público" é o loopback
+      authorizedHost,
+      authorizedPort: null,
+    });
+    const proxyA = await startEgressProxy({ ...localPolicy('cine.teste'), allowPost: true });
+    const proxyB = await startEgressProxy(localPolicy('outro.teste'));
+    const via = (proxy: EgressProxy, target: string, method = 'GET', body?: string) =>
+      new Promise<{ status: number; body: string }>((ok, fail) => {
+        const p = new URL(proxy.url);
+        const req = request(
+          {
+            host: p.hostname,
+            port: p.port,
+            path: target,
+            method,
+            headers: body ? { 'content-type': 'application/x-www-form-urlencoded' } : undefined,
+          },
+          (res) => {
+            let data = '';
+            res.on('data', (c) => (data += String(c)));
+            res.on('end', () => ok({ status: res.statusCode ?? 0, body: data }));
+          },
+        );
+        req.on('error', fail);
+        req.end(body);
+      });
+    try {
+      // Auditoria A alcança o próprio host na outra porta e fixa essa porta.
+      expect((await via(proxyA, `http://cine.teste:${portA}/programacao`)).status).toBe(200);
+      // Segunda porta do mesmo host, na mesma execução: recusada.
+      expect((await via(proxyA, `http://cine.teste:${portB}/`)).status).toBe(403);
+      // Auditoria B (proxy próprio) não herda a autorização de A...
+      expect((await via(proxyB, `http://cine.teste:${portA}/programacao`)).status).toBe(403);
+      // ...e alcança o host dela na porta dela.
+      expect((await via(proxyB, `http://outro.teste:${portB}/`)).status).toBe(200);
+      // Auto-post de pouso: só para o host autorizado da execução, com corpo.
+      const post = await via(proxyA, `http://cine.teste:${portA}/programacao`, 'POST', 'sessao=1');
+      expect(post.status).toBe(200);
+      expect(post.body).toBe('post:sessao=1');
+      expect(
+        (await via(proxyB, `http://cine.teste:${portA}/programacao`, 'POST', 'x=1')).status,
+      ).toBe(403);
+      expect((await via(proxyA, `http://outro.teste:${portA}/`, 'POST', 'x=1')).status).toBe(403);
+      // Sem opt-in explícito, o proxy da outra auditoria não encaminha POST
+      // nem para o host autorizado dela.
+      expect(
+        (await via(proxyB, `http://outro.teste:${portB}/programacao`, 'POST', 'x=1')).status,
+      ).toBe(403);
+      // Segunda página da mesma execução: auto-post no próprio caminho dela
+      // também é encaminhado (um por carregamento, como o core autoriza).
+      const post2 = await via(proxyA, `http://cine.teste:${portA}/outra-pagina`, 'POST', 'x=1');
+      expect(post2.status).toBe(200);
+      // Teto de destinos distintos: com a lista cheia, POST novo é recusado.
+      const proxyCheio = await startEgressProxy({
+        ...localPolicy('cine.teste'),
+        allowPost: true,
+        authorizedPostTargets: new Set(
+          Array.from({ length: 64 }, (_, i) => `cine.teste:${portA}/pagina-${i}`),
+        ),
+      });
+      try {
+        expect(
+          (await via(proxyCheio, `http://cine.teste:${portA}/nova-pagina`, 'POST', 'x=1')).status,
+        ).toBe(403);
+      } finally {
+        await proxyCheio.close();
+      }
+    } finally {
+      await proxyA.close();
+      await proxyB.close();
+      await new Promise<void>((ok) => site.close(() => ok()));
+      await new Promise<void>((ok) => site2.close(() => ok()));
+    }
+    expect(hits).toContain('POST /programacao');
   });
 });

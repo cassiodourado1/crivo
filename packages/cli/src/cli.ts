@@ -131,7 +131,7 @@ export interface CliOverrides {
 }
 
 const AJUDA = `Uso:
-  validador auditar <url...> [--saida <pasta>] [--paginas <n>] [--prazo-minutos <n>] [--pacote educacao [--inspecionar-pdf] [--instituicao-federal]]
+  validador auditar <url...> [--saida <pasta>] [--paginas <n>] [--prazo-minutos <n>] [--permitir-auto-post-pouso] [--pacote educacao [--inspecionar-pdf] [--instituicao-federal]]
   validador comparar --base <findings.json> --atual <findings.json> --saida <pasta>
   validador reauditar --base <findings.json> --url <url> --saida <pasta>
   validador migrar <findings-0.1.0.json|findings-0.2.0.json|findings-0.3.0.json> [--saida <arquivo>]
@@ -160,6 +160,11 @@ auditar
                         Site grande ou lento: aumente o prazo ou reduza --paginas. A CLI
                         avisa antes de começar quando páginas × viewports deixam pouca
                         folga por página/viewport dentro do prazo.
+  --permitir-auto-post-pouso
+                        Autoriza, só nesta execução, o auto-post de pouso: se o site
+                        redirecionar para outra porta do mesmo host e a página se postar
+                        para criar sessão (ex.: IntraWeb), um único envio desse formulário
+                        é aceito. Sem a opção, nenhum POST é enviado.
   --pacote educacao     Acrescenta o pacote educacional (PDFs, inscrição, vídeos, informação
                         de acessibilidade e tabelas; referências eMAG 3.1). Só páginas públicas.
   --inspecionar-pdf     (com o pacote) autoriza baixar em memória PDFs da mesma origem linkados
@@ -935,6 +940,7 @@ export async function runCli(
         'inspecionar-pdf': { type: 'boolean' },
         'instituicao-federal': { type: 'boolean' },
         'medir-tempos': { type: 'boolean' },
+        'permitir-auto-post-pouso': { type: 'boolean' },
         ajuda: { type: 'boolean', short: 'h' },
       },
     });
@@ -997,6 +1003,10 @@ export async function runCli(
   }
   if (command !== 'auditar' && parsed.values['prazo-minutos'] !== undefined) {
     io.err('Erro: --prazo-minutos só se aplica ao comando auditar.');
+    return EXIT.uso;
+  }
+  if (command !== 'auditar' && parsed.values['permitir-auto-post-pouso'] !== undefined) {
+    io.err('Erro: --permitir-auto-post-pouso só se aplica ao comando auditar.');
     return EXIT.uso;
   }
   if (command === 'migrar') {
@@ -1100,6 +1110,7 @@ export async function runCli(
       outputDir,
       medirTempos: parsed.values['medir-tempos'] === true,
       prazoMinutos,
+      permitirAutoPostPouso: parsed.values['permitir-auto-post-pouso'] === true,
     },
     io,
     overrides,
@@ -1121,12 +1132,14 @@ async function executarAuditoria(
     medirTempos: boolean;
     /** Prazo total informado na CLI (--prazo-minutos); ausente usa o padrão do core. */
     prazoMinutos?: number | undefined;
+    /** Autorização explícita do auto-post de pouso (--permitir-auto-post-pouso). */
+    permitirAutoPostPouso?: boolean | undefined;
   },
   io: CliIo,
   overrides: CliOverrides,
   resultado: { situacao?: Integridade['situacao'] } = {},
 ): Promise<number> {
-  const { pages, checks, outputDir, medirTempos, prazoMinutos } = opts;
+  const { pages, checks, outputDir, medirTempos, prazoMinutos, permitirAutoPostPouso } = opts;
   // Medição opt-in (--medir-tempos): os eventos só são guardados quando a opção está ativa.
   const eventosTempo: TimingEvent[] = [];
   const registrar = (ev: TimingEvent) => {
@@ -1194,6 +1207,7 @@ async function executarAuditoria(
       pages,
       artifactsDir: outputDir,
       requireBrowser: true,
+      allowLandingAutoPost: permitirAutoPostPouso === true,
       ...auditOverride,
       // --prazo-minutos manda no runTimeoutMs sem apagar os demais limites injetados.
       limits: {

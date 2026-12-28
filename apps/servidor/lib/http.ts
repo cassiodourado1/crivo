@@ -431,6 +431,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
               desempenho: areaGratuita === 'desempenho',
               diagnostico: modulosGratuitos.length > 0,
               diagnosticoModulos: modulosGratuitos.map(({ id }) => id),
+              permitirAutoPostPouso: false,
             },
           });
           if (!r.ok) {
@@ -479,6 +480,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
               diagnosticoModulos: DIAGNOSTICO_MODULOS.filter(
                 ({ id }) => f[`diagnostico_${id}`] === '1',
               ).map(({ id }) => id),
+              permitirAutoPostPouso: f.permitirAutoPostPouso === '1',
             },
           });
           if (!r.ok)

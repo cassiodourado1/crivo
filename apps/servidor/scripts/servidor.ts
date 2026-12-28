@@ -1,4 +1,4 @@
-// Inicia o servidor do M7: proxy de saída, fila de auditorias e HTTP.
+// Inicia o servidor do M7: fila de auditorias (proxy de saída por execução) e HTTP.
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { loadConfig } from '../lib/config.ts';
@@ -6,7 +6,6 @@ import { openDb } from '../lib/db.ts';
 import { childRunner, Fila } from '../lib/fila.ts';
 import { createApp } from '../lib/http.ts';
 import { log } from '../lib/log.ts';
-import { startEgressProxy } from '../lib/proxy.ts';
 import { DEFAULT_POLICY } from '../lib/ssrf.ts';
 
 const cfg = loadConfig();
@@ -19,8 +18,9 @@ const db = openDb(resolve(cfg.dataDir, 'servidor.db'));
 const policy = { ...DEFAULT_POLICY, allowPrivate: cfg.permitirRedePrivada };
 if (cfg.permitirRedePrivada)
   console.error('ATENÇÃO: rede privada permitida (somente para testes locais).');
-const proxy = await startEgressProxy(policy);
-const fila = new Fila(db, cfg, childRunner(cfg, proxy.url));
+// Sem proxy compartilhado: cada auditoria ganha o seu na execução (fila.ts),
+// com a autorização de outra porta vinculada só àquele job.
+const fila = new Fila(db, cfg, childRunner(cfg, policy));
 fila.start();
 const app = createApp({ db, cfg, policy });
 app.listen(cfg.port, cfg.host, () => {
@@ -30,7 +30,6 @@ app.listen(cfg.port, cfg.host, () => {
 const stop = () => {
   fila.stop();
   app.close();
-  void proxy.close();
   db.close();
 };
 process.on('SIGTERM', stop);

@@ -227,6 +227,20 @@ function Analise(props: { sessao: Session; cfg: Config }): VNodeChild {
             ),
           ]),
         ]),
+        h('label', { class: 'flex items-start gap-3 font-normal', for: 'permitirAutoPostPouso' }, [
+          h('input', {
+            class: 'mt-1 size-[1.15rem] shrink-0 accent-primaria',
+            id: 'permitirAutoPostPouso',
+            name: 'permitirAutoPostPouso',
+            type: 'checkbox',
+            value: '1',
+          }),
+          h(
+            'span',
+            null,
+            'Autorizo o auto-post de pouso nesta análise: se o site redirecionar para outra porta do mesmo domínio e a página se postar para criar sessão (ex.: IntraWeb), um único envio desse formulário é aceito. Sem marcar, nenhum formulário é enviado.',
+          ),
+        ]),
         Botao({ tipo: 'submit', classes: 'mt-4 justify-self-start', children: 'Iniciar análise' }),
       ]),
       h(
