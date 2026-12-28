@@ -5,6 +5,7 @@ import {
   request as playwrightRequest,
   type Browser,
   type BrowserContext,
+  type CDPSession,
   type Frame,
   type Page,
   type Response,
@@ -1333,21 +1334,10 @@ interface GuardState {
    * resolve cada uma na URL inicial e só ela é remapeada para o destino.
    * Pedido independente, mesmo do mesmo tipo e diretório, não é trocado. */
   integrityDeps: { from: string; to: string; kind: string; parent: string }[];
-  /** Iniciadores observados via CDP Network (url pedida, url de quem
-   * originou): vínculo que não depende do Referer, suprimido ou reduzido
-   * por referrerpolicy. */
-  initiators: {
-    url: string;
-    initiatorUrl: string | null;
-    at: number;
-    page: Page;
-    method: string;
-    type: string;
-  }[];
-  /** Fila que serializa a reivindicação de iniciador na ordem em que os
-   * handlers de rota começam, para pedidos simultâneos da mesma URL não
-   * trocarem de evento CDP entre si. */
-  initiatorClaim: Promise<void>;
+  /** Iniciador de cada pedido pelo requestId do CDP Network: identidade
+   * comum com o networkId do Fetch.requestPaused da mesma requisição,
+   * vínculo que não depende do Referer nem da ordem dos eventos. */
+  initiators: Map<string, { initiatorUrl: string | null; at: number }>;
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
 
@@ -1359,8 +1349,7 @@ function guardState(context: BrowserContext): GuardState {
       chain: null,
       allowAutoPost: false,
       integrityDeps: [],
-      initiators: [],
-      initiatorClaim: Promise.resolve(),
+      initiators: new Map(),
     };
     GUARD_STATE.set(context, state);
   }
@@ -1408,10 +1397,6 @@ function registerIntegrityDeps(
       if (from.href === to.href) continue;
       const parent = new URL(originalUrl);
       parent.hash = '';
-      // Pedido anterior ao registro não pode ser esta dependência, que só
-      // nasce depois de o pai ser entregue: entrada antiga da mesma URL
-      // não pode ser consumida como iniciador dela.
-      state.initiators = state.initiators.filter((e) => e.url !== from.href);
       if (
         !state.integrityDeps.some(
           (d) => d.from === from.href && d.to === to.href && d.parent === parent.href,
@@ -1510,39 +1495,131 @@ async function guardContext(
   const base = new URL(origin);
   const state = guardState(context);
   state.allowAutoPost = allowLandingAutoPost;
-  // Iniciador de cada pedido via CDP Network: import traz a URL do módulo
-  // e fonte/imagem traz a URL do CSS, mesmo com referrerpolicy
-  // no-referrer suprimindo o Referer. É o vínculo usado no remapeamento
-  // de dependência SRI; sem ele, só o Referer provaria a origem.
+  // Remapeamento de dependência SRI no domínio Fetch do CDP: o
+  // Fetch.requestPaused traz o networkId, que é o requestId do
+  // Network.requestWillBeSent da mesma requisição, cujo iniciador é o
+  // módulo ou o CSS pai mesmo com referrerpolicy no-referrer. Identidade
+  // comum, sem depender de ordem: pedido simultâneo de mesma URL em
+  // outra página ou de outro iniciador tem networkId próprio e não é
+  // trocado. Sem pai igual ao iniciador ou ao Referer, o pedido segue
+  // para a guarda de rota normal.
+  const cdpSessions = new Set<CDPSession>();
+  const syncFetchPatterns = async (): Promise<void> => {
+    const patterns = [...new Set(state.integrityDeps.map((d) => d.from))].map((urlPattern) => ({
+      urlPattern,
+      requestStage: 'Request' as const,
+    }));
+    if (patterns.length === 0) return;
+    await Promise.all(
+      [...cdpSessions].map((cdp) => cdp.send('Fetch.enable', { patterns }).catch(() => undefined)),
+    );
+  };
   const attachInitiatorTracking = (page: Page): void => {
     void (async () => {
       try {
         const cdp = await context.newCDPSession(page);
+        cdpSessions.add(cdp);
+        page.on('close', () => cdpSessions.delete(cdp));
         await cdp.send('Network.enable');
         cdp.on(
           'Network.requestWillBeSent',
           (event: {
-            request: { url: string; method: string };
-            type?: string;
+            requestId: string;
             initiator?: { url?: string; stack?: { callFrames?: { url?: string }[] } };
           }) => {
-            const url = event.request.url;
-            if (!url.startsWith('http:') && !url.startsWith('https:')) return;
             const initiatorUrl =
               event.initiator?.url ?? event.initiator?.stack?.callFrames?.[0]?.url ?? null;
-            state.initiators.push({
-              url,
-              initiatorUrl,
-              at: Date.now(),
-              page,
-              method: event.request.method,
-              type: event.type ?? '',
-            });
-            if (state.initiators.length > 500) state.initiators.splice(0, 100);
+            state.initiators.set(event.requestId, { initiatorUrl, at: Date.now() });
+            if (state.initiators.size > 500) {
+              const oldest = state.initiators.keys().next().value;
+              if (oldest) state.initiators.delete(oldest);
+            }
           },
         );
+        cdp.on(
+          'Fetch.requestPaused',
+          (event: {
+            requestId: string;
+            networkId?: string;
+            resourceType?: string;
+            request: { url: string; method: string; headers: Record<string, string> };
+          }) => {
+            void (async () => {
+              const continueRequest = async (): Promise<void> => {
+                await cdp
+                  .send('Fetch.continueRequest', { requestId: event.requestId })
+                  .catch(() => undefined);
+              };
+              try {
+                const method = event.request.method;
+                const type = (event.resourceType ?? '').toLowerCase();
+                const candidates = state.integrityDeps.filter(
+                  (m) =>
+                    m.from === event.request.url &&
+                    (method === 'GET' || method === 'HEAD') &&
+                    (m.kind === 'script'
+                      ? type === 'script'
+                      : ['font', 'image', 'stylesheet'].includes(type)),
+                );
+                if (candidates.length === 0) return continueRequest();
+                let initiatorUrl: string | null = null;
+                if (event.networkId) {
+                  for (let attempt = 0; attempt < 20; attempt += 1) {
+                    const entry = state.initiators.get(event.networkId);
+                    if (entry) {
+                      initiatorUrl = entry.initiatorUrl;
+                      break;
+                    }
+                    await new Promise((ok) => setTimeout(ok, 25));
+                  }
+                }
+                const referer = Object.entries(event.request.headers).find(
+                  ([name]) => name.toLowerCase() === 'referer',
+                )?.[1];
+                const mapping = candidates.find(
+                  (m) => m.parent === initiatorUrl || m.parent === referer,
+                );
+                if (!mapping) return continueRequest();
+                const mappedResp = await context.request.fetch(mapping.to, {
+                  method,
+                  maxRedirects: 0,
+                });
+                if (mappedResp.status() < 200 || mappedResp.status() >= 300) {
+                  return continueRequest();
+                }
+                const headers = { ...mappedResp.headers() };
+                delete headers['set-cookie'];
+                delete headers['content-encoding'];
+                delete headers['content-length'];
+                const mappedBody = await mappedResp.body();
+                if (type === 'script' || type === 'stylesheet') {
+                  registerIntegrityDeps(
+                    state,
+                    type,
+                    mappedBody.toString('utf8'),
+                    event.request.url,
+                    mapping.to,
+                  );
+                  await syncFetchPatterns();
+                }
+                await cdp.send('Fetch.fulfillRequest', {
+                  requestId: event.requestId,
+                  responseCode: mappedResp.status(),
+                  responseHeaders: Object.entries(headers).map(([name, value]) => ({
+                    name,
+                    value,
+                  })),
+                  body: mappedBody.toString('base64'),
+                });
+              } catch {
+                await continueRequest();
+              }
+            })();
+          },
+        );
+        await syncFetchPatterns();
       } catch {
-        // sem CDP, o vínculo cai para o Referer
+        // sem CDP, o vínculo cai para o Referer na guarda de rota
       }
     })();
   };
@@ -1727,55 +1804,6 @@ async function guardContext(
       // Sem quadro também não há como provar vínculo com a cadeia de carregamento:
       // POST e outra porta ficam barrados para essas requisições.
       mainFrameNavigation = request.isNavigationRequest();
-    }
-    // Reivindicação do iniciador CDP enfileirada já na entrada do handler,
-    // antes de qualquer await: handlers começam na ordem em que o
-    // navegador pausou cada pedido e a fila serializa o consumo nessa
-    // ordem, casando página, URL, método e tipo. Pedido simultâneo de
-    // mesma URL em outra página ou do outro iniciador não consome o
-    // evento alheio.
-    let initiatorClaim: Promise<string | null> | null = null;
-    if (
-      (method === 'GET' || method === 'HEAD') &&
-      ['script', 'stylesheet', 'font', 'image'].includes(request.resourceType()) &&
-      state.integrityDeps.some((d) => d.from === target.href)
-    ) {
-      const page = framePage;
-      const resourceType = request.resourceType();
-      const cdpType =
-        resourceType === 'script'
-          ? 'Script'
-          : resourceType === 'stylesheet'
-            ? 'Stylesheet'
-            : resourceType === 'font'
-              ? 'Font'
-              : 'Image';
-      const previous = state.initiatorClaim;
-      let release: () => void = () => undefined;
-      state.initiatorClaim = new Promise<void>((ok) => {
-        release = ok;
-      });
-      initiatorClaim = (async (): Promise<string | null> => {
-        await previous;
-        try {
-          for (let attempt = 0; attempt < 20; attempt += 1) {
-            const now = Date.now();
-            state.initiators = state.initiators.filter((e) => now - e.at < 10_000);
-            const index = state.initiators.findIndex(
-              (e) =>
-                e.url === target.href &&
-                e.method === method &&
-                e.type === cdpType &&
-                (page === null || e.page === page),
-            );
-            if (index >= 0) return state.initiators.splice(index, 1)[0]?.initiatorUrl ?? null;
-            await new Promise((ok) => setTimeout(ok, 25));
-          }
-          return null;
-        } finally {
-          release();
-        }
-      })();
     }
     const chain = state.chain;
     const inChain = chain !== null && framePage !== null && chain.page === framePage;
@@ -2102,20 +2130,11 @@ async function guardContext(
             ? request.resourceType() === 'script'
             : ['font', 'image', 'stylesheet'].includes(request.resourceType())),
       );
-      // Só a dependência exata declarada no corpo do recurso com integrity
-      // e originada nele. Referer igual ao pai prova a origem; com
-      // referrerpolicy suprimindo ou reduzindo o Referer, quem prova é o
-      // iniciador do CDP. Pedido independente do mesmo tipo e até da
-      // mesma URL, originado na página, não é trocado; referência em
-      // comentário, string ou ramo morto também não autoriza pedido de
-      // outro iniciador.
-      let mapping = candidates.find((m) => request.headers()['referer'] === m.parent);
-      if (candidates.length > 0 && initiatorClaim) {
-        const initiatorUrl = await initiatorClaim;
-        if (!mapping && initiatorUrl) {
-          mapping = candidates.find((m) => m.parent === initiatorUrl);
-        }
-      }
+      // Reserva da guarda de rota (worker ou Fetch não pausou): só a
+      // dependência exata declarada no corpo do recurso com integrity e
+      // com Referer igual ao pai. O caminho principal é o Fetch do CDP,
+      // que vincula pelo networkId mesmo sem Referer.
+      const mapping = candidates.find((m) => request.headers()['referer'] === m.parent);
       if (mapping) {
         try {
           const mappedResp = await context.request.fetch(mapping.to, {
@@ -2139,6 +2158,7 @@ async function guardContext(
                 target.href,
                 mapping.to,
               );
+              await syncFetchPatterns();
             }
             return route.fulfill({
               status: mappedResp.status(),
@@ -2505,6 +2525,9 @@ async function guardContext(
             target.href,
             at.href,
           );
+          // Padrões Fetch ativos antes de entregar o pai: a dependência
+          // só nasce depois desta entrega e já nasce pausada pelo CDP.
+          await syncFetchPatterns();
         }
         if (
           !hasIntegrity &&

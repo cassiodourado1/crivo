@@ -673,9 +673,13 @@ beforeEach(async () => {
     }
     if (path === '/assets/menu.js') {
       menuHits.push(path);
-      res
-        .writeHead(200, { 'content-type': 'text/javascript' })
-        .end("export const valor = 'menu-ok';");
+      // Atraso mantém o import em voo enquanto o script independente
+      // disputa a mesma URL inicial em paralelo.
+      setTimeout(() => {
+        res
+          .writeHead(200, { 'content-type': 'text/javascript' })
+          .end("export const valor = 'menu-ok';");
+      }, 300);
       return;
     }
     if (path === '/menu.js') {
