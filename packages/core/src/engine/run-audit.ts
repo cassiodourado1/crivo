@@ -1336,7 +1336,18 @@ interface GuardState {
   /** Iniciadores observados via CDP Network (url pedida, url de quem
    * originou): vínculo que não depende do Referer, suprimido ou reduzido
    * por referrerpolicy. */
-  initiators: { url: string; initiatorUrl: string | null; at: number }[];
+  initiators: {
+    url: string;
+    initiatorUrl: string | null;
+    at: number;
+    page: Page;
+    method: string;
+    type: string;
+  }[];
+  /** Fila que serializa a reivindicação de iniciador na ordem em que os
+   * handlers de rota começam, para pedidos simultâneos da mesma URL não
+   * trocarem de evento CDP entre si. */
+  initiatorClaim: Promise<void>;
 }
 const GUARD_STATE = new WeakMap<BrowserContext, GuardState>();
 
@@ -1349,6 +1360,7 @@ function guardState(context: BrowserContext): GuardState {
       allowAutoPost: false,
       integrityDeps: [],
       initiators: [],
+      initiatorClaim: Promise.resolve(),
     };
     GUARD_STATE.set(context, state);
   }
@@ -1510,14 +1522,22 @@ async function guardContext(
         cdp.on(
           'Network.requestWillBeSent',
           (event: {
-            request: { url: string };
+            request: { url: string; method: string };
+            type?: string;
             initiator?: { url?: string; stack?: { callFrames?: { url?: string }[] } };
           }) => {
             const url = event.request.url;
             if (!url.startsWith('http:') && !url.startsWith('https:')) return;
             const initiatorUrl =
               event.initiator?.url ?? event.initiator?.stack?.callFrames?.[0]?.url ?? null;
-            state.initiators.push({ url, initiatorUrl, at: Date.now() });
+            state.initiators.push({
+              url,
+              initiatorUrl,
+              at: Date.now(),
+              page,
+              method: event.request.method,
+              type: event.type ?? '',
+            });
             if (state.initiators.length > 500) state.initiators.splice(0, 100);
           },
         );
@@ -1707,6 +1727,55 @@ async function guardContext(
       // Sem quadro também não há como provar vínculo com a cadeia de carregamento:
       // POST e outra porta ficam barrados para essas requisições.
       mainFrameNavigation = request.isNavigationRequest();
+    }
+    // Reivindicação do iniciador CDP enfileirada já na entrada do handler,
+    // antes de qualquer await: handlers começam na ordem em que o
+    // navegador pausou cada pedido e a fila serializa o consumo nessa
+    // ordem, casando página, URL, método e tipo. Pedido simultâneo de
+    // mesma URL em outra página ou do outro iniciador não consome o
+    // evento alheio.
+    let initiatorClaim: Promise<string | null> | null = null;
+    if (
+      (method === 'GET' || method === 'HEAD') &&
+      ['script', 'stylesheet', 'font', 'image'].includes(request.resourceType()) &&
+      state.integrityDeps.some((d) => d.from === target.href)
+    ) {
+      const page = framePage;
+      const resourceType = request.resourceType();
+      const cdpType =
+        resourceType === 'script'
+          ? 'Script'
+          : resourceType === 'stylesheet'
+            ? 'Stylesheet'
+            : resourceType === 'font'
+              ? 'Font'
+              : 'Image';
+      const previous = state.initiatorClaim;
+      let release: () => void = () => undefined;
+      state.initiatorClaim = new Promise<void>((ok) => {
+        release = ok;
+      });
+      initiatorClaim = (async (): Promise<string | null> => {
+        await previous;
+        try {
+          for (let attempt = 0; attempt < 20; attempt += 1) {
+            const now = Date.now();
+            state.initiators = state.initiators.filter((e) => now - e.at < 10_000);
+            const index = state.initiators.findIndex(
+              (e) =>
+                e.url === target.href &&
+                e.method === method &&
+                e.type === cdpType &&
+                (page === null || e.page === page),
+            );
+            if (index >= 0) return state.initiators.splice(index, 1)[0]?.initiatorUrl ?? null;
+            await new Promise((ok) => setTimeout(ok, 25));
+          }
+          return null;
+        } finally {
+          release();
+        }
+      })();
     }
     const chain = state.chain;
     const inChain = chain !== null && framePage !== null && chain.page === framePage;
@@ -2041,22 +2110,11 @@ async function guardContext(
       // comentário, string ou ramo morto também não autoriza pedido de
       // outro iniciador.
       let mapping = candidates.find((m) => request.headers()['referer'] === m.parent);
-      const takeInitiator = (): string | null | undefined => {
-        const now = Date.now();
-        state.initiators = state.initiators.filter((e) => now - e.at < 10_000);
-        const index = state.initiators.findIndex((e) => e.url === target.href);
-        if (index < 0) return undefined;
-        return state.initiators.splice(index, 1)[0]?.initiatorUrl ?? null;
-      };
-      if (mapping) {
-        takeInitiator();
-      } else if (candidates.length > 0) {
-        let initiatorUrl = takeInitiator();
-        for (let attempt = 0; attempt < 20 && initiatorUrl === undefined; attempt += 1) {
-          await new Promise((ok) => setTimeout(ok, 25));
-          initiatorUrl = takeInitiator();
+      if (candidates.length > 0 && initiatorClaim) {
+        const initiatorUrl = await initiatorClaim;
+        if (!mapping && initiatorUrl) {
+          mapping = candidates.find((m) => m.parent === initiatorUrl);
         }
-        if (initiatorUrl) mapping = candidates.find((m) => m.parent === initiatorUrl);
       }
       if (mapping) {
         try {

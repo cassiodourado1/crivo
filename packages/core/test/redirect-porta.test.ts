@@ -721,7 +721,7 @@ beforeEach(async () => {
       res
         .writeHead(200, { 'content-type': 'text/javascript' })
         .end(
-          "import { valor } from './menu.js'; document.body.dataset.r = 'sri-ok:' + valor + ':' + new URL(import.meta.url).pathname;",
+          "document.body.dataset.iniciou = '1'; import('./menu.js').then((m) => { document.body.dataset.r = 'sri-ok:' + m.valor + ':' + new URL(import.meta.url).pathname; });",
         );
       return;
     }
@@ -744,14 +744,14 @@ beforeEach(async () => {
     }
     if (path === '/pagina-sri') {
       const body =
-        "import { valor } from './menu.js'; document.body.dataset.r = 'sri-ok:' + valor + ':' + new URL(import.meta.url).pathname;";
+        "document.body.dataset.iniciou = '1'; import('./menu.js').then((m) => { document.body.dataset.r = 'sri-ok:' + m.valor + ':' + new URL(import.meta.url).pathname; });";
       const hash = createHash('sha384').update(body).digest('base64');
       const css =
         "@font-face { font-family: 'SRI'; src: url('./fonte.woff2'); } p { font-family: 'SRI'; }";
       const cssHash = createHash('sha384').update(css).digest('base64');
       return html(
         res,
-        `<link rel="stylesheet" href="/tema-sri.css" integrity="sha384-${cssHash}" referrerpolicy="no-referrer"><script type="module" src="/app-sri.js" integrity="sha384-${hash}" referrerpolicy="no-referrer"></script><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300); const espera = setInterval(() => { if (!document.body.dataset.r) return; clearInterval(espera); const img = document.createElement('img'); img.src = '/logo.png'; img.alt = ''; document.body.append(img); const sc = document.createElement('script'); sc.src = '/independente.js'; document.body.append(sc); const mesmo = document.createElement('script'); mesmo.src = '/menu.js'; document.body.append(mesmo); const imgFonte = document.createElement('img'); imgFonte.src = '/fonte.woff2'; imgFonte.alt = ''; document.body.append(imgFonte); }, 50)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
+        `<link rel="stylesheet" href="/tema-sri.css" integrity="sha384-${cssHash}" referrerpolicy="no-referrer"><script type="module" src="/app-sri.js" integrity="sha384-${hash}" referrerpolicy="no-referrer"></script><script>setTimeout(() => fetch('/config.json').then((r) => { document.body.dataset.fetch = String(r.status); }), 300); const espera = setInterval(() => { if (!document.body.dataset.iniciou) return; clearInterval(espera); const img = document.createElement('img'); img.src = '/logo.png'; img.alt = ''; document.body.append(img); const sc = document.createElement('script'); sc.src = '/independente.js'; document.body.append(sc); const mesmo = document.createElement('script'); mesmo.src = '/menu.js'; document.body.append(mesmo); const imgFonte = document.createElement('img'); imgFonte.src = '/fonte.woff2'; imgFonte.alt = ''; document.body.append(imgFonte); }, 50)</script><h1>Página</h1><p>conteúdo real da página auditada</p>`,
       );
     }
     if (path === '/app-literal.js') {
