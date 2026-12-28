@@ -4,6 +4,10 @@ Guia para uma VPS Linux com Docker Compose e proxy HTTPS instalado no host. O Co
 SQLite e relatórios no volume `crivo_dados`, publica a aplicação apenas no loopback e aplica
 limites ao contêiner. Ele **não configura DNS, TLS nem firewall de saída**.
 
+Para a VM exclusiva do beta na Oracle Cloud (Always Free), com scripts de
+provisionamento, isolamento, backup e restauração, veja
+[hospedagem-oracle.md](hospedagem-oracle.md).
+
 ## Arquitetura de execução
 
 O projeto usa **Node.js 22 e TypeScript**. Não há componente Python nem uma aplicação de front-end

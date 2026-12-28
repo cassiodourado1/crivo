@@ -1,0 +1,41 @@
+# Limites e rede do beta hospedado (convidados), sobre o compose.yaml da raiz.
+# Uso: docker compose -f compose.yaml -f infra/compose.beta.yaml up -d
+# Concorrencia continua 1 (fixa no servidor): uma auditoria por vez ate medir
+# RAM/CPU reais na VM. Retencao de 30 dias e a do perfil convidado do plano.
+# A analise anonima nao tem interruptor na aplicacao (minimo 1/hora); no beta
+# ela so e alcancavel atras do basic_auth do Caddy (infra/Caddyfile.exemplo).
+# Sub-rede e ponte fixas para o isolamento de saida valer antes do conteiner
+# subir e sobreviver a reboot (infra/isolamento-saida.sh). DNS explicito para
+# o resolvedor embutido do Docker nao depender do resolvedor do host.
+services:
+  crivo:
+    # O deploy fixa a imagem da versao (crivo-crivo:<sha>) para o rollback
+    # executar exatamente a imagem retida, sem reconstruir.
+    image: ${CRIVO_IMAGEM:-crivo-crivo:latest}
+    environment:
+      VALIDADOR_RETENCAO_DIAS: '30'
+      VALIDADOR_FILA_MAX: '20'
+      VALIDADOR_LIMITE_ANONIMOS_HORA: '1'
+      VALIDADOR_LIMITE_USUARIO_DIA: '10'
+      VALIDADOR_LIMITE_DOMINIO_DIA: '3'
+      VALIDADOR_MAX_PAGINAS: '3'
+      VALIDADOR_TIMEOUT_MIN: '25'
+      VALIDADOR_COMPARTILHAMENTO_DIAS: '7'
+    dns:
+      - 1.1.1.1
+      - 9.8.8.8
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+networks:
+  saida-publica:
+    driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: crivo-bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
