@@ -29,6 +29,13 @@ export interface Config {
   permitirRedePrivada: boolean;
   /** Permite worker como root (desaconselhado; o padrão recusa). */
   permitirRoot: boolean;
+  /** Aviso de novo contato por e-mail; null quando não configurado. */
+  emailNotificacao: {
+    apiUrl: string;
+    token: string;
+    remetente: string;
+    destino: string;
+  } | null;
 }
 
 const int = (v: string | undefined, d: number, min: number, max: number) => {
@@ -36,6 +43,27 @@ const int = (v: string | undefined, d: number, min: number, max: number) => {
   if (!Number.isInteger(n) || n < min || n > max) throw new Error(`Configuração inválida: ${v}`);
   return n;
 };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function emailNotificacao(env: NodeJS.ProcessEnv): Config['emailNotificacao'] {
+  const token = env.VALIDADOR_EMAIL_TOKEN;
+  const remetente = env.VALIDADOR_EMAIL_REMETENTE;
+  const destino = env.VALIDADOR_EMAIL_DESTINO;
+  if (!token && !remetente && !destino) return null;
+  if (!token || !remetente || !destino)
+    throw new Error(
+      'Configuração de e-mail incompleta: defina VALIDADOR_EMAIL_TOKEN, VALIDADOR_EMAIL_REMETENTE e VALIDADOR_EMAIL_DESTINO.',
+    );
+  if (!EMAIL_RE.test(remetente) || !EMAIL_RE.test(destino))
+    throw new Error('Configuração de e-mail inválida: remetente ou destino não é e-mail.');
+  const apiUrl = env.VALIDADOR_EMAIL_API_URL ?? 'https://api.resend.com/emails';
+  const url = new URL(apiUrl);
+  const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+    throw new Error('Configuração de e-mail inválida: API precisa ser HTTPS.');
+  return { apiUrl, token, remetente, destino };
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
@@ -60,5 +88,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     compartilhamentoDiasMax: 365,
     permitirRedePrivada: env.VALIDADOR_PERMITIR_REDE_PRIVADA === '1',
     permitirRoot: env.VALIDADOR_PERMITIR_ROOT === '1',
+    emailNotificacao: emailNotificacao(env),
   };
 }

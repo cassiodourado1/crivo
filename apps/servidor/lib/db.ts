@@ -113,6 +113,13 @@ export function openDb(path: string): DatabaseSync {
       expira TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS sessoes_contato_criada ON sessoes_contato (criada);
+    CREATE TABLE IF NOT EXISTS notificacoes_contato (
+      contato_id TEXT PRIMARY KEY REFERENCES contatos(id) ON DELETE CASCADE,
+      tentativas INTEGER NOT NULL DEFAULT 0,
+      proxima_tentativa TEXT,
+      enviada_em TEXT,
+      ultimo_erro TEXT
+    );
     CREATE TABLE IF NOT EXISTS compartilhamentos (
       id TEXT PRIMARY KEY,
       token_hash TEXT NOT NULL UNIQUE,

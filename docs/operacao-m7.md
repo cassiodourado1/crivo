@@ -26,6 +26,10 @@ Guia para publicar relatórios com segurança. Arquitetura e decisões em
 | `VALIDADOR_LIMITE_CONTATO_SESSAO_HORA`  | 3                    | Mensagens de contato por sessão a cada hora                                |
 | `VALIDADOR_LIMITE_CONTATO_GLOBAL_HORA`  | 30                   | Mensagens de contato no total a cada hora                                  |
 | `VALIDADOR_INTERVALO_CONTATO_SEGUNDOS`  | 30                   | Intervalo mínimo entre mensagens de contato da mesma sessão                |
+| `VALIDADOR_EMAIL_TOKEN`                 | (sem padrão)         | Token da API transacional de e-mail do aviso de contato                    |
+| `VALIDADOR_EMAIL_REMETENTE`             | (sem padrão)         | Remetente verificado do aviso de contato                                   |
+| `VALIDADOR_EMAIL_DESTINO`               | (sem padrão)         | Caixa que recebe o aviso de novo contato (nunca aparece na landing)        |
+| `VALIDADOR_EMAIL_API_URL`               | Resend               | Endpoint HTTPS da API de e-mail                                            |
 | `VALIDADOR_MAX_PAGINAS`                 | 3                    | Páginas por auditoria (1 a 8)                                              |
 | `VALIDADOR_FILA_MAX`                    | 50                   | Tamanho máximo da fila                                                     |
 | `VALIDADOR_TIMEOUT_MIN`                 | 25                   | Tempo máximo por auditoria; ao estourar, o grupo de processos é encerrado  |
@@ -55,10 +59,16 @@ node scripts/servidor.ts
 - **Fluxo:** login, painel, nova auditoria com declaração de autorização, fila, relatório
   privado e, opcionalmente, link de compartilhamento.
 - **Contato da landing:** o formulário grava a mensagem no banco do servidor. Não há envio
-  de e-mail e nenhum endereço fica exposto na página. O contato com especialista pelo WhatsApp é a
-  alternativa com link direto. **Rotina diária do especialista:** rodar `admin.ts contatos`,
-  ler cada pendente com `admin.ts contato <id>`, responder pelo e-mail informado e marcar
-  `admin.ts contato-resolvido <id>`. Sem essa rotina, contato gravado não vira conversa.
+  nenhum endereço fica exposto na página. O contato com especialista pelo WhatsApp é a
+  alternativa com link direto. **Aviso de chegada:** com `VALIDADOR_EMAIL_TOKEN`,
+  `VALIDADOR_EMAIL_REMETENTE` e `VALIDADOR_EMAIL_DESTINO` definidos, cada contato novo
+  dispara um e-mail de aviso só com o ID e o assunto, sem nome, e-mail ou mensagem do
+  visitante. A fila fica no SQLite, tenta de novo com backoff em falha transitória e
+  desiste após 5 tentativas; o formulário nunca espera o envio. Para ativar: criar conta
+  no provedor transacional, verificar o domínio remetente e guardar o token como segredo
+  do servidor. Sem as três variáveis, nenhum aviso sai e vale a rotina manual: rodar
+  `admin.ts contatos`, ler cada pendente com `admin.ts contato <id>`, responder pelo
+  e-mail informado e marcar `admin.ts contato-resolvido <id>`.
 - **Link de compartilhamento:**
   - é exibido **uma única vez**, porque o banco guarda só o hash;
   - expira em 7, 30 ou 90 dias, ou não expira;

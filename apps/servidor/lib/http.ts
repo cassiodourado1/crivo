@@ -32,6 +32,7 @@ import { MensagemPagina } from './ui/paginas/mensagem.ts';
 import { PainelPagina } from './ui/paginas/painel.ts';
 import { renderPagina, type Pagina } from './ui/render.ts';
 import { log } from './log.ts';
+import { processarNotificacoes } from './notificacao.ts';
 import {
   createShare,
   listAudits,
@@ -247,6 +248,13 @@ async function serveReport(
 
 export function createApp({ db, cfg, policy }: AppDeps): Server {
   const css = readFile(new URL('./painel.css', import.meta.url), 'utf8');
+  // Aviso de contato: tenta na subida e a cada minuto; falha só agenda retry.
+  const tentarNotificar = () => void processarNotificacoes(db, cfg).catch(() => undefined);
+  if (cfg.emailNotificacao) {
+    tentarNotificar();
+    const timer = setInterval(tentarNotificar, 60_000);
+    timer.unref();
+  }
   return createServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://servidor');
@@ -530,6 +538,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             globalHora: cfg.limiteContatoGlobalHora,
             intervaloSegundos: cfg.intervaloContatoSegundos,
           },
+          notificar: Boolean(cfg.emailNotificacao),
         });
         if (!r.ok && r.motivo === 'envio-divergente') {
           return paginaLanding({
@@ -563,7 +572,10 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             },
           });
         }
-        if (!r.duplicado) log('contato_recebido', { contato: r.id });
+        if (!r.duplicado) {
+          log('contato_recebido', { contato: r.id });
+          if (cfg.emailNotificacao) tentarNotificar();
+        }
         return redirect(res, '/?msg=contato');
       }
 

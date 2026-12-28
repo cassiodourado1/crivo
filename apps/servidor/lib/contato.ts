@@ -3,8 +3,9 @@ import type { DatabaseSync } from 'node:sqlite';
 
 /**
  * Contato da landing: a mensagem fica no banco do servidor (mesmo volume e mesma
- * proteção 0600 das auditorias) e o especialista lê pelo admin CLI. Sem e-mail de saída,
- * sem mailto e sem endereço exposto na página, para não virar alvo de spam.
+ * proteção 0600 das auditorias) e o especialista lê pelo admin CLI. O aviso de
+ * chegada vai por e-mail só com o ID (notificacao.ts); sem mailto e sem endereço
+ * exposto na página, para não virar alvo de spam.
  * A mensagem não é ligada ao usuário nem ao histórico de auditorias: para o
  * limite por sessão guardamos só um hash do CSRF da sessão. Enquanto a sessão
  * existir, quem tem acesso ao banco consegue correlacionar; por isso a sessão de
@@ -112,6 +113,8 @@ export function registrarContato(
     envioId: string;
     chaveSessao: string;
     limites: LimitesContato;
+    /** Enfileira o aviso por e-mail na mesma transação. */
+    notificar?: boolean;
     agora?: Date;
   },
 ): ResultadoContato {
@@ -209,6 +212,11 @@ export function registrarContato(
       entrada.valores.mensagem,
       agora.toISOString(),
     );
+    if (entrada.notificar) {
+      db.prepare(
+        'INSERT INTO notificacoes_contato (contato_id, proxima_tentativa) VALUES (?, ?)',
+      ).run(id, agora.toISOString());
+    }
     db.exec('COMMIT');
     return { ok: true, id, duplicado: false };
   } catch (error) {

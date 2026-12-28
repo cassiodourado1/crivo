@@ -1,0 +1,108 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { loadConfig } from '../lib/config.ts';
+import { chaveSessaoContato, registrarContato } from '../lib/contato.ts';
+import { openDb } from '../lib/db.ts';
+import { processarNotificacoes } from '../lib/notificacao.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'notificacao-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const cfgComEmail = () =>
+  loadConfig({
+    VALIDADOR_EMAIL_TOKEN: 'token-teste',
+    VALIDADOR_EMAIL_REMETENTE: 'avisos@exemplo.com.br',
+    VALIDADOR_EMAIL_DESTINO: 'destino@exemplo.com.br',
+  });
+
+function bancoComContato(notificar = true) {
+  const db = openDb(join(dir, `${crypto.randomUUID()}.db`));
+  const r = registrarContato(db, {
+    valores: {
+      nome: 'Pessoa Teste',
+      email: 'visitante@exemplo.com',
+      empresaSite: '',
+      assunto: 'consultoria',
+      mensagem: 'Mensagem secreta do visitante.',
+    },
+    envioId: crypto.randomUUID(),
+    chaveSessao: chaveSessaoContato('csrf-teste'),
+    limites: { porSessaoHora: 3, globalHora: 30, intervaloSegundos: 0 },
+    notificar,
+  });
+  if (!r.ok) throw new Error('registro falhou');
+  return { db, id: r.id };
+}
+
+describe('configuração do aviso por e-mail', () => {
+  it('sem variáveis, aviso desligado', () => {
+    expect(loadConfig({}).emailNotificacao).toBeNull();
+  });
+  it('configuração parcial é erro, não silêncio', () => {
+    expect(() => loadConfig({ VALIDADOR_EMAIL_TOKEN: 'x' })).toThrow(/incompleta/);
+  });
+  it('API fora de HTTPS é recusada', () => {
+    expect(() =>
+      loadConfig({
+        VALIDADOR_EMAIL_TOKEN: 'x',
+        VALIDADOR_EMAIL_REMETENTE: 'a@exemplo.com',
+        VALIDADOR_EMAIL_DESTINO: 'b@exemplo.com',
+        VALIDADOR_EMAIL_API_URL: 'http://api.exemplo.com/emails',
+      }),
+    ).toThrow(/HTTPS/);
+  });
+});
+
+describe('processarNotificacoes', () => {
+  it('envia aviso só com ID e assunto, sem dado do visitante', async () => {
+    const { db, id } = bancoComContato();
+    const chamadas: { url: string; init: RequestInit }[] = [];
+    const fetchFn = (async (url: string, init: RequestInit) => {
+      chamadas.push({ url, init });
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    expect(await processarNotificacoes(db, cfgComEmail(), new Date(), fetchFn)).toBe(1);
+    expect(chamadas).toHaveLength(1);
+    const corpo = JSON.parse(String(chamadas[0]?.init.body)) as Record<string, unknown>;
+    expect(corpo.to).toEqual(['destino@exemplo.com.br']);
+    expect(String(corpo.text)).toContain(id);
+    expect(String(corpo.text)).not.toContain('visitante@exemplo.com');
+    expect(String(corpo.text)).not.toContain('Mensagem secreta');
+    expect(corpo).not.toHaveProperty('reply_to');
+    const linha = db
+      .prepare('SELECT enviada_em FROM notificacoes_contato WHERE contato_id = ?')
+      .get(id) as { enviada_em: string | null };
+    expect(linha.enviada_em).not.toBeNull();
+    // Segunda passada não reenvia.
+    expect(await processarNotificacoes(db, cfgComEmail(), new Date(), fetchFn)).toBe(0);
+    db.close();
+  });
+
+  it('falha transitória agenda retry e depois envia', async () => {
+    const { db, id } = bancoComContato();
+    const agora = new Date();
+    const falha = (async () => new Response('erro', { status: 503 })) as typeof fetch;
+    expect(await processarNotificacoes(db, cfgComEmail(), agora, falha)).toBe(0);
+    const linha = db
+      .prepare(
+        'SELECT tentativas, proxima_tentativa FROM notificacoes_contato WHERE contato_id = ?',
+      )
+      .get(id) as { tentativas: number; proxima_tentativa: string | null };
+    expect(linha.tentativas).toBe(1);
+    expect(linha.proxima_tentativa).not.toBeNull();
+    const ok = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+    const depois = new Date(agora.getTime() + 61_000);
+    expect(await processarNotificacoes(db, cfgComEmail(), depois, ok)).toBe(1);
+    db.close();
+  });
+
+  it('sem configuração, nada é enfileirado nem enviado', async () => {
+    const { db } = bancoComContato(false);
+    const n = db.prepare('SELECT COUNT(*) AS n FROM notificacoes_contato').get() as { n: number };
+    expect(n.n).toBe(0);
+    expect(await processarNotificacoes(db, loadConfig({}))).toBe(0);
+    db.close();
+  });
+});
