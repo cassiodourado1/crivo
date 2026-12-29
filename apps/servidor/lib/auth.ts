@@ -138,26 +138,31 @@ const SENHA_INVALIDA = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toS
 
 /**
  * Unidade da cota global: novas sessões anônimas com a primeira análise
- * admitida por hora. Sessão legada criada só por abrir a landing (fluxo
- * anterior, sem auditoria) não conta; pedido com sid existente também não
- * consome outra vaga.
+ * admitida por hora, registrada em primeira_analise_admitida_em na mesma
+ * transação da admissão (remover a auditoria não libera a vaga). Sessão
+ * legada criada só por abrir a landing (sem auditoria) não conta; legada
+ * anterior à coluna que já analisou conta pelo criado + auditoria. Pedido
+ * com sid existente não consome outra vaga.
  */
+const ADMITIDA_NA_HORA = `(primeira_analise_admitida_em >= ?
+          OR (primeira_analise_admitida_em IS NULL AND criado >= ?
+              AND EXISTS (SELECT 1 FROM auditorias WHERE user_id = usuarios.id)))`;
 export function contarSessoesAnonimasAdmitidasHora(db: DatabaseSync, now = new Date()): number {
   const desde = new Date(now.getTime() - 3_600_000).toISOString();
   const { n } = db
     .prepare(
       `SELECT COUNT(*) AS n FROM usuarios
-        WHERE anonimo = 1 AND criado >= ?
-          AND EXISTS (SELECT 1 FROM auditorias WHERE user_id = usuarios.id)`,
+        WHERE anonimo = 1 AND ${ADMITIDA_NA_HORA}`,
     )
-    .get(desde) as { n: number };
+    .get(desde, desde) as { n: number };
   return n;
 }
 
 /**
- * Insere usuário + sessão anônima sem checar a cota. Quem chama decide a
- * admissão e deve rodar dentro da transação que grava também a auditoria,
- * para a vaga só existir junto do pedido admitido.
+ * Insere usuário + sessão anônima sem checar a cota, já registrando a
+ * primeira análise admitida. Só deve ser chamada dentro da transação de
+ * admissão que grava também a auditoria: se a admissão falhar, o rollback
+ * desfaz usuário, sessão e o registro da cota juntos.
  */
 export function inserirSessaoAnonima(
   db: DatabaseSync,
@@ -167,9 +172,10 @@ export function inserirSessaoAnonima(
   const id = Number(
     db
       .prepare(
-        'INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, ?, 1, ?, 1)',
+        `INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo, primeira_analise_admitida_em)
+         VALUES (?, ?, 1, ?, 1, ?)`,
       )
-      .run(email, SENHA_INVALIDA, now.toISOString()).lastInsertRowid,
+      .run(email, SENHA_INVALIDA, now.toISOString(), now.toISOString()).lastInsertRowid,
   );
   const { token, hash } = newToken();
   const csrf = randomBytes(24).toString('base64url');
@@ -195,16 +201,15 @@ export function segundosParaVagaAnonima(
   const desde = new Date(now.getTime() - 3_600_000).toISOString();
   const linhas = db
     .prepare(
-      `SELECT criado FROM usuarios
-        WHERE anonimo = 1 AND criado >= ?
-          AND EXISTS (SELECT 1 FROM auditorias WHERE user_id = usuarios.id)
-        ORDER BY criado ASC`,
+      `SELECT COALESCE(primeira_analise_admitida_em, criado) AS admitida FROM usuarios
+        WHERE anonimo = 1 AND ${ADMITIDA_NA_HORA}
+        ORDER BY admitida ASC`,
     )
-    .all(desde) as { criado: string }[];
+    .all(desde, desde) as { admitida: string }[];
   if (linhas.length < limitePorHora) return null;
   // A vaga abre quando o (n - limite)-ésimo mais antigo sai da janela.
-  const alvo = linhas[linhas.length - limitePorHora] as { criado: string };
-  const liberaEm = Date.parse(alvo.criado) + 3_600_000;
+  const alvo = linhas[linhas.length - limitePorHora] as { admitida: string };
+  const liberaEm = Date.parse(alvo.admitida) + 3_600_000;
   return Math.max(1, Math.ceil((liberaEm - now.getTime()) / 1000));
 }
 

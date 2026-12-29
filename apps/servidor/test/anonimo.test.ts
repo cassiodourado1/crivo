@@ -770,10 +770,15 @@ describe('sessão anônima', () => {
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM usuarios
-            WHERE anonimo = 1 AND criado >= ?
-              AND EXISTS (SELECT 1 FROM auditorias WHERE user_id = usuarios.id)`,
+            WHERE anonimo = 1
+              AND (primeira_analise_admitida_em >= ?
+                OR (primeira_analise_admitida_em IS NULL AND criado >= ?
+                    AND EXISTS (SELECT 1 FROM auditorias WHERE user_id = usuarios.id)))`,
         )
-        .get(new Date(Date.now() - 3_600_000).toISOString()) as { n: number }
+        .get(
+          new Date(Date.now() - 3_600_000).toISOString(),
+          new Date(Date.now() - 3_600_000).toISOString(),
+        ) as { n: number }
     ).n;
 
   it('validação pendente que termina em recusa não bloqueia a última vaga', async () => {
@@ -890,6 +895,43 @@ describe('sessão anônima', () => {
       expect(divergente.status).toBe(403);
     } finally {
       cfg.origemPublica = anterior;
+    }
+  });
+
+  it('remover a única auditoria não libera a vaga da cota', async () => {
+    const limiteAnterior = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = contarAdmitidas() + 1;
+    try {
+      const v = await novoVisitante();
+      const admitida = await pedirAnalise(v);
+      expect(admitida.status).toBe(303);
+      const id = (admitida.headers.get('location') ?? '').split('/').pop() ?? '';
+      expect(id).not.toBe('');
+      // CSRF da sessão, como no formulário de remoção da página da auditoria.
+      const detalhe = await (await req(`/auditorias/${id}`, { visitante: v })).text();
+      const csrfSessao =
+        new RegExp(`action="/auditorias/${id}/remover"[\\s\\S]*?name="csrf" value="([^"]+)"`).exec(
+          detalhe,
+        )?.[1] ?? '';
+      expect(csrfSessao).not.toBe('');
+      const remocao = await req(`/auditorias/${id}/remover`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          // cookieSecure ligado neste arquivo: a origem do POST é https.
+          origin: base.replace('http://', 'https://'),
+        },
+        body: new URLSearchParams({ csrf: csrfSessao }).toString(),
+        visitante: v,
+      });
+      expect(remocao.status).toBe(303);
+      // A vaga continua ocupada pelo registro da primeira admissão.
+      const v2 = await novoVisitante();
+      const res = await pedirAnalise(v2);
+      expect(res.status).toBe(429);
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    } finally {
+      cfg.limiteAnonimosHora = limiteAnterior;
     }
   });
 });
