@@ -4,9 +4,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, normalize, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  apagarSessaoAnonima,
+  contarSessoesAnonimasAdmitidasHora,
   CONTATO_SESSION_HOURS,
-  criarSessaoAnonima,
+  inserirSessaoAnonima,
   criarSessaoContato,
   ANONYMOUS_SESSION_HOURS,
   csrfOk,
@@ -45,6 +45,8 @@ import {
   removeAudit,
   reportDir,
   reportExists,
+  admitirAuditoria,
+  prepararAuditoria,
   requestAudit,
   lerProgresso,
   lerResumo,
@@ -269,17 +271,27 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
       // protecao propria: CSRF de sessao no contato e nas acoes, token de
       // pre-sessao no login. Origem divergente explicita continua recusada.
       if (method === 'POST' && req.headers.origin && req.headers.origin !== 'null') {
-        // /analisar atrás de proxy com Host interno: a origem pública diverge
-        // do Host por desenho e quem protege é o CSRF (sessão ou pré-sessão).
-        // Com Host público, origem divergente explícita é recusada.
+        // Origem pública configurada (proxy/túnel que reescreve o Host):
+        // é ela que valida o Origin, não o formato do Host recebido.
+        // Sem configuração, /analisar atrás de proxy com Host interno exato
+        // (loopback/privado literal) segue protegido pelo CSRF; nome público
+        // que só começa com "localhost" não é interno.
+        const hostname = (req.headers.host ?? '')
+          .replace(/:\d+$/, '')
+          .replace(/^\[(.*)\]$/, '$1')
+          .toLowerCase();
         const hostInterno =
-          /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(
-            req.headers.host ?? '',
-          );
-        if (
-          !(path === '/analisar' && hostInterno) &&
-          !mesmaOrigem(req.headers.origin, req.headers.host, cfg.cookieSecure)
-        ) {
+          hostname === 'localhost' ||
+          hostname === '::1' ||
+          /^127\.\d+\.\d+\.\d+$/.test(hostname) ||
+          /^10\.\d+\.\d+\.\d+$/.test(hostname) ||
+          /^192\.168\.\d+\.\d+$/.test(hostname) ||
+          /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(hostname);
+        const origemOk = cfg.origemPublica
+          ? req.headers.origin === cfg.origemPublica
+          : (path === '/analisar' && hostInterno) ||
+            mesmaOrigem(req.headers.origin, req.headers.host, cfg.cookieSecure);
+        if (!origemOk) {
           res.writeHead(403).end();
           return;
         }
@@ -385,51 +397,92 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         );
       };
 
-      // Pedido de análise pública, com sessão existente ou recém-criada no
-      // POST. Recusa (URL, domínio, fila) de sessão recém-criada desfaz a
-      // sessão: a cota global só é consumida por pedido admitido na fila.
-      const analisarPublico = async (
-        sessaoEfetiva: NonNullable<typeof session>,
-        f: Record<string, string>,
-        tokenNovo?: string,
-      ) => {
+      // Pedido de análise pública. A validação assíncrona (URL/DNS) roda
+      // antes de qualquer contagem: pedido pendente ou recusado não bloqueia
+      // outro visitante. A vaga da cota global só nasce na transação que
+      // grava sessão nova + auditoria admitida.
+      const prepararAnalisePublica = (f: Record<string, string>) => {
         const areaGratuita = AREAS_PUBLICAS.has(f.areaGratuita ?? '') ? (f.areaGratuita ?? '') : '';
         const modulosGratuitos = DIAGNOSTICO_MODULOS.filter(({ id }) => id === areaGratuita);
-        let r: Awaited<ReturnType<typeof requestAudit>>;
+        return prepararAuditoria(cfg, policy, {
+          url: f.url ?? '',
+          paginas: '1',
+          declaracao: f.declaracao === '1',
+          opcoes: {
+            pacoteEducacao: ['educacao', 'emag'].includes(areaGratuita),
+            inspecionarPdf: false,
+            instituicaoFederal: areaGratuita === 'emag',
+            desempenho: areaGratuita === 'desempenho',
+            diagnostico: modulosGratuitos.length > 0,
+            diagnosticoModulos: modulosGratuitos.map(({ id }) => id),
+            permitirAutoPostPouso: false,
+          },
+        }).then((preparo) => ({ preparo, areaGratuita }));
+      };
+      const erroAnalisePublica = (
+        status: number,
+        sessao: typeof session,
+        erro: string,
+        f: Record<string, string>,
+        areaGratuita: string,
+      ) =>
+        paginaLanding({
+          status,
+          sessao,
+          erro,
+          urlInicial: f.url ?? '',
+          areaInicial: areaGratuita,
+          contato: estadoContatoPadrao(),
+        });
+      const analisarComSessao = async (
+        sessaoEfetiva: NonNullable<typeof session>,
+        f: Record<string, string>,
+      ) => {
+        const { preparo, areaGratuita } = await prepararAnalisePublica(f);
+        if (!preparo.ok)
+          return erroAnalisePublica(400, sessaoEfetiva, preparo.reason, f, areaGratuita);
+        const r = admitirAuditoria(db, cfg, sessaoEfetiva.userId, preparo.preparada);
+        if (!r.ok) return erroAnalisePublica(400, sessaoEfetiva, r.reason, f, areaGratuita);
+        log('analise_publica_solicitada', { auditoria: r.id, usuario: sessaoEfetiva.userId });
+        return redirect(res, `/auditorias/${r.id}`);
+      };
+      const analisarSemSessao = async (f: Record<string, string>) => {
+        const { preparo, areaGratuita } = await prepararAnalisePublica(f);
+        if (!preparo.ok) return erroAnalisePublica(400, null, preparo.reason, f, areaGratuita);
+        // Admissão atômica: cota, sessão nova e auditoria na mesma transação.
+        db.exec('BEGIN IMMEDIATE');
         try {
-          r = await requestAudit(db, cfg, policy, sessaoEfetiva.userId, {
-            url: f.url ?? '',
-            paginas: '1',
-            declaracao: f.declaracao === '1',
-            opcoes: {
-              pacoteEducacao: ['educacao', 'emag'].includes(areaGratuita),
-              inspecionarPdf: false,
-              instituicaoFederal: areaGratuita === 'emag',
-              desempenho: areaGratuita === 'desempenho',
-              diagnostico: modulosGratuitos.length > 0,
-              diagnosticoModulos: modulosGratuitos.map(({ id }) => id),
-              permitirAutoPostPouso: false,
-            },
-          });
+          if (contarSessoesAnonimasAdmitidasHora(db) >= cfg.limiteAnonimosHora) {
+            const segundos = segundosParaVagaAnonima(db, cfg.limiteAnonimosHora) ?? 3600;
+            db.exec('ROLLBACK');
+            const minutos = Math.max(1, Math.ceil(segundos / 60));
+            res.setHeader('Retry-After', String(segundos));
+            return erroAnalisePublica(
+              429,
+              null,
+              `O limite de análises gratuitas foi atingido. Tente novamente em cerca de ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}.`,
+              f,
+              areaGratuita,
+            );
+          }
+          const nova = inserirSessaoAnonima(db);
+          const r = admitirAuditoria(db, cfg, nova.session.userId, preparo.preparada);
+          if (!r.ok) {
+            db.exec('ROLLBACK');
+            return erroAnalisePublica(400, null, r.reason, f, areaGratuita);
+          }
+          db.exec('COMMIT');
+          log('analise_publica_solicitada', { auditoria: r.id, usuario: nova.session.userId });
+          res.setHeader('Set-Cookie', sidCookie(nova.token, cfg, ANONYMOUS_SESSION_HOURS));
+          return redirect(res, `/auditorias/${r.id}`);
         } catch (e) {
-          if (tokenNovo) apagarSessaoAnonima(db, sessaoEfetiva.userId);
+          try {
+            db.exec('ROLLBACK');
+          } catch {
+            // Transação já encerrada; o erro original é o que importa.
+          }
           throw e;
         }
-        if (!r.ok) {
-          if (tokenNovo) apagarSessaoAnonima(db, sessaoEfetiva.userId);
-          return paginaLanding({
-            status: 400,
-            sessao: tokenNovo ? null : sessaoEfetiva,
-            erro: r.reason,
-            urlInicial: f.url ?? '',
-            areaInicial: areaGratuita,
-            contato: estadoContatoPadrao(),
-          });
-        }
-        log('analise_publica_solicitada', { auditoria: r.id, usuario: sessaoEfetiva.userId });
-        if (tokenNovo)
-          res.setHeader('Set-Cookie', sidCookie(tokenNovo, cfg, ANONYMOUS_SESSION_HOURS));
-        return redirect(res, `/auditorias/${r.id}`);
       };
 
       if (path === '/estilo.css' && method === 'GET') {
@@ -653,8 +706,8 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
         return redirect(res, '/?msg=contato');
       }
 
-      // Análise pública sem sessão: token de pré-sessão da landing, sessão
-      // anônima criada só aqui e cota global contando pedidos admitidos.
+      // Análise pública sem sessão: token de pré-sessão da landing; a
+      // sessão anônima só nasce na admissão (analisarSemSessao).
       if (!session && method === 'POST' && path === '/analisar') {
         const f = await form(req);
         if (!segredoConfere(cookies(req).csrf_analise, f.csrf)) {
@@ -667,21 +720,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
             'noindex',
           );
         }
-        const nova = criarSessaoAnonima(db, cfg.limiteAnonimosHora);
-        if (!nova) {
-          const segundos = segundosParaVagaAnonima(db, cfg.limiteAnonimosHora) ?? 3600;
-          const minutos = Math.max(1, Math.ceil(segundos / 60));
-          res.setHeader('Retry-After', String(segundos));
-          return paginaLanding({
-            status: 429,
-            sessao: null,
-            erro: `O limite de análises gratuitas foi atingido. Tente novamente em cerca de ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}.`,
-            urlInicial: f.url ?? '',
-            areaInicial: AREAS_PUBLICAS.has(f.areaGratuita ?? '') ? (f.areaGratuita ?? '') : '',
-            contato: estadoContatoPadrao(),
-          });
-        }
-        return analisarPublico(nova.session, f, nova.token);
+        return analisarSemSessao(f);
       }
 
       // Daqui em diante, só com sessão.
@@ -700,7 +739,12 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
 
       if (method === 'POST') {
         const f = await form(req);
-        if (!csrfOk(session, f.csrf)) {
+        // Segunda aba aberta antes da primeira análise: já há sid, mas o
+        // formulário ainda traz o token de pré-sessão. Ele continua valendo
+        // só para /analisar, para a pessoa não perder os campos preenchidos.
+        const csrfPreSessaoAnalise =
+          path === '/analisar' && segredoConfere(cookies(req).csrf_analise, f.csrf);
+        if (!csrfOk(session, f.csrf) && !csrfPreSessaoAnalise) {
           if (path === '/analisar') {
             return page(
               res,
@@ -723,7 +767,7 @@ export function createApp({ db, cfg, policy }: AppDeps): Server {
           return redirect(res, '/?msg=saiu');
         }
         // Visitante anônimo: só solicita análises públicas (página única, acessibilidade).
-        if (path === '/analisar') return analisarPublico(session, f);
+        if (path === '/analisar') return analisarComSessao(session, f);
         if (path === '/auditorias' && session.anonimo) {
           res.writeHead(403).end();
           return;

@@ -407,13 +407,21 @@ describe('contato na landing', () => {
     const base2 = `http://127.0.0.1:${(servidor2.address() as AddressInfo).port}`;
     try {
       // Abrir a landing não consome a cota; a vaga única é ocupada por um
-      // pedido admitido anterior (usuário anônimo criado nesta hora).
+      // pedido admitido anterior (sessão anônima com auditoria nesta hora).
       await fetch(`${base2}/`);
+      const anterior = Number(
+        db2
+          .prepare(
+            "INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, 'x', 1, ?, 1)",
+          )
+          .run('anonimo-anterior@anonimo.invalid', new Date().toISOString()).lastInsertRowid,
+      );
       db2
         .prepare(
-          "INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, 'x', 1, ?, 1)",
+          `INSERT INTO auditorias (id, user_id, url, origem, paginas, declaracao, status, versao, criada)
+           VALUES (?, ?, 'https://exemplo.com/', 'https://exemplo.com', 1, 1, 'concluida', 1, ?)`,
         )
-        .run('anonimo-anterior@anonimo.invalid', new Date().toISOString());
+        .run(crypto.randomUUID(), anterior, new Date().toISOString());
       // Visitante seguinte: formulário de análise e de contato seguem na
       // página; o limite aparece só ao pedir a análise, com 429 honesto.
       const res = await fetch(`${base2}/`);

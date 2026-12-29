@@ -19,9 +19,21 @@ let db: DatabaseSync;
 let base: string;
 let server: ReturnType<typeof createApp>;
 
+// Portão do teste de validação pendente: segura a resolução de DNS até o
+// teste liberar, para provar que pedido em validação não consome a vaga.
+let liberarPendente: (() => void) | null = null;
+let pendenteChamado: (() => void) | null = null;
+
 const policy: NetworkPolicy = {
   ...DEFAULT_POLICY,
   resolve: async (h) => {
+    if (h === 'pendente.site.exemplo') {
+      pendenteChamado?.();
+      await new Promise<void>((ok) => {
+        liberarPendente = ok;
+      });
+      throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' });
+    }
     if (h === 'falha-dns.site.exemplo')
       throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' });
     if (h === 'instavel.site.exemplo')
@@ -750,5 +762,134 @@ describe('sessão anônima', () => {
     expect((db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }).n).toBe(
       antes,
     );
+  });
+
+  /** Sessões anônimas admitidas na última hora (unidade da cota global). */
+  const contarAdmitidas = () =>
+    (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM usuarios
+            WHERE anonimo = 1 AND criado >= ?
+              AND EXISTS (SELECT 1 FROM auditorias WHERE user_id = usuarios.id)`,
+        )
+        .get(new Date(Date.now() - 3_600_000).toISOString()) as { n: number }
+    ).n;
+
+  it('validação pendente que termina em recusa não bloqueia a última vaga', async () => {
+    const limiteAnterior = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = contarAdmitidas() + 1;
+    try {
+      const vPendente = await novoVisitante();
+      const chamou = new Promise<void>((ok) => {
+        pendenteChamado = ok;
+      });
+      const pedidoPendente = pedirAnalise(vPendente, 'https://pendente.site.exemplo/');
+      await chamou;
+      // Com uma vaga restante e a validação do primeiro ainda pendente, o
+      // segundo pedido válido é admitido (a vaga só nasce na admissão).
+      const vValido = await novoVisitante();
+      const resValido = await pedirAnalise(vValido);
+      expect(resValido.status).toBe(303);
+      liberarPendente?.();
+      const resPendente = await pedidoPendente;
+      expect(resPendente.status).toBe(400);
+    } finally {
+      liberarPendente?.();
+      cfg.limiteAnonimosHora = limiteAnterior;
+    }
+  });
+
+  it('sessão legada criada só por abrir a landing não conta na cota', async () => {
+    // Fluxo anterior ao conserto: GET / criava usuário anônimo sem auditoria.
+    db.prepare(
+      "INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, 'x', 1, ?, 1)",
+    ).run(`legado-${crypto.randomUUID()}@anonimo.invalid`, new Date().toISOString());
+    const limiteAnterior = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = contarAdmitidas() + 1;
+    try {
+      const v = await novoVisitante();
+      const res = await pedirAnalise(v);
+      expect(res.status).toBe(303);
+    } finally {
+      cfg.limiteAnonimosHora = limiteAnterior;
+    }
+  });
+
+  it('sessão legada que já fez análise conta na cota', async () => {
+    const id = Number(
+      db
+        .prepare(
+          "INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, 'x', 1, ?, 1)",
+        )
+        .run(`legado-${crypto.randomUUID()}@anonimo.invalid`, new Date().toISOString())
+        .lastInsertRowid,
+    );
+    db.prepare(
+      `INSERT INTO auditorias (id, user_id, url, origem, paginas, declaracao, status, versao, criada)
+       VALUES (?, ?, 'https://legado.site.exemplo/', 'https://legado.site.exemplo', 1, 1, 'concluida', 1, ?)`,
+    ).run(crypto.randomUUID(), id, new Date().toISOString());
+    const limiteAnterior = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = contarAdmitidas();
+    try {
+      const v = await novoVisitante();
+      const res = await pedirAnalise(v);
+      expect(res.status).toBe(429);
+    } finally {
+      cfg.limiteAnonimosHora = limiteAnterior;
+    }
+  });
+
+  it('segunda aba com token de pré-sessão envia depois que a primeira cria o sid', async () => {
+    const v = await novoVisitante();
+    const csrfPreSessao = v.csrf;
+    const primeira = await pedirAnalise(v);
+    expect(primeira.status).toBe(303);
+    // Aba antiga: mesmo jar de cookies (já com sid), formulário com o token
+    // de pré-sessão. Não pode cair em 403 de sessão expirada.
+    const abaAntiga: Visitante = { cookie: v.cookie, csrf: csrfPreSessao };
+    const res = await req('/analisar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base },
+      body: new URLSearchParams({
+        csrf: abaAntiga.csrf,
+        url: urlUnica(),
+        declaracao: '1',
+      }).toString(),
+      visitante: abaAntiga,
+    });
+    expect(res.status).toBe(303);
+  });
+
+  it('origem pública configurada valida o Origin com Host reescrito pelo proxy', async () => {
+    const anterior = cfg.origemPublica;
+    cfg.origemPublica = 'https://crivo.exemplo.com.br';
+    try {
+      const v = await novoVisitante();
+      const legitima = await req('/analisar', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          origin: 'https://crivo.exemplo.com.br',
+        },
+        body: new URLSearchParams({ csrf: v.csrf, url: urlUnica(), declaracao: '1' }).toString(),
+        visitante: v,
+      });
+      expect(legitima.status).toBe(303);
+      guardarCookies(v, legitima);
+      const v2 = await novoVisitante();
+      const divergente = await req('/analisar', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          origin: 'https://outro.exemplo.com.br',
+        },
+        body: new URLSearchParams({ csrf: v2.csrf, url: urlUnica(), declaracao: '1' }).toString(),
+        visitante: v2,
+      });
+      expect(divergente.status).toBe(403);
+    } finally {
+      cfg.origemPublica = anterior;
+    }
   });
 });

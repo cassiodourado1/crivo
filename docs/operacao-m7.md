@@ -21,7 +21,8 @@ Guia para publicar relatórios com segurança. Arquitetura e decisões em
 | `VALIDADOR_RETENCAO_DIAS`               | 90                   | Prazo de retenção de auditorias e relatórios                               |
 | `VALIDADOR_LIMITE_USUARIO_DIA`          | 10                   | Auditorias por usuário a cada 24 h                                         |
 | `VALIDADOR_LIMITE_DOMINIO_DIA`          | 3                    | Auditorias por domínio a cada 24 h                                         |
-| `VALIDADOR_LIMITE_ANONIMOS_HORA`        | 30                   | Sessões anônimas (análise pública) criadas por hora, no total da instância |
+| `VALIDADOR_LIMITE_ANONIMOS_HORA`        | 30                   | Novas sessões com primeira análise admitida por hora (landing não consome) |
+| `VALIDADOR_ORIGEM_PUBLICA`              | (sem padrão)         | Origem pública que valida o `Origin` dos POST atrás de proxy/túnel         |
 | `VALIDADOR_LIMITE_SESSOES_CONTATO_HORA` | 300                  | Sessões temporárias de contato por hora, fora da cota de análise           |
 | `VALIDADOR_LIMITE_CONTATO_SESSAO_HORA`  | 3                    | Mensagens de contato por sessão a cada hora                                |
 | `VALIDADOR_LIMITE_CONTATO_GLOBAL_HORA`  | 30                   | Mensagens de contato no total a cada hora                                  |

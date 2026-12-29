@@ -48,19 +48,31 @@ function mensagemDeUrlRecusada(reason: string): string {
   return reason;
 }
 
-export async function requestAudit(
-  db: DatabaseSync,
+export interface AuditoriaPreparada {
+  url: string;
+  origem: string;
+  paginas: number;
+  opcoes: AuditOpcoes;
+}
+
+export interface PedidoAuditoria {
+  url: string;
+  paginas: string | undefined;
+  declaracao: boolean;
+  opcoes?: Partial<AuditOpcoes>;
+}
+
+/**
+ * Validação assíncrona do pedido (declaração, páginas, opções e URL/DNS),
+ * sem tocar o banco. Separada da admissão para a cota global só ser
+ * contabilizada quando o pedido válido entra na fila: validação pendente
+ * ou recusada não bloqueia outro visitante.
+ */
+export async function prepararAuditoria(
   cfg: Config,
   policy: NetworkPolicy,
-  userId: number,
-  input: {
-    url: string;
-    paginas: string | undefined;
-    declaracao: boolean;
-    opcoes?: Partial<AuditOpcoes>;
-  },
-  now = new Date(),
-): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+  input: PedidoAuditoria,
+): Promise<{ ok: true; preparada: AuditoriaPreparada } | { ok: false; reason: string }> {
   if (!input.declaracao) {
     return {
       ok: false,
@@ -95,8 +107,25 @@ export async function requestAudit(
   };
   const valid = await validateTargetUrl(input.url, policy);
   if (!valid.ok) return { ok: false, reason: mensagemDeUrlRecusada(valid.reason) };
-  const url = valid.url.href;
-  const origem = valid.url.origin;
+  return {
+    ok: true,
+    preparada: { url: valid.url.href, origem: valid.url.origin, paginas, opcoes },
+  };
+}
+
+/**
+ * Admissão síncrona na fila: limites por usuário/domínio, fila e inserção.
+ * Quem chama pode rodar dentro de uma transação maior (sessão anônima nova
+ * + auditoria na mesma transação de admissão).
+ */
+export function admitirAuditoria(
+  db: DatabaseSync,
+  cfg: Config,
+  userId: number,
+  preparada: AuditoriaPreparada,
+  now = new Date(),
+): { ok: true; id: string } | { ok: false; reason: string } {
+  const { url, origem, paginas, opcoes } = preparada;
   const since = dayAgo(now);
   const byUser = db
     .prepare('SELECT COUNT(*) AS n FROM auditorias WHERE user_id = ? AND criada >= ?')
@@ -132,6 +161,19 @@ export async function requestAudit(
   // execução (proxy próprio da auditoria, ver fila.ts), sem vazar para outras
   // auditorias nem valer por prazo compartilhado.
   return { ok: true, id };
+}
+
+export async function requestAudit(
+  db: DatabaseSync,
+  cfg: Config,
+  policy: NetworkPolicy,
+  userId: number,
+  input: PedidoAuditoria,
+  now = new Date(),
+): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+  const preparo = await prepararAuditoria(cfg, policy, input);
+  if (!preparo.ok) return preparo;
+  return admitirAuditoria(db, cfg, userId, preparo.preparada, now);
 }
 
 export function listAudits(db: DatabaseSync, userId: number): AuditRow[] {
