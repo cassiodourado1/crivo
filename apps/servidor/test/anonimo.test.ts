@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { mkdir, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -18,9 +19,21 @@ let db: DatabaseSync;
 let base: string;
 let server: ReturnType<typeof createApp>;
 
+// Portão do teste de validação pendente: segura a resolução de DNS até o
+// teste liberar, para provar que pedido em validação não consome a vaga.
+let liberarPendente: (() => void) | null = null;
+let pendenteChamado: (() => void) | null = null;
+
 const policy: NetworkPolicy = {
   ...DEFAULT_POLICY,
   resolve: async (h) => {
+    if (h === 'pendente.site.exemplo') {
+      pendenteChamado?.();
+      await new Promise<void>((ok) => {
+        liberarPendente = ok;
+      });
+      throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' });
+    }
     if (h === 'falha-dns.site.exemplo')
       throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' });
     if (h === 'instavel.site.exemplo')
@@ -44,13 +57,34 @@ async function req(
   return fetch(`${base}${path}`, { ...init, headers, redirect: 'manual' });
 }
 
-/** Abre a landing sem cookie: o servidor cria a sessão anônima e devolve o token no Set-Cookie. */
+/**
+ * Abre a landing sem cookie: o servidor emite só o token CSRF de pré-sessão
+ * (e o de contato). A sessão anônima só nasce no POST admitido.
+ */
 async function novoVisitante(): Promise<Visitante> {
   const res = await req('/');
-  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] as string;
+  const cookie = res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
   const html = await res.text();
   const csrf = /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '';
   return { cookie, csrf };
+}
+
+/** Mescla Set-Cookie da resposta no jar do visitante, como um navegador. */
+function guardarCookies(v: Visitante, res: Response): void {
+  const jar = new Map(
+    v.cookie
+      .split('; ')
+      .filter(Boolean)
+      .map((c) => [c.split('=')[0] as string, c] as const),
+  );
+  for (const c of res.headers.getSetCookie()) {
+    const par = c.split(';')[0] as string;
+    jar.set(par.split('=')[0] as string, par);
+  }
+  v.cookie = [...jar.values()].join('; ');
 }
 
 /** Domínio único por análise: o limite por domínio (3 por dia) não contamina os testes. */
@@ -61,7 +95,7 @@ async function pedirAnalise(
   url: string = urlUnica(),
   extras: Record<string, string> = {},
 ): Promise<Response> {
-  return req('/analisar', {
+  const res = await req('/analisar', {
     method: 'POST',
     headers: {
       'content-type': 'application/x-www-form-urlencoded',
@@ -70,6 +104,13 @@ async function pedirAnalise(
     body: new URLSearchParams({ csrf: v.csrf, url, declaracao: '1', ...extras }).toString(),
     visitante: v,
   });
+  guardarCookies(v, res);
+  if (res.status === 303) {
+    // Com a sessão criada, o próximo formulário usa o CSRF da sessão.
+    const html = await (await req('/', { visitante: v })).text();
+    v.csrf = /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? v.csrf;
+  }
+  return res;
 }
 
 beforeAll(async () => {
@@ -146,18 +187,44 @@ describe('sessão anônima', () => {
     expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(50_000);
   });
 
-  it('a landing cria sessão com token de 256 bits, cookie HttpOnly, Strict e Secure', async () => {
+  it('abrir a landing não cria sessão: só token CSRF de pré-sessão HttpOnly, Lax e Secure', async () => {
+    const anonimosAntes = (
+      db.prepare('SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1').get() as { n: number }
+    ).n;
     const res = await req('/');
     expect(res.status).toBe(200);
-    const setCookie = res.headers.get('set-cookie') ?? '';
-    expect(setCookie).toMatch(/^sid=[A-Za-z0-9_-]{43};/);
-    expect(setCookie).toContain('HttpOnly');
-    expect(setCookie).toContain('SameSite=Strict');
-    expect(setCookie).toContain('Secure');
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.join('; ')).not.toMatch(/(^|; )sid=/);
+    const preSessao = cookies.find((c) => c.startsWith('csrf_analise=')) ?? '';
+    expect(preSessao).toMatch(/^csrf_analise=[A-Za-z0-9_-]{32};/);
+    expect(preSessao).toContain('HttpOnly');
+    expect(preSessao).toContain('SameSite=Lax');
+    expect(preSessao).toContain('Secure');
+    expect(preSessao).toContain('Max-Age=3600');
+    const html = await res.text();
+    expect(html).toContain('id="form-nova-analise"');
+    expect(html).not.toContain('disponível nesta página');
+    expect(html).not.toContain('indisponíveis no momento');
+    const anonimosDepois = (
+      db.prepare('SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1').get() as { n: number }
+    ).n;
+    expect(anonimosDepois).toBe(anonimosAntes);
+  });
+
+  it('o POST admitido cria a sessão com token de 256 bits, cookie HttpOnly, Strict e Secure', async () => {
+    const v = await novoVisitante();
+    const res = await pedirAnalise(v);
+    expect(res.status).toBe(303);
+    const sid = res.headers.getSetCookie().find((c) => c.startsWith('sid=')) ?? '';
+    expect(sid).toMatch(/^sid=[A-Za-z0-9_-]{43};/);
+    expect(sid).toContain('HttpOnly');
+    expect(sid).toContain('SameSite=Strict');
+    expect(sid).toContain('Secure');
     // O banco guarda só o hash do token, nunca o token.
-    const token = setCookie.split(';')[0]!.slice('sid='.length);
+    const token = sid.split(';')[0]!.slice('sid='.length);
     const guardado = db.prepare('SELECT token_hash FROM sessoes').all() as { token_hash: string }[];
     expect(guardado.some((r) => r.token_hash === token)).toBe(false);
+    expect(guardado.some((r) => r.token_hash === hashToken(token))).toBe(true);
   });
 
   it('a análise pública cria uma auditoria de uma página, só com acessibilidade, e redireciona para ela', async () => {
@@ -364,6 +431,7 @@ describe('sessão anônima', () => {
       (await pedirAnalise(dono)).headers.get('location') ?? '',
     )?.[1];
     const outro = await novoVisitante();
+    await pedirAnalise(outro);
     expect((await req(`/auditorias/${id}`, { visitante: outro })).status).toBe(404);
     expect((await req(`/auditorias/${id}`, { visitante: dono })).status).toBe(200);
   });
@@ -422,6 +490,7 @@ describe('sessão anônima', () => {
     expect(resultado.status).toBe(200);
     expect(await resultado.text()).toContain('Resultado parcial');
     const outro = await novoVisitante();
+    await pedirAnalise(outro);
     expect((await req(`/auditorias/${id}/parcial/`, { visitante: outro })).status).toBe(404);
   });
 
@@ -439,20 +508,175 @@ describe('sessão anônima', () => {
     expect(res.status).toBe(403);
   });
 
-  it('limite global por hora: sem sessão nova, a landing mostra a indisponibilidade', async () => {
+  it('limite global por hora: GET segue com formulário e o POST recebe 429 honesto com Retry-After', async () => {
     const antes = cfg.limiteAnonimosHora;
     cfg.limiteAnonimosHora = 0;
     try {
-      const res = await req('/');
-      const cookies = res.headers.getSetCookie().join('; ');
-      expect(cookies).not.toMatch(/(^|; )sid=/);
-      expect(cookies).toContain('contato_sid=');
+      const v = await novoVisitante();
+      const landing = await req('/', { visitante: v });
+      const landingHtml = await landing.text();
+      expect(landing.status).toBe(200);
+      expect(landingHtml).toContain('id="form-nova-analise"');
+      expect(landingHtml).toContain('id="form-contato"');
+      expect(landingHtml).not.toContain('indisponíveis no momento');
+      expect(landingHtml).not.toContain('disponível nesta página');
+      const auditoriasAntes = (
+        db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }
+      ).n;
+      const url = urlUnica();
+      const res = await pedirAnalise(v, url, { areaGratuita: 'seo' });
+      expect(res.status).toBe(429);
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect(res.headers.getSetCookie().join('; ')).not.toMatch(/(^|; )sid=/);
       const html = await res.text();
-      expect(html).toContain('indisponíveis no momento');
+      expect(html).toContain('O limite de análises gratuitas foi atingido');
+      expect(html).toContain(`value="${url}"`);
+      expect(html).toContain('<option value="seo" selected>');
       expect(html).toContain('id="form-contato"');
+      expect((db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }).n).toBe(
+        auditoriasAntes,
+      );
     } finally {
       cfg.limiteAnonimosHora = antes;
     }
+  });
+
+  it('aberturas repetidas da landing não consomem a cota: só o pedido admitido conta', async () => {
+    const antes = cfg.limiteAnonimosHora;
+    // Uma única vaga: se GET consumisse, a primeira abertura já esgotaria.
+    const criadosNaHora = (
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1 AND criado >= datetime('now', '-1 hour')",
+        )
+        .get() as { n: number }
+    ).n;
+    cfg.limiteAnonimosHora = criadosNaHora + 1;
+    try {
+      for (let i = 0; i < 5; i++) {
+        const res = await req('/');
+        expect(res.status).toBe(200);
+        await res.text();
+      }
+      const v = await novoVisitante();
+      const res = await pedirAnalise(v);
+      expect(res.status).toBe(303);
+    } finally {
+      cfg.limiteAnonimosHora = antes;
+    }
+  });
+
+  it('pedido recusado não consome a cota: corrigir e reenviar funciona', async () => {
+    const antes = cfg.limiteAnonimosHora;
+    const criadosNaHora = (
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1 AND criado >= datetime('now', '-1 hour')",
+        )
+        .get() as { n: number }
+    ).n;
+    cfg.limiteAnonimosHora = criadosNaHora + 1;
+    try {
+      const v = await novoVisitante();
+      const recusado = await pedirAnalise(v, 'http://localhost/');
+      expect(recusado.status).toBe(400);
+      await recusado.text();
+      const admitido = await pedirAnalise(v);
+      expect(admitido.status).toBe(303);
+    } finally {
+      cfg.limiteAnonimosHora = antes;
+    }
+  });
+
+  it('CSRF de pré-sessão ausente ou inválido não cria sessão nem auditoria', async () => {
+    const anonimosAntes = (
+      db.prepare('SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1').get() as { n: number }
+    ).n;
+    const auditoriasAntes = (
+      db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }
+    ).n;
+    for (const cookie of [undefined, 'csrf_analise=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA']) {
+      const res = await req('/analisar', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          origin: 'null',
+          ...(cookie ? { cookie } : {}),
+        },
+        body: new URLSearchParams({
+          csrf: 'token-que-nao-confere',
+          url: urlUnica(),
+          declaracao: '1',
+        }).toString(),
+      });
+      expect(res.status).toBe(403);
+      await res.text();
+    }
+    expect(
+      (db.prepare('SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1').get() as { n: number }).n,
+    ).toBe(anonimosAntes);
+    expect((db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }).n).toBe(
+      auditoriasAntes,
+    );
+  });
+
+  it('dois POSTs concorrentes disputando a última vaga: um entra, o outro recebe 429', async () => {
+    const antes = cfg.limiteAnonimosHora;
+    const criadosNaHora = (
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1 AND criado >= datetime('now', '-1 hour')",
+        )
+        .get() as { n: number }
+    ).n;
+    cfg.limiteAnonimosHora = criadosNaHora + 1;
+    try {
+      const [a, b] = await Promise.all([novoVisitante(), novoVisitante()]);
+      const auditoriasAntes = (
+        db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }
+      ).n;
+      const [ra, rb] = await Promise.all([pedirAnalise(a), pedirAnalise(b)]);
+      expect([ra.status, rb.status].sort()).toEqual([303, 429]);
+      expect((db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }).n).toBe(
+        auditoriasAntes + 1,
+      );
+    } finally {
+      cfg.limiteAnonimosHora = antes;
+    }
+  });
+
+  it('origem divergente com Host público é recusada no POST de análise', async () => {
+    const v = await novoVisitante();
+    const porta = Number(new URL(base).port);
+    const corpo = new URLSearchParams({
+      csrf: v.csrf,
+      url: urlUnica(),
+      declaracao: '1',
+    }).toString();
+    const status = await new Promise<number>((resolve, reject) => {
+      const r = httpRequest(
+        {
+          host: '127.0.0.1',
+          port: porta,
+          path: '/analisar',
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'content-length': Buffer.byteLength(corpo),
+            host: 'crivo.exemplo',
+            origin: 'https://atacante.exemplo',
+            cookie: v.cookie,
+          },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode ?? 0));
+        },
+      );
+      r.on('error', reject);
+      r.end(corpo);
+    });
+    expect(status).toBe(403);
   });
 
   it('contas com convite continuam indo ao painel ao abrir a landing', async () => {
@@ -489,8 +713,10 @@ describe('sessão anônima', () => {
   });
   it('sessão anônima expira em 24 horas: cookie e registro no banco', async () => {
     const antes = Date.now();
-    const res = await req('/');
-    const setCookie = res.headers.get('set-cookie') ?? '';
+    const v = await novoVisitante();
+    const res = await pedirAnalise(v);
+    expect(res.status).toBe(303);
+    const setCookie = res.headers.getSetCookie().find((c) => c.startsWith('sid=')) ?? '';
     expect(setCookie).toContain('Max-Age=86400');
     const token = setCookie.split(';')[0]!.slice('sid='.length);
     const linha = db
@@ -536,5 +762,176 @@ describe('sessão anônima', () => {
     expect((db.prepare('SELECT COUNT(*) AS n FROM auditorias').get() as { n: number }).n).toBe(
       antes,
     );
+  });
+
+  /** Sessões anônimas admitidas na última hora (unidade da cota global). */
+  const contarAdmitidas = () =>
+    (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM usuarios
+            WHERE anonimo = 1
+              AND (primeira_analise_admitida_em >= ?
+                OR (primeira_analise_admitida_em IS NULL AND criado >= ?
+                    AND EXISTS (SELECT 1 FROM auditorias WHERE user_id = usuarios.id)))`,
+        )
+        .get(
+          new Date(Date.now() - 3_600_000).toISOString(),
+          new Date(Date.now() - 3_600_000).toISOString(),
+        ) as { n: number }
+    ).n;
+
+  it('validação pendente que termina em recusa não bloqueia a última vaga', async () => {
+    const limiteAnterior = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = contarAdmitidas() + 1;
+    try {
+      const vPendente = await novoVisitante();
+      const chamou = new Promise<void>((ok) => {
+        pendenteChamado = ok;
+      });
+      const pedidoPendente = pedirAnalise(vPendente, 'https://pendente.site.exemplo/');
+      await chamou;
+      // Com uma vaga restante e a validação do primeiro ainda pendente, o
+      // segundo pedido válido é admitido (a vaga só nasce na admissão).
+      const vValido = await novoVisitante();
+      const resValido = await pedirAnalise(vValido);
+      expect(resValido.status).toBe(303);
+      liberarPendente?.();
+      const resPendente = await pedidoPendente;
+      expect(resPendente.status).toBe(400);
+    } finally {
+      liberarPendente?.();
+      cfg.limiteAnonimosHora = limiteAnterior;
+    }
+  });
+
+  it('sessão legada criada só por abrir a landing não conta na cota', async () => {
+    // Fluxo anterior ao conserto: GET / criava usuário anônimo sem auditoria.
+    db.prepare(
+      "INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, 'x', 1, ?, 1)",
+    ).run(`legado-${crypto.randomUUID()}@anonimo.invalid`, new Date().toISOString());
+    const limiteAnterior = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = contarAdmitidas() + 1;
+    try {
+      const v = await novoVisitante();
+      const res = await pedirAnalise(v);
+      expect(res.status).toBe(303);
+    } finally {
+      cfg.limiteAnonimosHora = limiteAnterior;
+    }
+  });
+
+  it('sessão legada que já fez análise conta na cota', async () => {
+    const id = Number(
+      db
+        .prepare(
+          "INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, 'x', 1, ?, 1)",
+        )
+        .run(`legado-${crypto.randomUUID()}@anonimo.invalid`, new Date().toISOString())
+        .lastInsertRowid,
+    );
+    db.prepare(
+      `INSERT INTO auditorias (id, user_id, url, origem, paginas, declaracao, status, versao, criada)
+       VALUES (?, ?, 'https://legado.site.exemplo/', 'https://legado.site.exemplo', 1, 1, 'concluida', 1, ?)`,
+    ).run(crypto.randomUUID(), id, new Date().toISOString());
+    const limiteAnterior = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = contarAdmitidas();
+    try {
+      const v = await novoVisitante();
+      const res = await pedirAnalise(v);
+      expect(res.status).toBe(429);
+    } finally {
+      cfg.limiteAnonimosHora = limiteAnterior;
+    }
+  });
+
+  it('segunda aba com token de pré-sessão envia depois que a primeira cria o sid', async () => {
+    const v = await novoVisitante();
+    const csrfPreSessao = v.csrf;
+    const primeira = await pedirAnalise(v);
+    expect(primeira.status).toBe(303);
+    // Aba antiga: mesmo jar de cookies (já com sid), formulário com o token
+    // de pré-sessão. Não pode cair em 403 de sessão expirada.
+    const abaAntiga: Visitante = { cookie: v.cookie, csrf: csrfPreSessao };
+    const res = await req('/analisar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base },
+      body: new URLSearchParams({
+        csrf: abaAntiga.csrf,
+        url: urlUnica(),
+        declaracao: '1',
+      }).toString(),
+      visitante: abaAntiga,
+    });
+    expect(res.status).toBe(303);
+  });
+
+  it('origem pública configurada valida o Origin com Host reescrito pelo proxy', async () => {
+    const anterior = cfg.origemPublica;
+    cfg.origemPublica = 'https://crivo.exemplo.com.br';
+    try {
+      const v = await novoVisitante();
+      const legitima = await req('/analisar', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          origin: 'https://crivo.exemplo.com.br',
+        },
+        body: new URLSearchParams({ csrf: v.csrf, url: urlUnica(), declaracao: '1' }).toString(),
+        visitante: v,
+      });
+      expect(legitima.status).toBe(303);
+      guardarCookies(v, legitima);
+      const v2 = await novoVisitante();
+      const divergente = await req('/analisar', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          origin: 'https://outro.exemplo.com.br',
+        },
+        body: new URLSearchParams({ csrf: v2.csrf, url: urlUnica(), declaracao: '1' }).toString(),
+        visitante: v2,
+      });
+      expect(divergente.status).toBe(403);
+    } finally {
+      cfg.origemPublica = anterior;
+    }
+  });
+
+  it('remover a única auditoria não libera a vaga da cota', async () => {
+    const limiteAnterior = cfg.limiteAnonimosHora;
+    cfg.limiteAnonimosHora = contarAdmitidas() + 1;
+    try {
+      const v = await novoVisitante();
+      const admitida = await pedirAnalise(v);
+      expect(admitida.status).toBe(303);
+      const id = (admitida.headers.get('location') ?? '').split('/').pop() ?? '';
+      expect(id).not.toBe('');
+      // CSRF da sessão, como no formulário de remoção da página da auditoria.
+      const detalhe = await (await req(`/auditorias/${id}`, { visitante: v })).text();
+      const csrfSessao =
+        new RegExp(`action="/auditorias/${id}/remover"[\\s\\S]*?name="csrf" value="([^"]+)"`).exec(
+          detalhe,
+        )?.[1] ?? '';
+      expect(csrfSessao).not.toBe('');
+      const remocao = await req(`/auditorias/${id}/remover`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          // cookieSecure ligado neste arquivo: a origem do POST é https.
+          origin: base.replace('http://', 'https://'),
+        },
+        body: new URLSearchParams({ csrf: csrfSessao }).toString(),
+        visitante: v,
+      });
+      expect(remocao.status).toBe(303);
+      // A vaga continua ocupada pelo registro da primeira admissão.
+      const v2 = await novoVisitante();
+      const res = await pedirAnalise(v2);
+      expect(res.status).toBe(429);
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    } finally {
+      cfg.limiteAnonimosHora = limiteAnterior;
+    }
   });
 });

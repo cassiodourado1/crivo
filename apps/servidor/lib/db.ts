@@ -147,6 +147,11 @@ export function openDb(path: string): DatabaseSync {
   if (!cadastro.some((c) => c.name === 'anonimo')) {
     db.exec('ALTER TABLE usuarios ADD COLUMN anonimo INTEGER NOT NULL DEFAULT 0');
   }
+  // Migração: instante da primeira análise admitida do visitante anônimo.
+  // É o registro da cota global: remover a auditoria não libera a vaga.
+  if (!cadastro.some((c) => c.name === 'primeira_analise_admitida_em')) {
+    db.exec('ALTER TABLE usuarios ADD COLUMN primeira_analise_admitida_em TEXT');
+  }
   return db;
 }
 

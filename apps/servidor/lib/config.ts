@@ -8,8 +8,14 @@ export interface Config {
   retencaoDias: number;
   limiteUsuarioDia: number;
   limiteDominioDia: number;
-  /** Sessões anônimas criadas por hora (limite global de abuso). */
+  /** Novas sessões anônimas com primeira análise admitida por hora (freio global). */
   limiteAnonimosHora: number;
+  /**
+   * Origem pública configurada (ex.: https://crivo.exemplo.com.br), para
+   * validar o Origin dos POST atrás de proxy/túnel que reescreve o Host.
+   * Null quando não configurada: vale a comparação com o Host.
+   */
+  origemPublica: string | null;
   /** Sessões temporárias de contato criadas por hora, separadas da cota de análise. */
   limiteSessoesContatoHora: number;
   /** Mensagens de contato por sessão a cada hora. */
@@ -79,6 +85,29 @@ function emailNotificacao(env: NodeJS.ProcessEnv): Config['emailNotificacao'] {
   return { apiUrl, token, remetente, destino };
 }
 
+function origemPublica(env: NodeJS.ProcessEnv): string | null {
+  const valor = env.VALIDADOR_ORIGEM_PUBLICA?.trim();
+  if (!valor) return null;
+  let url: URL;
+  try {
+    url = new URL(valor);
+  } catch {
+    throw new Error('Configuração inválida: VALIDADOR_ORIGEM_PUBLICA não é URL.');
+  }
+  if (
+    (url.protocol !== 'https:' && url.protocol !== 'http:') ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  )
+    throw new Error(
+      'Configuração inválida: VALIDADOR_ORIGEM_PUBLICA deve ser só a origem, ex.: https://crivo.exemplo.com.br.',
+    );
+  return url.origin;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     dataDir: env.VALIDADOR_DADOS ?? './dados-servidor',
@@ -89,6 +118,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     limiteUsuarioDia: int(env.VALIDADOR_LIMITE_USUARIO_DIA, 10, 1, 1000),
     limiteDominioDia: int(env.VALIDADOR_LIMITE_DOMINIO_DIA, 3, 1, 1000),
     limiteAnonimosHora: int(env.VALIDADOR_LIMITE_ANONIMOS_HORA, 30, 1, 100_000),
+    origemPublica: origemPublica(env),
     limiteSessoesContatoHora: int(env.VALIDADOR_LIMITE_SESSOES_CONTATO_HORA, 300, 1, 100_000),
     limiteContatoSessaoHora: int(env.VALIDADOR_LIMITE_CONTATO_SESSAO_HORA, 3, 1, 1000),
     limiteContatoGlobalHora: int(env.VALIDADOR_LIMITE_CONTATO_GLOBAL_HORA, 30, 1, 100_000),

@@ -488,9 +488,14 @@ function Ofertas(): VNodeChild {
 }
 
 /** Corpo da landing. A mensagem de retorno (ex.: sessão encerrada) aparece antes da apresentação. */
-/** Formulário público de análise: exige sessão (anônima) para o token CSRF e para a posse do resultado. */
+/**
+ * Formulário público de análise. Com sessão, o CSRF é o da sessão; sem sessão,
+ * é o token de pré-sessão emitido na landing e a sessão anônima só nasce no
+ * POST admitido, para abrir a página não consumir a cota global.
+ */
 function AnaliseRapida(props: {
   sessao: Session | null;
+  csrfAnalise: string | null;
   erro: string | null;
   limitePorDia: number;
   limitePorDominio: number;
@@ -517,9 +522,9 @@ function AnaliseRapida(props: {
         'Informe uma página, escolha o que quer entender e veja evidências reais. Acessibilidade está incluída em todas as análises.',
       ),
       props.erro ? Mensagem({ tipo: 'erro', foco: true, children: props.erro }) : null,
-      props.sessao
+      props.sessao || props.csrfAnalise
         ? SeletorAnalise({
-            csrf: props.sessao.csrf,
+            csrf: props.sessao?.csrf ?? (props.csrfAnalise as string),
             ...(props.urlInicial !== undefined ? { urlInicial: props.urlInicial } : {}),
             ...(props.areaInicial !== undefined ? { areaInicial: props.areaInicial } : {}),
           })
@@ -536,7 +541,7 @@ function AnaliseRapida(props: {
       h(
         'p',
         { class: `mt-2 ${NOTA}` },
-        `Usamos um cookie necessário para manter sua sessão por até ${ANONYMOUS_SESSION_HOURS} horas. Salve o relatório enquanto a sessão estiver ativa; depois, você não conseguirá recuperar o resultado. Os dados são removidos na limpeza automática após o fim da sessão.`,
+        `Ao iniciar uma análise, criamos uma sessão com cookie necessário, válida por até ${ANONYMOUS_SESSION_HOURS} horas. Salve o relatório enquanto a sessão estiver ativa; depois, você não conseguirá recuperar o resultado. Os dados são removidos na limpeza automática após o fim da sessão.`,
       ),
     ],
   });
@@ -830,7 +835,7 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
         h(
           'p',
           { class: `mt-4 ${NOTA}` },
-          'O Crivo está em beta. A análise gratuita está disponível nesta página. O acesso à versão completa é por convite. Os testes automáticos não certificam conformidade com as WCAG.',
+          'O Crivo está em beta. O acesso à versão completa é por convite. Os testes automáticos não certificam conformidade com as WCAG.',
         ),
         h('h3', { class: 'mt-8 text-lg font-bold' }, 'Prefere outro canal?'),
         LinksAlternativosContato(),
@@ -843,6 +848,7 @@ function Contato(props: { csrfContato: string | null; contato: EstadoContato }):
 export function LandingPagina(props: {
   msg: string | null;
   sessao: Session | null;
+  csrfAnalise: string | null;
   auditoriasRecentes?: AuditoriaRecente[];
   erro: string | null;
   limitePorDia: number;
