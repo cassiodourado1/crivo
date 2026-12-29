@@ -140,6 +140,10 @@ const SENHA_INVALIDA = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toS
  * Sessão anônima para análises públicas: o visitante não tem senha nem acesso ao painel. O
  * identificador é um token de 256 bits (só o hash fica no banco) e o limite por hora é o freio
  * global contra criação em massa. Retorna null quando o limite foi atingido.
+ * Só deve ser chamada quando um pedido de análise vai ser admitido: abrir a
+ * landing não cria sessão nem consome a cota (ver http.ts, POST /analisar).
+ * Contagem e inserção na mesma transação imediata: pedidos concorrentes não
+ * ultrapassam o teto disputando a última vaga.
  */
 export function criarSessaoAnonima(
   db: DatabaseSync,
@@ -147,27 +151,74 @@ export function criarSessaoAnonima(
   now = new Date(),
 ): { token: string; session: Session } | null {
   const desde = new Date(now.getTime() - 3_600_000).toISOString();
-  const { n } = db
-    .prepare('SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1 AND criado >= ?')
-    .get(desde) as { n: number };
-  if (n >= limitePorHora) return null;
-  const email = `anonimo-${randomBytes(16).toString('hex')}@anonimo.invalid`;
-  const id = Number(
-    db
-      .prepare(
-        'INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, ?, 1, ?, 1)',
-      )
-      .run(email, SENHA_INVALIDA, now.toISOString()).lastInsertRowid,
-  );
-  const { token, hash } = newToken();
-  const csrf = randomBytes(24).toString('base64url');
-  db.prepare('INSERT INTO sessoes (token_hash, user_id, csrf, expira) VALUES (?, ?, ?, ?)').run(
-    hash,
-    id,
-    csrf,
-    new Date(now.getTime() + ANONYMOUS_SESSION_HOURS * 3_600_000).toISOString(),
-  );
-  return { token, session: { userId: id, email, csrf, anonimo: true } };
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const { n } = db
+      .prepare('SELECT COUNT(*) AS n FROM usuarios WHERE anonimo = 1 AND criado >= ?')
+      .get(desde) as { n: number };
+    if (n >= limitePorHora) {
+      db.exec('COMMIT');
+      return null;
+    }
+    const email = `anonimo-${randomBytes(16).toString('hex')}@anonimo.invalid`;
+    const id = Number(
+      db
+        .prepare(
+          'INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, ?, 1, ?, 1)',
+        )
+        .run(email, SENHA_INVALIDA, now.toISOString()).lastInsertRowid,
+    );
+    const { token, hash } = newToken();
+    const csrf = randomBytes(24).toString('base64url');
+    db.prepare('INSERT INTO sessoes (token_hash, user_id, csrf, expira) VALUES (?, ?, ?, ?)').run(
+      hash,
+      id,
+      csrf,
+      new Date(now.getTime() + ANONYMOUS_SESSION_HOURS * 3_600_000).toISOString(),
+    );
+    db.exec('COMMIT');
+    return { token, session: { userId: id, email, csrf, anonimo: true } };
+  } catch (e) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Transação já encerrada; o erro original é o que importa.
+    }
+    throw e;
+  }
+}
+
+/**
+ * Desfaz uma sessão anônima recém-criada cujo pedido de análise foi recusado
+ * (URL inválida, domínio no limite, fila cheia): a cota global só é consumida
+ * por pedido admitido na fila. Nunca apaga quem já tem auditoria.
+ */
+export function apagarSessaoAnonima(db: DatabaseSync, userId: number): void {
+  db.prepare(
+    `DELETE FROM usuarios WHERE id = ? AND anonimo = 1
+       AND NOT EXISTS (SELECT 1 FROM auditorias WHERE user_id = usuarios.id)`,
+  ).run(userId);
+}
+
+/**
+ * Segundos até abrir vaga na cota global de sessões anônimas (janela móvel de
+ * 1 hora), para o Retry-After do 429. Null quando ainda há vaga.
+ */
+export function segundosParaVagaAnonima(
+  db: DatabaseSync,
+  limitePorHora: number,
+  now = new Date(),
+): number | null {
+  if (limitePorHora < 1) return 3600;
+  const desde = new Date(now.getTime() - 3_600_000).toISOString();
+  const linhas = db
+    .prepare('SELECT criado FROM usuarios WHERE anonimo = 1 AND criado >= ? ORDER BY criado ASC')
+    .all(desde) as { criado: string }[];
+  if (linhas.length < limitePorHora) return null;
+  // A vaga abre quando o (n - limite)-ésimo mais antigo sai da janela.
+  const alvo = linhas[linhas.length - limitePorHora] as { criado: string };
+  const liberaEm = Date.parse(alvo.criado) + 3_600_000;
+  return Math.max(1, Math.ceil((liberaEm - now.getTime()) / 1000));
 }
 
 /** Sessão temporária só para o formulário de contato, fora da cota de análise anônima. */

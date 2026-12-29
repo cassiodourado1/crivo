@@ -406,17 +406,44 @@ describe('contato na landing', () => {
     await new Promise<void>((ok) => servidor2.listen(0, '127.0.0.1', ok));
     const base2 = `http://127.0.0.1:${(servidor2.address() as AddressInfo).port}`;
     try {
-      // Primeiro visitante consome a única sessão anônima de análise.
+      // Abrir a landing não consome a cota; a vaga única é ocupada por um
+      // pedido admitido anterior (usuário anônimo criado nesta hora).
       await fetch(`${base2}/`);
-      // Segundo visitante: sem análise gratuita, mas com formulário de contato.
+      db2
+        .prepare(
+          "INSERT INTO usuarios (email, senha_hash, ativo, criado, anonimo) VALUES (?, 'x', 1, ?, 1)",
+        )
+        .run('anonimo-anterior@anonimo.invalid', new Date().toISOString());
+      // Visitante seguinte: formulário de análise e de contato seguem na
+      // página; o limite aparece só ao pedir a análise, com 429 honesto.
       const res = await fetch(`${base2}/`);
       const cookie = res.headers
         .getSetCookie()
         .map((c) => c.split(';')[0])
         .join('; ');
       const html = await res.text();
-      expect(html).toContain('Análises gratuitas estão indisponíveis');
+      expect(html).toContain('id="form-nova-analise"');
+      expect(html).not.toContain('Análises gratuitas estão indisponíveis');
+      expect(html).not.toContain('disponível nesta página');
       expect(html).toContain('id="form-contato"');
+      const csrfAnalise = /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '';
+      const analise = await fetch(`${base2}/analisar`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          origin: 'null',
+          cookie,
+        },
+        body: new URLSearchParams({
+          csrf: csrfAnalise,
+          url: 'https://exemplo.com/',
+          declaracao: '1',
+        }).toString(),
+        redirect: 'manual',
+      });
+      expect(analise.status).toBe(429);
+      expect(Number(analise.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect(await analise.text()).toContain('O limite de análises gratuitas foi atingido');
       const formulario = html.slice(html.indexOf('id="form-contato"'));
       const csrf = /name="csrf" value="([^"]+)"/.exec(formulario)?.[1] ?? '';
       const envioId = /name="envioId" value="([^"]+)"/.exec(formulario)?.[1] ?? '';
@@ -439,14 +466,6 @@ describe('contato na landing', () => {
       });
       expect(envio.status).toBe(303);
       expect(listarContatos(db2).map((c) => c.email)).toEqual(['cota.esgotada@exemplo.com']);
-      // Sem sessão de análise, a análise gratuita continua inacessível.
-      const analise = await fetch(`${base2}/analisar`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
-        body: new URLSearchParams({ url: 'https://exemplo.com/', declaracao: '1' }).toString(),
-        redirect: 'manual',
-      });
-      expect(analise.status).toBe(403);
     } finally {
       await new Promise<void>((ok) => servidor2.close(() => ok()));
       db2.close();
