@@ -1,9 +1,8 @@
 import { buildApresentacaoHtml } from './apresentacao.ts';
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { chromium, type Browser, type Page } from 'playwright';
 import { criarPastaDeSaida, parseFindingsJson } from '@validador/core';
 import { parseDesempenho } from '@validador/desempenho';
@@ -23,8 +22,6 @@ import {
   type ReportView,
   type ViewIssue,
 } from './view-model.ts';
-
-const run = promisify(execFile);
 
 /** Tetos por etapa da finalização; o orçamento total (prazoMs) sempre limita. */
 export const PRAZO_PADRAO_RELATORIO_MS = 10 * 60_000;
@@ -205,18 +202,145 @@ async function abrirPaginaComPrazo(
   );
 }
 
-/** Subprocesso com prazo e kill: vencido, o filho é morto e a etapa falha. */
+/**
+ * Subprocesso (Nuxt) em grupo de processos próprio, com prazo e kill do
+ * GRUPO: vencido, não basta matar o filho direto — um descendente pode
+ * sobreviver escrevendo em `.output` (parecer Codex 2026-12-29, PR #104
+ * rodada 3). A promessa só assenta com evidência de que o grupo inteiro
+ * cessou (`kill(-pid, 0)` com ESRCH), inclusive na saída normal ou com
+ * erro, quando um descendente pode ter ficado para trás. Grupo que não
+ * cessa mantém a promessa pendente: a mutação registrada segura a trava
+ * (settleBeforeRelease) e, se o worker sair, o registro do escritor na
+ * trava faz a próxima geração esperar a mesma evidência ou falhar
+ * explícita no prazo dela. Quem chamou continua limitado pelo prazo
+ * absoluto da finalização, que corre por fora desta promessa.
+ * `aoIniciar` recebe o PID do líder do grupo logo após o spawn, para o
+ * registro do escritor externo na trava.
+ */
 export async function executarComPrazo(
   arquivo: string,
   args: string[],
-  opcoes: { cwd: string; env: NodeJS.ProcessEnv; maxBuffer: number },
+  opcoes: {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    maxBuffer: number;
+    aoIniciar?: (pid: number) => void;
+  },
   ms: number,
 ): Promise<void> {
   if (ms <= 0) throw new PrazoRelatorioError('subprocesso', ms);
-  await run(arquivo, args, {
-    ...opcoes,
-    ...(Number.isFinite(ms) ? { timeout: Math.max(1, ms) } : {}),
-    killSignal: 'SIGKILL',
+  await new Promise<void>((resolve, reject) => {
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(arquivo, args, {
+        cwd: opcoes.cwd,
+        env: opcoes.env,
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
+    const pid = child.pid;
+    let assentado = false;
+    let saiu = false;
+    let estourouPrazo = false;
+    let excedeuBuffer = false;
+    let codigo: number | null = null;
+    let sinal: NodeJS.Signals | null = null;
+    let erroSpawn: Error | null = null;
+    let bytes = 0;
+    let stderr = '';
+    let timerPrazo: ReturnType<typeof setTimeout> | undefined;
+    let timerGrupo: ReturnType<typeof setTimeout> | undefined;
+    const grupoVivo = (): boolean => {
+      if (!pid) return false;
+      try {
+        process.kill(process.platform === 'win32' ? pid : -pid, 0);
+        return true;
+      } catch (error) {
+        // ESRCH: grupo extinto, evidência de cessação. Outro erro (EPERM
+        // inclusive): trata como vivo, falha fechada.
+        return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+      }
+    };
+    const matarGrupo = (): void => {
+      try {
+        if (pid && process.platform !== 'win32') process.kill(-pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // processo já encerrado
+        }
+      }
+    };
+    const concluir = (): void => {
+      if (assentado || !saiu) return;
+      if (grupoVivo()) {
+        // Filho saiu, mas um descendente segue no grupo podendo escrever:
+        // mata o grupo e só assenta quando ele estiver extinto.
+        matarGrupo();
+        timerGrupo = setTimeout(concluir, 10);
+        return;
+      }
+      assentado = true;
+      if (timerPrazo) clearTimeout(timerPrazo);
+      if (timerGrupo) clearTimeout(timerGrupo);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      if (estourouPrazo) reject(new PrazoRelatorioError('subprocesso', ms));
+      else if (excedeuBuffer)
+        reject(new Error(`Subprocesso excedeu o limite de saída (${opcoes.maxBuffer} bytes).`));
+      else if (erroSpawn) reject(erroSpawn);
+      else if (codigo !== 0)
+        reject(
+          new Error(
+            `Subprocesso terminou com ${sinal ? `sinal ${sinal}` : `código ${codigo}`}.${stderr.trim() ? ` ${stderr.trim().split('\n').slice(-3).join(' ').slice(0, 500)}` : ''}`,
+          ),
+        );
+      else resolve();
+    };
+    const aoReceber = (chunk: Buffer, ehStderr: boolean): void => {
+      bytes += chunk.length;
+      if (ehStderr) stderr = (stderr + String(chunk)).slice(-4_000);
+      if (bytes > opcoes.maxBuffer && !excedeuBuffer) {
+        excedeuBuffer = true;
+        matarGrupo();
+      }
+    };
+    child.stdout?.on('data', (chunk: Buffer) => aoReceber(chunk, false));
+    child.stderr?.on('data', (chunk: Buffer) => aoReceber(chunk, true));
+    child.on('error', (error) => {
+      erroSpawn = error;
+      saiu = true;
+      concluir();
+    });
+    child.on('exit', (code, signal) => {
+      codigo = code;
+      sinal = signal;
+      saiu = true;
+      concluir();
+    });
+    if (Number.isFinite(ms)) {
+      timerPrazo = setTimeout(
+        () => {
+          estourouPrazo = true;
+          matarGrupo();
+        },
+        Math.max(1, ms),
+      );
+    }
+    if (pid) {
+      try {
+        opcoes.aoIniciar?.(pid);
+      } catch (error) {
+        erroSpawn = error instanceof Error ? error : new Error(String(error));
+        matarGrupo();
+      }
+    }
   });
 }
 
@@ -355,7 +479,14 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   /** Etapa de mutação serializada: corrida de prazo + registro do efeito tardio. */
   const etapaMutacao = <T>(nome: string, tetoMs: number, trabalho: () => Promise<T>): Promise<T> =>
     etapaComPrazo(nome, prazoEtapa(nome, tetoMs), () => registrarMutacao(trabalho()));
-  /** Promessa do assentamento das mutações pendentes, ou null se nada pende. */
+  /**
+   * Promessa do assentamento das mutações pendentes, ou null se nada pende.
+   * O sinal de cessação é a RESOLUÇÃO: `allSettled` só resolve depois que
+   * cada mutação registrada assentou (sucesso ou falha), ou seja, nenhum
+   * efeito tardio ainda pode cair nas pastas da próxima geração. Rejeição
+   * desta promessa significaria incerteza e reteria a trava (contrato em
+   * trava.ts); o produtor aqui nunca rejeita.
+   */
   const assentamentoMutacoes = (): Promise<void> | null => {
     if (mutacoesSerializadas.size === 0) return null;
     return (async () => {
@@ -483,7 +614,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
     const built = await etapaComPrazo('geração serializada do HTML', restanteTotalMs(), () =>
       withLock(
         join(appDir, '.gerando'),
-        async () => {
+        async (trava) => {
           const gen = join(appDir, '.gerado');
           // Toda mutação nas pastas compartilhadas passa por etapaMutacao:
           // se o prazo vencer com a operação viva, a trava só libera depois
@@ -500,21 +631,45 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
           await etapaMutacao('preparação da geração', 60_000, () =>
             removerPasta(join(appDir, '.output')),
           );
-          // Nuxt com timeout e kill, deixando fração do restante para os PDFs.
-          // Registrado como mutação: subprocesso que não assenta no kill
-          // segura a trava até assentar, sem prender quem chamou.
-          await registrarMutacao(
-            executarComPrazo(
-              process.execPath,
-              [join(appDir, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'],
-              {
-                cwd: appDir,
-                env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
-                maxBuffer: 32 * 1024 * 1024,
-              },
-              prazoEtapa('geração do HTML (Nuxt)', NUXT_TIMEOUT_MS, 0.7),
-            ),
+          // Nuxt em grupo próprio, com timeout e kill do grupo, deixando
+          // fração do restante para os PDFs. O escritor externo é
+          // registrado na trava ANTES do spawn (intenção) e confirmado com
+          // o PID do grupo logo após: se esta geração devolver erro pelo
+          // prazo absoluto com o subprocesso pendente e o worker sair, a
+          // próxima geração só recupera a trava com evidência de que o
+          // grupo cessou, ou falha explícita no prazo dela — a saída do
+          // worker, sozinha, não admite ninguém (rodada 3).
+          const escritor = await etapaMutacao('registro do escritor da geração', 60_000, () =>
+            trava.registrarEscritorExterno(),
           );
+          try {
+            await registrarMutacao(
+              executarComPrazo(
+                process.execPath,
+                [join(appDir, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'],
+                {
+                  cwd: appDir,
+                  env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
+                  maxBuffer: 32 * 1024 * 1024,
+                  aoIniciar: (pid) => {
+                    void escritor.confirmar(pid).catch(() => undefined);
+                  },
+                },
+                prazoEtapa('geração do HTML (Nuxt)', NUXT_TIMEOUT_MS, 0.7),
+              ),
+            );
+          } finally {
+            // Baixa só depois que o subprocesso assentou, o que já exige o
+            // grupo extinto. Se ele seguir pendente além do prazo absoluto,
+            // este finally não roda e o registro fica para a recuperação
+            // da próxima geração. Baixa pendurada é mutação registrada:
+            // segura a trava sem prender quem chamou além do prazo.
+            await registrarMutacao(escritor.baixar()).catch((error: unknown) => {
+              warnings.push(
+                `registro do escritor da geração não baixado (${String(error)}); a próxima geração confere o grupo antes de recuperar a trava.`,
+              );
+            });
+          }
           return etapa('leitura do HTML gerado', semTeto, () =>
             lerTexto(join(appDir, '.output/public/index.html')),
           );

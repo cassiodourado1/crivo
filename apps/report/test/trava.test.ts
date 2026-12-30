@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -142,4 +143,109 @@ describe('trava da geração do relatório', () => {
     }
     expect(existsSync(lock)).toBe(false);
   }, 60_000);
+
+  it('registro de escritor incerto ou vivo bloqueia a recuperação até a evidência cessar', async () => {
+    const lock = join(base, 'h');
+    const morto = `${await deadPid()}:morto`;
+    lockOf(lock, morto);
+    // Intenção sem PID confirmado: evidência indisponível, não recupera e a
+    // espera falha explícita dentro do prazo, sem admitir a geração.
+    writeFileSync(join(lock, 'escritor-teste.pendente'), morto);
+    expect(await recoverStale(lock, morto)).toBe(false);
+    const t0 = Date.now();
+    await expect(
+      withLock(lock, async () => 'cedo demais', { pollMs: 10, maxWaitMs: 300 }),
+    ).rejects.toThrow(/não há evidência de que as mutações da geração anterior cessaram/);
+    expect(Date.now() - t0).toBeLessThan(2_000);
+    expect(await readOwner(lock)).toBe(morto);
+    // Escritor confirmado e vivo no grupo próprio: continua bloqueando.
+    rmSync(join(lock, 'escritor-teste.pendente'));
+    const escritor: ChildProcess = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    try {
+      writeFileSync(join(lock, 'escritor-teste'), `${escritor.pid}\n`);
+      expect(await recoverStale(lock, morto)).toBe(false);
+      await expect(
+        withLock(lock, async () => 'cedo demais', { pollMs: 10, maxWaitMs: 300 }),
+      ).rejects.toThrow(/não há evidência/);
+      // Grupo do escritor extinto: a evidência aparece e a recuperação volta
+      // a ser possível (o marcador das tentativas bloqueadas foi desfeito).
+      process.kill(-(escritor.pid as number), 'SIGKILL');
+      await new Promise((r) => escritor.on('exit', r));
+      expect(await recoverStale(lock, morto)).toBe(true);
+      await expect(withLock(lock, async () => 'ok', { pollMs: 10 })).resolves.toBe('ok');
+    } finally {
+      try {
+        process.kill(-(escritor.pid as number), 'SIGKILL');
+      } catch {
+        escritor.kill();
+      }
+    }
+    // Registro malformado também é incerteza: falha fechada.
+    const lockMalformada = join(base, 'h-malformada');
+    const morto2 = `${await deadPid()}:morto`;
+    lockOf(lockMalformada, morto2);
+    writeFileSync(join(lockMalformada, 'escritor-x'), 'não-é-pid\n');
+    await expect(
+      withLock(lockMalformada, async () => 'cedo demais', { pollMs: 10, maxWaitMs: 300 }),
+    ).rejects.toThrow(/não há evidência/);
+    expect(await readOwner(lockMalformada)).toBe(morto2);
+  });
+
+  it('saída do worker com escritor ativo: segunda geração só entra após o escritor cessar', async () => {
+    const lock = join(base, 'i');
+    const log = join(base, 'i.log');
+    const compartilhado = join(base, 'i-compartilhado.txt');
+    writeFileSync(compartilhado, 'ANTIGO\n');
+    const filho = new URL('./trava-escritor-filho.ts', import.meta.url).pathname;
+    // Worker real: registra o escritor, falha pelo prazo e sai na hora com
+    // o escritor ainda ativo em grupo próprio.
+    const t0 = Date.now();
+    const worker = spawn(process.execPath, [filho, lock, log, compartilhado], {
+      stdio: 'inherit',
+    });
+    const codigo = await new Promise<number | null>((r) => worker.on('exit', r));
+    expect(codigo).toBe(1);
+    // Teto de resposta do worker: ele não espera o escritor (3 s) para sair.
+    expect(Date.now() - t0).toBeLessThan(2_000);
+    let linhas = readFileSync(log, 'utf8').trim().split('\n');
+    expect(linhas).toContain('worker-saiu');
+    expect(linhas).not.toContain('escritor-fim');
+    // O PID do dono sumiu, mas isso não admite a segunda geração: com prazo
+    // curto ela falha explícita dentro do teto, sem tocar nos dados.
+    const t1 = Date.now();
+    await expect(
+      withLock(
+        lock,
+        async () => {
+          appendFileSync(log, 'segunda-entrou-cedo\n');
+          return 'cedo demais';
+        },
+        { pollMs: 10, maxWaitMs: 300 },
+      ),
+    ).rejects.toThrow(/não há evidência de que as mutações da geração anterior cessaram/);
+    expect(Date.now() - t1).toBeLessThan(2_000);
+    expect(readFileSync(compartilhado, 'utf8')).toBe('PRIMEIRA-PARCIAL\n');
+    // Com prazo suficiente, a segunda espera o escritor cessar e só então é
+    // admitida: ordem provada no log e dados dela íntegros ao fim.
+    await expect(
+      withLock(
+        lock,
+        async () => {
+          appendFileSync(log, 'segunda-entrou\n');
+          writeFileSync(compartilhado, 'SEGUNDA\n');
+          return 'ok';
+        },
+        { pollMs: 10, maxWaitMs: 8_000 },
+      ),
+    ).resolves.toBe('ok');
+    linhas = readFileSync(log, 'utf8').trim().split('\n');
+    expect(linhas).not.toContain('segunda-entrou-cedo');
+    expect(linhas.indexOf('worker-saiu')).toBeLessThan(linhas.indexOf('escritor-fim'));
+    expect(linhas.indexOf('escritor-fim')).toBeLessThan(linhas.indexOf('segunda-entrou'));
+    expect(readFileSync(compartilhado, 'utf8')).toBe('SEGUNDA\n');
+    expect(existsSync(lock)).toBe(false);
+  }, 30_000);
 });

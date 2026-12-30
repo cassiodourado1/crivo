@@ -30,6 +30,11 @@ import { withLock } from '../lib/trava.ts';
  * Rodada 2: a corrida de prazo não cancela a mutação em .gerado/.output; a
  * trava só libera depois que a mutação tardia assenta, a segunda geração
  * espera e os dados dela ficam íntegros, sem a primeira passar do teto.
+ * Rodada 3: a saída do worker com o subprocesso pendente não admite a
+ * próxima geração — a recuperação da trava exige evidência de que o grupo
+ * do escritor cessou (trava.test.ts, entre processos), o Nuxt roda em
+ * grupo próprio morto no prazo e promessa de assentamento rejeitada é
+ * incerteza que retém a trava.
  */
 
 const pendente = <T>() => new Promise<T>(() => undefined);
@@ -239,6 +244,20 @@ describe('prazos da finalização do relatório (caso 03)', () => {
       }),
     ).resolves.toBe(7);
     expect(existsSync(travaIncerta)).toBe(true);
+    // Promessa de assentamento REJEITADA também é incerteza sobre a
+    // cessação das mutações: não libera a trava (só a resolução é o sinal
+    // de que cessaram) e a próxima aquisição falha fechada no prazo dela.
+    const travaRejeitada = join(work, 'trava-assentamento-rejeitado');
+    await expect(
+      withLock(travaRejeitada, async () => 9, {
+        settleBeforeRelease: () => Promise.reject(new Error('cessação incerta')),
+      }),
+    ).resolves.toBe(9);
+    expect(existsSync(travaRejeitada)).toBe(true);
+    await expect(
+      withLock(travaRejeitada, async () => 'cedo demais', { maxWaitMs: 300, pollMs: 25 }),
+    ).rejects.toThrow(/A trava não foi removida/);
+    expect(existsSync(travaRejeitada)).toBe(true);
   });
 
   it('efeito tardio da gravação: segunda geração espera e os dados dela ficam íntegros', async () => {
@@ -417,5 +436,62 @@ describe('prazos da finalização do relatório (caso 03)', () => {
     const relatorio = readFileSync(join(appDir, '.gerado/relatorio.json'), 'utf8');
     expect(relatorio).toContain('SEGUNDA');
     expect(relatorio).not.toContain('ANTIGO');
+  });
+
+  it('Nuxt pendurado: kill do grupo mata o descendente escritor e baixa o registro', async () => {
+    const findings = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url)
+      .pathname;
+    const appDir = join(work, 'app-nuxt-grupo');
+    mkdirSync(join(appDir, 'node_modules/nuxt/bin'), { recursive: true });
+    // Nuxt falso: spawna um descendente escritor (mesmo grupo) que só
+    // produziria efeito depois do prazo e pendura. Matar só o filho direto
+    // deixaria o descendente escrevendo em .output.
+    writeFileSync(
+      join(appDir, 'escritor.mjs'),
+      [
+        "import { writeFileSync } from 'node:fs';",
+        "import { join } from 'node:path';",
+        'setTimeout(() => {',
+        "  writeFileSync(join(process.cwd(), 'efeito-descendente.txt'), 'tarde demais\\n');",
+        '}, 2_000);',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(appDir, 'node_modules/nuxt/bin/nuxt.mjs'),
+      [
+        "import { spawn } from 'node:child_process';",
+        "import { appendFileSync } from 'node:fs';",
+        "import { join } from 'node:path';",
+        "appendFileSync(join(process.cwd(), 'nuxt.log'), 'nuxt-ativo\\n');",
+        "spawn(process.execPath, [join(process.cwd(), 'escritor.mjs')], { stdio: 'ignore' });",
+        'setInterval(() => {}, 1_000);',
+      ].join('\n'),
+    );
+    const browser = {
+      newPage: async () => {
+        throw new Error('sem recorte neste teste');
+      },
+      close: async () => undefined,
+    } as unknown as Browser;
+    const t0 = Date.now();
+    await expect(
+      generateReport({
+        findingsPath: findings,
+        outDir: join(work, 'nuxt-grupo-saida'),
+        prazoMs: 3_000,
+        dependencias: { appDir, lancarNavegador: async () => browser },
+      }),
+    ).rejects.toThrow(/subprocesso/);
+    // Teto do orçamento respeitado mesmo esperando o grupo extinguir.
+    expect(Date.now() - t0).toBeLessThanOrEqual(3_250);
+    expect(readFileSync(join(appDir, 'nuxt.log'), 'utf8')).toContain('nuxt-ativo');
+    // Registro do escritor baixado com o grupo extinto: trava livre.
+    await expect(
+      withLock(join(appDir, '.gerando'), async () => 'livre', { maxWaitMs: 2_000, pollMs: 25 }),
+    ).resolves.toBe('livre');
+    // Passado o momento do efeito do descendente, nada foi escrito: o kill
+    // foi do grupo, não só do Nuxt.
+    await new Promise((r) => setTimeout(r, 1_200));
+    expect(existsSync(join(appDir, 'efeito-descendente.txt'))).toBe(false);
   });
 });
