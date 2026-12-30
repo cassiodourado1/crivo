@@ -255,7 +255,10 @@ export interface GenerateOptions {
    * operações (leituras e gravações, inclusive mkdir/writeFile/leitura do
    * HTML dentro da trava) correm contra o restante até o fim da reserva, e
    * os fechamentos (página, servidor local, navegador) e a liberação da
-   * trava dividem o restante do prazo absoluto (gracaLimpezaMs).
+   * trava dividem o restante do prazo absoluto (gracaLimpezaMs). Mutação
+   * serializada (.gerado/.output) vencida pelo prazo não é cancelada pela
+   * corrida: a trava só libera depois que ela assenta, então o efeito
+   * tardio nunca atinge a próxima geração, sem prender esta além do prazo.
    */
   prazoMs?: number;
   /**
@@ -271,6 +274,8 @@ export interface GenerateOptions {
     readFile?: (path: string, encoding?: 'utf8') => Promise<string | Buffer>;
     writeFile?: (path: string, data: string) => Promise<void>;
     mkdir?: (path: string) => Promise<void>;
+    /** Remoção recursiva das pastas compartilhadas (.gerado/.output) dentro da trava. */
+    rm?: (path: string) => Promise<void>;
     serveDirectory?: (dir: string) => Promise<{ url: string; close(): Promise<void> }>;
   };
 }
@@ -325,7 +330,40 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
     deps.writeFile ? deps.writeFile(path, data) : writeFile(path, data);
   const criarPasta = (path: string): Promise<void> =>
     deps.mkdir ? deps.mkdir(path) : mkdir(path, { recursive: true }).then(() => undefined);
+  const removerPasta = (path: string): Promise<void> =>
+    deps.rm ? deps.rm(path) : rm(path, { recursive: true, force: true });
   const semTeto = Number.POSITIVE_INFINITY;
+
+  /**
+   * Mutações nas pastas compartilhadas (.gerado/.output) dentro da trava,
+   * ainda em curso. A corrida de prazo abandona a espera, não cancela a
+   * operação: gravação ou remoção vencida pode produzir efeito depois. Se a
+   * trava fosse liberada com a mutação viva, a próxima geração recriaria
+   * .gerado/.output e o efeito tardio cairia nos dados dela (parecer Codex
+   * 2026-12-29, PR #104 rodada 2). Por isso toda mutação serializada é
+   * registrada aqui e a liberação da trava espera o assentamento delas em
+   * segundo plano (settleBeforeRelease): esta geração falha no prazo, a
+   * próxima espera na trava e só entra depois do efeito tardio.
+   */
+  const mutacoesSerializadas = new Set<Promise<unknown>>();
+  const registrarMutacao = <T>(mutacao: Promise<T>): Promise<T> => {
+    mutacoesSerializadas.add(mutacao);
+    const limpar = () => mutacoesSerializadas.delete(mutacao);
+    mutacao.then(limpar, limpar);
+    return mutacao;
+  };
+  /** Etapa de mutação serializada: corrida de prazo + registro do efeito tardio. */
+  const etapaMutacao = <T>(nome: string, tetoMs: number, trabalho: () => Promise<T>): Promise<T> =>
+    etapaComPrazo(nome, prazoEtapa(nome, tetoMs), () => registrarMutacao(trabalho()));
+  /** Promessa do assentamento das mutações pendentes, ou null se nada pende. */
+  const assentamentoMutacoes = (): Promise<void> | null => {
+    if (mutacoesSerializadas.size === 0) return null;
+    return (async () => {
+      while (mutacoesSerializadas.size > 0) {
+        await Promise.allSettled([...mutacoesSerializadas]);
+      }
+    })();
+  };
 
   const findingsPath = resolve(options.findingsPath);
   const outDir = resolve(options.outDir);
@@ -447,30 +485,35 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
         join(appDir, '.gerando'),
         async () => {
           const gen = join(appDir, '.gerado');
-          await etapa('preparação da geração', 60_000, () =>
-            rm(gen, { recursive: true, force: true }),
-          );
-          await etapa('preparação da geração', 60_000, () => criarPasta(gen));
-          await etapa('gravação dos dados da geração', semTeto, () =>
+          // Toda mutação nas pastas compartilhadas passa por etapaMutacao:
+          // se o prazo vencer com a operação viva, a trava só libera depois
+          // que ela assentar (efeito tardio isolado desta geração).
+          await etapaMutacao('preparação da geração', 60_000, () => removerPasta(gen));
+          await etapaMutacao('preparação da geração', 60_000, () => criarPasta(gen));
+          await etapaMutacao('gravação dos dados da geração', semTeto, () =>
             gravar(join(gen, 'relatorio.json'), JSON.stringify(view)),
           );
           // Textos do prompt de correção (Etapa 1), usados só pelo diálogo opcional do relatório.
-          await etapa('gravação dos dados da geração', semTeto, () =>
+          await etapaMutacao('gravação dos dados da geração', semTeto, () =>
             gravar(join(gen, 'correcao.json'), JSON.stringify(prepararPacote(runData))),
           );
-          await etapa('preparação da geração', 60_000, () =>
-            rm(join(appDir, '.output'), { recursive: true, force: true }),
+          await etapaMutacao('preparação da geração', 60_000, () =>
+            removerPasta(join(appDir, '.output')),
           );
           // Nuxt com timeout e kill, deixando fração do restante para os PDFs.
-          await executarComPrazo(
-            process.execPath,
-            [join(appDir, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'],
-            {
-              cwd: appDir,
-              env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
-              maxBuffer: 32 * 1024 * 1024,
-            },
-            prazoEtapa('geração do HTML (Nuxt)', NUXT_TIMEOUT_MS, 0.7),
+          // Registrado como mutação: subprocesso que não assenta no kill
+          // segura a trava até assentar, sem prender quem chamou.
+          await registrarMutacao(
+            executarComPrazo(
+              process.execPath,
+              [join(appDir, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'],
+              {
+                cwd: appDir,
+                env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
+                maxBuffer: 32 * 1024 * 1024,
+              },
+              prazoEtapa('geração do HTML (Nuxt)', NUXT_TIMEOUT_MS, 0.7),
+            ),
           );
           return etapa('leitura do HTML gerado', semTeto, () =>
             lerTexto(join(appDir, '.output/public/index.html')),
@@ -481,6 +524,10 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
           // Liberação dividindo o restante do prazo absoluto com o
           // fechamento do navegador: graça calculada ao liberar, não fixa.
           releaseGraceMs: () => gracaLimpezaMs(restanteTotalMs(), 2),
+          // Mutação vencida pelo prazo mas ainda viva segura a trava até
+          // assentar (liberação em segundo plano): o efeito tardio cai nas
+          // pastas desta geração, nunca nas da próxima.
+          settleBeforeRelease: assentamentoMutacoes,
         },
       ),
     );

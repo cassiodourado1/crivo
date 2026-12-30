@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rm as removerReal, writeFile as gravarReal } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser } from 'playwright';
@@ -26,6 +27,9 @@ import { withLock } from '../lib/trava.ts';
  * reserva explícita de limpeza cobrindo mkdir/writeFile/leitura do HTML
  * dentro da trava, graças de página/servidor/navegador e liberação da trava
  * dividindo o restante, e servidor tardio de serveDirectory fechado.
+ * Rodada 2: a corrida de prazo não cancela a mutação em .gerado/.output; a
+ * trava só libera depois que a mutação tardia assenta, a segunda geração
+ * espera e os dados dela ficam íntegros, sem a primeira passar do teto.
  */
 
 const pendente = <T>() => new Promise<T>(() => undefined);
@@ -193,11 +197,225 @@ describe('prazos da finalização do relatório (caso 03)', () => {
     ).rejects.toThrow(/gravação dos dados da geração/);
     const decorrido = Date.now() - t0;
     expect(gravacoes).toBeGreaterThan(0);
-    expect(decorrido).toBeLessThan(6_000);
+    // Teto anunciado é o orçamento de 3 s, sem folga indevida: a falha sai
+    // no fim do orçamento de trabalho (2,25 s) e nunca passa do prazo
+    // absoluto além da tolerância de escalonamento do timer.
+    expect(decorrido).toBeLessThanOrEqual(3_250);
     expect(fecharNavegador).toHaveBeenCalledTimes(1);
-    // Trava liberada: outra aquisição no mesmo appDir não espera o prazo.
+    // A gravação abandonada segue viva: a trava NÃO é liberada com a
+    // mutação em curso (senão a próxima geração recriaria .gerado antes do
+    // efeito tardio). Outra aquisição espera e falha fechada, sem roubar.
     await expect(
-      withLock(join(appDir, '.gerando'), async () => 'livre', { maxWaitMs: 500 }),
+      withLock(join(appDir, '.gerando'), async () => 'livre', { maxWaitMs: 500, pollMs: 25 }),
+    ).rejects.toThrow(/A trava não foi removida/);
+  });
+
+  it('trava com assentamento pendente: quem chamou sai, a próxima espera a liberação', async () => {
+    let assentar!: () => void;
+    const assentamento = new Promise<void>((ok) => {
+      assentar = ok;
+    });
+    const trava = join(work, 'trava-assentamento');
+    await expect(
+      withLock(trava, async () => 42, { settleBeforeRelease: () => assentamento }),
+    ).resolves.toBe(42);
+    // Retornou sem esperar o assentamento, mas a trava continua retida.
+    expect(existsSync(trava)).toBe(true);
+    await expect(
+      withLock(trava, async () => 'cedo demais', { maxWaitMs: 300, pollMs: 25 }),
+    ).rejects.toThrow(/A trava não foi removida/);
+    assentar();
+    await expect(
+      withLock(trava, async () => 'depois', { maxWaitMs: 2_000, pollMs: 25 }),
+    ).resolves.toBe('depois');
+    expect(existsSync(trava)).toBe(false);
+    // Assentamento que nem pode ser consultado falha fechado: trava retida.
+    const travaIncerta = join(work, 'trava-assentamento-incerto');
+    await expect(
+      withLock(travaIncerta, async () => 7, {
+        settleBeforeRelease: () => {
+          throw new Error('não sei');
+        },
+      }),
+    ).resolves.toBe(7);
+    expect(existsSync(travaIncerta)).toBe(true);
+  });
+
+  it('efeito tardio da gravação: segunda geração espera e os dados dela ficam íntegros', async () => {
+    const findings = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url)
+      .pathname;
+    const appDir = join(work, 'app-efeito-tardio');
+    mkdirSync(appDir, { recursive: true });
+    const marca = (nome: string) => {
+      const path = join(work, `marca-${nome}.json`);
+      writeFileSync(path, JSON.stringify({ nome }));
+      return path;
+    };
+    const browser = {
+      newPage: async () => {
+        throw new Error('sem recorte neste teste');
+      },
+      close: async () => undefined,
+    } as unknown as Browser;
+    const eventos: string[] = [];
+    let liberarGravacao!: () => void;
+    const gravacaoTardia = new Promise<void>((ok) => {
+      liberarGravacao = ok;
+    });
+    let primeiraGravacao = true;
+    const dependencias = {
+      appDir,
+      lancarNavegador: async () => browser,
+      writeFile: async (path: string, data: string) => {
+        const rotulo = data.includes('SEGUNDA')
+          ? 'segunda'
+          : data.includes('PRIMEIRA')
+            ? 'primeira'
+            : 'outra';
+        if (path.endsWith('relatorio.json') && primeiraGravacao) {
+          primeiraGravacao = false;
+          // A gravação só produz efeito quando o teste libera, depois do
+          // timeout da primeira geração.
+          await gravacaoTardia;
+          eventos.push('efeito-tardio');
+          await gravarReal(path, data);
+          return;
+        }
+        eventos.push(`gravou:${path.split('/').pop()}:${rotulo}`);
+        await gravarReal(path, data);
+      },
+    };
+    const t0 = Date.now();
+    await expect(
+      generateReport({
+        findingsPath: findings,
+        brandingPath: marca('PRIMEIRA'),
+        outDir: join(work, 'tardia-primeira'),
+        prazoMs: 3_000,
+        dependencias,
+      }),
+    ).rejects.toThrow(/gravação dos dados da geração/);
+    // Teto de 3 s respeitado mesmo com a mutação ainda viva.
+    expect(Date.now() - t0).toBeLessThanOrEqual(3_250);
+    expect(eventos).not.toContain('efeito-tardio');
+
+    // Segunda geração no mesmo appDir, antes do efeito tardio: ela espera
+    // na trava e não grava nada enquanto a mutação da primeira não assenta.
+    const segunda = generateReport({
+      findingsPath: findings,
+      brandingPath: marca('SEGUNDA'),
+      outDir: join(work, 'tardia-segunda'),
+      prazoMs: 8_000,
+      dependencias,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await new Promise((r) => setTimeout(r, 400));
+    expect(eventos).not.toContain('gravou:relatorio.json:segunda');
+    liberarGravacao();
+    const erroSegunda = await segunda;
+    // A segunda só falha no Nuxt ausente do appDir falso, depois de gravar
+    // os dados dela: não foi barrada pela trava nem pelo prazo.
+    expect(erroSegunda).toBeInstanceOf(Error);
+    expect(String(erroSegunda)).not.toMatch(/trava|Tempo esgotado/);
+    // Ordem provada: efeito tardio assentou antes da gravação da segunda.
+    expect(eventos.indexOf('efeito-tardio')).toBeGreaterThanOrEqual(0);
+    expect(eventos.indexOf('efeito-tardio')).toBeLessThan(
+      eventos.indexOf('gravou:relatorio.json:segunda'),
+    );
+    // Dados da segunda íntegros em .gerado: nada da primeira por cima.
+    const relatorio = readFileSync(join(appDir, '.gerado/relatorio.json'), 'utf8');
+    expect(relatorio).toContain('SEGUNDA');
+    expect(relatorio).not.toContain('PRIMEIRA');
+    expect(existsSync(join(appDir, '.gerado/correcao.json'))).toBe(true);
+    // Trava liberada ao fim: aquisição imediata.
+    await expect(
+      withLock(join(appDir, '.gerando'), async () => 'livre', { maxWaitMs: 2_000, pollMs: 25 }),
     ).resolves.toBe('livre');
+  });
+
+  it('efeito tardio da remoção de .gerado: segunda geração espera e fica íntegra', async () => {
+    const findings = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url)
+      .pathname;
+    const appDir = join(work, 'app-remocao-tardia');
+    mkdirSync(join(appDir, '.gerado'), { recursive: true });
+    writeFileSync(join(appDir, '.gerado/relatorio.json'), 'ANTIGO');
+    const marca = (nome: string) => {
+      const path = join(work, `marca-remocao-${nome}.json`);
+      writeFileSync(path, JSON.stringify({ nome }));
+      return path;
+    };
+    const browser = {
+      newPage: async () => {
+        throw new Error('sem recorte neste teste');
+      },
+      close: async () => undefined,
+    } as unknown as Browser;
+    const eventos: string[] = [];
+    let liberarRemocao!: () => void;
+    const remocaoTardia = new Promise<void>((ok) => {
+      liberarRemocao = ok;
+    });
+    let primeiraRemocao = true;
+    const dependencias = {
+      appDir,
+      lancarNavegador: async () => browser,
+      rm: async (path: string) => {
+        if (path.endsWith('.gerado') && primeiraRemocao) {
+          primeiraRemocao = false;
+          // A remoção só produz efeito depois do timeout da primeira
+          // geração: sem o isolamento, ela apagaria o .gerado da segunda.
+          await remocaoTardia;
+          eventos.push('efeito-tardio-remocao');
+          await removerReal(path, { recursive: true, force: true });
+          return;
+        }
+        await removerReal(path, { recursive: true, force: true });
+      },
+      writeFile: async (path: string, data: string) => {
+        if (path.endsWith('relatorio.json')) {
+          eventos.push(data.includes('SEGUNDA') ? 'gravou-segunda' : 'gravou-outra');
+        }
+        await gravarReal(path, data);
+      },
+    };
+    const t0 = Date.now();
+    await expect(
+      generateReport({
+        findingsPath: findings,
+        brandingPath: marca('PRIMEIRA'),
+        outDir: join(work, 'remocao-primeira'),
+        prazoMs: 2_000,
+        dependencias,
+      }),
+    ).rejects.toThrow(/preparação da geração/);
+    expect(Date.now() - t0).toBeLessThanOrEqual(2_250);
+    expect(eventos).not.toContain('efeito-tardio-remocao');
+
+    const segunda = generateReport({
+      findingsPath: findings,
+      brandingPath: marca('SEGUNDA'),
+      outDir: join(work, 'remocao-segunda'),
+      prazoMs: 8_000,
+      dependencias,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    expect(eventos).not.toContain('gravou-segunda');
+    liberarRemocao();
+    const erroSegunda = await segunda;
+    expect(erroSegunda).toBeInstanceOf(Error);
+    expect(String(erroSegunda)).not.toMatch(/trava|Tempo esgotado/);
+    expect(eventos.indexOf('efeito-tardio-remocao')).toBeGreaterThanOrEqual(0);
+    expect(eventos.indexOf('efeito-tardio-remocao')).toBeLessThan(
+      eventos.indexOf('gravou-segunda'),
+    );
+    // A remoção tardia não apagou os dados da segunda geração.
+    const relatorio = readFileSync(join(appDir, '.gerado/relatorio.json'), 'utf8');
+    expect(relatorio).toContain('SEGUNDA');
+    expect(relatorio).not.toContain('ANTIGO');
   });
 });
