@@ -35,10 +35,16 @@ import { join } from 'node:path';
  * - Espera longa demais falha fechada com erro e nunca toma a trava. Isso também cobre o PID
  *   reutilizado (do dono, do escritor ou do recuperador: um slot cujo PID foi reutilizado por
  *   processo vivo bloqueia a recuperação até o prazo, sem admitir a próxima geração). Vale
- *   também para a aquisição inicial recusada (`EPERM`/`EISDIR` no `rename`) sem dono legível
- *   — trava ausente ou destino que não é diretório: a retentativa aguarda `pollMs` (limitado
- *   ao restante) e falha com erro de aquisição no fim do prazo, em vez de repetir sem pausa
- *   além dele (parecer Codex 2026-12-30 sobre fb27411).
+ *   também para a aquisição inicial recusada (`EPERM`/`EISDIR`/`ENOTDIR` no `rename`) sem dono
+ *   legível — trava ausente ou destino que não é diretório: a retentativa aguarda `pollMs`
+ *   (limitado ao restante) e falha com erro de aquisição no fim do prazo, em vez de repetir
+ *   sem pausa além dele (parecer Codex 2026-12-30 sobre fb27411). O prazo é revalidado antes
+ *   de cada retentativa — inclusive depois da última pausa e depois de uma recuperação que
+ *   concluiu tarde — e logo após uma aquisição bem-sucedida, antes do corpo protegido: um
+ *   sucesso que conclui depois de `maxWaitMs` libera a trava pelo token próprio e falha com
+ *   erro de prazo, sem executar a geração (pareceres Codex/Copilot 2026-12-30 sobre a3b00c8).
+ *   Token de dono incompleto ou malformado (sem `pid:sufixo` completo) é incerteza e nunca é
+ *   recuperável só pelo prefixo numérico de um PID morto.
  * - Windows não tem grupo de processos POSIX: sondar ou matar só o PID do filho direto não
  *   prova que um descendente cessou de escrever nas pastas compartilhadas (parecer Codex
  *   2026-12-30 sobre 77eda88). Em vez de implementar cessação de árvore (Job Objects) sem
@@ -190,7 +196,22 @@ export function parsePid(texto: string): number | null {
   return Number.isSafeInteger(pid) && pid <= PID_MAX ? pid : null;
 }
 
-const ownerPid = (token: string) => parsePid(token.split(':')[0] ?? '');
+/**
+ * PID do dono somente de um token completo `pid:sufixo` — o formato gerado
+ * é `pid:uuid`. Token incompleto (só o PID, sufixo vazio) ou malformado
+ * (separador extra, espaços, prefixo não canônico) é registro incerto:
+ * devolve null e a trava nunca é recuperada só porque o prefixo numérico
+ * corresponde a um PID morto (parecer Copilot 2026-12-30 sobre a3b00c8).
+ * O sufixo não autentica ninguém; a validação é de forma, para uma escrita
+ * interrompida ou corrupção não virar evidência de dono morto.
+ */
+const ownerPid = (token: string): number | null => {
+  const partes = token.split(':');
+  if (partes.length !== 2) return null;
+  const [pidTexto, sufixo] = partes as [string, string];
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(sufixo)) return null;
+  return parsePid(pidTexto);
+};
 
 /** Prefixo dos slots de eleição de recuperação de um token de trava órfã. */
 const slotPrefix = (token: string) =>
@@ -319,7 +340,7 @@ async function tryAcquire(
     await renomear(prep, lockDir);
     return true;
   } catch (error) {
-    if (isCode(error, 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EISDIR')) return false;
+    if (isCode(error, 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EISDIR', 'ENOTDIR')) return false;
     throw error;
   } finally {
     await rm(prep, { recursive: true, force: true });
@@ -573,20 +594,57 @@ export async function withLock<T>(
   const maxWaitMs = options.maxWaitMs ?? 30 * 60_000;
   const token = `${process.pid}:${randomUUID()}`;
   const start = Date.now();
-  while (!(await tryAcquire(lockDir, token, options.renomearAquisicao))) {
-    const owner = await readOwner(lockDir);
-    let semEvidencia = false;
-    let recuperacaoBloqueada = false;
+  const restanteMs = () => maxWaitMs - (Date.now() - start);
+  // Estado da última tentativa recusada, para o erro de prazo dizer por que
+  // a geração não foi admitida.
+  let owner: string | null = null;
+  let semEvidencia = false;
+  let recuperacaoBloqueada = false;
+  let donoMalformado = false;
+  let recuperada = false;
+  const erroPrazo = (): Error =>
+    new Error(
+      owner === null
+        ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir}. A trava não foi adquirida: a aquisição foi recusada repetidamente sem dono legível (a trava estava ausente ou o destino não era um diretório legível).`
+        : recuperada
+          ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono anterior ${owner}). A trava órfã foi recuperada, mas o prazo venceu antes de uma nova tentativa de aquisição: a geração não foi admitida.`
+          : donoMalformado
+            ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o token do dono está incompleto ou malformado, sem PID válido para provar que o dono saiu.`
+            : semEvidencia
+              ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu, mas não há evidência de que as mutações da geração anterior cessaram (escritor externo ativo ou registro incerto).`
+              : recuperacaoBloqueada
+                ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu e as mutações cessaram, mas a recuperação não foi concluída (outro recuperador ativo, registro incerto ou prazo vencido antes da recuperação).`
+                : `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: confira se o processo dono ainda existe.`,
+    );
+  // Primeira tentativa imediata; retentativa só dentro do prazo. A checagem
+  // no topo de cada volta depois da primeira cobre o fim da última pausa e
+  // o retorno de uma recuperação que concluiu tarde: sem ela, uma tentativa
+  // começava com o prazo já vencido e, tendo sucesso, executava o corpo
+  // protegido depois de `maxWaitMs` — inclusive com o chamador já tendo
+  // recebido timeout pela corrida externa (pareceres Codex/Copilot
+  // 2026-12-30 sobre a3b00c8).
+  for (let primeira = true; ; primeira = false) {
+    if (!primeira && restanteMs() <= 0) throw erroPrazo();
+    if (await tryAcquire(lockDir, token, options.renomearAquisicao)) break;
+    owner = await readOwner(lockDir);
+    semEvidencia = false;
+    recuperacaoBloqueada = false;
+    donoMalformado = false;
+    recuperada = false;
     // `owner === null` não é só "liberada entre as duas operações": também é
-    // aquisição recusada (`EPERM`/`EISDIR` no rename) com a trava ausente ou
-    // o destino sem ser um diretório legível, sem dono legível. Sem dono não
-    // há recuperação a eleger, mas a retentativa passa pelo mesmo orçamento
-    // e pela mesma pausa do laço abaixo — nunca `continue` imediato, que
-    // repetiria mkdir/gravação/rename/limpeza sem pausa e além de
-    // `maxWaitMs` (parecer Codex 2026-12-30 sobre fb27411).
+    // aquisição recusada (`EPERM`/`EISDIR`/`ENOTDIR` no rename) com a trava
+    // ausente ou o destino sem ser um diretório legível, sem dono legível.
+    // Sem dono não há recuperação a eleger, mas a retentativa passa pelo
+    // mesmo orçamento e pela mesma pausa do laço abaixo — nunca `continue`
+    // imediato, que repetiria mkdir/gravação/rename/limpeza sem pausa e além
+    // de `maxWaitMs` (parecer Codex 2026-12-30 sobre fb27411).
     if (owner !== null) {
       const pid = ownerPid(owner);
-      if (pid !== null && !pidAlive(pid)) {
+      if (pid === null) {
+        // Token incompleto/malformado é incerteza: sem PID válido não há
+        // prova de dono morto, e o prefixo numérico sozinho não recupera.
+        donoMalformado = true;
+      } else if (!pidAlive(pid)) {
         // Dono morto não basta: a recuperação depende da evidência de que as
         // mutações da geração anterior cessaram, inclusive escritores que
         // sobreviveram à saída do worker. Sem evidência, espera — e falha
@@ -596,28 +654,36 @@ export async function withLock<T>(
         // candidato assume pelo próximo slot.
         semEvidencia = !(await mutacoesAnterioresCessaram(lockDir));
         if (!semEvidencia) {
-          const restanteEleicao = Math.max(0, maxWaitMs - (Date.now() - start));
-          if (await recoverStale(lockDir, owner, { maxWaitMs: restanteEleicao, pollMs })) {
+          const restanteEleicao = restanteMs();
+          // Sem orçamento, nem a recuperação começa: descartar a trava órfã
+          // depois do prazo não admitiria esta geração de qualquer forma. A
+          // recuperação que começa dentro do prazo mas conclui tarde cai na
+          // checagem do topo da próxima volta, antes de retentar.
+          if (
+            restanteEleicao > 0 &&
+            (await recoverStale(lockDir, owner, { maxWaitMs: restanteEleicao, pollMs }))
+          ) {
+            recuperada = true;
             continue;
           }
           recuperacaoBloqueada = true;
         }
       }
     }
-    const restante = maxWaitMs - (Date.now() - start);
-    if (restante <= 0) {
-      throw new Error(
-        owner === null
-          ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir}. A trava não foi adquirida: a aquisição foi recusada repetidamente sem dono legível (a trava estava ausente ou o destino não era um diretório legível).`
-          : semEvidencia
-            ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu, mas não há evidência de que as mutações da geração anterior cessaram (escritor externo ativo ou registro incerto).`
-            : recuperacaoBloqueada
-              ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu e as mutações cessaram, mas a recuperação não foi concluída (outro recuperador ativo ou registro incerto).`
-              : `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: confira se o processo dono ainda existe.`,
-      );
-    }
+    const restante = restanteMs();
+    if (restante <= 0) throw erroPrazo();
     // Espera limitada ao restante: o prazo de espera não estoura pelo poll.
     await new Promise((r) => setTimeout(r, Math.min(pollMs, restante)));
+  }
+  // Aquisição bem-sucedida que concluiu depois do prazo (rename lento
+  // iniciado dentro dele, ou primeira tentativa com orçamento já vencido):
+  // libera somente a própria trava, pelo token, e falha com erro de prazo
+  // sem executar o corpo protegido.
+  if (restanteMs() <= 0) {
+    const liberada = await releaseLock(lockDir, token).catch(() => false);
+    throw new Error(
+      `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir}. A trava foi adquirida após o prazo e ${liberada ? 'foi liberada pelo token próprio' : 'a liberação pelo token próprio não foi confirmada'}, sem executar a geração.`,
+    );
   }
   try {
     return await fn({

@@ -13,7 +13,7 @@ import {
 import { rename as renomearReal } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   elegerRecuperador,
   garantirEscritorExternoSuportado,
@@ -716,5 +716,122 @@ describe('trava da geração do relatório', () => {
     // A retentativa aguardou a pausa em vez de repetir na hora.
     expect(Date.now() - t0).toBeGreaterThanOrEqual(40);
     expect(existsSync(lock)).toBe(false);
+  });
+
+  it('aquisição inicial: prazo vencido durante a última pausa não retenta nem entra', async () => {
+    // Pareceres Codex/Copilot 2026-12-30 sobre a3b00c8: `tryAcquire` na
+    // condição do `while` retentava depois da última pausa com o prazo já
+    // vencido e, tendo sucesso, executava o corpo protegido. Relógio
+    // controlado: o prazo vence enquanto `withLock` dorme o poll, e a volta
+    // seguinte tem de falhar antes de uma nova tentativa.
+    const lock = join(base, 'n-prazo-ultima-pausa');
+    let tentativas = 0;
+    let entrou = false;
+    let agora = Date.now();
+    const relogio = vi.spyOn(Date, 'now').mockImplementation(() => agora);
+    const avanco = setTimeout(() => {
+      agora += 1_000;
+    }, 30);
+    try {
+      await expect(
+        withLock(lock, async () => void (entrou = true), {
+          pollMs: 50,
+          maxWaitMs: 200,
+          renomearAquisicao: async () => {
+            tentativas += 1;
+            throw Object.assign(new Error('EPERM simulado'), { code: 'EPERM' });
+          },
+        }),
+      ).rejects.toThrow(/não foi adquirida.*sem dono legível/);
+    } finally {
+      clearTimeout(avanco);
+      relogio.mockRestore();
+    }
+    // Nenhuma retentativa depois da pausa em que o prazo venceu.
+    expect(tentativas).toBe(1);
+    expect(entrou).toBe(false);
+    expect(existsSync(lock)).toBe(false);
+    expect(
+      readdirSync(base).filter((e) => e.startsWith('n-prazo-ultima-pausa.prep-')),
+    ).toHaveLength(0);
+  });
+
+  it('aquisição inicial: rename que conclui após o prazo libera a trava e não entra', async () => {
+    // Pareceres Codex/Copilot 2026-12-30 sobre a3b00c8: tentativa iniciada
+    // dentro do prazo mas com o `rename` concluindo depois dele devolvia
+    // sucesso e o corpo protegido rodava fora do orçamento. Agora a trava
+    // adquirida tarde é liberada pelo token próprio e a geração falha com
+    // erro de prazo, sem executar o corpo.
+    const lock = join(base, 'n-aquisicao-tardia');
+    let tentativas = 0;
+    let entrou = false;
+    await expect(
+      withLock(lock, async () => void (entrou = true), {
+        pollMs: 10,
+        maxWaitMs: 100,
+        renomearAquisicao: async (origem, destino) => {
+          tentativas += 1;
+          await new Promise((r) => setTimeout(r, 250));
+          await renomearReal(origem, destino);
+        },
+      }),
+    ).rejects.toThrow(/adquirida após o prazo e foi liberada pelo token próprio.*sem executar/);
+    expect(tentativas).toBe(1);
+    expect(entrou).toBe(false);
+    // A trava adquirida tarde foi liberada: nada ficou para trás.
+    expect(existsSync(lock)).toBe(false);
+    expect(readdirSync(base).filter((e) => e.startsWith('n-aquisicao-tardia.prep-'))).toHaveLength(
+      0,
+    );
+  });
+
+  it('aquisição inicial: destino que é arquivo (ENOTDIR) aguarda no orçamento sem tocar no arquivo', async () => {
+    // Baixa Copilot 2026-12-30 sobre a3b00c8: destino existente que não é
+    // diretório faz `readOwner` receber ENOTDIR e o rename da aquisição
+    // também falha com ENOTDIR. A recusa passa pelo mesmo orçamento/pausa
+    // das demais sem dono legível, sem remover nem alterar o arquivo.
+    const lock = join(base, 'n-destino-arquivo');
+    writeFileSync(lock, 'não é uma trava\n');
+    let entrou = false;
+    const t0 = Date.now();
+    await expect(
+      withLock(lock, async () => void (entrou = true), { pollMs: 25, maxWaitMs: 200 }),
+    ).rejects.toThrow(/não foi adquirida.*sem dono legível/);
+    const decorrido = Date.now() - t0;
+    expect(entrou).toBe(false);
+    expect(decorrido).toBeGreaterThan(100);
+    expect(decorrido).toBeLessThan(2_000);
+    expect(readFileSync(lock, 'utf8')).toBe('não é uma trava\n');
+    expect(readdirSync(base).filter((e) => e.startsWith('n-destino-arquivo.prep-'))).toHaveLength(
+      0,
+    );
+  });
+
+  it('dono corrompido/incompleto: token malformado nunca é recuperável pelo prefixo do PID', async () => {
+    // Baixa Copilot 2026-12-30 sobre a3b00c8: `ownerPid` validava só o
+    // prefixo antes de `:`, então token incompleto/malformado com prefixo
+    // de PID morto era tratado como recuperável. Token sem `pid:sufixo`
+    // completo é incerteza: falha fechada no prazo, trava intacta.
+    const morto = await deadPid();
+    const casos = [
+      `${morto}`,
+      `${morto}:`,
+      `${morto}:sufixo:extra`,
+      `${morto}:sufixo com espaço`,
+      'lixo-sem-pid',
+      '',
+    ];
+    for (const [i, token] of casos.entries()) {
+      const lock = join(base, `n-dono-malformado-${i}`);
+      lockOf(lock, token);
+      expect(await recoverStale(lock, token)).toBe(false);
+      let entrou = false;
+      await expect(
+        withLock(lock, async () => void (entrou = true), { pollMs: 10, maxWaitMs: 120 }),
+      ).rejects.toThrow(/token do dono está incompleto ou malformado/);
+      expect(entrou).toBe(false);
+      expect(existsSync(lock)).toBe(true);
+      expect(await readOwner(lock)).toBe(token);
+    }
   });
 });
