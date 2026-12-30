@@ -75,6 +75,13 @@ import {
   type StateTrigger,
 } from './states.js';
 import { resolveTargets, TargetValidationError } from './targets.js';
+import {
+  CLOSE_GRACE_MS,
+  comPrazo,
+  fecharComGraca,
+  OPERATION_TIMEOUT_MS,
+  PrazoEsgotadoError,
+} from './prazo.js';
 
 export const VIEWPORTS: readonly ViewportSpec[] = [
   {
@@ -104,6 +111,15 @@ export interface AuditLimits {
   runTimeoutMs: number;
   /** Prazo máximo da política de prontidão de conteúdo, por carregamento. */
   readinessTimeoutMs: number;
+  /**
+   * Teto de cada operação em volta da regra (criar contexto/página, leitura
+   * CDP, detecção de gatilhos, entrada em estado, captura de evidência).
+   * Vencido, a unidade afetada fica not-verified com o motivo; a auditoria
+   * segue e o estado terminal é alcançado (caso 03).
+   */
+  operationTimeoutMs: number;
+  /** Graça para fechar página/contexto/navegador antes de seguir sem esperar. */
+  closeGraceMs: number;
 }
 
 export const DEFAULT_LIMITS: AuditLimits = {
@@ -112,6 +128,8 @@ export const DEFAULT_LIMITS: AuditLimits = {
   checkTimeoutMs: 30_000,
   runTimeoutMs: 20 * 60_000,
   readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
+  operationTimeoutMs: OPERATION_TIMEOUT_MS,
+  closeGraceMs: CLOSE_GRACE_MS,
 };
 
 export interface AuditOptions {
@@ -227,6 +245,7 @@ const BASE_LIMITATIONS = [
   'Requisições com método diferente de GET/HEAD (de qualquer origem) e navegações do quadro principal para outra origem são abortadas, com uma exceção estreita só durante o carregamento inicial da página pedida: redirect/meta refresh do destino autorizado para o mesmo host em uma única outra porta (sem downgrade https para http) e, somente com autorização explícita por execução, para completar esse pouso (ex.: IntraWeb), um único auto-post de formulário do quadro principal para o próprio caminho atual, só depois do pouso na outra porta (ou em origem não padrão pedida explicitamente). Fora do carregamento inicial, navegação comum para outra porta e qualquer POST são abortados. Nos estados interativos, qualquer navegação de quadro principal (inclusive a primeira requisição de janelas novas) é abortada e janelas novas são fechadas. Requisições GET disparadas pelo JavaScript da página continuam permitidas. Isso pode alterar o comportamento de algumas páginas.',
   'Redirecionamentos HTTP da navegação principal e de sub-recursos do mesmo host são conferidos salto a salto antes de serem seguidos: destino em outra origem, outra porta não fixada ou com downgrade https para http é abortado sem ser solicitado, e a página é recusada sem executar regras nela.',
   'Fora do grupo de observação (somente leitura e axe-core), cada regra roda numa página nova; ao estourar o tempo limite, a página é fechada, a regra interrompida e as seguintes do grupo recebem uma página nova. Regras com isolamento "context", interação ou condições próprias usam um contexto descartável próprio.',
+  'Operações em volta das regras (criar contexto e página, leitura CDP, amostra de prontidão, detecção de gatilhos, entrada em estado, captura de evidência) têm prazo próprio, e fechamentos têm graça limitada: operação pendurada vira unidade not-verified com o motivo, sem impedir o término da auditoria.',
   AUTOPLAY_POLICY,
   READINESS_METHOD,
   'groupedFindings reúne apenas ocorrências de regras diferentes com causa equivalente demonstrada, no mesmo elemento, página, estado e viewport; não altera resultados nem cobertura.',
@@ -276,6 +295,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
     performance.now() - startedAt > limits.runTimeoutMs
       ? `Orçamento de tempo da execução (${limits.runTimeoutMs} ms) esgotado antes desta unidade.`
       : null;
+  // Prazo de uma operação de entorno: o teto próprio da operação. Unidade já
+  // admitida pode passar do orçamento da execução por esse teto (como já
+  // podia passar executando a regra); nenhuma unidade nova começa depois do
+  // orçamento, e a reserva para finalização/terminal é do servidor/worker.
+  const prazoOperacao = () => limits.operationTimeoutMs;
+  const fechar = (recurso: { close(): Promise<unknown> }) =>
+    fecharComGraca(() => recurso.close(), limits.closeGraceMs);
 
   const requestedPages = options.pages ?? 1;
   if (
@@ -329,10 +355,15 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
       const dir = join(options.artifactsDir, 'capturas');
       await medir({ kind: 'capture', label: 'captura de evidência', ...ids, nested }, async () => {
         await criarPastaDeSaida(dir);
-        await page.screenshot({
-          path: join(dir, name),
-          ...(opts.clip ? { clip: opts.clip } : {}),
-        });
+        // Captura com prazo próprio (corrida): dentro de regra, o estouro
+        // vira not-verified da unidade; na sondagem, a evidência fica sem
+        // imagem. Nunca pendura a auditoria.
+        await comPrazo('captura de evidência', prazoOperacao(), () =>
+          page.screenshot({
+            path: join(dir, name),
+            ...(opts.clip ? { clip: opts.clip } : {}),
+          }),
+        );
       });
       return { path: `capturas/${name}`, highlight: opts.highlight ?? null };
     };
@@ -545,6 +576,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               cache,
               options.allowLandingAutoPost === true,
               options.egressProxy,
+              prazoOperacao(),
             ),
           )
         : sharedContext;
@@ -572,6 +604,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               pair.reference,
               ids,
               medir,
+              prazoOperacao,
             );
         if (!prepared.page) {
           // preparePage pode consumir o saldo do prazo e falhar já depois do
@@ -640,6 +673,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 pair.reference,
                 ids,
                 medir,
+                prazoOperacao,
               );
               if (!again.page) {
                 // Recriação malsucedida também pode ter consumido o saldo do
@@ -725,7 +759,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               // recebem uma página nova (isolamento preservado).
               const pendente = page;
               await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
-                pendente.close().catch(() => undefined),
+                fechar(pendente),
               );
               page = null;
             }
@@ -733,14 +767,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
         } finally {
           const aberta = page;
           if (aberta)
-            await medir({ kind: 'close', label: 'fechar página', ...ids }, () =>
-              aberta.close().catch(() => undefined),
-            );
+            await medir({ kind: 'close', label: 'fechar página', ...ids }, () => fechar(aberta));
         }
       } finally {
         if (dedicated)
           await medir({ kind: 'close', label: 'fechar contexto descartável', ...ids }, () =>
-            (runContext as BrowserContext).close().catch(() => undefined),
+            fechar(runContext as BrowserContext),
           );
       }
     }
@@ -817,6 +849,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               cache,
               options.allowLandingAutoPost === true,
               options.egressProxy,
+              prazoOperacao(),
             ),
           );
           // Carregamento de sondagem: registra a página e procura gatilhos de estado.
@@ -864,7 +897,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               ...(shot ? { screenshot: shot } : {}),
             };
             loadedUnits.forEach((u) => notExecuted(u, reason, [evidence]));
-            await probe.page.close().catch(() => undefined);
+            await fechar(probe.page);
             continue;
           }
           if (ready.status === 'continuous-updates') {
@@ -883,7 +916,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           try {
             pair.triggers = await medir(
               { kind: 'probe', label: 'detecção de gatilhos', ...ids },
-              () => detectTriggers(probe.page as Page),
+              () => detectTriggers(probe.page as Page, prazoOperacao()),
             );
           } catch (error) {
             limitations.push(
@@ -932,7 +965,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
           if (sondaNaoUsada) {
             pair.probePage = undefined;
             await medir({ kind: 'close', label: 'fechar página da sondagem', ...ids }, () =>
-              sondaNaoUsada.page.close().catch(() => undefined),
+              fechar(sondaNaoUsada.page),
             );
           }
         } catch (error) {
@@ -947,7 +980,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 pageId: target.pageId,
                 viewportId: viewport.viewportId,
               },
-              () => contextoViewport.close().catch(() => undefined),
+              () => fechar(contextoViewport),
             );
         }
       }
@@ -1000,6 +1033,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
                 cache,
                 options.allowLandingAutoPost === true,
                 options.egressProxy,
+                prazoOperacao(),
               ),
           );
         }
@@ -1017,7 +1051,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
               pageId: pair.target.pageId,
               viewportId: pair.viewport.viewportId,
             },
-            () => contextoRetomada.close().catch(() => undefined),
+            () => fechar(contextoRetomada),
           );
       }
     }
@@ -1034,9 +1068,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditRun> {
   } finally {
     const navegador = browser;
     if (navegador)
-      await medir({ kind: 'close', label: 'fechar navegador' }, () =>
-        navegador.close().catch(() => undefined),
-      );
+      await medir({ kind: 'close', label: 'fechar navegador' }, () => fechar(navegador));
   }
 
   // Ordem canônica do plano/resultados: página, viewport, estado e regra, independente
@@ -1178,6 +1210,7 @@ async function discover(
       null,
       allowLandingAutoPost,
       egressProxy,
+      limits.operationTimeoutMs,
     );
     try {
       // Uma segunda tentativa: a primeira visita (cache frio) pode estourar o tempo.
@@ -1187,25 +1220,32 @@ async function discover(
       }
       if (loaded.page) {
         await waitForReadiness(loaded.page, { timeoutMs: limits.readinessTimeoutMs });
-        menuLinks = await readMenuLinks(loaded.page).catch((error: unknown) => {
-          menuError = `leitura do menu falhou: ${errorMessage(error)}`;
-          return [];
-        });
+        menuLinks = await readMenuLinks(loaded.page, limits.operationTimeoutMs).catch(
+          (error: unknown) => {
+            menuError = `leitura do menu falhou: ${errorMessage(error)}`;
+            return [];
+          },
+        );
       } else {
         menuError = `home não carregada: ${loaded.load.error ?? 'motivo desconhecido'}`;
       }
     } finally {
-      await context.close().catch(() => undefined);
+      await fecharComGraca(() => context.close(), limits.closeGraceMs);
     }
   }
-  const request = await playwrightRequest.newContext({
-    ...(userAgent ? { userAgent } : {}),
-    ...(egressProxy ? { proxy: { server: egressProxy } } : {}),
-  });
+  const request = await comPrazo(
+    'contexto de requisições da descoberta',
+    limits.operationTimeoutMs,
+    () =>
+      playwrightRequest.newContext({
+        ...(userAgent ? { userAgent } : {}),
+        ...(egressProxy ? { proxy: { server: egressProxy } } : {}),
+      }),
+  );
   try {
     return await discoverPages({ home, requestedPages, request, menuLinks, menuError });
   } finally {
-    await request.dispose();
+    await fecharComGraca(() => request.dispose(), limits.closeGraceMs);
   }
 }
 
@@ -1263,11 +1303,19 @@ async function identifiableUserAgent(browser: Browser): Promise<string> {
     const ua = await page.evaluate(() => navigator.userAgent);
     return `${ua} ${USER_AGENT_TOKEN}`;
   } finally {
-    await context.close();
+    await fecharComGraca(() => context.close());
   }
 }
 
-async function newGuardedContext(
+/**
+ * Contexto novo já com a guarda armada, com prazo total para criação +
+ * guarda. Exportado para a regressão do caso 03 (parecer Codex 2026-12-29):
+ * se `browser.newContext` resolve mas `guardContext` pendura ou rejeita, o
+ * contexto já adquirido é fechado com graça (uma única vez) em vez de vazar;
+ * contexto que só aparece depois do prazo é fechado ao chegar e nunca é
+ * usado, e a guarda nem começa se o prazo já venceu.
+ */
+export async function newGuardedContext(
   browser: Browser,
   viewport: ViewportSpec,
   userAgent: string | null,
@@ -1276,20 +1324,57 @@ async function newGuardedContext(
   cache: ResourceCache | null = null,
   allowLandingAutoPost = false,
   egressProxy?: string,
+  timeoutMs: number = OPERATION_TIMEOUT_MS,
 ): Promise<BrowserContext> {
-  const context = await browser.newContext({
-    viewport: conditions?.viewport ?? { width: viewport.width, height: viewport.height },
-    isMobile: conditions?.isMobile ?? viewport.isMobile,
-    hasTouch: conditions?.hasTouch ?? viewport.hasTouch,
-    deviceScaleFactor: conditions?.deviceScaleFactor ?? viewport.deviceScaleFactor,
-    ...(conditions?.forcedColors ? { forcedColors: conditions.forcedColors } : {}),
-    ...(conditions?.reducedMotion ? { reducedMotion: conditions.reducedMotion } : {}),
-    ...(userAgent ? { userAgent } : {}),
-    acceptDownloads: false,
-    serviceWorkers: 'block',
-  });
-  await guardContext(context, origin, cache, allowLandingAutoPost, egressProxy, userAgent);
-  return context;
+  let adquirido: BrowserContext | undefined;
+  let prazoVencido = false;
+  let fechamento: Promise<boolean> | undefined;
+  /** Fecha o contexto adquirido no máximo uma vez, com graça. */
+  const fecharAdquirido = (): Promise<boolean> => {
+    if (!adquirido) return Promise.resolve(false);
+    const context = adquirido;
+    fechamento ??= fecharComGraca(() => context.close());
+    return fechamento;
+  };
+  const criacao = (async (): Promise<BrowserContext> => {
+    adquirido = await browser.newContext({
+      viewport: conditions?.viewport ?? { width: viewport.width, height: viewport.height },
+      isMobile: conditions?.isMobile ?? viewport.isMobile,
+      hasTouch: conditions?.hasTouch ?? viewport.hasTouch,
+      deviceScaleFactor: conditions?.deviceScaleFactor ?? viewport.deviceScaleFactor,
+      ...(conditions?.forcedColors ? { forcedColors: conditions.forcedColors } : {}),
+      ...(conditions?.reducedMotion ? { reducedMotion: conditions.reducedMotion } : {}),
+      ...(userAgent ? { userAgent } : {}),
+      acceptDownloads: false,
+      serviceWorkers: 'block',
+    });
+    if (prazoVencido) {
+      // Chegou depois do prazo: fecha e descarta, sem armar a guarda.
+      await fecharAdquirido();
+      throw new PrazoEsgotadoError('criação de contexto do navegador', timeoutMs);
+    }
+    try {
+      await guardContext(adquirido, origin, cache, allowLandingAutoPost, egressProxy, userAgent);
+    } catch (error) {
+      // Guarda rejeitou (ou o contexto foi fechado pelo prazo com a guarda
+      // pendurada): o contexto adquirido não vaza.
+      await fecharAdquirido();
+      throw error;
+    }
+    return adquirido;
+  })();
+  try {
+    return await comPrazo('criação de contexto do navegador', timeoutMs, criacao);
+  } catch (error) {
+    prazoVencido = true;
+    // Guarda pendurada com contexto já adquirido: fecha agora, sem esperar
+    // a guarda assentar. Se o contexto ainda não chegou, o fechamento fica
+    // registrado para quando a criação resolver (prazoVencido acima) ou
+    // para o resultado tardio abaixo.
+    void fecharAdquirido();
+    criacao.then(() => fecharAdquirido()).catch(() => undefined);
+    throw error;
+  }
 }
 
 /** Contextos com a trava de navegação armada (depois do carregamento da página). */
@@ -1308,7 +1393,7 @@ function armNavigationLock(context: BrowserContext): void {
   context.on('page', (opened) => {
     void opened
       .opener()
-      .then((opener) => (opener ? opened.close() : undefined))
+      .then((opener) => (opener ? fecharComGraca(() => opened.close()) : undefined))
       .catch(() => undefined);
   });
 }
@@ -2484,7 +2569,7 @@ async function guardContext(
           : null;
       if (isolated) {
         const created = isolated;
-        context.on('close', () => void created.dispose().catch(() => undefined));
+        context.on('close', () => void fecharComGraca(() => created.dispose(), 1_000));
       }
       // Salto cross-origin sem credentials include também não pode gravar
       // Set-Cookie no jar do navegador: esse salto vai pelo contexto isolado.
@@ -2500,7 +2585,10 @@ async function guardContext(
             ...(userAgent ? { userAgent } : {}),
             ...(egressProxy ? { proxy: { server: egressProxy } } : {}),
           });
-          context.on('close', () => void isolated?.dispose().catch(() => undefined));
+          context.on(
+            'close',
+            () => void fecharComGraca(() => isolated?.dispose() ?? Promise.resolve(), 1_000),
+          );
           return isolated;
         }
         return null;
@@ -2561,7 +2649,7 @@ async function guardContext(
             // Busca isolada (omit/cross sem include) não pode gravar cookie
             // no contexto da página via fulfill.
             if (isolated) delete manualHeaders['set-cookie'];
-            await isolated?.dispose().catch(() => undefined);
+            await fecharComGraca(() => isolated?.dispose() ?? Promise.resolve(), 1_000);
             return route.fulfill({
               status: resp.status(),
               headers: manualHeaders,
@@ -2700,7 +2788,7 @@ async function guardContext(
           initiator &&
           initiator.origin !== at.origin
         ) {
-          await isolated?.dispose().catch(() => undefined);
+          await fecharComGraca(() => isolated?.dispose() ?? Promise.resolve(), 1_000);
           return route.fulfill({
             status: 200,
             body: '',
@@ -2965,14 +3053,14 @@ async function guardContext(
           return route.fulfill({ status: resp.status(), headers: finalHeaders, body });
         }
         if (isDocument) return route.fulfill({ response: resp });
-        await isolated?.dispose().catch(() => undefined);
+        await fecharComGraca(() => isolated?.dispose() ?? Promise.resolve(), 1_000);
         return route.fulfill({
           status: finalStatus,
           headers: finalHeaders,
           body: finalBody,
         });
       } catch {
-        await isolated?.dispose().catch(() => undefined);
+        await fecharComGraca(() => isolated?.dispose() ?? Promise.resolve(), 1_000);
         // Falha ao buscar pela guarda: abortar é o lado seguro. Seguir pelo
         // caminho normal do navegador reabriria o redirect sem conferência
         // (inclusive com servidor que responde diferente na segunda vez).
@@ -3020,7 +3108,16 @@ async function loadPage(
   limits: AuditLimits,
   viewport: ViewportSpec,
 ): Promise<{ load: PageLoad; page?: Page }> {
-  const page = await context.newPage();
+  const abertura = context.newPage();
+  let page: Page;
+  try {
+    page = await comPrazo('abertura de página', limits.operationTimeoutMs, abertura);
+  } catch (error) {
+    abertura
+      .then((tardia) => fecharComGraca(() => tardia.close(), limits.closeGraceMs))
+      .catch(() => undefined);
+    throw error;
+  }
   page.setDefaultTimeout(limits.checkTimeoutMs);
   const state = guardState(context);
   // Espera curta pelo attach CDP (Fetch de mídia/eventsource) antes de
@@ -3048,7 +3145,7 @@ async function loadPage(
   };
   const fail = (error: string, extra: Partial<PageLoad> = {}): { load: PageLoad } => {
     endChain();
-    void page.close().catch(() => undefined);
+    void fecharComGraca(() => page.close(), limits.closeGraceMs);
     return {
       load: {
         viewportId: viewport.viewportId,
@@ -3094,6 +3191,7 @@ async function loadPage(
       const probe = await evaluateWithoutGesture<{ ready: string; stream: boolean }>(
         page,
         `({ ready: document.readyState, stream: !!document.querySelector('audio, video') })`,
+        Math.max(250, Math.min(limits.operationTimeoutMs, loadDeadline - Date.now())),
       ).catch(() => null);
       if (probe?.ready === 'complete') break;
       // Stream de mídia sem content-length segura o evento load mesmo com
@@ -3117,6 +3215,7 @@ async function loadPage(
       const refreshing = await evaluateWithoutGesture<boolean>(
         page,
         '!!document.querySelector(\'meta[http-equiv="refresh" i]\')',
+        Math.max(250, Math.min(limits.operationTimeoutMs, refreshDeadline - Date.now())),
       ).catch(() => null);
       if (refreshing === false) break;
       // Documento sintético da guarda + resposta 204/205 do destino: a
@@ -3124,6 +3223,7 @@ async function loadPage(
       const syntheticStuck = await evaluateWithoutGesture<boolean>(
         page,
         '!!document.querySelector(\'meta[name="crivo-redirect-sintetico"]\')',
+        Math.max(250, Math.min(limits.operationTimeoutMs, refreshDeadline - Date.now())),
       ).catch(() => false);
       if (
         syntheticStuck &&
@@ -3132,7 +3232,7 @@ async function loadPage(
         break;
       }
       await page.waitForLoadState('load', { timeout: 2_000 }).catch(() => undefined);
-      await page.waitForTimeout(250).catch(() => undefined);
+      await new Promise((ok) => setTimeout(ok, 250));
     }
     // Se o documento sintético de redirect continua instalado (destino
     // respondeu 204/205 ou nunca navegou), auditar esse HTML como página
@@ -3140,6 +3240,7 @@ async function loadPage(
     const syntheticInstalled = await evaluateWithoutGesture<boolean>(
       page,
       '!!document.querySelector(\'meta[name="crivo-redirect-sintetico"]\')',
+      limits.operationTimeoutMs,
     ).catch(() => false);
     if (syntheticInstalled) {
       return fail(
@@ -3203,6 +3304,7 @@ async function loadPage(
         contentType: document.contentType,
       };
     })()`,
+    limits.operationTimeoutMs,
   ).catch(() => ({
     documentUrl: null as string | null,
     responseStatus: 0,
@@ -3286,6 +3388,7 @@ async function preparePage(
   reference: string | undefined,
   ids: TimingContext,
   medir: <T>(event: Omit<TimingEvent, 'ms'>, work: () => Promise<T>) => Promise<T>,
+  prazoOperacao: () => number = () => limits.operationTimeoutMs,
 ): Promise<
   { page: Page; finalUrl: string } | { page?: undefined; reason: string; stateFailure: boolean }
 > {
@@ -3308,7 +3411,7 @@ async function preparePage(
     }),
   );
   if (ready.status === 'not-ready') {
-    await page.close().catch(() => undefined);
+    await fecharComGraca(() => page.close(), limits.closeGraceMs);
     return { reason: readinessReason(ready), stateFailure: false };
   }
   if (stateId === 'loaded') {
@@ -3317,19 +3420,19 @@ async function preparePage(
     return { page, finalUrl };
   }
   if (!trigger || !(INTERACTIVE_STATES as readonly string[]).includes(stateId)) {
-    await page.close().catch(() => undefined);
+    await fecharComGraca(() => page.close(), limits.closeGraceMs);
     return { reason: `Estado ${stateId} não suportado nesta versão.`, stateFailure: true };
   }
   try {
     armNavigationLock(context);
     const entered = await medir({ kind: 'transition', label: stateId, ...ids }, () =>
-      enterState(page, stateId as InteractiveState, trigger),
+      enterState(page, stateId as InteractiveState, trigger, prazoOperacao()),
     );
     if (entered.reached) return { page, finalUrl };
-    await page.close().catch(() => undefined);
+    await fecharComGraca(() => page.close(), limits.closeGraceMs);
     return { reason: `Estado ${stateId} não alcançado: ${entered.detail}.`, stateFailure: true };
   } catch (error) {
-    await page.close().catch(() => undefined);
+    await fecharComGraca(() => page.close(), limits.closeGraceMs);
     return {
       reason: `Estado ${stateId} não alcançado: ${errorMessage(error)}`,
       stateFailure: true,

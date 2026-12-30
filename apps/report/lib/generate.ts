@@ -26,6 +26,200 @@ import {
 
 const run = promisify(execFile);
 
+/** Tetos por etapa da finalização; o orçamento total (prazoMs) sempre limita. */
+export const PRAZO_PADRAO_RELATORIO_MS = 10 * 60_000;
+const LAUNCH_TIMEOUT_MS = 60_000;
+const TRAVA_ESPERA_MAX_MS = 5 * 60_000;
+const NUXT_TIMEOUT_MS = 5 * 60_000;
+const PDF_TIMEOUT_MS = 2 * 60_000;
+const FECHO_GRACA_MS = 5_000;
+/**
+ * Reserva explícita de limpeza dentro do prazo absoluto da finalização
+ * (parecer Codex 2026-12-29, PR #104): o trabalho (leituras, gravações,
+ * trava, Nuxt, PDFs) só pode consumir o orçamento até
+ * `prazoTotal - reserva`; o restante é só para os fechamentos (página,
+ * servidor local, navegador) e a liberação da trava, que dividem o que
+ * sobra do prazo absoluto em vez de cada um somar uma graça própria além
+ * dele. Teto de 15 s (trava + servidor + navegador, 5 s cada) ou 25% de
+ * orçamentos curtos, o que for menor.
+ */
+const RESERVA_LIMPEZA_MAX_MS = 15_000;
+
+export function reservaLimpezaMs(prazoTotalMs: number): number {
+  if (!Number.isFinite(prazoTotalMs)) return RESERVA_LIMPEZA_MAX_MS;
+  return Math.min(RESERVA_LIMPEZA_MAX_MS, Math.max(0, Math.floor(prazoTotalMs * 0.25)));
+}
+
+/**
+ * Graça de um fechamento dividindo o restante do prazo absoluto pelos
+ * fechamentos que ainda faltam: nenhum fechamento consome a fatia dos
+ * seguintes, e a soma nunca passa do prazo absoluto.
+ */
+export function gracaLimpezaMs(restanteTotalMs: number, fechosRestantes: number): number {
+  if (restanteTotalMs <= 0) return 0;
+  return Math.min(FECHO_GRACA_MS, Math.floor(restanteTotalMs / Math.max(1, fechosRestantes)));
+}
+
+/** Erro de prazo da finalização, com a etapa nomeada. */
+export class PrazoRelatorioError extends Error {
+  constructor(etapa: string, ms: number) {
+    super(`Tempo esgotado na finalização do relatório (${etapa}, ${ms} ms sem concluir).`);
+    this.name = 'PrazoRelatorioError';
+  }
+}
+
+/**
+ * Espera no máximo `ms` pela etapa; o resultado tardio é descartado e a
+ * rejeição tardia é consumida. Prazo vencido (ms <= 0) não começa a etapa.
+ * Sem limite finito (execução manual sem orçamento), espera a etapa.
+ */
+export async function etapaComPrazo<T>(
+  etapa: string,
+  ms: number,
+  trabalho: Promise<T> | (() => Promise<T>),
+): Promise<T> {
+  if (ms <= 0) throw new PrazoRelatorioError(etapa, ms);
+  const promessa = typeof trabalho === 'function' ? trabalho() : trabalho;
+  promessa.catch(() => undefined);
+  if (!Number.isFinite(ms)) return promessa;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promessa,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new PrazoRelatorioError(etapa, ms)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Fecha com graça limitada e nunca lança: fechamento pendurado não segura o
+ * terminal. O fechamento é sempre disparado, mesmo com graça zero; só a
+ * espera é limitada.
+ */
+export async function fecharComGraca(
+  fechar: () => Promise<unknown>,
+  gracaMs: number = FECHO_GRACA_MS,
+): Promise<boolean> {
+  let fechamento: Promise<unknown>;
+  try {
+    fechamento = fechar();
+  } catch {
+    return false;
+  }
+  fechamento.catch(() => undefined);
+  if (gracaMs <= 0) return false;
+  if (!Number.isFinite(gracaMs)) {
+    try {
+      await fechamento;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      fechamento,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('fechamento sem concluir')), gracaMs);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+type GracaTardia = number | (() => number);
+const resolverGraca = (graca: GracaTardia): number =>
+  typeof graca === 'function' ? graca() : graca;
+
+/**
+ * Abre um recurso com prazo; recurso que só aparece depois do prazo (ou de
+ * uma falha) tem o fechamento registrado ao chegar, com a graça calculada
+ * na chegada (fatia do restante do prazo absoluto) e nunca é usado.
+ */
+async function abrirComPrazo<T>(
+  etapa: string,
+  abrir: () => Promise<T>,
+  fechar: (recurso: T) => Promise<unknown>,
+  ms: number,
+  gracaTardioMs: GracaTardia,
+): Promise<T> {
+  let abertura: Promise<T> | undefined;
+  try {
+    return await etapaComPrazo(etapa, ms, () => {
+      abertura = abrir();
+      return abertura;
+    });
+  } catch (error) {
+    abertura
+      ?.then((tardio) => fecharComGraca(() => fechar(tardio), resolverGraca(gracaTardioMs)))
+      .catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Lança o navegador da finalização com prazo; navegador que só aparece
+ * depois do prazo é fechado com graça e nunca é usado.
+ */
+export async function lancarComPrazo(
+  lancar: () => Promise<Browser>,
+  ms: number,
+  gracaTardioMs: GracaTardia = FECHO_GRACA_MS,
+): Promise<Browser> {
+  return abrirComPrazo('abertura do navegador', lancar, (b) => b.close(), ms, gracaTardioMs);
+}
+
+/**
+ * Abre o servidor local dos PDFs com prazo; servidor tardio (serveDirectory
+ * que resolve depois do prazo) tem o fechamento registrado e nunca é usado.
+ */
+export async function abrirServidorComPrazo(
+  abrir: () => Promise<{ url: string; close(): Promise<void> }>,
+  ms: number,
+  gracaTardioMs: GracaTardia = FECHO_GRACA_MS,
+): Promise<{ url: string; close(): Promise<void> }> {
+  return abrirComPrazo('servidor local dos PDFs', abrir, (s) => s.close(), ms, gracaTardioMs);
+}
+
+/** Abre a página do PDF com prazo; página tardia é fechada e nunca usada. */
+async function abrirPaginaComPrazo(
+  browser: Browser,
+  ms: number,
+  gracaTardioMs: GracaTardia = FECHO_GRACA_MS,
+): Promise<Page> {
+  return abrirComPrazo(
+    'abertura da página do PDF',
+    () => browser.newPage(),
+    (pagina) => pagina.close(),
+    ms,
+    gracaTardioMs,
+  );
+}
+
+/** Subprocesso com prazo e kill: vencido, o filho é morto e a etapa falha. */
+export async function executarComPrazo(
+  arquivo: string,
+  args: string[],
+  opcoes: { cwd: string; env: NodeJS.ProcessEnv; maxBuffer: number },
+  ms: number,
+): Promise<void> {
+  if (ms <= 0) throw new PrazoRelatorioError('subprocesso', ms);
+  await run(arquivo, args, {
+    ...opcoes,
+    ...(Number.isFinite(ms) ? { timeout: Math.max(1, ms) } : {}),
+    killSignal: 'SIGKILL',
+  });
+}
+
 /** String CSS segura para texto de marca (só aspas e barras escapadas; sem quebras). */
 export function cssString(value: string): string {
   return `"${value
@@ -50,6 +244,40 @@ export interface GenerateOptions {
   desempenhoPath?: string;
   /** diagnostico.json (M8) da mesma origem: seção independente no HTML e nos PDFs. */
   diagnosticoPath?: string;
+  /**
+   * Orçamento total da geração (launch, recortes, trava, Nuxt, PDFs e
+   * fechamentos). O servidor passa o restante do prazo da auditoria, já sem a
+   * reserva para persistir o terminal; vencido, a geração falha explícito em
+   * vez de pendurar até o kill externo (caso 03). Padrão: 10 min.
+   *
+   * É um prazo absoluto compartilhado: dentro dele há uma reserva explícita
+   * de limpeza (reservaLimpezaMs) que o trabalho não pode consumir; todas as
+   * operações (leituras e gravações, inclusive mkdir/writeFile/leitura do
+   * HTML dentro da trava) correm contra o restante até o fim da reserva, e
+   * os fechamentos (página, servidor local, navegador) e a liberação da
+   * trava dividem o restante do prazo absoluto (gracaLimpezaMs). Mutação
+   * serializada (.gerado/.output) vencida pelo prazo não é cancelada pela
+   * corrida: a trava só libera depois que ela assenta, então o efeito
+   * tardio nunca atinge a próxima geração, sem prender esta além do prazo.
+   */
+  prazoMs?: number;
+  /**
+   * Dependências injetáveis só para regressão controlada de prazo (caso 03);
+   * produção usa as reais. Permite pendurar uma operação (ex.: writeFile
+   * dentro da trava) e provar que o orçamento curto é respeitado ponta a
+   * ponta, sem tocar nas pastas compartilhadas do app.
+   */
+  dependencias?: {
+    /** Pasta do app Nuxt (trava, .gerado, .output, estatico). */
+    appDir?: string;
+    lancarNavegador?: (timeoutMs: number) => Promise<Browser>;
+    readFile?: (path: string, encoding?: 'utf8') => Promise<string | Buffer>;
+    writeFile?: (path: string, data: string) => Promise<void>;
+    mkdir?: (path: string) => Promise<void>;
+    /** Remoção recursiva das pastas compartilhadas (.gerado/.output) dentro da trava. */
+    rm?: (path: string) => Promise<void>;
+    serveDirectory?: (dir: string) => Promise<{ url: string; close(): Promise<void> }>;
+  };
 }
 
 export interface GenerateResult {
@@ -71,16 +299,89 @@ export interface GenerateResult {
  * .gerado e .output do app).
  */
 export async function generateReport(options: GenerateOptions): Promise<GenerateResult> {
+  const prazoTotalMs = options.prazoMs ?? PRAZO_PADRAO_RELATORIO_MS;
+  const inicioGeracao = Date.now();
+  const reservaMs = reservaLimpezaMs(prazoTotalMs);
+  /** Restante até o fim do prazo absoluto (trabalho + reserva de limpeza). */
+  const restanteTotalMs = () => prazoTotalMs - (Date.now() - inicioGeracao);
+  /** Restante que o trabalho pode consumir, sem tocar na reserva de limpeza. */
+  const restanteTrabalhoMs = () => restanteTotalMs() - reservaMs;
+  /** Prazo da etapa: teto próprio, fração do restante de trabalho e a reserva intacta. */
+  const prazoEtapa = (etapa: string, tetoMs: number, fracaoDoRestante = 1): number => {
+    const restante = restanteTrabalhoMs();
+    if (restante <= 0) throw new PrazoRelatorioError(etapa, prazoTotalMs);
+    return Math.max(1, Math.min(tetoMs, Math.floor(restante * fracaoDoRestante)));
+  };
+  /** Etapa de trabalho corrida contra o prazo absoluto compartilhado. */
+  const etapa = <T>(
+    nome: string,
+    tetoMs: number,
+    trabalho: () => Promise<T>,
+    fracaoDoRestante = 1,
+  ): Promise<T> => etapaComPrazo(nome, prazoEtapa(nome, tetoMs, fracaoDoRestante), trabalho);
+
+  const deps = options.dependencias ?? {};
+  const appDir = deps.appDir ?? APP_DIR;
+  const lerTexto = (path: string): Promise<string> =>
+    deps.readFile ? (deps.readFile(path, 'utf8') as Promise<string>) : readFile(path, 'utf8');
+  const lerBinario = (path: string): Promise<Buffer> =>
+    deps.readFile ? (deps.readFile(path) as Promise<Buffer>) : readFile(path);
+  const gravar = (path: string, data: string): Promise<void> =>
+    deps.writeFile ? deps.writeFile(path, data) : writeFile(path, data);
+  const criarPasta = (path: string): Promise<void> =>
+    deps.mkdir ? deps.mkdir(path) : mkdir(path, { recursive: true }).then(() => undefined);
+  const removerPasta = (path: string): Promise<void> =>
+    deps.rm ? deps.rm(path) : rm(path, { recursive: true, force: true });
+  const semTeto = Number.POSITIVE_INFINITY;
+
+  /**
+   * Mutações nas pastas compartilhadas (.gerado/.output) dentro da trava,
+   * ainda em curso. A corrida de prazo abandona a espera, não cancela a
+   * operação: gravação ou remoção vencida pode produzir efeito depois. Se a
+   * trava fosse liberada com a mutação viva, a próxima geração recriaria
+   * .gerado/.output e o efeito tardio cairia nos dados dela (parecer Codex
+   * 2026-12-29, PR #104 rodada 2). Por isso toda mutação serializada é
+   * registrada aqui e a liberação da trava espera o assentamento delas em
+   * segundo plano (settleBeforeRelease): esta geração falha no prazo, a
+   * próxima espera na trava e só entra depois do efeito tardio.
+   */
+  const mutacoesSerializadas = new Set<Promise<unknown>>();
+  const registrarMutacao = <T>(mutacao: Promise<T>): Promise<T> => {
+    mutacoesSerializadas.add(mutacao);
+    const limpar = () => mutacoesSerializadas.delete(mutacao);
+    mutacao.then(limpar, limpar);
+    return mutacao;
+  };
+  /** Etapa de mutação serializada: corrida de prazo + registro do efeito tardio. */
+  const etapaMutacao = <T>(nome: string, tetoMs: number, trabalho: () => Promise<T>): Promise<T> =>
+    etapaComPrazo(nome, prazoEtapa(nome, tetoMs), () => registrarMutacao(trabalho()));
+  /** Promessa do assentamento das mutações pendentes, ou null se nada pende. */
+  const assentamentoMutacoes = (): Promise<void> | null => {
+    if (mutacoesSerializadas.size === 0) return null;
+    return (async () => {
+      while (mutacoesSerializadas.size > 0) {
+        await Promise.allSettled([...mutacoesSerializadas]);
+      }
+    })();
+  };
+
   const findingsPath = resolve(options.findingsPath);
   const outDir = resolve(options.outDir);
   const sourceDir = dirname(findingsPath);
-  const runData = parseFindingsJson(await readFile(findingsPath, 'utf8'));
+  const runData = parseFindingsJson(
+    await etapa('leitura do findings.json', semTeto, () => lerTexto(findingsPath)),
+  );
   const warnings: string[] = [];
   let brandingInput: unknown = {};
   if (options.brandingPath) {
     try {
-      brandingInput = JSON.parse(await readFile(resolve(options.brandingPath), 'utf8'));
+      brandingInput = JSON.parse(
+        await etapa('leitura da marca', semTeto, () =>
+          lerTexto(resolve(options.brandingPath as string)),
+        ),
+      );
     } catch (error) {
+      if (error instanceof PrazoRelatorioError) throw error;
       warnings.push(`marca não lida (${String(error)}); usado o padrão.`);
     }
   }
@@ -95,8 +396,12 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       const p = o.evidence.screenshot?.path;
       if (!p || sizes.has(p)) continue;
       try {
-        sizes.set(p, pngSize(await readFile(join(sourceDir, p))));
-      } catch {
+        sizes.set(
+          p,
+          pngSize(await etapa('leitura de captura', semTeto, () => lerBinario(join(sourceDir, p)))),
+        );
+      } catch (error) {
+        if (error instanceof PrazoRelatorioError) throw error;
         sizes.set(p, null);
       }
     }
@@ -109,7 +414,11 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   });
   if (options.desempenhoPath) {
     const perf = parseDesempenho(
-      JSON.parse(await readFile(resolve(options.desempenhoPath), 'utf8')),
+      JSON.parse(
+        await etapa('leitura do desempenho.json', semTeto, () =>
+          lerTexto(resolve(options.desempenhoPath as string)),
+        ),
+      ),
     );
     if (perf.target.origin !== runData.target.origin) {
       warnings.push(
@@ -121,7 +430,11 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
   }
   if (options.diagnosticoPath) {
     const diag = parseDiagnostico(
-      JSON.parse(await readFile(resolve(options.diagnosticoPath), 'utf8')),
+      JSON.parse(
+        await etapa('leitura do diagnostico.json', semTeto, () =>
+          lerTexto(resolve(options.diagnosticoPath as string)),
+        ),
+      ),
     );
     if (diag.target.origin !== runData.target.origin) {
       warnings.push(
@@ -131,33 +444,93 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       view.diagnostico = buildDiagnosticoView(diag);
     }
   }
-  await criarPastaDeSaida(join(outDir, 'capturas'));
+  await etapa('preparação da pasta de saída', semTeto, () =>
+    criarPastaDeSaida(join(outDir, 'capturas')),
+  );
   let pdf: string | null = null;
   let pdfTecnico: string | null = null;
   let apresentacao: string | null = null;
   let capturesCopied = 0;
-  const browser = await chromium.launch();
+  const launchMs = prazoEtapa('abertura do navegador', LAUNCH_TIMEOUT_MS);
+  const browser = await lancarComPrazo(
+    () =>
+      deps.lancarNavegador
+        ? deps.lancarNavegador(launchMs)
+        : chromium.launch({ timeout: launchMs }),
+    launchMs,
+    () => gracaLimpezaMs(restanteTotalMs(), 1),
+  );
   try {
-    warnings.push(...(await cropEvidence(view.issues, sourceDir, outDir, browser)));
+    warnings.push(
+      ...(await cropEvidence(view.issues, sourceDir, outDir, browser, {
+        budgetMs: prazoEtapa('recortes de evidência', CROP_BUDGET_MS, 0.25),
+        // Limpeza dos recortes também não consome a reserva da finalização.
+        prazoFinalMs: inicioGeracao + prazoTotalMs - reservaMs,
+        ...(deps.serveDirectory ? { serveDirectory: deps.serveDirectory } : {}),
+      })),
+    );
 
     // .gerado e .output são pastas compartilhadas do app Nuxt: a geração é serializada entre
     // processos (CLI, servidor, testes em paralelo) para um relatório nunca receber os dados de
     // outro.
-    const built = await withLock(join(APP_DIR, '.gerando'), async () => {
-      const gen = join(APP_DIR, '.gerado');
-      await rm(gen, { recursive: true, force: true });
-      await mkdir(gen, { recursive: true });
-      await writeFile(join(gen, 'relatorio.json'), JSON.stringify(view));
-      // Textos do prompt de correção (Etapa 1), usados só pelo diálogo opcional do relatório.
-      await writeFile(join(gen, 'correcao.json'), JSON.stringify(prepararPacote(runData)));
-      await rm(join(APP_DIR, '.output'), { recursive: true, force: true });
-      await run(process.execPath, [join(APP_DIR, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'], {
-        cwd: APP_DIR,
-        env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
-        maxBuffer: 32 * 1024 * 1024,
-      });
-      return readFile(join(APP_DIR, '.output/public/index.html'), 'utf8');
-    });
+    // Espera pela trava limitada a metade do restante de trabalho: sobra
+    // orçamento para gerar (Nuxt) e imprimir (PDF) ou falhar explícito
+    // dentro do prazo, sem tocar na reserva de limpeza.
+    const esperaTravaMs = prazoEtapa('espera pela trava de geração', TRAVA_ESPERA_MAX_MS, 0.5);
+    // A corrida externa até o fim do prazo absoluto cobre também aquisição e
+    // liberação da trava penduradas no sistema de arquivos; o trabalho dentro
+    // da trava já corre contra o restante sem a reserva.
+    const built = await etapaComPrazo('geração serializada do HTML', restanteTotalMs(), () =>
+      withLock(
+        join(appDir, '.gerando'),
+        async () => {
+          const gen = join(appDir, '.gerado');
+          // Toda mutação nas pastas compartilhadas passa por etapaMutacao:
+          // se o prazo vencer com a operação viva, a trava só libera depois
+          // que ela assentar (efeito tardio isolado desta geração).
+          await etapaMutacao('preparação da geração', 60_000, () => removerPasta(gen));
+          await etapaMutacao('preparação da geração', 60_000, () => criarPasta(gen));
+          await etapaMutacao('gravação dos dados da geração', semTeto, () =>
+            gravar(join(gen, 'relatorio.json'), JSON.stringify(view)),
+          );
+          // Textos do prompt de correção (Etapa 1), usados só pelo diálogo opcional do relatório.
+          await etapaMutacao('gravação dos dados da geração', semTeto, () =>
+            gravar(join(gen, 'correcao.json'), JSON.stringify(prepararPacote(runData))),
+          );
+          await etapaMutacao('preparação da geração', 60_000, () =>
+            removerPasta(join(appDir, '.output')),
+          );
+          // Nuxt com timeout e kill, deixando fração do restante para os PDFs.
+          // Registrado como mutação: subprocesso que não assenta no kill
+          // segura a trava até assentar, sem prender quem chamou.
+          await registrarMutacao(
+            executarComPrazo(
+              process.execPath,
+              [join(appDir, 'node_modules/nuxt/bin/nuxt.mjs'), 'generate'],
+              {
+                cwd: appDir,
+                env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
+                maxBuffer: 32 * 1024 * 1024,
+              },
+              prazoEtapa('geração do HTML (Nuxt)', NUXT_TIMEOUT_MS, 0.7),
+            ),
+          );
+          return etapa('leitura do HTML gerado', semTeto, () =>
+            lerTexto(join(appDir, '.output/public/index.html')),
+          );
+        },
+        {
+          maxWaitMs: esperaTravaMs,
+          // Liberação dividindo o restante do prazo absoluto com o
+          // fechamento do navegador: graça calculada ao liberar, não fixa.
+          releaseGraceMs: () => gracaLimpezaMs(restanteTotalMs(), 2),
+          // Mutação vencida pelo prazo mas ainda viva segura a trava até
+          // assentar (liberação em segundo plano): o efeito tardio cai nas
+          // pastas desta geração, nunca nas da próxima.
+          settleBeforeRelease: assentamentoMutacoes,
+        },
+      ),
+    );
     let html = postprocessHtml(built);
     if (options.parcial) {
       const aviso =
@@ -169,22 +542,32 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
     const problems = securityProblems(html);
     if (problems.length > 0) throw new Error(`HTML do relatório recusado: ${problems.join('; ')}`);
 
-    await writeFile(join(outDir, 'index.html'), html);
+    await etapa('gravação do relatório', semTeto, () => gravar(join(outDir, 'index.html'), html));
     // Resumo para a página de detalhe do servidor (Lote 2): contagens e três títulos principais.
-    await writeFile(join(outDir, 'resumo.json'), JSON.stringify(resumoDoRelatorio(view)));
-    const css = await readFile(join(APP_DIR, 'estatico/relatorio.css'), 'utf8');
-    await writeFile(
-      join(outDir, 'relatorio.css'),
-      options.parcial
-        ? `${css}\n#aviso-parcial{margin:1rem auto;padding:1rem;max-width:72rem;border:2px solid #9a6700;border-radius:.5rem;background:#fff8c5;color:#24292f}#aviso-parcial p{margin:.4rem 0 0}\n`
-        : css,
+    await etapa('gravação do relatório', semTeto, () =>
+      gravar(join(outDir, 'resumo.json'), JSON.stringify(resumoDoRelatorio(view))),
     );
-    await copyFile(join(APP_DIR, 'estatico/filtros.js'), join(outDir, 'filtros.js'));
-    await writeFile(
-      join(outDir, 'marca.css'),
-      // Cores da marca (validadas contra o fundo escuro): tela e capa do PDF. As páginas internas
-      // do PDF são claras e usam acentos próprios com contraste sobre branco.
-      `@media screen{:root{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@media print{.capa{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@page{@bottom-left{content:${cssString(`${branding.nome} · ${branding.subtitulo}`)}}}\n`,
+    const css = await etapa('leitura do CSS do relatório', semTeto, () =>
+      lerTexto(join(appDir, 'estatico/relatorio.css')),
+    );
+    await etapa('gravação do relatório', semTeto, () =>
+      gravar(
+        join(outDir, 'relatorio.css'),
+        options.parcial
+          ? `${css}\n#aviso-parcial{margin:1rem auto;padding:1rem;max-width:72rem;border:2px solid #9a6700;border-radius:.5rem;background:#fff8c5;color:#24292f}#aviso-parcial p{margin:.4rem 0 0}\n`
+          : css,
+      ),
+    );
+    await etapa('gravação do relatório', semTeto, () =>
+      copyFile(join(appDir, 'estatico/filtros.js'), join(outDir, 'filtros.js')),
+    );
+    await etapa('gravação do relatório', semTeto, () =>
+      gravar(
+        join(outDir, 'marca.css'),
+        // Cores da marca (validadas contra o fundo escuro): tela e capa do PDF. As páginas internas
+        // do PDF são claras e usam acentos próprios com contraste sobre branco.
+        `@media screen{:root{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@media print{.capa{--cor-primaria:${branding.corPrimaria};--cor-destaque:${branding.corDestaque}}}\n@page{@bottom-left{content:${cssString(`${branding.nome} · ${branding.subtitulo}`)}}}\n`,
+      ),
     );
     const capturasCopiadas = new Set<string>();
     for (const issue of view.issues) {
@@ -196,10 +579,9 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
       // Regenerar na mesma pasta precisa trocar a captura pela da execução atual;
       // só dispensa a cópia quando origem e destino são o mesmo arquivo.
       if (resolve(source) === resolve(target)) continue;
-      const [origemStat, destinoStat] = await Promise.all([
-        stat(source).catch(() => null),
-        stat(target).catch(() => null),
-      ]);
+      const [origemStat, destinoStat] = await etapa('cópia de captura', semTeto, () =>
+        Promise.all([stat(source).catch(() => null), stat(target).catch(() => null)]),
+      );
       if (
         origemStat &&
         destinoStat &&
@@ -207,32 +589,56 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
         origemStat.ino === destinoStat.ino
       )
         continue;
-      await criarPastaDeSaida(dirname(target));
-      await copyFile(source, target);
+      await etapa('cópia de captura', semTeto, () => criarPastaDeSaida(dirname(target)));
+      await etapa('cópia de captura', semTeto, () => copyFile(source, target));
       capturesCopied += 1;
     }
 
-    await writeFile(join(outDir, APRESENTACAO_HTML), buildApresentacaoHtml(view));
+    await etapa('gravação da apresentação', semTeto, () =>
+      gravar(join(outDir, APRESENTACAO_HTML), buildApresentacaoHtml(view)),
+    );
 
     if (options.pdf !== false || options.pdfTecnico) {
-      const server = await serveDirectory(outDir);
+      const server = await abrirServidorComPrazo(
+        () => (deps.serveDirectory ?? serveDirectory)(outDir),
+        prazoEtapa('servidor local dos PDFs', 30_000),
+        () => gracaLimpezaMs(restanteTotalMs(), 2),
+      );
       try {
         if (options.pdf !== false) {
           pdf = join(outDir, PDF_EXECUTIVO);
-          await printPdf(browser, server.url, 'executivo', pdf);
+          await printPdf(
+            browser,
+            server.url,
+            'executivo',
+            pdf,
+            prazoEtapa('PDF executivo', PDF_TIMEOUT_MS, 0.5),
+          );
           apresentacao = join(outDir, APRESENTACAO_PDF);
-          await printSlides(browser, `${server.url}${APRESENTACAO_HTML}`, apresentacao);
+          await printSlides(
+            browser,
+            `${server.url}${APRESENTACAO_HTML}`,
+            apresentacao,
+            prazoEtapa('PDF da apresentação', PDF_TIMEOUT_MS, 0.5),
+          );
         }
         if (options.pdfTecnico) {
           pdfTecnico = join(outDir, PDF_TECNICO);
-          await printPdf(browser, server.url, 'tecnico', pdfTecnico);
+          await printPdf(
+            browser,
+            server.url,
+            'tecnico',
+            pdfTecnico,
+            prazoEtapa('PDF técnico', PDF_TIMEOUT_MS),
+          );
         }
       } finally {
-        await server.close();
+        // Servidor e navegador dividem o restante do prazo absoluto.
+        await fecharComGraca(() => server.close(), gracaLimpezaMs(restanteTotalMs(), 2));
       }
     }
   } finally {
-    await browser.close();
+    await fecharComGraca(() => browser.close(), gracaLimpezaMs(restanteTotalMs(), 1));
   }
   return {
     html: join(outDir, 'index.html'),
@@ -250,15 +656,45 @@ export const PDF_TECNICO = 'relatorio-tecnico.pdf';
 export const APRESENTACAO_HTML = 'apresentacao.html';
 export const APRESENTACAO_PDF = 'apresentacao.pdf';
 
+/**
+ * Prazo interno de um PDF: reserva explícita para fechar a página dentro do
+ * próprio prazoMs (fatia do prazo absoluto da finalização), em vez de somar
+ * uma graça de fechamento além dele.
+ */
+function prazoPdf(prazoMs: number) {
+  const inicio = Date.now();
+  const reservaFechoMs = Math.min(FECHO_GRACA_MS, Math.max(0, Math.floor(prazoMs * 0.25)));
+  const restanteTotal = () => prazoMs - (Date.now() - inicio);
+  const passo = (etapa: string): number => {
+    const ms = restanteTotal() - reservaFechoMs;
+    if (ms <= 0) throw new PrazoRelatorioError(etapa, prazoMs);
+    return ms;
+  };
+  const gracaFecho = (): number => Math.min(FECHO_GRACA_MS, Math.max(0, restanteTotal()));
+  return { passo, gracaFecho };
+}
+
 /** Slides 1280×720 (tamanho do @page da apresentação), com fundo. */
-async function printSlides(browser: Browser, url: string, path: string): Promise<void> {
-  const page = await browser.newPage();
+export async function printSlides(
+  browser: Browser,
+  url: string,
+  path: string,
+  prazoMs: number = PDF_TIMEOUT_MS,
+): Promise<void> {
+  const { passo, gracaFecho } = prazoPdf(prazoMs);
+  const page = await abrirPaginaComPrazo(browser, passo('abertura da página do PDF'), gracaFecho);
   try {
-    await page.goto(url, { waitUntil: 'load' });
-    await page.emulateMedia({ media: 'print' });
-    await page.pdf({ path, preferCSSPageSize: true, printBackground: true, tagged: true });
+    await etapaComPrazo('carga da página do PDF', passo('carga da página do PDF'), () =>
+      page.goto(url, { waitUntil: 'load', timeout: passo('carga da página do PDF') }),
+    );
+    await etapaComPrazo('preparação do PDF', passo('preparação do PDF'), () =>
+      page.emulateMedia({ media: 'print' }),
+    );
+    await etapaComPrazo('impressão do PDF', passo('impressão do PDF'), () =>
+      page.pdf({ path, preferCSSPageSize: true, printBackground: true, tagged: true }),
+    );
   } finally {
-    await page.close();
+    await fecharComGraca(() => page.close(), gracaFecho());
   }
 }
 
@@ -267,32 +703,42 @@ async function printSlides(browser: Browser, url: string, path: string): Promise
  * anexo por elemento é omitido e o texto .anexo diz onde ele está). Técnico: tudo, com os
  * detalhes abertos. Tamanho e margens vêm do @page do CSS (A4 paisagem).
  */
-async function printPdf(
+export async function printPdf(
   browser: Browser,
   url: string,
   mode: 'executivo' | 'tecnico',
   path: string,
+  prazoMs: number = PDF_TIMEOUT_MS,
 ): Promise<void> {
-  const page = await browser.newPage();
+  const { passo, gracaFecho } = prazoPdf(prazoMs);
+  const page = await abrirPaginaComPrazo(browser, passo('abertura da página do PDF'), gracaFecho);
   try {
-    await page.goto(url, { waitUntil: 'load' });
-    await page.evaluate((m) => {
-      document.documentElement.dataset.pdf = m;
-      if (m === 'tecnico') {
-        for (const d of Array.from(document.querySelectorAll('details'))) d.open = true;
-      }
-      document.title = `${document.title} (${m === 'tecnico' ? 'anexo técnico' : 'resumo executivo'})`;
-    }, mode);
-    await page.emulateMedia({ media: 'print' });
-    await page.pdf({
-      path,
-      preferCSSPageSize: true,
-      printBackground: true,
-      tagged: true,
-      outline: true,
-    });
+    await etapaComPrazo('carga da página do PDF', passo('carga da página do PDF'), () =>
+      page.goto(url, { waitUntil: 'load', timeout: passo('carga da página do PDF') }),
+    );
+    await etapaComPrazo('preparação do PDF', passo('preparação do PDF'), () =>
+      page.evaluate((m) => {
+        document.documentElement.dataset.pdf = m;
+        if (m === 'tecnico') {
+          for (const d of Array.from(document.querySelectorAll('details'))) d.open = true;
+        }
+        document.title = `${document.title} (${m === 'tecnico' ? 'anexo técnico' : 'resumo executivo'})`;
+      }, mode),
+    );
+    await etapaComPrazo('preparação do PDF', passo('preparação do PDF'), () =>
+      page.emulateMedia({ media: 'print' }),
+    );
+    await etapaComPrazo('impressão do PDF', passo('impressão do PDF'), () =>
+      page.pdf({
+        path,
+        preferCSSPageSize: true,
+        printBackground: true,
+        tagged: true,
+        outline: true,
+      }),
+    );
   } finally {
-    await page.close();
+    await fecharComGraca(() => page.close(), gracaFecho());
   }
 }
 
@@ -322,6 +768,12 @@ export interface CropEvidenceOptions {
   serveDirectory?: (dir: string) => Promise<{ url: string; close(): Promise<void> }>;
   /** Escrita do recorte injetável para teste de orçamento esgotando na gravação. */
   writeFile?: (path: string, data: Buffer) => Promise<void>;
+  /**
+   * Fim absoluto (epoch ms) que nem etapa nem limpeza dos recortes podem
+   * passar: a finalização passa o fim do orçamento de trabalho, para a
+   * limpeza dos recortes não consumir a reserva de fechamento dela.
+   */
+  prazoFinalMs?: number;
 }
 
 /** Erro de orçamento: nenhuma etapa nova começa depois do prazo. */
@@ -399,13 +851,19 @@ export async function cropEvidence(
   const deadline = now() + (options.budgetMs ?? CROP_BUDGET_MS);
   const restante = () => deadline - now();
   /** Prazo da próxima etapa; zero ou menos significa não começar. */
+  const atePrazoFinal = () =>
+    options.prazoFinalMs === undefined ? Number.POSITIVE_INFINITY : options.prazoFinalMs - now();
   const prazoEtapa = () => {
-    const ms = Math.min(timeoutMs, restante());
+    const ms = Math.min(timeoutMs, restante(), atePrazoFinal());
     if (ms <= 0) throw new CropBudgetError();
     return ms;
   };
-  /** Prazo da limpeza: limitado mesmo com o orçamento já estourado. */
-  const prazoLimpeza = () => Math.max(250, Math.min(CROP_CLEANUP_MS, restante()));
+  /**
+   * Prazo da limpeza: limitado mesmo com o orçamento já estourado, e nunca
+   * além do prazo final absoluto quando ele é passado.
+   */
+  const prazoLimpeza = () =>
+    Math.max(0, Math.min(Math.max(250, Math.min(CROP_CLEANUP_MS, restante())), atePrazoFinal()));
   const fecharPagina = async (page: Page | null) => {
     if (!page) return;
     await comPrazo(page.close(), prazoLimpeza(), 'fechar página').catch(() => undefined);

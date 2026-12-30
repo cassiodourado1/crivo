@@ -315,6 +315,8 @@ export interface Progresso {
   navegacoes: number;
   verificacoes: number;
   estado: string;
+  /** Fase do trabalho (acessibilidade/finalizacao/desempenho/diagnostico/relatorio); null em registros antigos. */
+  fase: string | null;
   atualizado: string;
 }
 
@@ -338,6 +340,7 @@ export async function lerProgresso(cfg: Config, id: string): Promise<Progresso |
     navegacoes,
     verificacoes,
     estado: o.estado.slice(0, 60),
+    fase: typeof o.fase === 'string' ? o.fase.slice(0, 30) : null,
     atualizado: o.atualizado.slice(0, 40),
   };
 }

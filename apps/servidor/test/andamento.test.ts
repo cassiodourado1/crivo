@@ -34,6 +34,14 @@ describe('etapas da tela de andamento', () => {
       }
     }
   });
+
+  it('na finalização, a etapa 4 é a atual (nunca feita) e as anteriores estão feitas', () => {
+    for (const fase of ['finalizacao', 'desempenho', 'diagnostico', 'relatorio']) {
+      const r = etapasDoAndamento('executando', { navegacoes: 4, verificacoes: 84, fase });
+      expect(r.atual).toBe(4);
+      expect(r.estados).toEqual(['feito', 'feito', 'feito', 'atual']);
+    }
+  });
 });
 
 describe('tempo desde o último registro', () => {

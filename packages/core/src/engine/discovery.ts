@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from 'playwright';
+import { comPrazo, OPERATION_TIMEOUT_MS } from './prazo.js';
 import type { Discovery, SampledPage } from '../contracts/findings.js';
 
 export const MAX_DISCOVERED_PAGES = 8;
@@ -93,8 +94,11 @@ async function fetchText(
 }
 
 /** Links do menu principal: navegações e cabeçalho do documento já carregado. */
-export async function readMenuLinks(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+export async function readMenuLinks(
+  page: Page,
+  timeoutMs: number = OPERATION_TIMEOUT_MS,
+): Promise<string[]> {
+  const leitura = page.evaluate(() => {
     const roots = Array.from(
       document.querySelectorAll('nav, [role="navigation" i], header, [role="banner" i]'),
     );
@@ -107,6 +111,7 @@ export async function readMenuLinks(page: Page): Promise<string[]> {
     // nav dentro de header seria lido duas vezes: cada link conta uma vez.
     return [...new Set(hrefs)].slice(0, 500);
   });
+  return comPrazo('leitura dos links do menu', timeoutMs, leitura);
 }
 
 /**

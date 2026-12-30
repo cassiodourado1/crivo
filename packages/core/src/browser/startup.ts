@@ -1,5 +1,6 @@
 import type { Browser } from 'playwright';
 import type { AuditRun } from '../contracts/findings.js';
+import { fecharComGraca } from '../engine/prazo.js';
 
 /** Prazo padrão para o navegador abrir e responder (lançamento, versão e primeiro contexto). */
 export const DEFAULT_BROWSER_STARTUP_TIMEOUT_MS = 60_000;
@@ -130,13 +131,7 @@ export function diagnoseBrowserStartupError(error: unknown): BrowserStartupDiagn
 }
 
 async function closeWithGrace(browser: Browser): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const grace = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, CLOSE_GRACE_MS);
-    timer.unref();
-  });
-  await Promise.race([browser.close().catch(() => undefined), grace]);
-  clearTimeout(timer);
+  await fecharComGraca(() => browser.close(), CLOSE_GRACE_MS);
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { CDPSession, Page } from 'playwright';
 import type { Readiness } from '../contracts/findings.js';
+import { comPrazo, fecharComGraca, OPERATION_TIMEOUT_MS } from './prazo.js';
 
 /**
  * Política de prontidão de conteúdo (etapa de confiabilidade pré-M4).
@@ -49,34 +50,43 @@ export const READINESS_METHOD = [
  * a página errada (documento vazio da transição). Sem CDP disponível,
  * cai para page.evaluate.
  */
-export async function evaluateWithoutGesture<T>(page: Page, expression: string): Promise<T> {
-  let cdp: CDPSession;
-  try {
-    cdp = await page.context().newCDPSession(page);
-  } catch {
-    return page.evaluate(expression) as Promise<T>;
-  }
-  try {
-    const response = (await cdp.send('Runtime.evaluate', {
-      expression,
-      returnByValue: true,
-      awaitPromise: true,
-      userGesture: false,
-    })) as {
-      result: { value?: T };
-      exceptionDetails?: { text?: string; exception?: { description?: string } };
-    };
-    if (response.exceptionDetails) {
-      throw new Error(
-        response.exceptionDetails.exception?.description ??
-          response.exceptionDetails.text ??
-          'erro ao avaliar a página',
-      );
+export async function evaluateWithoutGesture<T>(
+  page: Page,
+  expression: string,
+  timeoutMs: number = OPERATION_TIMEOUT_MS,
+): Promise<T> {
+  // Prazo total da leitura (abrir sessão CDP, avaliar e destacar): renderer que
+  // não responde não pode pendurar prontidão/navegação além do orçamento.
+  return comPrazo('leitura da página (CDP)', timeoutMs, async () => {
+    let cdp: CDPSession;
+    try {
+      cdp = await page.context().newCDPSession(page);
+    } catch {
+      return page.evaluate(expression) as Promise<T>;
     }
-    return response.result.value as T;
-  } finally {
-    await cdp.detach().catch(() => undefined);
-  }
+    try {
+      const response = (await cdp.send('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+        userGesture: false,
+      })) as {
+        result: { value?: T };
+        exceptionDetails?: { text?: string; exception?: { description?: string } };
+      };
+      if (response.exceptionDetails) {
+        throw new Error(
+          response.exceptionDetails.exception?.description ??
+            response.exceptionDetails.text ??
+            'erro ao avaliar a página',
+        );
+      }
+      return response.result.value as T;
+    } finally {
+      // Destacar também tem graça: sessão que não responde não segura a leitura.
+      await fecharComGraca(() => cdp.detach(), 1_000);
+    }
+  });
 }
 
 export interface ReadinessSample {
@@ -256,6 +266,9 @@ export async function waitForReadiness(
   for (;;) {
     let s: ReadinessSample;
     try {
+      // Cada amostra tem o prazo restante da prontidão: leitura pendurada
+      // (renderer bloqueado) vira not-ready no prazo, não espera infinita.
+      const restanteMs = Math.max(1, options.timeoutMs - (performance.now() - start));
       s = await evaluateWithoutGesture<ReadinessSample>(
         page,
         `(${readinessSampleInPage.toString()})(${JSON.stringify({
@@ -263,6 +276,7 @@ export async function waitForReadiness(
           small: SMALL_PAGE_TEXT,
           share: DOMINANT_TEXT_SHARE,
         })})`,
+        restanteMs,
       );
     } catch (error) {
       // Navegação no meio da leitura (ex.: redirecionamento por script): nova leitura.
@@ -293,7 +307,7 @@ export async function waitForReadiness(
     }
     prev = s;
     if (performance.now() - start + READINESS_INTERVAL_MS > options.timeoutMs) break;
-    await page.waitForTimeout(READINESS_INTERVAL_MS);
+    await new Promise((ok) => setTimeout(ok, READINESS_INTERVAL_MS));
   }
   const floorBlocked =
     last.signals.length === 0 &&

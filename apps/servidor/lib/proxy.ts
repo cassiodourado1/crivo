@@ -17,7 +17,8 @@ export const MAX_AUTHORIZED_POST_TARGETS = 64;
 export interface EgressProxy {
   url: string;
   stats: { allowed: number; blocked: number };
-  close(): Promise<void>;
+  /** Fecha com graça limitada (padrão 5 s): nunca espera para sempre. */
+  close(gracaMs?: number): Promise<void>;
 }
 
 const HOP_BY_HOP = [
@@ -38,7 +39,10 @@ function deny(socket: Socket, status = '403 Forbidden'): void {
   socket.end(`HTTP/1.1 ${status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`);
 }
 
-export async function startEgressProxy(policy: NetworkPolicy): Promise<EgressProxy> {
+export async function startEgressProxy(
+  policy: NetworkPolicy,
+  timeoutMs = 10_000,
+): Promise<EgressProxy> {
   const stats = { allowed: 0, blocked: 0 };
   const server: Server = createServer((req, res) => {
     // HTTP em forma absoluta (http://host/caminho). Só GET e HEAD.
@@ -189,15 +193,39 @@ export async function startEgressProxy(policy: NetworkPolicy): Promise<EgressPro
     })().catch(() => client.destroy());
   });
 
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  // Abertura com prazo e erro explícito (caso 03): listen pendurado ou com
+  // erro não pode deixar a auditoria sem prazo nem sem estado terminal.
+  await new Promise<void>((ok, reject) => {
+    const timer = setTimeout(
+      () => {
+        server.close(() => undefined);
+        reject(new Error(`Proxy de saída não abriu em ${timeoutMs} ms.`));
+      },
+      Math.max(0, timeoutMs),
+    );
+    server.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    server.listen(0, '127.0.0.1', () => {
+      clearTimeout(timer);
+      ok();
+    });
+  });
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
     stats,
-    close: () =>
+    close: (gracaMs = 5_000) =>
       new Promise<void>((ok) => {
+        // Graça limitada: conexão que não fecha não segura o terminal; as
+        // conexões são derrubadas e o retorno acontece no fim da graça.
+        const timer = setTimeout(ok, Math.max(0, gracaMs));
         server.closeAllConnections();
-        server.close(() => ok());
+        server.close(() => {
+          clearTimeout(timer);
+          ok();
+        });
       }),
   };
 }
