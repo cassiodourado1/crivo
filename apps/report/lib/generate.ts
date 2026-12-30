@@ -14,7 +14,7 @@ import { prepararPacote } from './prompt-correcao.ts';
 import { textoApresentado } from './comparacao/html.ts';
 import { postprocessHtml, securityProblems } from './postprocess.ts';
 import { serveDirectory } from './static-server.ts';
-import { withLock } from './trava.ts';
+import { garantirEscritorExternoSuportado, withLock } from './trava.ts';
 import {
   buildReportView,
   resolveBranding,
@@ -215,7 +215,12 @@ async function abrirPaginaComPrazo(
  * explícita no prazo dela. Quem chamou continua limitado pelo prazo
  * absoluto da finalização, que corre por fora desta promessa.
  * `aoIniciar` recebe o PID do líder do grupo logo após o spawn, para o
- * registro do escritor externo na trava.
+ * registro do escritor externo na trava. No Windows não há grupo POSIX
+ * para sondar/matar: sondar só o filho direto liberaria a trava com um
+ * descendente ainda escrevendo, então o escritor é recusado com erro
+ * explícito antes do spawn (parecer Codex 2026-12-30 sobre 77eda88;
+ * cessação de árvore via Job Objects fica fora desta correção).
+ * `opcoes.plataforma` é injetável só para regressão controlada.
  */
 export async function executarComPrazo(
   arquivo: string,
@@ -225,9 +230,11 @@ export async function executarComPrazo(
     env: NodeJS.ProcessEnv;
     maxBuffer: number;
     aoIniciar?: (pid: number) => void;
+    plataforma?: NodeJS.Platform;
   },
   ms: number,
 ): Promise<void> {
+  garantirEscritorExternoSuportado(opcoes.plataforma);
   if (ms <= 0) throw new PrazoRelatorioError('subprocesso', ms);
   await new Promise<void>((resolve, reject) => {
     let child: ReturnType<typeof spawn>;
@@ -257,7 +264,8 @@ export async function executarComPrazo(
     const grupoVivo = (): boolean => {
       if (!pid) return false;
       try {
-        process.kill(process.platform === 'win32' ? pid : -pid, 0);
+        // Só POSIX chega aqui: o Windows foi recusado antes do spawn.
+        process.kill(-pid, 0);
         return true;
       } catch (error) {
         // ESRCH: grupo extinto, evidência de cessação. Outro erro (EPERM
@@ -267,7 +275,7 @@ export async function executarComPrazo(
     };
     const matarGrupo = (): void => {
       try {
-        if (pid && process.platform !== 'win32') process.kill(-pid, 'SIGKILL');
+        if (pid) process.kill(-pid, 'SIGKILL');
         else child.kill('SIGKILL');
       } catch {
         try {
@@ -401,6 +409,8 @@ export interface GenerateOptions {
     /** Remoção recursiva das pastas compartilhadas (.gerado/.output) dentro da trava. */
     rm?: (path: string) => Promise<void>;
     serveDirectory?: (dir: string) => Promise<{ url: string; close(): Promise<void> }>;
+    /** Plataforma simulada só para regressão da recusa no Windows. */
+    plataforma?: NodeJS.Platform;
   };
 }
 
@@ -420,9 +430,12 @@ export interface GenerateResult {
  * com o Nuxt (geração estática), remove o JavaScript do framework, aplica a CSP, copia só as
  * capturas referenciadas e, opcionalmente, imprime o PDF com marcação (tagged) e sumário.
  * Execuções concorrentes no mesmo checkout são serializadas pela trava de lib/trava.ts (pastas
- * .gerado e .output do app).
+ * .gerado e .output do app). No Windows, falha explícita antes de qualquer leitura, navegador
+ * ou mutação: sem grupo POSIX, a cessação da árvore do escritor (Nuxt) é improvável e a trava
+ * poderia liberar com um descendente ainda escrevendo — use Linux/POSIX ou WSL.
  */
 export async function generateReport(options: GenerateOptions): Promise<GenerateResult> {
+  garantirEscritorExternoSuportado(options.dependencias?.plataforma);
   const prazoTotalMs = options.prazoMs ?? PRAZO_PADRAO_RELATORIO_MS;
   const inicioGeracao = Date.now();
   const reservaMs = reservaLimpezaMs(prazoTotalMs);
@@ -654,6 +667,7 @@ export async function generateReport(options: GenerateOptions): Promise<Generate
                   aoIniciar: (pid) => {
                     void escritor.confirmar(pid).catch(() => undefined);
                   },
+                  ...(deps.plataforma ? { plataforma: deps.plataforma } : {}),
                 },
                 prazoEtapa('geração do HTML (Nuxt)', NUXT_TIMEOUT_MS, 0.7),
               ),

@@ -109,6 +109,38 @@ describe('prazos da finalização do relatório (caso 03)', () => {
     ).rejects.toBeInstanceOf(PrazoRelatorioError);
   });
 
+  it('Windows: escritor recusado antes do spawn e geração recusada antes de qualquer etapa', async () => {
+    // Sem grupo POSIX, sondar só o filho direto liberaria a trava com um
+    // descendente ainda escrevendo: erro explícito e nenhum processo nasce.
+    const marcador = join(work, 'windows-nao-spawnou.txt');
+    const aoIniciar = vi.fn();
+    await expect(
+      executarComPrazo(
+        process.execPath,
+        ['-e', `require('node:fs').writeFileSync(${JSON.stringify(marcador)}, 'spawnou')`],
+        { cwd: work, env: process.env, maxBuffer: 1024, aoIniciar, plataforma: 'win32' },
+        5_000,
+      ),
+    ).rejects.toThrow(/não é suportada no Windows/);
+    expect(aoIniciar).not.toHaveBeenCalled();
+    expect(existsSync(marcador)).toBe(false);
+    // generateReport falha antes de ler findings, abrir navegador ou criar
+    // a pasta de saída — nenhuma mutação precede a recusa.
+    const lancarNavegador = vi.fn(async () => {
+      throw new Error('não deveria abrir');
+    });
+    const saida = join(work, 'windows-saida');
+    await expect(
+      generateReport({
+        findingsPath: join(work, 'inexistente.json'),
+        outDir: saida,
+        dependencias: { plataforma: 'win32', lancarNavegador },
+      }),
+    ).rejects.toThrow(/não é suportada no Windows/);
+    expect(lancarNavegador).not.toHaveBeenCalled();
+    expect(existsSync(saida)).toBe(false);
+  });
+
   it('generateReport com orçamento vencido falha explícito antes de gerar', async () => {
     const findings = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url)
       .pathname;

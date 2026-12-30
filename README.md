@@ -49,6 +49,10 @@ pnpm smoke:chromium          # confere a instalação com uma fixture local
 
 - **Linux, CI e contêineres:** use `playwright install --with-deps chromium`. Isso instala as
   bibliotecas do sistema e pode pedir privilégios de administrador.
+- **Windows:** a auditoria roda, mas a geração do relatório HTML/PDF exige Linux/POSIX ou WSL.
+  Sem grupo de processos POSIX, não há como provar que toda a árvore do subprocesso de geração
+  (Nuxt) cessou de escrever nas pastas compartilhadas; no Windows nativo ela falha com erro
+  explícito antes de iniciar, em vez de liberar a trava com um descendente possivelmente ativo.
 - O smoke test inicia uma fixture local, audita com Chromium e confirma que ao menos uma unidade foi
   executada. Não acessa sites externos.
 - Nenhuma variável de ambiente é obrigatória (veja `.env.example`). O `.npmrc` aponta para o registro

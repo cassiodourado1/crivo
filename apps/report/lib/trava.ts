@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /**
@@ -35,6 +35,15 @@ import { join } from 'node:path';
  * - Espera longa demais falha fechada com erro e nunca toma a trava. Isso também cobre o PID
  *   reutilizado (do dono, do escritor ou do recuperador: um slot cujo PID foi reutilizado por
  *   processo vivo bloqueia a recuperação até o prazo, sem admitir a próxima geração).
+ * - Windows não tem grupo de processos POSIX: sondar ou matar só o PID do filho direto não
+ *   prova que um descendente cessou de escrever nas pastas compartilhadas (parecer Codex
+ *   2026-12-30 sobre 77eda88). Em vez de implementar cessação de árvore (Job Objects) sem
+ *   prova, a escolha menor e segura é recusar o escritor externo no Windows com erro
+ *   explícito antes de iniciá-lo (`garantirEscritorExternoSuportado`, chamado na geração,
+ *   no spawn e no registro) e tratar qualquer registro confirmado preexistente como
+ *   evidência indisponível: a recuperação falha fechada no prazo, nunca libera a trava com
+ *   um descendente possivelmente ativo. Produção Linux/POSIX não muda; no Windows, a
+ *   geração do relatório roda em WSL ou outro ambiente POSIX.
  */
 export interface LockOptions {
   pollMs?: number;
@@ -111,12 +120,33 @@ export function pidAlive(pid: number): boolean {
 }
 
 /**
+ * Escritor externo exige grupo de processos POSIX para provar a cessação
+ * da árvore inteira. No Windows, a saída do filho direto não prova que um
+ * descendente parou de escrever: recusar com erro explícito antes de
+ * iniciar o escritor, em vez de liberar a trava sobre uma sondagem só do
+ * PID direto. `plataforma` é injetável só para regressão controlada.
+ */
+export function garantirEscritorExternoSuportado(
+  plataforma: NodeJS.Platform = process.platform,
+): void {
+  if (plataforma === 'win32') {
+    throw new Error(
+      'Geração do relatório não é suportada no Windows: sem confirmação de cessação da árvore de processos do escritor (Nuxt), um descendente poderia seguir escrevendo nas pastas compartilhadas após a saída do filho direto. Execute em Linux/POSIX ou WSL.',
+    );
+  }
+}
+
+/**
  * Grupo de processos ainda existe? O líder pode ter morrido com um
  * descendente vivo no grupo: `kill(-pid, 0)` só dá ESRCH quando o grupo
- * inteiro cessou. Erro desconhecido conta como vivo (falha fechada).
+ * inteiro cessou. Erro desconhecido conta como vivo (falha fechada). No
+ * Windows não há essa sondagem: a cessação da árvore é improvável por este
+ * protocolo, então conta sempre como vivo — um registro de escritor
+ * confirmado preexistente nunca vira evidência de cessação e a recuperação
+ * falha fechada no prazo. `plataforma` é injetável só para regressão.
  */
-export function grupoAlive(pid: number): boolean {
-  if (process.platform === 'win32') return pidAlive(pid);
+export function grupoAlive(pid: number, plataforma: NodeJS.Platform = process.platform): boolean {
+  if (plataforma === 'win32') return true;
   try {
     process.kill(-pid, 0);
     return true;
@@ -205,6 +235,9 @@ export async function mutacoesAnterioresCessaram(lockDir: string): Promise<boole
 }
 
 async function registrarEscritorExterno(lockDir: string, token: string): Promise<EscritorExterno> {
+  // Antes da intenção e do spawn: no Windows, nenhum escritor externo
+  // começa sob este protocolo (cessação da árvore improvável).
+  garantirEscritorExternoSuportado();
   if ((await readOwner(lockDir)) !== token) {
     throw new Error('Trava não pertence mais a esta geração: escritor externo não registrado.');
   }
@@ -280,6 +313,11 @@ export interface RecoverOptions {
   /** Prazo para esperar um recuperador anterior vivo concluir ou morrer. */
   maxWaitMs?: number;
   pollMs?: number;
+  /**
+   * Rename de alocação do slot, injetável só para regressão controlada
+   * (ex.: `EPERM` persistente em destino livre); produção usa o real.
+   */
+  renomearSlot?: (origem: string, destino: string) => Promise<void>;
 }
 
 /** Eleição vencida de recuperação: exclusão até o descarte ou o abandono. */
@@ -304,7 +342,12 @@ export interface EleicaoRecuperador {
  * todos os baixos estão mortos ou abandonados, e quem chega depois pega
  * slot mais alto que todos os existentes. Devolve null se a trava deixou
  * de pertencer a `staleToken` (recuperada ou substituída) ou se um
- * recuperador anterior vivo não concluiu dentro do prazo.
+ * recuperador anterior vivo não concluiu dentro do prazo. O prazo também
+ * limita o laço de alocação do slot (parecer Codex 2026-12-30 sobre
+ * 77eda88): colisão comprovada (slot ocupado) avança para o próximo
+ * número, mas `EPERM`/`EISDIR` com o destino ainda livre não é colisão —
+ * é falha transitória ou persistente, retentada no mesmo slot a cada
+ * `pollMs` até o prazo, sem avançar números indefinidamente.
  */
 export async function elegerRecuperador(
   lockDir: string,
@@ -325,20 +368,45 @@ export async function elegerRecuperador(
   }
   let slot: string | null = null;
   let meuSlot = -1;
+  const renomearSlot = options.renomearSlot ?? rename;
+  // Slot comprovadamente ocupado? Erro de leitura que não é ausência
+  // conta como ocupado (avança, mas sempre dentro do prazo abaixo).
+  const slotOcupado = async (candidato: string): Promise<boolean> => {
+    try {
+      await lstat(candidato);
+      return true;
+    } catch (error) {
+      return !isCode(error, 'ENOENT', 'ENOTDIR');
+    }
+  };
   try {
     await writeFile(join(prep, RECUPERADOR), `${process.pid}:${id}\n`);
-    for (let n = 0; slot === null; n += 1) {
+    for (let n = 0; slot === null;) {
       const candidato = join(lockDir, `${prefixo}${n}`);
       try {
-        await rename(prep, candidato);
+        await renomearSlot(prep, candidato);
         slot = candidato;
         meuSlot = n;
       } catch (error) {
-        if (isCode(error, 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EISDIR')) continue;
         // ENOENT/ENOTDIR: a trava foi descartada no meio da eleição (o prep
         // foi junto ou a pasta sumiu); nada a recuperar por este candidato.
         if (isCode(error, 'ENOENT', 'ENOTDIR')) return null;
-        throw error;
+        if (!isCode(error, 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EISDIR')) throw error;
+        // O prazo limita também a alocação: nenhuma colisão nem falha
+        // persistente avança números além dele.
+        const restante = deadline - Date.now();
+        if (restante <= 0) return null;
+        const colisao = isCode(error, 'EEXIST', 'ENOTEMPTY') || (await slotOcupado(candidato));
+        if (colisao) {
+          n += 1;
+          continue;
+        }
+        // EPERM/EISDIR com o destino ainda livre não é colisão: falha
+        // transitória ou persistente (permissão, antivírus, FS). Retenta
+        // o MESMO slot após o poll, até o prazo — nunca o próximo número.
+        const restanteAposSonda = deadline - Date.now();
+        if (restanteAposSonda <= 0) return null;
+        await new Promise((r) => setTimeout(r, Math.min(pollMs, restanteAposSonda)));
       }
     }
   } finally {

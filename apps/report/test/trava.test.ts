@@ -10,10 +10,13 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { rename as renomearReal } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  elegerRecuperador,
+  garantirEscritorExternoSuportado,
   grupoAlive,
   mutacoesAnterioresCessaram,
   pidAlive,
@@ -468,5 +471,94 @@ describe('trava da geração do relatório', () => {
       { pollMs: 10 },
     );
     expect(existsSync(lock)).toBe(false);
+  });
+
+  it('Windows: escritor externo recusado e cessação de árvore nunca presumida', async () => {
+    // Erro explícito antes de iniciar o escritor: sem grupo POSIX, a saída
+    // do filho direto não prova que um descendente parou de escrever.
+    expect(() => garantirEscritorExternoSuportado('win32')).toThrow(/não é suportada no Windows/);
+    expect(() => garantirEscritorExternoSuportado('linux')).not.toThrow();
+    // Registro confirmado preexistente no Windows nunca é evidência de
+    // cessação, nem com o PID direto morto: a recuperação falha fechada.
+    const pidMorto = await deadPid();
+    expect(grupoAlive(pidMorto, 'win32')).toBe(true);
+    expect(grupoAlive(process.pid, 'win32')).toBe(true);
+    if (process.platform !== 'win32') expect(grupoAlive(pidMorto, 'linux')).toBe(false);
+  });
+
+  it('alocação do slot: EPERM persistente em destino livre não avança e respeita o prazo', async () => {
+    const lock = join(base, 'm-eperm-livre');
+    const token = `${await deadPid()}:morto`;
+    lockOf(lock, token);
+    const destinos: string[] = [];
+    const t0 = Date.now();
+    const eleicao = await elegerRecuperador(lock, token, {
+      maxWaitMs: 200,
+      pollMs: 25,
+      renomearSlot: async (_origem, destino) => {
+        destinos.push(destino);
+        throw Object.assign(new Error('EPERM simulado'), { code: 'EPERM' });
+      },
+    });
+    const decorrido = Date.now() - t0;
+    expect(eleicao).toBeNull();
+    // Prazo aplicado ao laço: esperou o orçamento, sem pendurar além dele.
+    expect(decorrido).toBeGreaterThan(100);
+    expect(decorrido).toBeLessThan(2_000);
+    // Falha persistente não é colisão: retentou o mesmo slot, sem avançar
+    // números, e nenhum slot/prep ficou para trás.
+    expect(destinos.length).toBeGreaterThan(1);
+    expect(destinos.length).toBeLessThan(50);
+    expect(new Set(destinos).size).toBe(1);
+    expect(destinos[0]).toMatch(/-0$/);
+    expect(readdirSync(lock).filter((e) => e.startsWith('recuperando-'))).toHaveLength(0);
+    expect(await readOwner(lock)).toBe(token);
+  });
+
+  it('alocação do slot: EPERM com destino ocupado é colisão e avança', async () => {
+    const lock = join(base, 'm-eperm-ocupado');
+    const token = `${await deadPid()}:morto`;
+    const pidMorto = await deadPid();
+    lockOf(lock, token);
+    const destinos: string[] = [];
+    const eleicao = await elegerRecuperador(lock, token, {
+      maxWaitMs: 2_000,
+      pollMs: 10,
+      renomearSlot: async (origem, destino) => {
+        destinos.push(destino);
+        if (destino.endsWith('-0')) {
+          // Slot 0 ocupado por recuperador morto: EPERM aqui é colisão.
+          mkdirSync(destino);
+          writeFileSync(join(destino, 'recuperador'), `${pidMorto}:morto\n`);
+          throw Object.assign(new Error('EPERM simulado'), { code: 'EPERM' });
+        }
+        await renomearReal(origem, destino);
+      },
+    });
+    expect(eleicao).not.toBeNull();
+    expect(destinos).toHaveLength(2);
+    expect(destinos[0]).toMatch(/-0$/);
+    expect(destinos[1]).toMatch(/-1$/);
+    await eleicao?.abandonar();
+  });
+
+  it('alocação do slot: colisões sem fim também respeitam o prazo', async () => {
+    const lock = join(base, 'm-colisoes');
+    const token = `${await deadPid()}:morto`;
+    lockOf(lock, token);
+    let tentativas = 0;
+    const t0 = Date.now();
+    const eleicao = await elegerRecuperador(lock, token, {
+      maxWaitMs: 200,
+      pollMs: 25,
+      renomearSlot: async () => {
+        tentativas += 1;
+        throw Object.assign(new Error('EEXIST simulado'), { code: 'EEXIST' });
+      },
+    });
+    expect(eleicao).toBeNull();
+    expect(tentativas).toBeGreaterThan(1);
+    expect(Date.now() - t0).toBeLessThan(2_000);
+    expect(await readOwner(lock)).toBe(token);
   });
 });
