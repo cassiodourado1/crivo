@@ -34,7 +34,11 @@ import { join } from 'node:path';
  *   geração espera na trava e nenhum efeito tardio atinge as pastas dela.
  * - Espera longa demais falha fechada com erro e nunca toma a trava. Isso também cobre o PID
  *   reutilizado (do dono, do escritor ou do recuperador: um slot cujo PID foi reutilizado por
- *   processo vivo bloqueia a recuperação até o prazo, sem admitir a próxima geração).
+ *   processo vivo bloqueia a recuperação até o prazo, sem admitir a próxima geração). Vale
+ *   também para a aquisição inicial recusada (`EPERM`/`EISDIR` no `rename`) sem dono legível
+ *   — trava ausente ou destino que não é diretório: a retentativa aguarda `pollMs` (limitado
+ *   ao restante) e falha com erro de aquisição no fim do prazo, em vez de repetir sem pausa
+ *   além dele (parecer Codex 2026-12-30 sobre fb27411).
  * - Windows não tem grupo de processos POSIX: sondar ou matar só o PID do filho direto não
  *   prova que um descendente cessou de escrever nas pastas compartilhadas (parecer Codex
  *   2026-12-30 sobre 77eda88). Em vez de implementar cessação de árvore (Job Objects) sem
@@ -72,6 +76,11 @@ export interface LockOptions {
    * em segundo plano. `null` (nada pendente) libera na hora, como sempre.
    */
   settleBeforeRelease?: () => Promise<unknown> | null;
+  /**
+   * Rename da aquisição inicial, injetável só para regressão controlada
+   * (ex.: `EPERM`/`EISDIR` persistente sem dono legível); produção usa o real.
+   */
+  renomearAquisicao?: (origem: string, destino: string) => Promise<void>;
 }
 
 /**
@@ -298,12 +307,16 @@ async function discard(lockDir: string): Promise<void> {
   await rm(trash, { recursive: true, force: true });
 }
 
-async function tryAcquire(lockDir: string, token: string): Promise<boolean> {
+async function tryAcquire(
+  lockDir: string,
+  token: string,
+  renomear: (origem: string, destino: string) => Promise<void> = rename,
+): Promise<boolean> {
   const prep = `${lockDir}.prep-${randomUUID()}`;
   await mkdir(prep);
   try {
     await writeFile(join(prep, OWNER), token);
-    await rename(prep, lockDir);
+    await renomear(prep, lockDir);
     return true;
   } catch (error) {
     if (isCode(error, 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EISDIR')) return false;
@@ -560,37 +573,47 @@ export async function withLock<T>(
   const maxWaitMs = options.maxWaitMs ?? 30 * 60_000;
   const token = `${process.pid}:${randomUUID()}`;
   const start = Date.now();
-  while (!(await tryAcquire(lockDir, token))) {
+  while (!(await tryAcquire(lockDir, token, options.renomearAquisicao))) {
     const owner = await readOwner(lockDir);
-    if (owner === null) continue; // liberada entre as duas operações: tenta de novo
-    const pid = ownerPid(owner);
     let semEvidencia = false;
     let recuperacaoBloqueada = false;
-    if (pid !== null && !pidAlive(pid)) {
-      // Dono morto não basta: a recuperação depende da evidência de que as
-      // mutações da geração anterior cessaram, inclusive escritores que
-      // sobreviveram à saída do worker. Sem evidência, espera — e falha
-      // explícita no fim do prazo, sem admitir esta geração. Com evidência,
-      // a eleição de recuperador espera um vencedor anterior vivo concluir
-      // ou morrer dentro do restante do prazo; se ele morreu, este
-      // candidato assume pelo próximo slot.
-      semEvidencia = !(await mutacoesAnterioresCessaram(lockDir));
-      if (!semEvidencia) {
-        const restanteEleicao = Math.max(0, maxWaitMs - (Date.now() - start));
-        if (await recoverStale(lockDir, owner, { maxWaitMs: restanteEleicao, pollMs })) {
-          continue;
+    // `owner === null` não é só "liberada entre as duas operações": também é
+    // aquisição recusada (`EPERM`/`EISDIR` no rename) com a trava ausente ou
+    // o destino sem ser um diretório legível, sem dono legível. Sem dono não
+    // há recuperação a eleger, mas a retentativa passa pelo mesmo orçamento
+    // e pela mesma pausa do laço abaixo — nunca `continue` imediato, que
+    // repetiria mkdir/gravação/rename/limpeza sem pausa e além de
+    // `maxWaitMs` (parecer Codex 2026-12-30 sobre fb27411).
+    if (owner !== null) {
+      const pid = ownerPid(owner);
+      if (pid !== null && !pidAlive(pid)) {
+        // Dono morto não basta: a recuperação depende da evidência de que as
+        // mutações da geração anterior cessaram, inclusive escritores que
+        // sobreviveram à saída do worker. Sem evidência, espera — e falha
+        // explícita no fim do prazo, sem admitir esta geração. Com evidência,
+        // a eleição de recuperador espera um vencedor anterior vivo concluir
+        // ou morrer dentro do restante do prazo; se ele morreu, este
+        // candidato assume pelo próximo slot.
+        semEvidencia = !(await mutacoesAnterioresCessaram(lockDir));
+        if (!semEvidencia) {
+          const restanteEleicao = Math.max(0, maxWaitMs - (Date.now() - start));
+          if (await recoverStale(lockDir, owner, { maxWaitMs: restanteEleicao, pollMs })) {
+            continue;
+          }
+          recuperacaoBloqueada = true;
         }
-        recuperacaoBloqueada = true;
       }
     }
     const restante = maxWaitMs - (Date.now() - start);
     if (restante <= 0) {
       throw new Error(
-        semEvidencia
-          ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu, mas não há evidência de que as mutações da geração anterior cessaram (escritor externo ativo ou registro incerto).`
-          : recuperacaoBloqueada
-            ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu e as mutações cessaram, mas a recuperação não foi concluída (outro recuperador ativo ou registro incerto).`
-            : `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: confira se o processo dono ainda existe.`,
+        owner === null
+          ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir}. A trava não foi adquirida: a aquisição foi recusada repetidamente sem dono legível (a trava estava ausente ou o destino não era um diretório legível).`
+          : semEvidencia
+            ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu, mas não há evidência de que as mutações da geração anterior cessaram (escritor externo ativo ou registro incerto).`
+            : recuperacaoBloqueada
+              ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu e as mutações cessaram, mas a recuperação não foi concluída (outro recuperador ativo ou registro incerto).`
+              : `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: confira se o processo dono ainda existe.`,
       );
     }
     // Espera limitada ao restante: o prazo de espera não estoura pelo poll.

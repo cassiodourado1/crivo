@@ -645,4 +645,76 @@ describe('trava da geração do relatório', () => {
     expect(destinos[1]).toBe(destinos[0]);
     await eleicao?.abandonar();
   });
+
+  it('aquisição inicial: rename persistentemente recusado sem dono legível respeita prazo e cadência', async () => {
+    // Parecer Codex 2026-12-30 sobre fb27411: `tryAcquire` devolve false em
+    // EPERM/EISDIR e `readOwner` devolve null sem trava/dono legível; o
+    // `continue` imediato repetia mkdir/gravação/rename/limpeza sem pausa e
+    // além de `maxWaitMs`, com a aquisição seguindo em segundo plano após o
+    // prazo externo. A retentativa agora aguarda `pollMs` limitado ao
+    // restante e falha com erro de aquisição no fim do prazo.
+    for (const codigo of ['EPERM', 'EISDIR'] as const) {
+      const lock = join(base, `n-aquisicao-${codigo.toLowerCase()}`);
+      const destinos: string[] = [];
+      let entrou = false;
+      const t0 = Date.now();
+      await expect(
+        withLock(lock, async () => void (entrou = true), {
+          pollMs: 25,
+          maxWaitMs: 200,
+          renomearAquisicao: async (_origem, destino) => {
+            destinos.push(destino);
+            throw Object.assign(new Error(`${codigo} simulado`), { code: codigo });
+          },
+        }),
+      ).rejects.toThrow(/não foi adquirida.*sem dono legível/);
+      const decorrido = Date.now() - t0;
+      // Corpo protegido nunca chamado.
+      expect(entrou).toBe(false);
+      // Prazo aplicado ao laço: esperou o orçamento, sem pendurar além dele.
+      expect(decorrido).toBeGreaterThan(100);
+      expect(decorrido).toBeLessThan(2_000);
+      // Cadência do poll, sem rajada: poucas tentativas em 200 ms, todas
+      // para o mesmo destino, e nenhum prep/trava ficou para trás.
+      expect(destinos.length).toBeGreaterThan(1);
+      expect(destinos.length).toBeLessThan(50);
+      expect(new Set(destinos)).toEqual(new Set([lock]));
+      expect(existsSync(lock)).toBe(false);
+      expect(
+        readdirSync(base).filter((e) => e.startsWith(`n-aquisicao-${codigo.toLowerCase()}.prep-`)),
+      ).toHaveLength(0);
+    }
+  });
+
+  it('aquisição inicial: recusa transitória sem dono legível retenta após a pausa e entra', async () => {
+    const lock = join(base, 'n-aquisicao-transitoria');
+    let tentativas = 0;
+    let entrou = 0;
+    const t0 = Date.now();
+    await expect(
+      withLock(
+        lock,
+        async () => {
+          entrou += 1;
+          return 'ok';
+        },
+        {
+          pollMs: 50,
+          maxWaitMs: 2_000,
+          renomearAquisicao: async (origem, destino) => {
+            tentativas += 1;
+            if (tentativas === 1) {
+              throw Object.assign(new Error('EPERM simulado'), { code: 'EPERM' });
+            }
+            await renomearReal(origem, destino);
+          },
+        },
+      ),
+    ).resolves.toBe('ok');
+    expect(tentativas).toBe(2);
+    expect(entrou).toBe(1);
+    // A retentativa aguardou a pausa em vez de repetir na hora.
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(40);
+    expect(existsSync(lock)).toBe(false);
+  });
 });
