@@ -20,8 +20,12 @@ import { join } from 'node:path';
 export interface LockOptions {
   pollMs?: number;
   maxWaitMs?: number;
-  /** Graça para liberar a trava ao fim; liberação pendurada não segura quem gerou. */
-  releaseGraceMs?: number;
+  /**
+   * Graça para liberar a trava ao fim; liberação pendurada não segura quem
+   * gerou. Função é avaliada ao liberar: a finalização passa a fatia do
+   * restante do prazo absoluto, calculada naquele momento.
+   */
+  releaseGraceMs?: number | (() => number);
 }
 
 const OWNER = 'dono';
@@ -136,7 +140,15 @@ export async function withLock<T>(
   } finally {
     // Liberação com graça: sistema de arquivos pendurado não segura o
     // terminal de quem já gerou (a trava órfã é recuperada pelo próximo).
-    const graca = options.releaseGraceMs ?? 5_000;
+    let graca = 5_000;
+    try {
+      graca =
+        typeof options.releaseGraceMs === 'function'
+          ? options.releaseGraceMs()
+          : (options.releaseGraceMs ?? 5_000);
+    } catch {
+      graca = 0;
+    }
     await Promise.race([
       releaseLock(lockDir, token).catch(() => false),
       new Promise((r) => setTimeout(r, Math.max(0, graca))),

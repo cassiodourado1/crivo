@@ -75,7 +75,13 @@ import {
   type StateTrigger,
 } from './states.js';
 import { resolveTargets, TargetValidationError } from './targets.js';
-import { CLOSE_GRACE_MS, comPrazo, fecharComGraca, OPERATION_TIMEOUT_MS } from './prazo.js';
+import {
+  CLOSE_GRACE_MS,
+  comPrazo,
+  fecharComGraca,
+  OPERATION_TIMEOUT_MS,
+  PrazoEsgotadoError,
+} from './prazo.js';
 
 export const VIEWPORTS: readonly ViewportSpec[] = [
   {
@@ -1301,7 +1307,15 @@ async function identifiableUserAgent(browser: Browser): Promise<string> {
   }
 }
 
-async function newGuardedContext(
+/**
+ * Contexto novo já com a guarda armada, com prazo total para criação +
+ * guarda. Exportado para a regressão do caso 03 (parecer Codex 2026-12-29):
+ * se `browser.newContext` resolve mas `guardContext` pendura ou rejeita, o
+ * contexto já adquirido é fechado com graça (uma única vez) em vez de vazar;
+ * contexto que só aparece depois do prazo é fechado ao chegar e nunca é
+ * usado, e a guarda nem começa se o prazo já venceu.
+ */
+export async function newGuardedContext(
   browser: Browser,
   viewport: ViewportSpec,
   userAgent: string | null,
@@ -1312,10 +1326,18 @@ async function newGuardedContext(
   egressProxy?: string,
   timeoutMs: number = OPERATION_TIMEOUT_MS,
 ): Promise<BrowserContext> {
-  // Criação + guarda (rotas, script inicial, CDP) com prazo total: contexto
-  // que só aparece depois do prazo é fechado com graça e nunca é usado.
+  let adquirido: BrowserContext | undefined;
+  let prazoVencido = false;
+  let fechamento: Promise<boolean> | undefined;
+  /** Fecha o contexto adquirido no máximo uma vez, com graça. */
+  const fecharAdquirido = (): Promise<boolean> => {
+    if (!adquirido) return Promise.resolve(false);
+    const context = adquirido;
+    fechamento ??= fecharComGraca(() => context.close());
+    return fechamento;
+  };
   const criacao = (async (): Promise<BrowserContext> => {
-    const context = await browser.newContext({
+    adquirido = await browser.newContext({
       viewport: conditions?.viewport ?? { width: viewport.width, height: viewport.height },
       isMobile: conditions?.isMobile ?? viewport.isMobile,
       hasTouch: conditions?.hasTouch ?? viewport.hasTouch,
@@ -1326,13 +1348,31 @@ async function newGuardedContext(
       acceptDownloads: false,
       serviceWorkers: 'block',
     });
-    await guardContext(context, origin, cache, allowLandingAutoPost, egressProxy, userAgent);
-    return context;
+    if (prazoVencido) {
+      // Chegou depois do prazo: fecha e descarta, sem armar a guarda.
+      await fecharAdquirido();
+      throw new PrazoEsgotadoError('criação de contexto do navegador', timeoutMs);
+    }
+    try {
+      await guardContext(adquirido, origin, cache, allowLandingAutoPost, egressProxy, userAgent);
+    } catch (error) {
+      // Guarda rejeitou (ou o contexto foi fechado pelo prazo com a guarda
+      // pendurada): o contexto adquirido não vaza.
+      await fecharAdquirido();
+      throw error;
+    }
+    return adquirido;
   })();
   try {
     return await comPrazo('criação de contexto do navegador', timeoutMs, criacao);
   } catch (error) {
-    criacao.then((tardio) => fecharComGraca(() => tardio.close())).catch(() => undefined);
+    prazoVencido = true;
+    // Guarda pendurada com contexto já adquirido: fecha agora, sem esperar
+    // a guarda assentar. Se o contexto ainda não chegou, o fechamento fica
+    // registrado para quando a criação resolver (prazoVencido acima) ou
+    // para o resultado tardio abaixo.
+    void fecharAdquirido();
+    criacao.then(() => fecharAdquirido()).catch(() => undefined);
     throw error;
   }
 }

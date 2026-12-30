@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Browser, Page } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Browser, BrowserContext, Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startFixtureServer, type FixtureServer } from '@validador/fixture-site';
 import {
   comPrazo,
@@ -16,6 +16,8 @@ import {
   waitForReadiness,
   type InformationalCheck,
 } from '@validador/core';
+import { newGuardedContext, VIEWPORTS } from '../src/engine/run-audit.js';
+import type { ViewportSpec } from '../src/contracts/findings.js';
 
 /**
  * Regressões do caso 03 no core: operações em volta da regra (contexto, CDP,
@@ -224,4 +226,62 @@ describe('runAudit em navegador real com captura/fechamento pendurados', () => {
     expect(pendurada[0]?.reason).toMatch(/Tempo esgotado/);
     expect(run.executionPlan.units).toHaveLength(run.results.length);
   }, 90_000);
+});
+
+describe('newGuardedContext: guarda pendurada ou rejeitada fecha o contexto adquirido', () => {
+  const desktop = VIEWPORTS[1] as ViewportSpec;
+  // guardContext arma a guarda com pages/on e aguarda addInitScript e route:
+  // pendurar/rejeitar no addInitScript simula a guarda sem assentar.
+  const cenario = (guarda: () => Promise<void>) => {
+    const fechar = vi.fn(async () => undefined);
+    const context = {
+      pages: () => [],
+      on: vi.fn(),
+      addInitScript: vi.fn(guarda),
+      route: vi.fn(async () => undefined),
+      close: fechar,
+    } as unknown as BrowserContext;
+    const browser = { newContext: async () => context } as unknown as Browser;
+    return { browser, fechar };
+  };
+
+  it('guardContext pendurada: prazo rejeita e o contexto adquirido é fechado uma vez', async () => {
+    const { browser, fechar } = cenario(() => pendente<undefined>());
+    const t0 = Date.now();
+    await expect(
+      newGuardedContext(
+        browser,
+        desktop,
+        null,
+        'https://site.exemplo',
+        null,
+        null,
+        false,
+        undefined,
+        60,
+      ),
+    ).rejects.toBeInstanceOf(PrazoEsgotadoError);
+    expect(Date.now() - t0).toBeLessThan(2_000);
+    expect(fechar).toHaveBeenCalledTimes(1);
+  });
+
+  it('guardContext rejeita: erro original sobe e o contexto adquirido é fechado uma vez', async () => {
+    const { browser, fechar } = cenario(async () => {
+      throw new Error('guarda falhou');
+    });
+    await expect(
+      newGuardedContext(
+        browser,
+        desktop,
+        null,
+        'https://site.exemplo',
+        null,
+        null,
+        false,
+        undefined,
+        5_000,
+      ),
+    ).rejects.toThrow('guarda falhou');
+    expect(fechar).toHaveBeenCalledTimes(1);
+  });
 });
