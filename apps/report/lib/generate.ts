@@ -220,7 +220,9 @@ async function abrirPaginaComPrazo(
  * descendente ainda escrevendo, então o escritor é recusado com erro
  * explícito antes do spawn (parecer Codex 2026-12-30 sobre 77eda88;
  * cessação de árvore via Job Objects fica fora desta correção).
- * `opcoes.plataforma` é injetável só para regressão controlada.
+ * `opcoes.plataforma` é simulação de regressão e só endurece a recusa
+ * (simular 'win32'); a decisão é da plataforma real, então passar 'linux'
+ * no Windows não contorna a guarda nem chega ao spawn.
  */
 export async function executarComPrazo(
   arquivo: string,
@@ -409,7 +411,12 @@ export interface GenerateOptions {
     /** Remoção recursiva das pastas compartilhadas (.gerado/.output) dentro da trava. */
     rm?: (path: string) => Promise<void>;
     serveDirectory?: (dir: string) => Promise<{ url: string; close(): Promise<void> }>;
-    /** Plataforma simulada só para regressão da recusa no Windows. */
+    /**
+     * Plataforma simulada só para regressão da recusa no Windows: simular
+     * 'win32' recusa em qualquer host, mas simular 'linux' nunca relaxa a
+     * decisão da plataforma real — no Windows a geração é recusada antes
+     * de leitura, navegador ou mutação, com ou sem simulação.
+     */
     plataforma?: NodeJS.Platform;
   };
 }

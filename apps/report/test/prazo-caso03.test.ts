@@ -141,6 +141,63 @@ describe('prazos da finalização do relatório (caso 03)', () => {
     expect(existsSync(saida)).toBe(false);
   });
 
+  it('Windows real: simular linux não contorna a guarda nem muta antes da recusa', async () => {
+    // Parecer Copilot 2026-12-30 sobre 044ac24: o override público de
+    // plataforma contornava a recusa e as mutações em .gerado/.output
+    // precediam a rejeição no registro do escritor. A simulação só pode
+    // endurecer; com a plataforma real win32, 'linux' simulado continua
+    // recusado antes do spawn e antes de qualquer leitura/mutação.
+    const plataformaReal = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      const marcador = join(work, 'windows-linux-simulado-nao-spawnou.txt');
+      const aoIniciar = vi.fn();
+      await expect(
+        executarComPrazo(
+          process.execPath,
+          ['-e', `require('node:fs').writeFileSync(${JSON.stringify(marcador)}, 'spawnou')`],
+          { cwd: work, env: process.env, maxBuffer: 1024, aoIniciar, plataforma: 'linux' },
+          5_000,
+        ),
+      ).rejects.toThrow(/não é suportada no Windows/);
+      expect(aoIniciar).not.toHaveBeenCalled();
+      expect(existsSync(marcador)).toBe(false);
+
+      const lancarNavegador = vi.fn(async () => {
+        throw new Error('não deveria abrir');
+      });
+      const readFile = vi.fn(async () => {
+        throw new Error('não deveria ler');
+      });
+      const writeFile = vi.fn(async () => undefined);
+      const mkdir = vi.fn(async () => undefined);
+      const rm = vi.fn(async () => undefined);
+      const saida = join(work, 'windows-linux-simulado-saida');
+      await expect(
+        generateReport({
+          findingsPath: join(work, 'inexistente.json'),
+          outDir: saida,
+          dependencias: {
+            plataforma: 'linux',
+            lancarNavegador,
+            readFile,
+            writeFile,
+            mkdir,
+            rm,
+          },
+        }),
+      ).rejects.toThrow(/não é suportada no Windows/);
+      expect(lancarNavegador).not.toHaveBeenCalled();
+      expect(readFile).not.toHaveBeenCalled();
+      expect(writeFile).not.toHaveBeenCalled();
+      expect(mkdir).not.toHaveBeenCalled();
+      expect(rm).not.toHaveBeenCalled();
+      expect(existsSync(saida)).toBe(false);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: plataformaReal });
+    }
+  });
+
   it('generateReport com orçamento vencido falha explícito antes de gerar', async () => {
     const findings = new URL('../../../docs/exemplos/findings-fixture.json', import.meta.url)
       .pathname;

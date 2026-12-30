@@ -477,13 +477,27 @@ describe('trava da geração do relatório', () => {
     // Erro explícito antes de iniciar o escritor: sem grupo POSIX, a saída
     // do filho direto não prova que um descendente parou de escrever.
     expect(() => garantirEscritorExternoSuportado('win32')).toThrow(/não é suportada no Windows/);
-    expect(() => garantirEscritorExternoSuportado('linux')).not.toThrow();
+    if (process.platform !== 'win32') {
+      expect(() => garantirEscritorExternoSuportado('linux')).not.toThrow();
+    }
     // Registro confirmado preexistente no Windows nunca é evidência de
     // cessação, nem com o PID direto morto: a recuperação falha fechada.
     const pidMorto = await deadPid();
     expect(grupoAlive(pidMorto, 'win32')).toBe(true);
     expect(grupoAlive(process.pid, 'win32')).toBe(true);
     if (process.platform !== 'win32') expect(grupoAlive(pidMorto, 'linux')).toBe(false);
+    // A simulação só endurece: com a plataforma REAL win32, um consumidor
+    // que simule 'linux' não contorna a recusa nem finge grupo cessado
+    // (parecer Copilot 2026-12-30 sobre 044ac24).
+    const plataformaReal = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      expect(() => garantirEscritorExternoSuportado('linux')).toThrow(/não é suportada no Windows/);
+      expect(() => garantirEscritorExternoSuportado()).toThrow(/não é suportada no Windows/);
+      expect(grupoAlive(pidMorto, 'linux')).toBe(true);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: plataformaReal });
+    }
   });
 
   it('alocação do slot: EPERM persistente em destino livre não avança e respeita o prazo', async () => {
@@ -560,5 +574,75 @@ describe('trava da geração do relatório', () => {
     expect(tentativas).toBeGreaterThan(1);
     expect(Date.now() - t0).toBeLessThan(2_000);
     expect(await readOwner(lock)).toBe(token);
+  });
+
+  it('alocação do slot: erro de sondagem não comprova colisão, aguarda no mesmo slot até o prazo', async () => {
+    // Parecer Copilot 2026-12-30 sobre 044ac24: lstat com erro diferente
+    // de ENOENT/ENOTDIR era tratado como slot ocupado e avançava números
+    // sem pausa. Só existência confirmada é ocupação; erro de sondagem
+    // aguarda o poll no mesmo slot, limitado pelo prazo.
+    const lock = join(base, 'm-sonda-incerta');
+    const token = `${await deadPid()}:morto`;
+    lockOf(lock, token);
+    const destinos: string[] = [];
+    const sondas: string[] = [];
+    const t0 = Date.now();
+    const eleicao = await elegerRecuperador(lock, token, {
+      maxWaitMs: 200,
+      pollMs: 25,
+      renomearSlot: async (_origem, destino) => {
+        destinos.push(destino);
+        throw Object.assign(new Error('EPERM simulado'), { code: 'EPERM' });
+      },
+      sondarSlot: async (candidato) => {
+        sondas.push(candidato);
+        throw Object.assign(new Error('EACCES simulado'), { code: 'EACCES' });
+      },
+    });
+    const decorrido = Date.now() - t0;
+    expect(eleicao).toBeNull();
+    expect(decorrido).toBeGreaterThan(100);
+    expect(decorrido).toBeLessThan(2_000);
+    // Nunca avançou de slot e a cadência foi a do poll, sem rajada de
+    // rename/lstat: poucas tentativas no orçamento de 200 ms.
+    expect(destinos.length).toBeGreaterThan(1);
+    expect(destinos.length).toBeLessThan(50);
+    expect(new Set(destinos).size).toBe(1);
+    expect(destinos[0]).toMatch(/-0$/);
+    // A última tentativa pode cair no fim do prazo antes da sondagem.
+    expect(new Set(sondas).size).toBe(1);
+    expect(sondas.length).toBeGreaterThanOrEqual(destinos.length - 1);
+    expect(readdirSync(lock).filter((e) => e.startsWith('recuperando-'))).toHaveLength(0);
+    expect(await readOwner(lock)).toBe(token);
+  });
+
+  it('alocação do slot: sondagem incerta transitória retenta o mesmo slot e vence', async () => {
+    const lock = join(base, 'm-sonda-transitoria');
+    const token = `${await deadPid()}:morto`;
+    lockOf(lock, token);
+    const destinos: string[] = [];
+    let sondagens = 0;
+    const eleicao = await elegerRecuperador(lock, token, {
+      maxWaitMs: 2_000,
+      pollMs: 10,
+      renomearSlot: async (origem, destino) => {
+        destinos.push(destino);
+        if (destinos.length === 1) {
+          throw Object.assign(new Error('EPERM simulado'), { code: 'EPERM' });
+        }
+        await renomearReal(origem, destino);
+      },
+      sondarSlot: async () => {
+        sondagens += 1;
+        throw Object.assign(new Error('EIO simulado'), { code: 'EIO' });
+      },
+    });
+    expect(eleicao).not.toBeNull();
+    expect(sondagens).toBe(1);
+    // Retentou o slot 0 após a pausa, sem pular para o slot 1.
+    expect(destinos).toHaveLength(2);
+    expect(destinos[0]).toMatch(/-0$/);
+    expect(destinos[1]).toBe(destinos[0]);
+    await eleicao?.abandonar();
   });
 });

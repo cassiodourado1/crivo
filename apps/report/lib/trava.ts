@@ -124,12 +124,14 @@ export function pidAlive(pid: number): boolean {
  * da árvore inteira. No Windows, a saída do filho direto não prova que um
  * descendente parou de escrever: recusar com erro explícito antes de
  * iniciar o escritor, em vez de liberar a trava sobre uma sondagem só do
- * PID direto. `plataforma` é injetável só para regressão controlada.
+ * PID direto. A decisão é da plataforma real (`process.platform`);
+ * `plataformaSimulada` é simulação de regressão e só pode endurecer a
+ * recusa (simular 'win32' em Linux recusa), nunca relaxá-la: um consumidor
+ * que passe 'linux' no Windows real continua recusado, antes de qualquer
+ * mutação (parecer Copilot 2026-12-30 sobre 044ac24).
  */
-export function garantirEscritorExternoSuportado(
-  plataforma: NodeJS.Platform = process.platform,
-): void {
-  if (plataforma === 'win32') {
+export function garantirEscritorExternoSuportado(plataformaSimulada?: NodeJS.Platform): void {
+  if (process.platform === 'win32' || plataformaSimulada === 'win32') {
     throw new Error(
       'Geração do relatório não é suportada no Windows: sem confirmação de cessação da árvore de processos do escritor (Nuxt), um descendente poderia seguir escrevendo nas pastas compartilhadas após a saída do filho direto. Execute em Linux/POSIX ou WSL.',
     );
@@ -143,10 +145,12 @@ export function garantirEscritorExternoSuportado(
  * Windows não há essa sondagem: a cessação da árvore é improvável por este
  * protocolo, então conta sempre como vivo — um registro de escritor
  * confirmado preexistente nunca vira evidência de cessação e a recuperação
- * falha fechada no prazo. `plataforma` é injetável só para regressão.
+ * falha fechada no prazo. Como em `garantirEscritorExternoSuportado`, a
+ * plataforma real decide e `plataformaSimulada` só endurece: simular
+ * 'linux' no Windows real não finge cessação de grupo.
  */
-export function grupoAlive(pid: number, plataforma: NodeJS.Platform = process.platform): boolean {
-  if (plataforma === 'win32') return true;
+export function grupoAlive(pid: number, plataformaSimulada?: NodeJS.Platform): boolean {
+  if (process.platform === 'win32' || plataformaSimulada === 'win32') return true;
   try {
     process.kill(-pid, 0);
     return true;
@@ -318,6 +322,11 @@ export interface RecoverOptions {
    * (ex.: `EPERM` persistente em destino livre); produção usa o real.
    */
   renomearSlot?: (origem: string, destino: string) => Promise<void>;
+  /**
+   * Sondagem de existência do slot (`lstat`), injetável só para regressão
+   * controlada (ex.: erro de sondagem persistente); produção usa a real.
+   */
+  sondarSlot?: (candidato: string) => Promise<void>;
 }
 
 /** Eleição vencida de recuperação: exclusão até o descarte ou o abandono. */
@@ -347,7 +356,12 @@ export interface EleicaoRecuperador {
  * 77eda88): colisão comprovada (slot ocupado) avança para o próximo
  * número, mas `EPERM`/`EISDIR` com o destino ainda livre não é colisão —
  * é falha transitória ou persistente, retentada no mesmo slot a cada
- * `pollMs` até o prazo, sem avançar números indefinidamente.
+ * `pollMs` até o prazo, sem avançar números indefinidamente. Só existência
+ * confirmada (`EEXIST`/`ENOTEMPTY` do rename ou `lstat` com sucesso) conta
+ * como slot ocupado: erro de sondagem diferente de ausência
+ * (`ENOENT`/`ENOTDIR`) não comprova colisão e também aguarda o `pollMs`
+ * no mesmo slot, limitado pelo prazo, em vez de avançar slots sem pausa
+ * (parecer Copilot 2026-12-30 sobre 044ac24).
  */
 export async function elegerRecuperador(
   lockDir: string,
@@ -369,14 +383,17 @@ export async function elegerRecuperador(
   let slot: string | null = null;
   let meuSlot = -1;
   const renomearSlot = options.renomearSlot ?? rename;
-  // Slot comprovadamente ocupado? Erro de leitura que não é ausência
-  // conta como ocupado (avança, mas sempre dentro do prazo abaixo).
-  const slotOcupado = async (candidato: string): Promise<boolean> => {
+  const sondarSlot =
+    options.sondarSlot ?? (async (candidato: string) => void (await lstat(candidato)));
+  // Existência do slot: só `lstat` com sucesso comprova ocupação. Ausência
+  // (`ENOENT`/`ENOTDIR`) é destino livre; qualquer outro erro de sondagem
+  // é incerteza — não comprova colisão e não avança o slot.
+  const sondarExistencia = async (candidato: string): Promise<'ocupado' | 'livre' | 'incerto'> => {
     try {
-      await lstat(candidato);
-      return true;
+      await sondarSlot(candidato);
+      return 'ocupado';
     } catch (error) {
-      return !isCode(error, 'ENOENT', 'ENOTDIR');
+      return isCode(error, 'ENOENT', 'ENOTDIR') ? 'livre' : 'incerto';
     }
   };
   try {
@@ -396,14 +413,18 @@ export async function elegerRecuperador(
         // persistente avança números além dele.
         const restante = deadline - Date.now();
         if (restante <= 0) return null;
-        const colisao = isCode(error, 'EEXIST', 'ENOTEMPTY') || (await slotOcupado(candidato));
-        if (colisao) {
+        // Colisão só com existência confirmada: EEXIST/ENOTEMPTY do próprio
+        // rename ou lstat com sucesso. Erro de sondagem é incerteza.
+        const sonda = isCode(error, 'EEXIST', 'ENOTEMPTY')
+          ? 'ocupado'
+          : await sondarExistencia(candidato);
+        if (sonda === 'ocupado') {
           n += 1;
           continue;
         }
-        // EPERM/EISDIR com o destino ainda livre não é colisão: falha
-        // transitória ou persistente (permissão, antivírus, FS). Retenta
-        // o MESMO slot após o poll, até o prazo — nunca o próximo número.
+        // EPERM/EISDIR com o destino livre, ou sondagem incerta: não é
+        // colisão comprovada (permissão, antivírus, FS). Aguarda o poll e
+        // retenta o MESMO slot, até o prazo — nunca avança sem pausa.
         const restanteAposSonda = deadline - Date.now();
         if (restanteAposSonda <= 0) return null;
         await new Promise((r) => setTimeout(r, Math.min(pollMs, restanteAposSonda)));
