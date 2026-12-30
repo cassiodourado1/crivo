@@ -15,11 +15,14 @@ const estadosNoNavegador = new Function(
   `${fonte.slice(inicio, fim)}\nreturn estadosDoAndamento;`,
 )() as (
   status: string,
-  p: { navegacoes: number; verificacoes: number } | null,
+  p: { navegacoes: number; verificacoes: number; fase?: string | null } | null,
 ) => { atual: number; estados: string[] };
 
 describe('paridade das regras de etapa (servidor x navegador)', () => {
-  const casos: [string, { navegacoes: number; verificacoes: number } | null][] = [
+  const casos: [
+    string,
+    { navegacoes: number; verificacoes: number; fase?: string | null } | null,
+  ][] = [
     ['fila', null],
     ['executando', null],
     ['executando', { navegacoes: 0, verificacoes: 0 }],
@@ -27,6 +30,10 @@ describe('paridade das regras de etapa (servidor x navegador)', () => {
     ['executando', { navegacoes: 4, verificacoes: 1 }],
     ['executando', { navegacoes: 19, verificacoes: 137 }],
     ['fila', { navegacoes: 3, verificacoes: 5 }],
+    ['executando', { navegacoes: 4, verificacoes: 84, fase: 'acessibilidade' }],
+    ['executando', { navegacoes: 4, verificacoes: 84, fase: 'finalizacao' }],
+    ['executando', { navegacoes: 4, verificacoes: 84, fase: 'relatorio' }],
+    ['executando', { navegacoes: 4, verificacoes: 84, fase: null }],
   ];
 
   for (const [status, p] of casos) {

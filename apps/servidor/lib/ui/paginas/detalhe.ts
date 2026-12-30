@@ -17,23 +17,37 @@ export const ETAPAS_ANDAMENTO = [
     rotulo: 'Verificando a acessibilidade',
     detalhe: 'Cada item é conferido e a evidência é registrada.',
   },
-  { rotulo: 'Relatório pronto', detalhe: 'Aparece nesta página quando a análise terminar.' },
+  {
+    rotulo: 'Finalizando o relatório',
+    detalhe: 'Acessibilidade pronta; o relatório aparece nesta página quando terminar.',
+  },
 ] as const;
 
 /** Etapa atual (1 a 4) e o estado de cada uma, a partir do que o worker registrou. */
 export function etapasDoAndamento(
   status: AuditRow['status'],
-  p: Pick<Progresso, 'navegacoes' | 'verificacoes'> | null,
+  p: (Pick<Progresso, 'navegacoes' | 'verificacoes'> & { fase?: string | null }) | null,
 ): { atual: number; estados: EstadoEtapa[] } {
   const fila = status === 'fila';
   const carregando = p !== null && p.navegacoes > 0;
   const verificando = p !== null && p.verificacoes > 0;
-  const estados: EstadoEtapa[] = [
-    'feito',
-    fila ? 'pendente' : verificando ? 'feito' : 'atual',
-    fila || !carregando ? 'pendente' : verificando ? 'atual' : 'pendente',
-    'pendente',
-  ];
+  // Fase de finalização publicada pelo worker (caso 03): a etapa 4 é a atual,
+  // nunca "feita" nesta tela; concluída/falhou só o servidor confirma.
+  const finalizando =
+    !fila &&
+    p !== null &&
+    (p.fase === 'finalizacao' ||
+      p.fase === 'desempenho' ||
+      p.fase === 'diagnostico' ||
+      p.fase === 'relatorio');
+  const estados: EstadoEtapa[] = finalizando
+    ? ['feito', 'feito', 'feito', 'atual']
+    : [
+        'feito',
+        fila ? 'pendente' : verificando ? 'feito' : 'atual',
+        fila || !carregando ? 'pendente' : verificando ? 'atual' : 'pendente',
+        'pendente',
+      ];
   const idx = estados.indexOf('atual');
   const atual = idx >= 0 ? idx + 1 : estados.filter((e) => e === 'feito').length;
   return { atual, estados };
@@ -160,6 +174,16 @@ function Andamento(props: {
             { class: 'mt-5 text-sm text-suave' },
             'Ainda sem registros de atividade. A página se atualiza sozinha, sem recarregar.',
           ),
+      h(
+        'p',
+        {
+          class: 'mt-3 max-w-3xl border border-borda bg-superficie p-3 text-sm text-tinta',
+          'data-acompanhamento': '',
+          role: 'status',
+          hidden: true,
+        },
+        '',
+      ),
       p
         ? h('details', { class: 'mt-4 text-sm text-suave' }, [
             h(
@@ -171,6 +195,11 @@ function Andamento(props: {
               h('li', null, [
                 'Eventos de navegação registrados: ',
                 h('span', { 'data-contador': 'navegacoes' }, String(p.navegacoes)),
+                '.',
+              ]),
+              h('li', null, [
+                'Fase atual: ',
+                h('span', { 'data-campo': 'fase' }, p.fase ?? 'acessibilidade'),
                 '.',
               ]),
               h('li', null, [

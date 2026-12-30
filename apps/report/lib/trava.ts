@@ -20,6 +20,8 @@ import { join } from 'node:path';
 export interface LockOptions {
   pollMs?: number;
   maxWaitMs?: number;
+  /** Graça para liberar a trava ao fim; liberação pendurada não segura quem gerou. */
+  releaseGraceMs?: number;
 }
 
 const OWNER = 'dono';
@@ -120,16 +122,24 @@ export async function withLock<T>(
     if (Number.isInteger(pid) && pid > 0 && !pidAlive(pid)) {
       if (await recoverStale(lockDir, owner)) continue;
     }
-    if (Date.now() - start > maxWaitMs) {
+    const restante = maxWaitMs - (Date.now() - start);
+    if (restante <= 0) {
       throw new Error(
         `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: confira se o processo dono ainda existe.`,
       );
     }
-    await new Promise((r) => setTimeout(r, pollMs));
+    // Espera limitada ao restante: o prazo de espera não estoura pelo poll.
+    await new Promise((r) => setTimeout(r, Math.min(pollMs, restante)));
   }
   try {
     return await fn();
   } finally {
-    await releaseLock(lockDir, token);
+    // Liberação com graça: sistema de arquivos pendurado não segura o
+    // terminal de quem já gerou (a trava órfã é recuperada pelo próximo).
+    const graca = options.releaseGraceMs ?? 5_000;
+    await Promise.race([
+      releaseLock(lockDir, token).catch(() => false),
+      new Promise((r) => setTimeout(r, Math.max(0, graca))),
+    ]);
   }
 }

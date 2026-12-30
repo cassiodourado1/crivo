@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { comPrazo, OPERATION_TIMEOUT_MS } from './prazo.js';
 
 /** Estados que o M1 tenta alcançar, nesta ordem. */
 export const INTERACTIVE_STATES = ['menu-open', 'modal-open', 'form-empty-validated'] as const;
@@ -15,8 +16,11 @@ export interface StateTrigger {
  */
 export async function detectTriggers(
   page: Page,
+  timeoutMs: number = OPERATION_TIMEOUT_MS,
 ): Promise<Partial<Record<InteractiveState, StateTrigger>>> {
-  return page.evaluate(() => {
+  // Leitura única do DOM com prazo: renderer que não responde vira falha de
+  // detecção registrada (limitação), não auditoria pendurada.
+  const leitura = page.evaluate(() => {
     const cssEscape = (v: string) => CSS.escape(v);
     const pathOf = (node: Element): string => {
       if (node.id && document.querySelectorAll(`#${cssEscape(node.id)}`).length === 1) {
@@ -129,6 +133,7 @@ export async function detectTriggers(
     }
     return out;
   });
+  return comPrazo('detecção de gatilhos', timeoutMs, leitura);
 }
 
 /**
@@ -136,6 +141,20 @@ export async function detectTriggers(
  * armado o bloqueio de navegação do contexto descartável antes desta chamada.
  */
 export async function enterState(
+  page: Page,
+  state: InteractiveState,
+  trigger: StateTrigger,
+  timeoutMs: number = OPERATION_TIMEOUT_MS,
+): Promise<{ reached: boolean; detail: string }> {
+  // Teto da transição inteira (contagem, bringToFront, cliques, avaliações e
+  // validação): qualquer passo pendurado vira estado não alcançado com motivo,
+  // e as unidades do estado ficam not-verified sem travar as demais.
+  return comPrazo(`entrada no estado ${state}`, timeoutMs, () =>
+    enterStateInterno(page, state, trigger),
+  );
+}
+
+async function enterStateInterno(
   page: Page,
   state: InteractiveState,
   trigger: StateTrigger,
@@ -198,7 +217,7 @@ export async function enterState(
     if (!acionavel) throw error;
     await target.click({ timeout: 5_000, noWaitAfter: true, force: true });
   }
-  await page.waitForTimeout(300);
+  await new Promise((ok) => setTimeout(ok, 300));
   const navigated = blockedNavigation();
   if (navigated) return navigated;
   const reached = await target.evaluate((el, which) => {
@@ -245,7 +264,7 @@ async function validateEmptyForm(
       form.reportValidity();
       return form.querySelectorAll(':invalid').length;
     });
-  await page.waitForTimeout(300);
+  await new Promise((ok) => setTimeout(ok, 300));
   if (invalid < 0) return { reached: false, detail: `${trigger.selector} não é um formulário` };
   if (invalid === 0) {
     return {

@@ -4,13 +4,18 @@
 // mostrar o resultado. Sem JavaScript, a página continua com o fallback de recarga em <noscript>.
 (() => {
   const INTERVALO_MS = 5000;
+  // Sondagem com prazo menor que o intervalo: fetch pendurado não mata o
+  // acompanhamento em silêncio (caso 03); a próxima sondagem é reagendada.
+  const SONDAGEM_TIMEOUT_MS = 4000;
+  const FALHAS_PARA_AVISO = 3;
+  const ATIVIDADE_VELHA_MS = 60000;
   const DURACAO_MS = 700;
   const EM_ANDAMENTO = new Set(['fila', 'executando']);
   const ETAPAS = [
     'Pedido recebido',
     'Lendo as páginas do site',
     'Verificando a acessibilidade',
-    'Relatório pronto',
+    'Finalizando o relatório',
   ];
   // Classes espelhadas de classeLinha/classeMarca em detalhe.ts.
   const CLASSE_LINHA = {
@@ -87,12 +92,21 @@
     const fila = status === 'fila';
     const carregando = p !== null && p.navegacoes > 0;
     const verificando = p !== null && p.verificacoes > 0;
-    const estados = [
-      'feito',
-      fila ? 'pendente' : verificando ? 'feito' : 'atual',
-      fila || !carregando ? 'pendente' : verificando ? 'atual' : 'pendente',
-      'pendente',
-    ];
+    const finalizando =
+      !fila &&
+      p !== null &&
+      (p.fase === 'finalizacao' ||
+        p.fase === 'desempenho' ||
+        p.fase === 'diagnostico' ||
+        p.fase === 'relatorio');
+    const estados = finalizando
+      ? ['feito', 'feito', 'feito', 'atual']
+      : [
+          'feito',
+          fila ? 'pendente' : verificando ? 'feito' : 'atual',
+          fila || !carregando ? 'pendente' : verificando ? 'atual' : 'pendente',
+          'pendente',
+        ];
     const idx = estados.indexOf('atual');
     const atual = idx >= 0 ? idx + 1 : estados.filter((e) => e === 'feito').length;
     return { atual, estados };
@@ -127,10 +141,34 @@
     return `há ${Math.round(segundos / 60)} min`;
   };
 
+  // Perda de acompanhamento não é estado terminal: só o servidor confirma
+  // concluída/falhou. O aviso diz isso e o polling continua tentando.
+  let falhasSeguidas = 0;
+  const avisarAcompanhamento = (texto) => {
+    const el = doc.querySelector('[data-acompanhamento]');
+    if (!el) return;
+    if (texto) {
+      el.textContent = texto;
+      el.hidden = false;
+    } else {
+      el.textContent = '';
+      el.hidden = true;
+    }
+  };
+
   const atualizarTempo = () => {
     const el = doc.querySelector('[data-campo="atualizado"]');
     const iso = el?.getAttribute('data-iso');
     if (el && iso) el.textContent = tempoDesde(iso);
+    if (falhasSeguidas >= FALHAS_PARA_AVISO) return;
+    const t = iso ? Date.parse(iso) : NaN;
+    if (Number.isFinite(t) && globalThis.Date.now() - t > ATIVIDADE_VELHA_MS) {
+      avisarAcompanhamento(
+        'Sem atividade registrada há mais de um minuto. Isso não confirma o fim da análise: se ela passar do prazo máximo, o servidor a encerra como falha e esta página mostra o resultado.',
+      );
+    } else {
+      avisarAcompanhamento('');
+    }
   };
 
   const atualizar = (dados) => {
@@ -140,6 +178,8 @@
       aplicar('verificacoes', p.verificacoes);
       const el = doc.querySelector('[data-campo="atualizado"]');
       if (el && typeof p.atualizado === 'string') el.setAttribute('data-iso', p.atualizado);
+      const faseEl = doc.querySelector('[data-campo="fase"]');
+      if (faseEl && typeof p.fase === 'string') faseEl.textContent = p.fase;
       atualizarTempo();
     }
     aplicarEtapas(dados.status, p);
@@ -149,15 +189,32 @@
     globalThis.setTimeout(() => sondar(url, estadoInicial), INTERVALO_MS);
 
   const sondar = (url, estadoInicial) => {
+    const controle =
+      typeof globalThis.AbortController === 'function' ? new globalThis.AbortController() : null;
+    const prazo = controle
+      ? globalThis.setTimeout(() => controle.abort(), SONDAGEM_TIMEOUT_MS)
+      : null;
+    const falhou = () => {
+      falhasSeguidas += 1;
+      if (falhasSeguidas >= FALHAS_PARA_AVISO) {
+        avisarAcompanhamento(
+          'Perdemos contato com o acompanhamento desta página. A análise pode continuar no servidor; isto não é o resultado final. Continuamos tentando e a página se atualiza quando o contato voltar.',
+        );
+      }
+      return agendar(url, estadoInicial);
+    };
     globalThis
       .fetch(url, {
         cache: 'no-store',
         credentials: 'same-origin',
         headers: { accept: 'application/json' },
+        ...(controle ? { signal: controle.signal } : {}),
       })
       .then((r) => (r.ok ? r.json() : null))
       .then((dados) => {
-        if (!dados) return agendar(url, estadoInicial);
+        if (prazo) globalThis.clearTimeout(prazo);
+        if (!dados) return falhou();
+        falhasSeguidas = 0;
         if (!EM_ANDAMENTO.has(dados.status) || dados.status !== estadoInicial) {
           // Terminou (ou mudou de estado): recarrega uma vez para mostrar o resultado.
           return globalThis.location.reload();
@@ -165,7 +222,10 @@
         atualizar(dados);
         return agendar(url, estadoInicial);
       })
-      .catch(() => agendar(url, estadoInicial));
+      .catch(() => {
+        if (prazo) globalThis.clearTimeout(prazo);
+        return falhou();
+      });
   };
 
   const iniciar = () => {
