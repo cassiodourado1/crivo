@@ -278,24 +278,64 @@ describe('trava da geração do relatório', () => {
       recuperador.kill('SIGKILL');
       await new Promise((r) => recuperador.on('exit', r));
       expect(await readOwner(lock)).toBe(morto);
-      // Dois concorrentes disputam a mesma trava órfã: a eleição passa ao
-      // próximo slot, só um recupera e as seções críticas ficam
-      // serializadas (se os dois descartassem, o segundo apagaria a trava
-      // ativa do primeiro e as seções se sobreporiam).
-      const filho = new URL('./trava-filho.ts', import.meta.url).pathname;
-      const codes = await Promise.all(
-        [0, 1].map((i) => {
-          const c = spawn(process.execPath, [filho, lock, log, String(i)], {
-            stdio: 'inherit',
-          });
-          return new Promise<number | null>((r) => c.on('exit', r));
+      // Dois concorrentes sincronizados por barreira antes da disputa: os
+      // dois sinalizam prontos com a trava ainda órfã (só o slot do
+      // recuperador morto existe) e só então o teste libera os dois juntos.
+      // Quem vence a eleição segura a exclusão até o slot do outro existir
+      // na trava órfã e registra os PIDs dos slots: a linha `disputa` com os
+      // PIDs dos dois concorrentes prova que ambos disputaram a mesma trava
+      // órfã ao mesmo tempo, não um depois de o outro já ter recuperado.
+      const barreira = join(base, 'j-barreira');
+      mkdirSync(barreira);
+      const filho = new URL('./trava-concorrente-filho.ts', import.meta.url).pathname;
+      const concorrentes = [0, 1].map((i) =>
+        spawn(process.execPath, [filho, lock, log, String(i), morto, barreira], {
+          stdio: 'inherit',
         }),
       );
-      expect(codes).toEqual([0, 0]);
-      const linhas = readFileSync(log, 'utf8')
-        .trim()
-        .split('\n')
-        .filter((linha) => linha.startsWith('entra ') || linha.startsWith('sai '));
+      try {
+        const limiteProntos = Date.now() + 10_000;
+        for (;;) {
+          const conteudo = existsSync(log) ? readFileSync(log, 'utf8') : '';
+          if (conteudo.includes('pronto 0') && conteudo.includes('pronto 1')) break;
+          if (Date.now() > limiteProntos) throw new Error('concorrentes não ficaram prontos');
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        // Antes da liberação ninguém disputou: a trava segue órfã, com um
+        // único slot de eleição, o do recuperador morto.
+        expect(await readOwner(lock)).toBe(morto);
+        expect(readdirSync(lock).filter((e) => e.startsWith('recuperando-'))).toHaveLength(1);
+        writeFileSync(join(barreira, 'vai'), '');
+        const codes = await Promise.all(
+          concorrentes.map((c) => new Promise<number | null>((r) => c.on('exit', r))),
+        );
+        expect(codes).toEqual([0, 0]);
+      } finally {
+        for (const c of concorrentes) c.kill('SIGKILL');
+      }
+      const registro = readFileSync(log, 'utf8').trim().split('\n');
+      // Prova da disputa simultânea pela mesma trava órfã: uma linha
+      // `disputa` registrada sob a exclusão da eleição contém os PIDs dos
+      // dois concorrentes (slots criados na trava órfã antes do descarte).
+      const disputas = registro.filter((linha) => linha.startsWith('disputa '));
+      expect(disputas.length).toBeGreaterThan(0);
+      expect(
+        disputas.some((linha) => {
+          const pids = linha.split('pids=')[1]?.split(',') ?? [];
+          return concorrentes.every((c) => pids.includes(String(c.pid)));
+        }),
+      ).toBe(true);
+      // Só um dos dois recuperou a trava órfã.
+      const recuperacoes = registro.filter((linha) => linha.startsWith('recuperou '));
+      expect(recuperacoes).toHaveLength(2);
+      expect(recuperacoes.filter((linha) => linha.endsWith(' true'))).toHaveLength(1);
+      expect(recuperacoes.filter((linha) => linha.endsWith(' false'))).toHaveLength(1);
+      // E as seções críticas ficam serializadas (se os dois descartassem, o
+      // segundo apagaria a trava ativa do primeiro e as seções se
+      // sobreporiam).
+      const linhas = registro.filter(
+        (linha) => linha.startsWith('entra ') || linha.startsWith('sai '),
+      );
       expect(linhas).toHaveLength(4);
       for (let i = 0; i < linhas.length; i += 2) {
         const id = linhas[i]!.split(' ')[1];
