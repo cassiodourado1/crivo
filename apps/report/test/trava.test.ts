@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
@@ -40,6 +41,15 @@ function lockOf(dir: string, token: string, idadeMs = 0): void {
   }
 }
 
+/**
+ * Token de dono no formato integral do produtor (`pid:uuid` v4, sem
+ * espaços): fixture de dono válido usa sempre este formato — sufixo
+ * qualquer (`:morto`) é token malformado e não recupera mais.
+ */
+function tokenDe(pid: number): string {
+  return `${pid}:${randomUUID()}`;
+}
+
 /** PID que certamente não existe: de um processo filho já encerrado. */
 async function deadPid(): Promise<number> {
   const c = spawn(process.execPath, ['-e', '']);
@@ -72,7 +82,7 @@ describe('trava da geração do relatório', () => {
     const lock = join(base, 'b');
     const vivo: ChildProcess = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
     try {
-      const token = `${vivo.pid}:dono-vivo`;
+      const token = tokenDe(vivo.pid as number);
       lockOf(lock, token, 60 * 60_000);
       let entrou = false;
       await expect(
@@ -91,19 +101,19 @@ describe('trava da geração do relatório', () => {
 
   it('trava de processo encerrado é recuperada', async () => {
     const lock = join(base, 'c');
-    lockOf(lock, `${await deadPid()}:morto`);
+    lockOf(lock, tokenDe(await deadPid()));
     await expect(withLock(lock, async () => 'ok', { pollMs: 10 })).resolves.toBe('ok');
     expect(existsSync(lock)).toBe(false);
   });
 
   it('recuperador atrasado não apaga a trava que outro acabou de adquirir', async () => {
     const lock = join(base, 'd');
-    const morto = `${await deadPid()}:morto`;
+    const morto = tokenDe(await deadPid());
     // Dois processos viram a trava órfã. O primeiro recupera...
     lockOf(lock, morto);
     expect(await recoverStale(lock, morto)).toBe(true);
     // ...e um terceiro adquire uma trava nova, ativa.
-    const ativo = `${process.pid}:ativo`;
+    const ativo = tokenDe(process.pid);
     lockOf(lock, ativo);
     // O segundo chega atrasado com o token antigo: não remove a trava ativa.
     expect(await recoverStale(lock, morto)).toBe(false);
@@ -117,9 +127,50 @@ describe('trava da geração do relatório', () => {
 
   it('liberação só pelo dono', async () => {
     const lock = join(base, 'e');
-    lockOf(lock, `${process.pid}:outro`);
-    expect(await releaseLock(lock, `${process.pid}:eu`)).toBe(false);
-    expect(await readOwner(lock)).toBe(`${process.pid}:outro`);
+    const outro = tokenDe(process.pid);
+    lockOf(lock, outro);
+    expect(await releaseLock(lock, tokenDe(process.pid))).toBe(false);
+    expect(await readOwner(lock)).toBe(outro);
+  });
+
+  it('liberação com substituição entre leitura e remoção não descarta a trava substituta', async () => {
+    // Média Copilot 2026-12-30 sobre 79afee0: `releaseLock` lia o token e
+    // depois descartava sem revalidar; se a trava fosse liberada e
+    // readquirida entre as duas operações (ex.: liberação tardia da
+    // aquisição após o prazo), o descarte removia a trava substituta.
+    // Agora a liberação reivindica um slot dentro da trava e reconfere o
+    // dono sob a reivindicação antes de descartar.
+    const lock = join(base, 'e-substituida');
+    const meu = tokenDe(process.pid);
+    const substituta = tokenDe(process.pid);
+    lockOf(lock, meu);
+    const liberou = await releaseLock(lock, meu, {
+      // Substituição controlada exatamente entre a leitura e a remoção:
+      // nossa trava some e outra geração adquire uma nova no mesmo caminho.
+      aposLeituraToken: async () => {
+        rmSync(lock, { recursive: true });
+        lockOf(lock, substituta);
+      },
+    });
+    expect(liberou).toBe(false);
+    // Substituta intacta: mesmo dono, sem resíduo do slot de liberação.
+    expect(existsSync(lock)).toBe(true);
+    expect(readFileSync(join(lock, 'dono'), 'utf8')).toBe(substituta);
+    expect(readdirSync(lock)).toEqual(['dono']);
+    // E a substituta continua liberável pelo dono dela.
+    expect(await releaseLock(lock, substituta)).toBe(true);
+    expect(existsSync(lock)).toBe(false);
+
+    // Liberações concorrentes do mesmo token: só uma descarta.
+    const lockConcorrente = join(base, 'e-concorrente');
+    const token = tokenDe(process.pid);
+    lockOf(lockConcorrente, token);
+    const resultados = await Promise.all([
+      releaseLock(lockConcorrente, token),
+      releaseLock(lockConcorrente, token),
+    ]);
+    expect(resultados.filter(Boolean)).toHaveLength(1);
+    expect(existsSync(lockConcorrente)).toBe(false);
   });
 
   it('libera a trava mesmo quando a geração falha', async () => {
@@ -135,7 +186,7 @@ describe('trava da geração do relatório', () => {
   it('disputa entre processos sobre trava órfã: exclusão mútua e todos concluem', async () => {
     const lock = join(base, 'g');
     const log = join(base, 'g.log');
-    lockOf(lock, `${await deadPid()}:morto`);
+    lockOf(lock, tokenDe(await deadPid()));
     const filho = new URL('./trava-filho.ts', import.meta.url).pathname;
     const n = 6;
     const codes = await Promise.all(
@@ -158,7 +209,7 @@ describe('trava da geração do relatório', () => {
 
   it('registro de escritor incerto ou vivo bloqueia a recuperação até a evidência cessar', async () => {
     const lock = join(base, 'h');
-    const morto = `${await deadPid()}:morto`;
+    const morto = tokenDe(await deadPid());
     lockOf(lock, morto);
     // Intenção sem PID confirmado: evidência indisponível, não recupera e a
     // espera falha explícita dentro do prazo, sem admitir a geração.
@@ -197,7 +248,7 @@ describe('trava da geração do relatório', () => {
     }
     // Registro malformado também é incerteza: falha fechada.
     const lockMalformada = join(base, 'h-malformada');
-    const morto2 = `${await deadPid()}:morto`;
+    const morto2 = tokenDe(await deadPid());
     lockOf(lockMalformada, morto2);
     writeFileSync(join(lockMalformada, 'escritor-x'), 'não-é-pid\n');
     await expect(
@@ -264,7 +315,7 @@ describe('trava da geração do relatório', () => {
   it('recuperador morto entre eleição e descarte: dois concorrentes disputam a mesma trava órfã e só um recupera', async () => {
     const lock = join(base, 'j');
     const log = join(base, 'j.log');
-    const morto = `${await deadPid()}:morto`;
+    const morto = tokenDe(await deadPid());
     lockOf(lock, morto);
     // Recuperador real vence a eleição e é encerrado antes do descarte: o
     // slot dele fica na trava órfã com PID morto.
@@ -355,7 +406,7 @@ describe('trava da geração do relatório', () => {
     // Interrupção antes da publicação: intenção + temporário com PID morto.
     // O temporário não é registro; quem bloqueia é a intenção.
     const antes = join(base, 'k-antes');
-    const mortoAntes = `${await deadPid()}:morto`;
+    const mortoAntes = tokenDe(await deadPid());
     lockOf(antes, mortoAntes);
     writeFileSync(join(antes, 'escritor-teste.pendente'), mortoAntes);
     writeFileSync(join(antes, '.escritor-teste.tmp-orfao'), `${await deadPid()}\n`);
@@ -367,7 +418,7 @@ describe('trava da geração do relatório', () => {
     // definitivo completo com PID morto ao lado da intenção continua
     // incerto e não admite a próxima geração.
     const depois = join(base, 'k-depois');
-    const mortoDepois = `${await deadPid()}:morto`;
+    const mortoDepois = tokenDe(await deadPid());
     lockOf(depois, mortoDepois);
     writeFileSync(join(depois, 'escritor-teste.pendente'), mortoDepois);
     writeFileSync(join(depois, 'escritor-teste'), `${await deadPid()}\n`);
@@ -382,7 +433,7 @@ describe('trava da geração do relatório', () => {
     // da intenção, o prefixo passaria como evidência de cessação com o
     // escritor real ainda ativo.
     const prefixo = join(base, 'k-prefixo');
-    const mortoPrefixo = `${await deadPid()}:morto`;
+    const mortoPrefixo = tokenDe(await deadPid());
     lockOf(prefixo, mortoPrefixo);
     const escritor: ChildProcess = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
       detached: true,
@@ -429,7 +480,7 @@ describe('trava da geração do relatório', () => {
       '\n',
     ].entries()) {
       const lock = join(base, `k-forma-${indice}`);
-      const morto = `${await deadPid()}:morto`;
+      const morto = tokenDe(await deadPid());
       lockOf(lock, morto);
       writeFileSync(join(lock, 'escritor-teste'), conteudo);
       expect(await mutacoesAnterioresCessaram(lock)).toBe(false);
@@ -502,7 +553,7 @@ describe('trava da geração do relatório', () => {
 
   it('alocação do slot: EPERM persistente em destino livre não avança e respeita o prazo', async () => {
     const lock = join(base, 'm-eperm-livre');
-    const token = `${await deadPid()}:morto`;
+    const token = tokenDe(await deadPid());
     lockOf(lock, token);
     const destinos: string[] = [];
     const t0 = Date.now();
@@ -531,7 +582,7 @@ describe('trava da geração do relatório', () => {
 
   it('alocação do slot: EPERM com destino ocupado é colisão e avança', async () => {
     const lock = join(base, 'm-eperm-ocupado');
-    const token = `${await deadPid()}:morto`;
+    const token = tokenDe(await deadPid());
     const pidMorto = await deadPid();
     lockOf(lock, token);
     const destinos: string[] = [];
@@ -543,7 +594,7 @@ describe('trava da geração do relatório', () => {
         if (destino.endsWith('-0')) {
           // Slot 0 ocupado por recuperador morto: EPERM aqui é colisão.
           mkdirSync(destino);
-          writeFileSync(join(destino, 'recuperador'), `${pidMorto}:morto\n`);
+          writeFileSync(join(destino, 'recuperador'), `${tokenDe(pidMorto)}\n`);
           throw Object.assign(new Error('EPERM simulado'), { code: 'EPERM' });
         }
         await renomearReal(origem, destino);
@@ -558,7 +609,7 @@ describe('trava da geração do relatório', () => {
 
   it('alocação do slot: colisões sem fim também respeitam o prazo', async () => {
     const lock = join(base, 'm-colisoes');
-    const token = `${await deadPid()}:morto`;
+    const token = tokenDe(await deadPid());
     lockOf(lock, token);
     let tentativas = 0;
     const t0 = Date.now();
@@ -582,7 +633,7 @@ describe('trava da geração do relatório', () => {
     // sem pausa. Só existência confirmada é ocupação; erro de sondagem
     // aguarda o poll no mesmo slot, limitado pelo prazo.
     const lock = join(base, 'm-sonda-incerta');
-    const token = `${await deadPid()}:morto`;
+    const token = tokenDe(await deadPid());
     lockOf(lock, token);
     const destinos: string[] = [];
     const sondas: string[] = [];
@@ -618,7 +669,7 @@ describe('trava da geração do relatório', () => {
 
   it('alocação do slot: sondagem incerta transitória retenta o mesmo slot e vence', async () => {
     const lock = join(base, 'm-sonda-transitoria');
-    const token = `${await deadPid()}:morto`;
+    const token = tokenDe(await deadPid());
     lockOf(lock, token);
     const destinos: string[] = [];
     let sondagens = 0;
@@ -721,17 +772,18 @@ describe('trava da geração do relatório', () => {
   it('aquisição inicial: prazo vencido durante a última pausa não retenta nem entra', async () => {
     // Pareceres Codex/Copilot 2026-12-30 sobre a3b00c8: `tryAcquire` na
     // condição do `while` retentava depois da última pausa com o prazo já
-    // vencido e, tendo sucesso, executava o corpo protegido. Relógio
-    // controlado: o prazo vence enquanto `withLock` dorme o poll, e a volta
-    // seguinte tem de falhar antes de uma nova tentativa.
+    // vencido e, tendo sucesso, executava o corpo protegido. Baixa
+    // Codex/Copilot sobre 79afee0: o avanço do relógio era por timer real
+    // iniciado antes do I/O e podia disparar antes da pausa, passando sem
+    // provar a rechecagem. Agora a pausa é injetada e o relógio avança
+    // dentro dela — sincronizado com a entrada efetiva na pausa, sem
+    // timer real: a volta seguinte tem de falhar antes de nova tentativa.
     const lock = join(base, 'n-prazo-ultima-pausa');
     let tentativas = 0;
     let entrou = false;
+    const pausas: number[] = [];
     let agora = Date.now();
     const relogio = vi.spyOn(Date, 'now').mockImplementation(() => agora);
-    const avanco = setTimeout(() => {
-      agora += 1_000;
-    }, 30);
     try {
       await expect(
         withLock(lock, async () => void (entrou = true), {
@@ -741,13 +793,19 @@ describe('trava da geração do relatório', () => {
             tentativas += 1;
             throw Object.assign(new Error('EPERM simulado'), { code: 'EPERM' });
           },
+          pausarEntreTentativas: async (ms) => {
+            pausas.push(ms);
+            // O prazo vence durante esta pausa.
+            agora += 1_000;
+          },
         }),
       ).rejects.toThrow(/não foi adquirida.*sem dono legível/);
     } finally {
-      clearTimeout(avanco);
       relogio.mockRestore();
     }
-    // Nenhuma retentativa depois da pausa em que o prazo venceu.
+    // Entrou na pausa uma vez, com o poll limitado ao restante...
+    expect(pausas).toEqual([50]);
+    // ...e nenhuma retentativa depois da pausa em que o prazo venceu.
     expect(tentativas).toBe(1);
     expect(entrou).toBe(false);
     expect(existsSync(lock)).toBe(false);
@@ -761,21 +819,30 @@ describe('trava da geração do relatório', () => {
     // dentro do prazo mas com o `rename` concluindo depois dele devolvia
     // sucesso e o corpo protegido rodava fora do orçamento. Agora a trava
     // adquirida tarde é liberada pelo token próprio e a geração falha com
-    // erro de prazo, sem executar o corpo.
+    // erro de prazo, sem executar o corpo. Baixa Codex sobre 79afee0: sem
+    // atraso real — o relógio controlado avança dentro do callback de
+    // `rename`, mantendo o rename real e a verificação de limpeza.
     const lock = join(base, 'n-aquisicao-tardia');
     let tentativas = 0;
     let entrou = false;
-    await expect(
-      withLock(lock, async () => void (entrou = true), {
-        pollMs: 10,
-        maxWaitMs: 100,
-        renomearAquisicao: async (origem, destino) => {
-          tentativas += 1;
-          await new Promise((r) => setTimeout(r, 250));
-          await renomearReal(origem, destino);
-        },
-      }),
-    ).rejects.toThrow(/adquirida após o prazo e foi liberada pelo token próprio.*sem executar/);
+    let agora = Date.now();
+    const relogio = vi.spyOn(Date, 'now').mockImplementation(() => agora);
+    try {
+      await expect(
+        withLock(lock, async () => void (entrou = true), {
+          pollMs: 10,
+          maxWaitMs: 100,
+          renomearAquisicao: async (origem, destino) => {
+            tentativas += 1;
+            // O rename conclui depois do prazo.
+            agora += 1_000;
+            await renomearReal(origem, destino);
+          },
+        }),
+      ).rejects.toThrow(/adquirida após o prazo e foi liberada pelo token próprio.*sem executar/);
+    } finally {
+      relogio.mockRestore();
+    }
     expect(tentativas).toBe(1);
     expect(entrou).toBe(false);
     // A trava adquirida tarde foi liberada: nada ficou para trás.
@@ -807,17 +874,31 @@ describe('trava da geração do relatório', () => {
     );
   });
 
-  it('dono corrompido/incompleto: token malformado nunca é recuperável pelo prefixo do PID', async () => {
-    // Baixa Copilot 2026-12-30 sobre a3b00c8: `ownerPid` validava só o
-    // prefixo antes de `:`, então token incompleto/malformado com prefixo
-    // de PID morto era tratado como recuperável. Token sem `pid:sufixo`
-    // completo é incerteza: falha fechada no prazo, trava intacta.
+  it('dono corrompido/incompleto: token fora do formato integral nunca é recuperável pelo PID', async () => {
+    // Baixa Copilot 2026-12-30 sobre a3b00c8 e média Codex/Copilot sobre
+    // 79afee0: a leitura aparava espaços e o parser aceitava fragmento
+    // alfanumérico como sufixo, então `123 :abc`, `123:a` e ` 123:uuid `
+    // com PID morto ainda recuperavam. Só o formato integral do produtor
+    // — PID canônico, `:`, UUID v4 completo, sem nenhum espaço — é
+    // evidência de dono; todo o resto é incerteza: falha fechada no
+    // prazo, trava intacta, corpo protegido sem executar, nos dois
+    // caminhos (`recoverStale` direto e `withLock`).
     const morto = await deadPid();
+    const uuid = randomUUID();
     const casos = [
       `${morto}`,
       `${morto}:`,
       `${morto}:sufixo:extra`,
       `${morto}:sufixo com espaço`,
+      `${morto} :${uuid}`,
+      `${morto}: ${uuid}`,
+      ` ${morto}:${uuid}`,
+      `${morto}:${uuid} `,
+      `\n${morto}:${uuid}\n`,
+      `0${morto}:${uuid}`,
+      `${morto}:${uuid.slice(0, -1)}`,
+      `${morto}:abc`,
+      `${morto}:a`,
       'lixo-sem-pid',
       '',
     ];
@@ -830,8 +911,21 @@ describe('trava da geração do relatório', () => {
         withLock(lock, async () => void (entrou = true), { pollMs: 10, maxWaitMs: 120 }),
       ).rejects.toThrow(/token do dono está incompleto ou malformado/);
       expect(entrou).toBe(false);
+      // Intacta, byte a byte: nem recuperação nem resíduo de eleição.
       expect(existsSync(lock)).toBe(true);
-      expect(await readOwner(lock)).toBe(token);
+      expect(readFileSync(join(lock, 'dono'), 'utf8')).toBe(token);
+      expect(readdirSync(lock)).toEqual(['dono']);
     }
+    // Positivo: UUID v4 completo com PID morto continua recuperável, nos
+    // dois caminhos.
+    const lockRecuperada = join(base, 'n-dono-valido-recuperada');
+    const tokenValido = tokenDe(morto);
+    lockOf(lockRecuperada, tokenValido);
+    expect(await recoverStale(lockRecuperada, tokenValido)).toBe(true);
+    expect(existsSync(lockRecuperada)).toBe(false);
+    const lockAdquirida = join(base, 'n-dono-valido-adquirida');
+    lockOf(lockAdquirida, tokenDe(morto));
+    await expect(withLock(lockAdquirida, async () => 'ok', { pollMs: 10 })).resolves.toBe('ok');
+    expect(existsSync(lockAdquirida)).toBe(false);
   });
 });

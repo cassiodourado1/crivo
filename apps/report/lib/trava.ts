@@ -43,8 +43,12 @@ import { join } from 'node:path';
  *   concluiu tarde — e logo após uma aquisição bem-sucedida, antes do corpo protegido: um
  *   sucesso que conclui depois de `maxWaitMs` libera a trava pelo token próprio e falha com
  *   erro de prazo, sem executar a geração (pareceres Codex/Copilot 2026-12-30 sobre a3b00c8).
- *   Token de dono incompleto ou malformado (sem `pid:sufixo` completo) é incerteza e nunca é
- *   recuperável só pelo prefixo numérico de um PID morto.
+ *   Token de dono fora do formato integral gravado pelo produtor — PID decimal canônico,
+ *   `:`, UUID v4 completo, sem nenhum espaço — é incerteza e nunca é recuperável só pelo
+ *   prefixo numérico de um PID morto (pareceres Codex/Copilot 2026-12-30 sobre 79afee0).
+ *   A liberação reivindica um slot dentro da própria trava e só então reconfere o dono:
+ *   se a trava foi liberada e readquirida entre a primeira leitura e a remoção, o slot
+ *   cai na trava substituta, a reconferência diverge e nada dela é removido.
  * - Windows não tem grupo de processos POSIX: sondar ou matar só o PID do filho direto não
  *   prova que um descendente cessou de escrever nas pastas compartilhadas (parecer Codex
  *   2026-12-30 sobre 77eda88). Em vez de implementar cessação de árvore (Job Objects) sem
@@ -87,6 +91,12 @@ export interface LockOptions {
    * (ex.: `EPERM`/`EISDIR` persistente sem dono legível); produção usa o real.
    */
   renomearAquisicao?: (origem: string, destino: string) => Promise<void>;
+  /**
+   * Pausa entre tentativas de aquisição, injetável só para regressão
+   * determinística do prazo (sincronizar o avanço do relógio com a entrada
+   * efetiva na pausa, sem timer real); produção dorme `ms` de verdade.
+   */
+  pausarEntreTentativas?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -174,9 +184,16 @@ export function grupoAlive(pid: number, plataformaSimulada?: NodeJS.Platform): b
   }
 }
 
+/**
+ * Conteúdo bruto do arquivo do dono, sem normalização: o produtor grava
+ * exatamente `pid:uuid`, sem espaços nem quebra de linha, e qualquer
+ * desvio é registro incerto — aparar espaços aqui transformaria um token
+ * malformado (`" 123:uuid "`, `"123 :uuid"`) em evidência de dono morto
+ * (pareceres Codex/Copilot 2026-12-30 sobre 79afee0).
+ */
 export async function readOwner(lockDir: string): Promise<string | null> {
   try {
-    return (await readFile(join(lockDir, OWNER), 'utf8')).trim();
+    return await readFile(join(lockDir, OWNER), 'utf8');
   } catch (error) {
     if (isCode(error, 'ENOENT', 'ENOTDIR')) return null;
     throw error;
@@ -187,6 +204,10 @@ export async function readOwner(lockDir: string): Promise<string | null> {
  * PID em forma decimal canônica e faixa válida (`pid_t` positivo). Prefixo
  * decimal de uma escrita interrompida, sinal, zeros à esquerda, fração ou
  * valor fora da faixa não são PID: quem lê trata como registro incerto.
+ * Vale para os registros de escritor externo e de recuperador, gravados
+ * com quebra de linha final — por isso o `trim`. O token do dono NÃO passa
+ * por aqui: ele é validado no formato integral, sem aparar nada
+ * (`ownerPid`, abaixo).
  */
 const PID_MAX = 2_147_483_647;
 export function parsePid(texto: string): number | null {
@@ -197,20 +218,24 @@ export function parsePid(texto: string): number | null {
 }
 
 /**
- * PID do dono somente de um token completo `pid:sufixo` — o formato gerado
- * é `pid:uuid`. Token incompleto (só o PID, sufixo vazio) ou malformado
- * (separador extra, espaços, prefixo não canônico) é registro incerto:
- * devolve null e a trava nunca é recuperada só porque o prefixo numérico
- * corresponde a um PID morto (parecer Copilot 2026-12-30 sobre a3b00c8).
- * O sufixo não autentica ninguém; a validação é de forma, para uma escrita
- * interrompida ou corrupção não virar evidência de dono morto.
+ * PID do dono somente do token no formato integral gravado pelo produtor:
+ * PID decimal canônico (sem sinal, sem zero à esquerda, dentro da faixa),
+ * `:`, UUID v4 completo em minúsculas — e nada mais, nenhum espaço antes
+ * ou depois do separador nem nas bordas. Token incompleto (só o PID,
+ * sufixo vazio ou truncado, fragmento como `abc`), com separador extra ou
+ * fora da forma é registro incerto: devolve null e a trava nunca é
+ * recuperada só porque o prefixo numérico corresponde a um PID morto
+ * (pareceres Codex/Copilot 2026-12-30 sobre a3b00c8 e 79afee0). O UUID não
+ * autentica ninguém; a validação é de forma, para uma escrita interrompida
+ * ou corrupção não virar evidência de dono morto.
  */
+const TOKEN_DONO =
+  /^([1-9][0-9]*):[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ownerPid = (token: string): number | null => {
-  const partes = token.split(':');
-  if (partes.length !== 2) return null;
-  const [pidTexto, sufixo] = partes as [string, string];
-  if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(sufixo)) return null;
-  return parsePid(pidTexto);
+  const casamento = TOKEN_DONO.exec(token);
+  if (casamento === null) return null;
+  const pid = Number(casamento[1]);
+  return Number.isSafeInteger(pid) && pid <= PID_MAX ? pid : null;
 };
 
 /** Prefixo dos slots de eleição de recuperação de um token de trava órfã. */
@@ -578,11 +603,99 @@ export async function recoverStale(
   }
 }
 
-/** Libera somente se a trava pertence a `token`. Devolve true se liberou. */
-export async function releaseLock(lockDir: string, token: string): Promise<boolean> {
+export interface ReleaseOptions {
+  /**
+   * Gancho logo após a primeira leitura do dono, injetável só para
+   * regressão controlada da corrida leitura→remoção (substituir a trava
+   * entre as duas); produção não passa nada.
+   */
+  aposLeituraToken?: () => Promise<void>;
+}
+
+/**
+ * Libera somente se a trava pertence a `token`. Devolve true se liberou.
+ *
+ * A leitura do dono e o descarte não são atômicos: entre os dois, a trava
+ * pode ser liberada e readquirida por outra geração, e um descarte cego
+ * removeria a trava substituta (parecer Copilot 2026-12-30 sobre 79afee0,
+ * liberação tardia da aquisição após o prazo). Por isso a liberação
+ * reivindica antes um slot dentro da própria trava — pasta preparada com
+ * o token, renomeada para `liberando-<hash do token>`, rename sobre slot
+ * ocupado falha — e só então reconfere o dono sob essa reivindicação:
+ *
+ * - se a trava foi substituída, o slot cai dentro da substituta, a
+ *   reconferência diverge, o slot próprio é removido e a substituta fica
+ *   intacta (o caminho da trava nunca fica livre no meio, então nenhuma
+ *   terceira geração entra durante a conferência);
+ * - se o dono ainda é `token`, ninguém mais remove esta pasta: outra
+ *   liberação do mesmo token esbarra no slot, recuperador só age com dono
+ *   morto (quem libera está vivo) e quem espera não adquire pasta
+ *   existente. O descarte então remove a trava certa;
+ * - se este processo morrer entre o slot e o descarte, a trava fica
+ *   intacta, com o dono legível e um slot a mais que o protocolo ignora:
+ *   a recuperação pelo PID morto continua possível.
+ */
+export async function releaseLock(
+  lockDir: string,
+  token: string,
+  options: ReleaseOptions = {},
+): Promise<boolean> {
   if ((await readOwner(lockDir)) !== token) return false;
-  await discard(lockDir);
-  return true;
+  await options.aposLeituraToken?.();
+  const slot = join(
+    lockDir,
+    `liberando-${createHash('sha256').update(token).digest('hex').slice(0, 16)}`,
+  );
+  const prep = join(lockDir, `.liberando-prep-${randomUUID()}`);
+  try {
+    await mkdir(prep);
+  } catch (error) {
+    // ENOENT/ENOTDIR: a trava sumiu (ou deixou de ser diretório) entre a
+    // leitura e a reivindicação; nada nosso para liberar.
+    if (isCode(error, 'ENOENT', 'ENOTDIR')) return false;
+    throw error;
+  }
+  try {
+    await writeFile(join(prep, 'token'), token);
+    await rename(prep, slot);
+  } catch (error) {
+    await rm(prep, { recursive: true, force: true }).catch(() => undefined);
+    if (isCode(error, 'ENOENT', 'ENOTDIR')) return false;
+    // EEXIST/ENOTEMPTY do próprio rename já provam o slot reivindicado por
+    // outra liberação do mesmo token naquele instante: só ela descarta.
+    // (Sondar depois não serve: a vencedora pode já ter descartado a trava
+    // inteira, slot junto, e a sondagem veria ausência.)
+    if (isCode(error, 'EEXIST', 'ENOTEMPTY')) return false;
+    if (isCode(error, 'EPERM', 'EISDIR')) {
+      // EPERM/EISDIR com slot presente também é reivindicação alheia; sem
+      // slot, é falha do sistema de arquivos — propaga como o descarte
+      // propagaria.
+      const ocupado = await lstat(slot).then(
+        () => true,
+        () => false,
+      );
+      if (ocupado) return false;
+    }
+    throw error;
+  }
+  try {
+    if ((await readOwner(lockDir)) !== token) {
+      // Trava substituída entre a leitura e a reivindicação: remove só o
+      // slot próprio e deixa a substituta intacta. Se a remoção do slot
+      // falhar, ele fica dentro da substituta como resíduo que o protocolo
+      // ignora e o descarte dela remove — não é motivo para a liberação
+      // desta geração falhar.
+      await rm(slot, { recursive: true, force: true }).catch(() => undefined);
+      return false;
+    }
+    await discard(lockDir);
+    return true;
+  } catch (error) {
+    // Falha no descarte não pode deixar o slot reivindicado para trás:
+    // ele bloquearia uma nova tentativa de liberação do mesmo token.
+    await rm(slot, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function withLock<T>(
@@ -673,7 +786,9 @@ export async function withLock<T>(
     const restante = restanteMs();
     if (restante <= 0) throw erroPrazo();
     // Espera limitada ao restante: o prazo de espera não estoura pelo poll.
-    await new Promise((r) => setTimeout(r, Math.min(pollMs, restante)));
+    const pausaMs = Math.min(pollMs, restante);
+    if (options.pausarEntreTentativas) await options.pausarEntreTentativas(pausaMs);
+    else await new Promise((r) => setTimeout(r, pausaMs));
   }
   // Aquisição bem-sucedida que concluiu depois do prazo (rename lento
   // iniciado dentro dele, ou primeira tentativa com orçamento já vencido):
