@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -12,7 +13,15 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { readOwner, recoverStale, releaseLock, withLock } from '../lib/trava.ts';
+import {
+  grupoAlive,
+  mutacoesAnterioresCessaram,
+  pidAlive,
+  readOwner,
+  recoverStale,
+  releaseLock,
+  withLock,
+} from '../lib/trava.ts';
 
 const base = mkdtempSync(join(tmpdir(), 'trava-'));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -248,4 +257,176 @@ describe('trava da geração do relatório', () => {
     expect(readFileSync(compartilhado, 'utf8')).toBe('SEGUNDA\n');
     expect(existsSync(lock)).toBe(false);
   }, 30_000);
+
+  it('recuperador morto entre eleição e descarte: dois concorrentes disputam a mesma trava órfã e só um recupera', async () => {
+    const lock = join(base, 'j');
+    const log = join(base, 'j.log');
+    const morto = `${await deadPid()}:morto`;
+    lockOf(lock, morto);
+    // Recuperador real vence a eleição e é encerrado antes do descarte: o
+    // slot dele fica na trava órfã com PID morto.
+    const recuperadorFilho = new URL('./trava-recuperador-filho.ts', import.meta.url).pathname;
+    const recuperador = spawn(process.execPath, [recuperadorFilho, lock, log, morto], {
+      stdio: 'inherit',
+    });
+    try {
+      const limite = Date.now() + 10_000;
+      while (!existsSync(log) || !readFileSync(log, 'utf8').includes('eleito')) {
+        if (Date.now() > limite) throw new Error('recuperador não venceu a eleição');
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      recuperador.kill('SIGKILL');
+      await new Promise((r) => recuperador.on('exit', r));
+      expect(await readOwner(lock)).toBe(morto);
+      // Dois concorrentes disputam a mesma trava órfã: a eleição passa ao
+      // próximo slot, só um recupera e as seções críticas ficam
+      // serializadas (se os dois descartassem, o segundo apagaria a trava
+      // ativa do primeiro e as seções se sobreporiam).
+      const filho = new URL('./trava-filho.ts', import.meta.url).pathname;
+      const codes = await Promise.all(
+        [0, 1].map((i) => {
+          const c = spawn(process.execPath, [filho, lock, log, String(i)], {
+            stdio: 'inherit',
+          });
+          return new Promise<number | null>((r) => c.on('exit', r));
+        }),
+      );
+      expect(codes).toEqual([0, 0]);
+      const linhas = readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .filter((linha) => linha.startsWith('entra ') || linha.startsWith('sai '));
+      expect(linhas).toHaveLength(4);
+      for (let i = 0; i < linhas.length; i += 2) {
+        const id = linhas[i]!.split(' ')[1];
+        expect(linhas[i]).toBe(`entra ${id}`);
+        expect(linhas[i + 1]).toBe(`sai ${id}`);
+      }
+      expect(existsSync(lock)).toBe(false);
+    } finally {
+      recuperador.kill('SIGKILL');
+    }
+  }, 30_000);
+
+  it('confirmação do PID interrompida: intenção presente é incerteza mesmo com definitivo ao lado', async () => {
+    // Interrupção antes da publicação: intenção + temporário com PID morto.
+    // O temporário não é registro; quem bloqueia é a intenção.
+    const antes = join(base, 'k-antes');
+    const mortoAntes = `${await deadPid()}:morto`;
+    lockOf(antes, mortoAntes);
+    writeFileSync(join(antes, 'escritor-teste.pendente'), mortoAntes);
+    writeFileSync(join(antes, '.escritor-teste.tmp-orfao'), `${await deadPid()}\n`);
+    expect(await mutacoesAnterioresCessaram(antes)).toBe(false);
+    expect(await recoverStale(antes, mortoAntes)).toBe(false);
+    expect(await readOwner(antes)).toBe(mortoAntes);
+
+    // Interrupção depois da publicação e antes de baixar a intenção:
+    // definitivo completo com PID morto ao lado da intenção continua
+    // incerto e não admite a próxima geração.
+    const depois = join(base, 'k-depois');
+    const mortoDepois = `${await deadPid()}:morto`;
+    lockOf(depois, mortoDepois);
+    writeFileSync(join(depois, 'escritor-teste.pendente'), mortoDepois);
+    writeFileSync(join(depois, 'escritor-teste'), `${await deadPid()}\n`);
+    expect(await mutacoesAnterioresCessaram(depois)).toBe(false);
+    await expect(
+      withLock(depois, async () => 'cedo demais', { pollMs: 10, maxWaitMs: 300 }),
+    ).rejects.toThrow(/não há evidência/);
+    expect(await readOwner(depois)).toBe(mortoDepois);
+
+    // Intenção acompanhada de prefixo decimal do PID de um escritor vivo,
+    // com o prefixo correspondendo a PID/grupo ausentes: sem a precedência
+    // da intenção, o prefixo passaria como evidência de cessação com o
+    // escritor real ainda ativo.
+    const prefixo = join(base, 'k-prefixo');
+    const mortoPrefixo = `${await deadPid()}:morto`;
+    lockOf(prefixo, mortoPrefixo);
+    const escritor: ChildProcess = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    try {
+      const pidEscritor = String(escritor.pid);
+      let prefixoAusente: string | null = null;
+      for (let corte = pidEscritor.length - 1; corte >= 2; corte -= 1) {
+        const candidato = pidEscritor.slice(0, corte);
+        if (!pidAlive(Number(candidato)) && !grupoAlive(Number(candidato))) {
+          prefixoAusente = candidato;
+          break;
+        }
+      }
+      // Sem prefixo ausente do PID real (raro), um PID ausente qualquer
+      // representa o mesmo estado: definitivo com PID/grupo ausentes ao
+      // lado da intenção, com escritor vivo.
+      prefixoAusente ??= String(await deadPid());
+      writeFileSync(join(prefixo, 'escritor-teste.pendente'), mortoPrefixo);
+      writeFileSync(join(prefixo, 'escritor-teste'), `${prefixoAusente}\n`);
+      expect(await mutacoesAnterioresCessaram(prefixo)).toBe(false);
+      expect(await recoverStale(prefixo, mortoPrefixo)).toBe(false);
+      expect(await readOwner(prefixo)).toBe(mortoPrefixo);
+    } finally {
+      try {
+        process.kill(-(escritor.pid as number), 'SIGKILL');
+      } catch {
+        escritor.kill();
+      }
+    }
+
+    // Definitivo sozinho fora da forma decimal canônica ou da faixa de PID
+    // também é incerteza, nunca evidência de cessação.
+    for (const [indice, conteudo] of [
+      '0123\n',
+      '+123\n',
+      '123.0\n',
+      '12 3\n',
+      '0\n',
+      '-5\n',
+      '2147483648\n',
+      '999999999999999999999\n',
+      '\n',
+    ].entries()) {
+      const lock = join(base, `k-forma-${indice}`);
+      const morto = `${await deadPid()}:morto`;
+      lockOf(lock, morto);
+      writeFileSync(join(lock, 'escritor-teste'), conteudo);
+      expect(await mutacoesAnterioresCessaram(lock)).toBe(false);
+      expect(await recoverStale(lock, morto)).toBe(false);
+      expect(await readOwner(lock)).toBe(morto);
+    }
+  });
+
+  it('confirmar publica o PID e só então baixa a intenção; PID inválido mantém a intenção', async () => {
+    const lock = join(base, 'l');
+    const pidMorto = await deadPid();
+    await withLock(
+      lock,
+      async (trava) => {
+        const escritor = await trava.registrarEscritorExterno();
+        const pendentes = () =>
+          readdirSync(lock).filter((entrada) => entrada.endsWith('.pendente'));
+        const temporarios = () => readdirSync(lock).filter((entrada) => entrada.includes('.tmp-'));
+        expect(pendentes()).toHaveLength(1);
+        // PID inválido: nada é publicado e a intenção continua presente.
+        await expect(escritor.confirmar(0)).rejects.toThrow(/PID de escritor externo inválido/);
+        expect(pendentes()).toHaveLength(1);
+        expect(temporarios()).toHaveLength(0);
+        await escritor.baixar();
+        expect(readdirSync(lock).filter((e) => e.startsWith('escritor-'))).toHaveLength(0);
+
+        const outro = await trava.registrarEscritorExterno();
+        await outro.confirmar(pidMorto);
+        // Publicado o definitivo, a intenção já baixou e não sobra
+        // temporário: o estado final é só o registro confirmado.
+        expect(pendentes()).toHaveLength(0);
+        expect(temporarios()).toHaveLength(0);
+        const confirmados = readdirSync(lock).filter((e) => e.startsWith('escritor-'));
+        expect(confirmados).toHaveLength(1);
+        expect(readFileSync(join(lock, confirmados[0] as string), 'utf8')).toBe(`${pidMorto}\n`);
+        await outro.baixar();
+        expect(readdirSync(lock).filter((e) => e.startsWith('escritor-'))).toHaveLength(0);
+      },
+      { pollMs: 10 },
+    );
+    expect(existsSync(lock)).toBe(false);
+  });
 });

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /**
@@ -13,17 +13,28 @@ import { join } from 'node:path';
  *   geração anterior cessaram: todo escritor externo registrado (subprocesso em grupo próprio,
  *   ex.: o Nuxt e seus descendentes) precisa estar com o grupo extinto. A saída do dono, sozinha,
  *   não é evidência — o worker pode sair pelo prazo absoluto com um descendente ainda escrevendo
- *   em `.output`. Registro pendente (intenção sem PID), ilegível ou com grupo vivo bloqueia a
- *   recuperação: a espera falha fechada dentro do prazo, sem admitir a próxima geração.
- * - A recuperação é eleita por `mkdir` de um marcador com o token da trava órfã, dentro da pasta
- *   da trava. Só um processo vence para aquele token, e ele confere o dono e a evidência de novo
- *   antes de remover. Quem chega atrasado e encontra outra trava (outro token) não a remove.
+ *   em `.output`. Registro pendente (intenção ainda presente, mesmo coexistindo com o PID
+ *   publicado), ilegível ou com grupo vivo bloqueia a recuperação: a espera falha fechada dentro
+ *   do prazo, sem admitir a próxima geração. A confirmação do PID é publicada por `rename`
+ *   atômico de um temporário no mesmo diretório e só então a intenção é baixada, de modo que o
+ *   arquivo definitivo nunca aparece parcial — e, enquanto a intenção existir, ele não é aceito
+ *   como evidência.
+ * - A recuperação é eleita por slots numerados dentro da pasta da trava, derivados do token da
+ *   trava órfã: cada candidato prepara uma pasta com o próprio PID e a renomeia para o primeiro
+ *   slot livre (rename sobre slot ocupado e não vazio falha). Só o menor slot com recuperador
+ *   vivo prossegue; os demais esperam. Se o vencedor morrer entre a eleição e o descarte, o slot
+ *   dele fica com PID morto e o próximo slot assume — a eleição é recuperável sem remover slot
+ *   alheio (quem desiste marca o próprio slot como abandonado, nunca o apaga, para um slot baixo
+ *   não ser reutilizado por quem chegou depois de um slot alto já ter assumido). Sob essa
+ *   exclusão, o vencedor reconfere token, morte do dono e cessação dos escritores antes de
+ *   remover. Quem chega atrasado e encontra outra trava (outro token) não a remove.
  * - A liberação só remove a trava se o token for o do próprio dono. Com
  *   `settleBeforeRelease` pendente (mutação abandonada pelo prazo, ainda em
  *   curso), a liberação espera o assentamento em segundo plano: a próxima
  *   geração espera na trava e nenhum efeito tardio atinge as pastas dela.
  * - Espera longa demais falha fechada com erro e nunca toma a trava. Isso também cobre o PID
- *   reutilizado e o recuperador que morreu no meio.
+ *   reutilizado (do dono, do escritor ou do recuperador: um slot cujo PID foi reutilizado por
+ *   processo vivo bloqueia a recuperação até o prazo, sem admitir a próxima geração).
  */
 export interface LockOptions {
   pollMs?: number;
@@ -59,10 +70,13 @@ export interface LockOptions {
  * próprio (o Nuxt) que pode sobreviver à saída do dono da trava e seguir
  * escrevendo nas pastas compartilhadas. O registro nasce como intenção
  * pendente ANTES do spawn (sem janela sem evidência), é confirmado com o
- * PID do líder do grupo logo após o spawn e só é baixado depois que o
- * grupo está extinto. Se o dono sair no meio (prazo absoluto + exit do
- * worker), o registro fica na trava e a recuperação da próxima geração
- * espera o grupo morrer — ou falha explícita dentro do prazo dela.
+ * PID do líder do grupo logo após o spawn — temporário no mesmo diretório,
+ * publicação por rename atômico e só então baixa da intenção — e só é
+ * baixado depois que o grupo está extinto. Se o dono sair no meio (prazo
+ * absoluto + exit do worker), o registro fica na trava e a recuperação da
+ * próxima geração espera o grupo morrer — ou falha explícita dentro do
+ * prazo dela. Intenção presente é sempre incerteza, mesmo com o PID já
+ * publicado ao lado dela.
  */
 export interface EscritorExterno {
   /** Confirma o PID do líder do grupo do escritor, logo após o spawn. */
@@ -120,17 +134,34 @@ export async function readOwner(lockDir: string): Promise<string | null> {
   }
 }
 
-const ownerPid = (token: string) => Number(token.split(':')[0]);
-const marker = (lockDir: string, token: string) =>
-  join(lockDir, `recuperando-${createHash('sha256').update(token).digest('hex').slice(0, 16)}`);
+/**
+ * PID em forma decimal canônica e faixa válida (`pid_t` positivo). Prefixo
+ * decimal de uma escrita interrompida, sinal, zeros à esquerda, fração ou
+ * valor fora da faixa não são PID: quem lê trata como registro incerto.
+ */
+const PID_MAX = 2_147_483_647;
+export function parsePid(texto: string): number | null {
+  const limpo = texto.trim();
+  if (!/^[1-9][0-9]*$/.test(limpo)) return null;
+  const pid = Number(limpo);
+  return Number.isSafeInteger(pid) && pid <= PID_MAX ? pid : null;
+}
+
+const ownerPid = (token: string) => parsePid(token.split(':')[0] ?? '');
+
+/** Prefixo dos slots de eleição de recuperação de um token de trava órfã. */
+const slotPrefix = (token: string) =>
+  `recuperando-${createHash('sha256').update(token).digest('hex').slice(0, 16)}-`;
+const RECUPERADOR = 'recuperador';
 
 /**
  * Evidência de que as mutações da geração dona desta trava cessaram:
  * nenhum registro de escritor externo pendente, ilegível ou com grupo
- * vivo. Intenção sem PID confirmado é evidência indisponível (o dono pode
- * ter saído entre a intenção e o spawn) e bloqueia a recuperação, assim
- * como PID malformado ou leitura que falha. Sem registros, as mutações
- * eram do próprio processo dono e morreram com ele.
+ * vivo. Intenção ainda presente é evidência indisponível (o dono pode ter
+ * saído entre a intenção e o spawn, ou no meio da confirmação do PID) e
+ * bloqueia a recuperação mesmo se o arquivo definitivo coexistir, assim
+ * como PID fora da forma decimal/faixa ou leitura que falha. Sem
+ * registros, as mutações eram do próprio processo dono e morreram com ele.
  */
 export async function mutacoesAnterioresCessaram(lockDir: string): Promise<boolean> {
   let entradas: string[];
@@ -155,15 +186,19 @@ export async function mutacoesAnterioresCessaram(lockDir: string): Promise<boole
     escritores.set(id, registro);
   }
   for (const [id, registro] of escritores) {
-    // Intenção sem confirmação: sem evidência de cessação, não recupera.
-    if (!registro.confirmado) return false;
-    let pid: number;
+    // Intenção presente é registro incerto, mesmo coexistindo com o arquivo
+    // definitivo: a confirmação só baixa a intenção depois de publicar o PID
+    // por rename atômico, então intenção + definitivo significa interrupção
+    // no meio da confirmação — o definitivo pode ser prefixo de outro PID e
+    // não é evidência de cessação.
+    if (registro.pendente || !registro.confirmado) return false;
+    let pid: number | null;
     try {
-      pid = Number((await readFile(join(lockDir, `${WRITER_PREFIX}${id}`), 'utf8')).trim());
+      pid = parsePid(await readFile(join(lockDir, `${WRITER_PREFIX}${id}`), 'utf8'));
     } catch {
       return false;
     }
-    if (!Number.isInteger(pid) || pid <= 0) return false;
+    if (pid === null) return false;
     if (pidAlive(pid) || grupoAlive(pid)) return false;
   }
   return true;
@@ -177,11 +212,28 @@ async function registrarEscritorExterno(lockDir: string, token: string): Promise
   const pendente = join(lockDir, `${WRITER_PREFIX}${id}${WRITER_PENDING_SUFFIX}`);
   const confirmado = join(lockDir, `${WRITER_PREFIX}${id}`);
   await writeFile(pendente, token, { flag: 'wx' });
+  // Temporário da confirmação, no mesmo diretório do definitivo para o
+  // rename ser atômico. O nome não começa com o prefixo de escritor: um
+  // temporário órfão (interrupção antes da publicação) não é registro e é
+  // ignorado pela evidência — quem bloqueia nesse estado é a intenção.
+  const temporario = join(lockDir, `.${WRITER_PREFIX}${id}.tmp-${randomUUID()}`);
   let confirmacao: Promise<void> | null = null;
   return {
     confirmar(pid: number): Promise<void> {
       confirmacao ??= (async () => {
-        await writeFile(confirmado, `${pid}\n`);
+        if (parsePid(String(pid)) !== pid) {
+          throw new Error(`PID de escritor externo inválido: ${pid}.`);
+        }
+        try {
+          await writeFile(temporario, `${pid}\n`, { flag: 'wx' });
+          // Publicação atômica: o definitivo só aparece completo. Só depois
+          // dele a intenção é baixada; interrupção entre os dois deixa
+          // intenção + definitivo, tratado como incerto pela evidência.
+          await rename(temporario, confirmado);
+        } catch (error) {
+          await rm(temporario, { force: true }).catch(() => undefined);
+          throw error;
+        }
         await rm(pendente, { force: true });
       })();
       return confirmacao;
@@ -192,6 +244,7 @@ async function registrarEscritorExterno(lockDir: string, token: string): Promise
       // a baixa só acontece com o grupo já extinto.
       await confirmacao?.catch(() => undefined);
       await rm(confirmado, { force: true });
+      await rm(temporario, { force: true });
       await rm(pendente, { force: true });
     },
   };
@@ -223,37 +276,183 @@ async function tryAcquire(lockDir: string, token: string): Promise<boolean> {
   }
 }
 
+export interface RecoverOptions {
+  /** Prazo para esperar um recuperador anterior vivo concluir ou morrer. */
+  maxWaitMs?: number;
+  pollMs?: number;
+}
+
+/** Eleição vencida de recuperação: exclusão até o descarte ou o abandono. */
+export interface EleicaoRecuperador {
+  /**
+   * Marca o próprio slot como abandonado (PID 0), sem apagá-lo: um slot
+   * baixo apagado poderia ser reutilizado por quem chegou depois de um
+   * slot alto já ter assumido, e os dois recuperariam ao mesmo tempo.
+   */
+  abandonar(): Promise<void>;
+}
+
 /**
- * Remove a trava somente se ela ainda pertence a `staleToken`, este processo venceu a eleição
- * de recuperação desse token e há evidência de que as mutações da geração anterior cessaram
- * (nenhum escritor externo pendente ou com grupo vivo). Devolve true se removeu. Sem evidência,
- * desfaz o próprio marcador para a recuperação poder ser tentada de novo quando o escritor
- * cessar.
+ * Eleição de recuperador de `staleToken` por slots numerados dentro da
+ * trava. Cada candidato prepara uma pasta já contendo o próprio PID e a
+ * renomeia para o primeiro slot livre — o slot nunca aparece sem PID, e
+ * rename sobre slot ocupado (não vazio) falha, então cada slot tem um só
+ * dono. Vence o menor slot com recuperador vivo; os demais esperam até o
+ * prazo. Se o vencedor morrer entre a eleição e o descarte, o slot dele
+ * fica com PID morto e o próximo slot assume: nenhum slot alheio é
+ * removido, e a exclusão se mantém porque um slot alto só assume quando
+ * todos os baixos estão mortos ou abandonados, e quem chega depois pega
+ * slot mais alto que todos os existentes. Devolve null se a trava deixou
+ * de pertencer a `staleToken` (recuperada ou substituída) ou se um
+ * recuperador anterior vivo não concluiu dentro do prazo.
  */
-export async function recoverStale(lockDir: string, staleToken: string): Promise<boolean> {
-  const m = marker(lockDir, staleToken);
+export async function elegerRecuperador(
+  lockDir: string,
+  staleToken: string,
+  options: RecoverOptions = {},
+): Promise<EleicaoRecuperador | null> {
+  const pollMs = options.pollMs ?? 25;
+  const deadline = Date.now() + (options.maxWaitMs ?? 30_000);
+  const prefixo = slotPrefix(staleToken);
+  const id = randomUUID();
+  const prep = join(lockDir, `.recuperando-prep-${id}`);
   try {
-    await mkdir(m);
+    await mkdir(prep);
   } catch (error) {
-    // EEXIST: outro processo já recupera este token. ENOENT/ENOTDIR: a trava sumiu.
-    if (isCode(error, 'EEXIST', 'ENOENT', 'ENOTDIR')) return false;
+    // ENOENT/ENOTDIR: a trava sumiu antes da eleição.
+    if (isCode(error, 'ENOENT', 'ENOTDIR')) return null;
     throw error;
   }
-  if ((await readOwner(lockDir)) !== staleToken) {
-    // O marcador caiu dentro de outra trava (ativa): só desfaz o próprio marcador.
-    await rmdir(m).catch(() => undefined);
-    return false;
+  let slot: string | null = null;
+  let meuSlot = -1;
+  try {
+    await writeFile(join(prep, RECUPERADOR), `${process.pid}:${id}\n`);
+    for (let n = 0; slot === null; n += 1) {
+      const candidato = join(lockDir, `${prefixo}${n}`);
+      try {
+        await rename(prep, candidato);
+        slot = candidato;
+        meuSlot = n;
+      } catch (error) {
+        if (isCode(error, 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EISDIR')) continue;
+        // ENOENT/ENOTDIR: a trava foi descartada no meio da eleição (o prep
+        // foi junto ou a pasta sumiu); nada a recuperar por este candidato.
+        if (isCode(error, 'ENOENT', 'ENOTDIR')) return null;
+        throw error;
+      }
+    }
+  } finally {
+    await rm(prep, { recursive: true, force: true }).catch(() => undefined);
   }
-  if (!(await mutacoesAnterioresCessaram(lockDir))) {
-    // Dono saiu, mas um escritor da geração anterior pode ainda mutar as
-    // pastas compartilhadas (ou o registro é incerto): não recupera.
-    await rmdir(m).catch(() => undefined);
-    return false;
+  const eleicao: EleicaoRecuperador = {
+    async abandonar(): Promise<void> {
+      // Só o próprio slot é marcado; se a trava já foi descartada, o slot
+      // foi junto e a escrita falha sem efeito.
+      await writeFile(join(slot as string, RECUPERADOR), `0:${id}\n`).catch(() => undefined);
+    },
+  };
+  try {
+    for (;;) {
+      if ((await readOwner(lockDir)) !== staleToken) {
+        // A trava foi recuperada por outro ou substituída por uma ativa:
+        // este candidato não toca nela.
+        await eleicao.abandonar();
+        return null;
+      }
+      let entradas: string[];
+      try {
+        entradas = await readdir(lockDir);
+      } catch (error) {
+        if (isCode(error, 'ENOENT', 'ENOTDIR')) return null;
+        throw error;
+      }
+      let bloqueado = false;
+      for (const entrada of entradas) {
+        if (!entrada.startsWith(prefixo)) continue;
+        const n = Number(entrada.slice(prefixo.length));
+        if (!Number.isInteger(n) || n >= meuSlot) continue;
+        let conteudo: string;
+        try {
+          conteudo = await readFile(join(lockDir, entrada, RECUPERADOR), 'utf8');
+        } catch (error) {
+          // Slot sem leitura: incerteza transitória (trava sendo
+          // descartada); espera e reconfere o dono no próximo ciclo.
+          if (isCode(error, 'ENOENT', 'ENOTDIR')) {
+            bloqueado = true;
+            continue;
+          }
+          throw error;
+        }
+        // Slot abandonado (PID 0 ou marcação interrompida no meio da
+        // escrita do abandono, que só acontece depois da decisão de não
+        // recuperar) e slot de recuperador morto não bloqueiam: é assim
+        // que a morte do vencedor devolve a eleição ao próximo slot.
+        const pid = parsePid(conteudo.split(':')[0] ?? '');
+        if (pid !== null && pidAlive(pid)) bloqueado = true;
+      }
+      if (!bloqueado) return eleicao;
+      const restante = deadline - Date.now();
+      if (restante <= 0) {
+        await eleicao.abandonar();
+        return null;
+      }
+      await new Promise((r) => setTimeout(r, Math.min(pollMs, restante)));
+    }
+  } catch (error) {
+    await eleicao.abandonar();
+    throw error;
   }
-  // Somos o único recuperador deste token, o dono está morto e as mutações
-  // dele cessaram: ninguém mais remove esta pasta.
-  await discard(lockDir);
-  return true;
+}
+
+/**
+ * Remove a trava somente se ela ainda pertence a `staleToken`, o dono está
+ * morto, este processo venceu a eleição de recuperação desse token e há
+ * evidência de que as mutações da geração anterior cessaram (nenhum
+ * escritor externo pendente ou com grupo vivo) — token, morte do dono e
+ * cessação reconferidos sob a exclusão da eleição, antes do descarte.
+ * Devolve true se removeu.
+ */
+export async function recoverStale(
+  lockDir: string,
+  staleToken: string,
+  options: RecoverOptions = {},
+): Promise<boolean> {
+  // Pré-checagens sem eleição: sem evidência ou com dono vivo/outra trava,
+  // nem slot é criado — tentativas repetidas enquanto o escritor vive não
+  // acumulam slots na trava órfã. A decisão final é a reconferência sob
+  // exclusão, abaixo.
+  if ((await readOwner(lockDir)) !== staleToken) return false;
+  const pidDono = ownerPid(staleToken);
+  if (pidDono === null || pidAlive(pidDono)) return false;
+  if (!(await mutacoesAnterioresCessaram(lockDir))) return false;
+  const eleicao = await elegerRecuperador(lockDir, staleToken, options);
+  if (eleicao === null) return false;
+  try {
+    if ((await readOwner(lockDir)) !== staleToken) {
+      await eleicao.abandonar();
+      return false;
+    }
+    const pid = ownerPid(staleToken);
+    if (pid === null || pidAlive(pid)) {
+      await eleicao.abandonar();
+      return false;
+    }
+    if (!(await mutacoesAnterioresCessaram(lockDir))) {
+      // Dono saiu, mas um escritor da geração anterior pode ainda mutar as
+      // pastas compartilhadas (ou o registro é incerto): não recupera.
+      await eleicao.abandonar();
+      return false;
+    }
+    // Somos o único recuperador deste token, o dono está morto e as
+    // mutações dele cessaram: ninguém mais remove esta pasta. Se este
+    // processo morrer antes do descarte, o slot fica com PID morto e o
+    // próximo candidato assume a eleição.
+    await discard(lockDir);
+    return true;
+  } catch (error) {
+    await eleicao.abandonar();
+    throw error;
+  }
 }
 
 /** Libera somente se a trava pertence a `token`. Devolve true se liberou. */
@@ -277,20 +476,32 @@ export async function withLock<T>(
     if (owner === null) continue; // liberada entre as duas operações: tenta de novo
     const pid = ownerPid(owner);
     let semEvidencia = false;
-    if (Number.isInteger(pid) && pid > 0 && !pidAlive(pid)) {
+    let recuperacaoBloqueada = false;
+    if (pid !== null && !pidAlive(pid)) {
       // Dono morto não basta: a recuperação depende da evidência de que as
       // mutações da geração anterior cessaram, inclusive escritores que
       // sobreviveram à saída do worker. Sem evidência, espera — e falha
-      // explícita no fim do prazo, sem admitir esta geração.
+      // explícita no fim do prazo, sem admitir esta geração. Com evidência,
+      // a eleição de recuperador espera um vencedor anterior vivo concluir
+      // ou morrer dentro do restante do prazo; se ele morreu, este
+      // candidato assume pelo próximo slot.
       semEvidencia = !(await mutacoesAnterioresCessaram(lockDir));
-      if (!semEvidencia && (await recoverStale(lockDir, owner))) continue;
+      if (!semEvidencia) {
+        const restanteEleicao = Math.max(0, maxWaitMs - (Date.now() - start));
+        if (await recoverStale(lockDir, owner, { maxWaitMs: restanteEleicao, pollMs })) {
+          continue;
+        }
+        recuperacaoBloqueada = true;
+      }
     }
     const restante = maxWaitMs - (Date.now() - start);
     if (restante <= 0) {
       throw new Error(
         semEvidencia
           ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu, mas não há evidência de que as mutações da geração anterior cessaram (escritor externo ativo ou registro incerto).`
-          : `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: confira se o processo dono ainda existe.`,
+          : recuperacaoBloqueada
+            ? `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: o dono saiu e as mutações cessaram, mas a recuperação não foi concluída (outro recuperador ativo ou registro incerto).`
+            : `Geração do relatório aguardou mais de ${maxWaitMs} ms pela trava ${lockDir} (dono ${owner}). A trava não foi removida: confira se o processo dono ainda existe.`,
       );
     }
     // Espera limitada ao restante: o prazo de espera não estoura pelo poll.
