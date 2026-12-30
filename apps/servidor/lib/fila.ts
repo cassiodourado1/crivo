@@ -75,6 +75,31 @@ export interface ChildRunnerDeps {
 }
 
 /**
+ * Grupo de processos do worker ainda existe? O worker pode sair pelo prazo
+ * absoluto da finalização com um descendente vivo no grupo escrevendo nas
+ * pastas compartilhadas do relatório: `kill(-pid, 0)` só dá ESRCH quando o
+ * grupo inteiro cessou. Erro desconhecido conta como vivo (falha fechada).
+ */
+function grupoWorkerVivo(pid: number): boolean {
+  try {
+    process.kill(process.platform === 'win32' ? pid : -pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+
+/** Espera o grupo do worker extinguir, no máximo até `prazoFinal`. */
+async function confirmarGrupoWorkerMorto(pid: number, prazoFinal: number): Promise<boolean> {
+  while (grupoWorkerVivo(pid)) {
+    const restante = prazoFinal - Date.now();
+    if (restante <= 0) return false;
+    await new Promise((r) => setTimeout(r, Math.min(10, restante)));
+  }
+  return true;
+}
+
+/**
  * Executor padrão: processo filho com memória limitada, tempo máximo (mata o grupo de processos,
  * inclusive o Chromium) e ambiente mínimo (sem herdar segredos do servidor).
  *
@@ -83,6 +108,14 @@ export interface ChildRunnerDeps {
  * com reserva para persistir o terminal. `error` do spawn, proxy pendurado na
  * abertura ou no fechamento e worker que não emite `exit` mesmo após SIGKILL
  * resolvem como falha explícita; eventos tardios não mudam o resultado.
+ *
+ * Transição entre workers (rodada 3): a saída do worker não assenta sozinha.
+ * `exit`/`error` mata o grupo do worker e só assenta com evidência de que o
+ * grupo cessou, dentro da reserva terminal — descendente que sobreviveu à
+ * saída (ex.: escritor do relatório) não atravessa para a próxima análise.
+ * Sem confirmação dentro do prazo, o resultado vira tempo máximo explícito
+ * e a trava do relatório ainda barra a próxima geração até o escritor
+ * cessar ou o prazo dela falhar.
  */
 export function childRunner(
   cfg: Config,
@@ -216,8 +249,26 @@ export function childRunner(
           () => assentar({ ok: false, erro: ERRO_TEMPO_MAXIMO }),
           Math.max(0, prazoFinal - Date.now()),
         );
+        // Saída do worker não é evidência de que as mutações dele cessaram:
+        // mata o grupo e confirma o grupo extinto dentro da reserva antes
+        // de assentar e admitir a próxima análise. Sem PID (spawn que nem
+        // começou) não há grupo a confirmar. Sem confirmação no prazo, o
+        // terminal é tempo máximo explícito.
+        let finalizando = false;
+        const finalizarExecucao = (resultado: RunnerResult): void => {
+          if (assentado || finalizando) return;
+          finalizando = true;
+          matarGrupo();
+          if (!child.pid) {
+            assentar(resultado);
+            return;
+          }
+          void confirmarGrupoWorkerMorto(child.pid, prazoFinal).then((confirmado) =>
+            assentar(confirmado ? resultado : { ok: false, erro: ERRO_TEMPO_MAXIMO }),
+          );
+        };
         child.on('error', (error) => {
-          assentar({
+          finalizarExecucao({
             ok: false,
             erro: estourouPrazo
               ? ERRO_TEMPO_MAXIMO
@@ -225,9 +276,9 @@ export function childRunner(
           });
         });
         child.on('exit', (code, signal) => {
-          if (code === 0 && !estourouPrazo) assentar({ ok: true });
+          if (code === 0 && !estourouPrazo) finalizarExecucao({ ok: true });
           else
-            assentar({
+            finalizarExecucao({
               ok: false,
               erro:
                 estourouPrazo || signal === 'SIGKILL'

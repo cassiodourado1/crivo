@@ -1,5 +1,6 @@
+import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -300,5 +301,48 @@ describe('childRunner: prazos de preparação, spawn e fechamento (caso 03)', ()
       ok: false,
       erro: 'motivo controlado',
     });
+  });
+
+  it('exit do worker com escritor ativo no grupo: mata o grupo antes de assentar', async () => {
+    const { dir, cfg } = cenario(5_000);
+    const efeito = join(dir, 'efeito-escritor.txt');
+    const log = join(dir, 'escritor.log');
+    // Worker real em grupo próprio: spawna um escritor no mesmo grupo, que
+    // só produziria efeito depois, e sai com erro na hora — o caminho do
+    // prazo absoluto da finalização. Sem matar o grupo no exit, o escritor
+    // atravessaria para a próxima análise.
+    const escritorScript = [
+      "const { writeFileSync } = require('node:fs');",
+      'setTimeout(() => {',
+      `  writeFileSync(${JSON.stringify(efeito)}, 'tarde demais\\n');`,
+      '}, 600);',
+    ].join('\n');
+    const workerScript = [
+      "const { spawn } = require('node:child_process');",
+      "const { appendFileSync } = require('node:fs');",
+      `appendFileSync(${JSON.stringify(log)}, 'escritor-ativo\\n');`,
+      `spawn(process.execPath, ['-e', ${JSON.stringify(escritorScript)}], { stdio: 'ignore' });`,
+      "process.stderr.write('ERRO: prazo do relatório\\n');",
+      'process.exit(1);',
+    ].join('\n');
+    const runner = childRunner(cfg, DEFAULT_POLICY, {
+      startProxy: async () => proxyOk(),
+      spawnWorker: () =>
+        spawn(process.execPath, ['-e', workerScript], {
+          detached: true,
+          stdio: ['ignore', 'ignore', 'pipe'],
+        }) as unknown as WorkerProcess,
+    });
+    const t0 = Date.now();
+    const r = await runner(job(dir));
+    // Motivo do worker preservado e teto de resposta respeitado: assentar
+    // espera a evidência do grupo extinto, não o efeito do escritor.
+    expect(r).toEqual({ ok: false, erro: 'prazo do relatório' });
+    expect(Date.now() - t0).toBeLessThan(3_000);
+    expect(readFileSync(log, 'utf8')).toContain('escritor-ativo');
+    // Passado o momento do efeito, nada foi escrito: o grupo foi morto na
+    // saída do worker, antes de a próxima análise ser admitida.
+    await new Promise((res) => setTimeout(res, 900));
+    expect(existsSync(efeito)).toBe(false);
   });
 });
