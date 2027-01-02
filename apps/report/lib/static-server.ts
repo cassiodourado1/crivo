@@ -47,7 +47,18 @@ export async function serveDirectory(
       res.end();
     });
   });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  await new Promise<void>((ok, reject) => {
+    // Falha de bind é assíncrona (por exemplo, EACCES/EPERM). Sem este
+    // listener ela escapava da promessa e o recorte esperava até o timeout.
+    const onError = (error: Error) => {
+      reject(error);
+    };
+    server.once('error', onError);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', onError);
+      ok();
+    });
+  });
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}/`,
