@@ -104,7 +104,9 @@ describe('recortes de evidência (issue #101)', () => {
     await writeFile(join(outDir, 'capturas/recorte-i-1.png'), 'antigo');
     const { browser, pages } = fakeBrowser(['falha', 0]);
 
-    const warnings = await cropEvidence(issues, sourceDir, outDir, browser);
+    const warnings = await cropEvidence(issues, sourceDir, outDir, browser, {
+      serveDirectory: async () => ({ url: 'http://127.0.0.1:1/', close: async () => undefined }),
+    });
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('i-1');
