@@ -9,15 +9,17 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   verificar:
     name: Verificar
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Um push novo cancela a verificacao anterior da mesma ref. O cancelamento
+    # fica neste job, nao no workflow inteiro, para nunca interromper um
+    # deploy ja em andamento (job deploy, abaixo).
+    concurrency:
+      group: ci-verificar-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -51,3 +53,134 @@ jobs:
 
       - name: Testes
         run: pnpm test
+
+  # Deploy automatico orientado a evento: merge na main + CI verde publica na
+  # VM da Azure, sem polling e sem segredo guardado. A autenticacao e OIDC
+  # (token de vida curta) e o comando na VM e fixo: backup + deploy.sh com o
+  # SHA exato do push, via Azure Run Command (a VM nao tem IP publico).
+  # Setup unico e desenho completo em docs/deploy-automatico.md.
+  deploy:
+    name: Deploy produção
+    needs: verificar
+    # So push na main: PR, fork e workflow_dispatch nunca publicam.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: https://crivo.cassiodourado.tech/
+    permissions:
+      contents: read
+      id-token: write
+    # Um deploy por vez, em fila, sem cancelar o que ja esta publicando.
+    concurrency:
+      group: crivo-production
+      cancel-in-progress: false
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
+    steps:
+      - name: Conferir setup do deploy
+        id: setup
+        run: |
+          set -euo pipefail
+          if [ -z "$AZURE_CLIENT_ID" ]; then
+            echo "::warning::Deploy automatico ainda nao configurado (vars Azure vazias); pulando sem falhar. Setup unico: docs/deploy-automatico.md"
+            echo "configurado=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for var in AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_RESOURCE_GROUP AZURE_VM_NAME; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Setup parcial do deploy: $var vazia com AZURE_CLIENT_ID preenchida. Complete as vars ou limpe todas (docs/deploy-automatico.md)."
+              exit 1
+            fi
+          done
+          echo "configurado=true" >> "$GITHUB_OUTPUT"
+
+      - name: Conferir se este commit ainda e o topo da main
+        id: topo
+        if: steps.setup.outputs.configurado == 'true'
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          topo="$(git ls-remote "https://github.com/${REPO}.git" refs/heads/main | cut -f1)"
+          if [ "$topo" != "$GITHUB_SHA" ]; then
+            echo "::notice::Commit $GITHUB_SHA ja foi substituido na main por $topo; deploy pulado, o commit mais novo publica."
+            echo "atual=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "atual=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Login na Azure via OIDC
+        if: steps.setup.outputs.configurado == 'true' && steps.topo.outputs.atual == 'true'
+        # azure/login v2.3.2, pinado por SHA.
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Publicar na VM (backup + deploy.sh do SHA exato)
+        if: steps.setup.outputs.configurado == 'true' && steps.topo.outputs.atual == 'true'
+        run: |
+          set -euo pipefail
+          # Script fixo, sem input livre: o unico valor interpolado e o SHA do
+          # push, validado aqui. Run Command roda como root na VM, por isso a
+          # identidade Azure e dedicada e travada (docs/deploy-automatico.md).
+          case "$GITHUB_SHA" in
+            *[!0-9a-f]* | '')
+              echo "::error::SHA inesperado: $GITHUB_SHA"
+              exit 1
+              ;;
+          esac
+          [ "${#GITHUB_SHA}" -eq 40 ] || { echo "::error::SHA nao tem 40 caracteres."; exit 1; }
+          for valor in "$AZURE_RESOURCE_GROUP" "$AZURE_VM_NAME"; do
+            case "$valor" in
+              *[!A-Za-z0-9._-]* | '')
+                echo "::error::Nome de recurso Azure inesperado: $valor"
+                exit 1
+                ;;
+            esac
+          done
+          script="set -euo pipefail
+          /opt/crivo-infra/backup.sh
+          /opt/crivo-infra/deploy.sh ${GITHUB_SHA}
+          echo CRIVO_DEPLOY_OK ${GITHUB_SHA}"
+          az vm run-command invoke \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "$AZURE_VM_NAME" \
+            --command-id RunShellScript \
+            --scripts "$script" \
+            --output json > resultado-deploy.json
+          # O Run Command nem sempre propaga o codigo de saida do script;
+          # o marcador final e a prova de que backup e deploy terminaram bem.
+          python3 - <<'PY'
+          import json, sys
+          with open("resultado-deploy.json") as f:
+              dados = json.load(f)
+          mensagens = [v.get("message", "") for v in dados.get("value", [])]
+          print("\n".join(mensagens))
+          if not any("CRIVO_DEPLOY_OK" in m for m in mensagens):
+              print("::error::Deploy nao confirmou sucesso na VM (marcador ausente). Veja a saida acima; o deploy.sh volta sozinho para a ultima versao saudavel em caso de falha.")
+              sys.exit(1)
+          PY
+
+      - name: Conferir site no ar
+        if: steps.setup.outputs.configurado == 'true' && steps.topo.outputs.atual == 'true'
+        run: |
+          set -euo pipefail
+          for tentativa in $(seq 1 20); do
+            codigo="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 https://crivo.cassiodourado.tech/ || echo 000)"
+            echo "tentativa $tentativa: HTTP $codigo"
+            if [ "$codigo" = "200" ]; then
+              echo "Site no ar apos o deploy."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Site nao respondeu 200 apos o deploy."
+          exit 1
